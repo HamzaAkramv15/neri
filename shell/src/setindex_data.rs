@@ -29,6 +29,7 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "color", label: "применить", kw: "" },
     Entry { tab: "color", label: "насыщенность фона", kw: "" },
     Entry { tab: "color", label: "плотность панелей", kw: "" },
+    Entry { tab: "color", label: "прозрачность лаунчера", kw: "launcher cheat sheet power menu opacity transparency alpha window" },
     Entry { tab: "color", label: "яркость панелей", kw: "" },
     Entry { tab: "color", label: "карточки и графики", kw: "" },
     Entry { tab: "color", label: "затемнение под меню", kw: "" },

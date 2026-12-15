@@ -20,7 +20,7 @@ pub const ACTIONS: &[(&str, &str, &str, &str)] = &[
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
     let fr = R::new(0, 0, w - 6, h - 6);
-    if crate::bar::follow_plate(ui, st, fr) {
+    if crate::bar::window_plate(ui, st, fr) {
         ui.zone(fr, Act::Block, crate::ui::Cur::Default);
     } else {
         ui.frame(fr, false);

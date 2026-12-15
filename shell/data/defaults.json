@@ -137,6 +137,7 @@
   "barNotchAccent": "",
   "popupFollowBar": true,
   "popupAlpha": 0.0,
+  "windowAlpha": 0.0,
   "barNotchDynamic": true,
   "barNotchOpen": "hover",
   "barFont": "",

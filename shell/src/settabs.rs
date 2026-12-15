@@ -89,6 +89,11 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     ui.button(R::new(rx, y + 20, bw, 24), "тёмная", "moon", Tone::Plain, !s.light, true, Act::SCycle("theme_dark"));
     ui.button(R::new(rx + bw + 8, y + 20, bw, 24), "светлая", "sun", Tone::Plain, s.light, true, Act::SCycle("theme_light"));
     y += 54;
+    let wa = if s.window_alpha == 0.0 { crate::i18n::tr("как у панелей").to_string() } else { pct(s.window_alpha) };
+    let wf = if s.window_alpha == 0.0 { 0.0 } else { (s.window_alpha - 0.2) / 0.8 };
+    ui.slider(R::new(lx, y, hw, 40), "прозрачность лаунчера", wf, &wa, 16, Act::SSlider("window_alpha", 0.0, 1.0, 16));
+    ui.text_in(PX, R::new(rx, y + 12, hw, 18), "и шпаргалки, и меню питания", t.text_faint);
+    y += 50;
     // образец
     let r = R::new(b.x, y, b.w, (b.bottom() - y).min(70));
     if r.h > 30 {

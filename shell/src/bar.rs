@@ -291,22 +291,60 @@ pub(crate) fn as_panel(ui: &mut Ui, st: &State, f: impl FnOnce(&mut Ui)) {
     }
 }
 
+/// окно посреди экрана: цвета и шрифт — как у всего от бара, плотность — своя («прозрачность лаунчера»)
+pub(crate) fn as_window(ui: &mut Ui, st: &State, f: impl FnOnce(&mut Ui)) {
+    as_panel(ui, st, |ui| with_window_alpha(ui, &st.set, f));
+}
+
+pub(crate) fn with_window_alpha(ui: &mut Ui, s: &Settings, f: impl FnOnce(&mut Ui)) {
+    let saved = ui.t.glass;
+    ui.t.glass = window_density(s.window_alpha, saved);
+    f(ui);
+    ui.t.glass = saved;
+}
+
+/// 0 — как «плотность панелей»
+fn window_density(own: f32, panels: f32) -> f32 {
+    if own > 0.0 {
+        own
+    } else {
+        panels
+    }
+}
+
 /// подложка всплывающей панели и дока «как у бара»: тот же стиль, скругление, рамка и прозрачность. false — у бара ничего своего
 /// (или так выбрано в настройках): пусть рисуется обычная рамка темы, как раньше
 pub(crate) fn follow_plate(ui: &mut Ui, st: &State, r: R) -> bool {
-    let s = &st.set;
-    let own = !s.bar_panel.is_empty() || s.bar_alpha > 0.0 || s.bar_radius >= 0 || s.bar_border >= 0;
-    if !s.popup_follow_bar || (!own && s.popup_alpha == 0.0) {
-        return false;
-    }
-    // на панели текст и списки: без своей прозрачности она не прозрачнее 60 %, даже если сам бар прозрачнее
-    let alpha = if s.popup_alpha > 0.0 {
-        s.popup_alpha
-    } else if s.bar_alpha > 0.0 {
-        s.bar_alpha.max(0.6)
+    plate_for(ui, st, r, false)
+}
+
+/// то же для окна посреди экрана (лаунчер, меню питания): стиль бара, но плотность — «плотность панелей» из цветов, а не
+/// прозрачность того, что выпадает из бара
+pub(crate) fn window_plate(ui: &mut Ui, st: &State, r: R) -> bool {
+    plate_for(ui, st, r, true)
+}
+
+/// прозрачность подложки; 0 — как задаёт сама тема
+fn plate_alpha(window: bool, popup: f32, bar: f32, glass: f32) -> f32 {
+    if window {
+        glass
+    } else if popup > 0.0 {
+        popup
+    } else if bar > 0.0 {
+        // на панели текст и списки: без своей прозрачности она не прозрачнее 60 %, даже если сам бар прозрачнее
+        bar.max(0.6)
     } else {
         0.0
-    };
+    }
+}
+
+fn plate_for(ui: &mut Ui, st: &State, r: R, window: bool) -> bool {
+    let s = &st.set;
+    let own = !s.bar_panel.is_empty() || s.bar_alpha > 0.0 || s.bar_radius >= 0 || s.bar_border >= 0;
+    if !s.popup_follow_bar || (!own && (window || s.popup_alpha == 0.0)) {
+        return false;
+    }
+    let alpha = plate_alpha(window, s.popup_alpha, s.bar_alpha, ui.t.glass);
     if crate::widgetpanel::valid_style(&s.bar_panel) {
         let mut o = crate::widgetpanel::Opts::bar(s);
         o.spread_cap = 6;
@@ -314,7 +352,7 @@ pub(crate) fn follow_plate(ui: &mut Ui, st: &State, r: R) -> bool {
     } else {
         let t = ui.t;
         ui.cv.blur_rect(r, 0);
-        let fill = if alpha > 0.0 { t.panel.alpha(alpha) } else { t.glass_bg() };
+        let fill = if window { t.glass_bg() } else if alpha > 0.0 { t.panel.alpha(alpha) } else { t.glass_bg() };
         ui.cv.pxbox(r, &BoxStyle::new(fill, t.border).shadow(6));
     }
     true
@@ -2271,4 +2309,19 @@ struct BarPlace {
 /// экрана из списка нет (ноутбук без своего монитора) — тоже везде, иначе бара не осталось бы нигде
 pub fn shown_on(list: &[String], present: &[String], out: &str) -> bool {
     list.is_empty() || list.iter().any(|o| o == out) || !present.iter().any(|n| list.contains(n))
+}
+
+#[cfg(test)]
+mod plate_tests {
+    use super::{plate_alpha, window_density};
+
+    #[test]
+    fn a_window_takes_panel_density_not_the_dropdown_opacity() {
+        assert_eq!(plate_alpha(true, 0.2, 0.25, 0.75), 0.75);
+        assert_eq!(plate_alpha(false, 0.2, 0.25, 0.75), 0.2);
+        assert_eq!(plate_alpha(false, 0.0, 0.25, 0.75), 0.6);
+        assert_eq!(plate_alpha(false, 0.0, 0.0, 0.75), 0.0);
+        assert_eq!(window_density(0.0, 0.75), 0.75);
+        assert_eq!(window_density(0.4, 0.75), 0.4);
+    }
 }

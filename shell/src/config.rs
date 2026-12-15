@@ -396,6 +396,8 @@ pub struct Settings {
     pub popup_follow_bar: bool,
     /// их своя прозрачность: 0 — как у бара (не ниже 60 %), иначе 0,2..1
     pub popup_alpha: f32,
+    /// своя прозрачность лаунчера, шпаргалки и меню питания: 0 — как «плотность панелей», иначе 0,2..1
+    pub window_alpha: f32,
     /// радиус скругления плашек бара, px (-1 — как задумано стилем или темой)
     pub bar_radius: i32,
     /// толщина рамки плашек бара, px (-1 — как задумано)
@@ -651,7 +653,7 @@ pub struct Settings {
 /// Ключ с «*» в конце — все ключи с таким началом
 pub fn page_keys(tab: &str) -> &'static [&'static str] {
     match tab {
-        "color" => &["palette", "accent", "tint", "light", "glass", "lift", "inner", "dim", "wallAccent", "wallScheme", "wallSkwd", "wallSkwdColors", "themeGtk4", "themeApps", "templatesOff"],
+        "color" => &["palette", "accent", "tint", "light", "glass", "windowAlpha", "lift", "inner", "dim", "wallAccent", "wallScheme", "wallSkwd", "wallSkwdColors", "themeGtk4", "themeApps", "templatesOff"],
         "look" => &["preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
         "fonts" => &["fontShell", "fontFiles", "fontView", "fontUi", "fontPt", "fontSize", "fontMono", "browserMenus", "browserFont", "terminalFish", "fetchFull"],
         "access" => &["highContrast", "reduceMotion"],
@@ -968,6 +970,7 @@ impl Default for Settings {
             bar_alpha: 0.0,
             popup_follow_bar: true,
             popup_alpha: 0.0,
+            window_alpha: 0.0,
             personality: "quiet".into(),
             caffeine_auto: false,
             saver_calm: true,
@@ -1243,6 +1246,7 @@ impl Settings {
             self.bar_notch_speed = "normal".into();
         }
         self.popup_alpha = if self.popup_alpha < 0.03 { 0.0 } else { self.popup_alpha.clamp(0.2, 1.0) };
+        self.window_alpha = if self.window_alpha < 0.03 { 0.0 } else { self.window_alpha.clamp(0.2, 1.0) };
         self.bar_notch_alpha = if self.bar_notch_alpha < 0.03 { 0.0 } else { self.bar_notch_alpha.clamp(0.2, 1.0) };
         if self.bar_center_align != "after-left" {
             self.bar_center_align = "center".into();

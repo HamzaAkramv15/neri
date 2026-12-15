@@ -9,6 +9,9 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- New slider, colors → launcher opacity, for the app launcher, cheat sheet and power menu. The bar's drop-down opacity no longer changes them.
+- **Cheat sheet:** the shortcuts window is now called «cheat sheet».
+
 - **Everything opened from the bar looks like the bar:** drop-downs (network, sound, calendar and the rest), menus, tooltips, notifications, the volume pill, launcher, power menu and the dock take the bar's style, rounding, border, opacity, colours and font (switch and own opacity: settings → bar → look). With an untouched bar nothing changes.
 - **Notch colours:** its own panel style, text colour, accent and any widget colour as the fill.
 - **Hug bar redrawn:** one flat fill with smooth curved corners in the same colour, no separate bottom line.

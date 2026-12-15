@@ -60,7 +60,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
     let fr = R::new(0, 0, w - 6, h - 6);
     ui.frame(fr, false);
-    ui.header(R::new(1, 1, fr.w - 2, 30), "keys", "горячие клавиши", "");
+    ui.header(R::new(1, 1, fr.w - 2, 30), "keys", "шпаргалка", "");
     ui.ghost(R::new(fr.right() - 28, 5, 24, 22), "close", Act::CloseModal);
     ui.field(R::new(14, 40, fr.w - 28, 28), &st.cheat.field, "поиск: обои, mod+t, скриншот", true, false, Act::Block);
     let list = R::new(14, 78, fr.w - 28, fr.h - 78 - 38);

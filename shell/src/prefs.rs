@@ -314,6 +314,7 @@ pub fn settings_set_f32(s: &mut Settings, key: &str, v: f32) {
         "bar_border" => s.bar_border = (v * 5.0).round() as i32 - 1,
         // ползунок 0..1: крайнее левое — «как задумано стилем», дальше от 20% до 100% шагом 5%
         "bar_notch_alpha" => s.bar_notch_alpha = if v < 0.03 { 0.0 } else { (((0.2 + 0.8 * v) * 20.0).round() / 20.0).clamp(0.2, 1.0) },
+        "window_alpha" => s.window_alpha = if v < 0.03 { 0.0 } else { (((0.2 + 0.8 * v) * 20.0).round() / 20.0).clamp(0.2, 1.0) },
         "popup_alpha" => s.popup_alpha = if v < 0.03 { 0.0 } else { (((0.2 + 0.8 * v) * 20.0).round() / 20.0).clamp(0.2, 1.0) },
         "bar_alpha" => s.bar_alpha = if v < 0.03 { 0.0 } else { (((0.2 + 0.8 * v) * 20.0).round() / 20.0).clamp(0.2, 1.0) },
         "widget_alpha" => s.widget_alpha = if v < 0.03 { 0.0 } else { (((0.2 + 0.8 * v) * 20.0).round() / 20.0).clamp(0.2, 1.0) },
@@ -356,6 +357,7 @@ pub fn settings_get_f32(s: &Settings, key: &str) -> f32 {
         "bar_split_gap" => (s.bar_split_gap - 2) as f32 / 30.0,
         "bar_border" => (s.bar_border + 1) as f32 / 5.0,
         "bar_notch_alpha" => if s.bar_notch_alpha == 0.0 { 0.0 } else { (s.bar_notch_alpha - 0.2) / 0.8 },
+        "window_alpha" => if s.window_alpha == 0.0 { 0.0 } else { (s.window_alpha - 0.2) / 0.8 },
         "popup_alpha" => if s.popup_alpha == 0.0 { 0.0 } else { (s.popup_alpha - 0.2) / 0.8 },
         "bar_alpha" => if s.bar_alpha == 0.0 { 0.0 } else { (s.bar_alpha - 0.2) / 0.8 },
         "widget_alpha" => if s.widget_alpha == 0.0 { 0.0 } else { (s.widget_alpha - 0.2) / 0.8 },

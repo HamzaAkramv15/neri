@@ -143,8 +143,8 @@ impl App {
                 }
                 SKind::Catcher => {}
                 SKind::Modal => match st.modal {
-                    Some(Modal::Launcher) => crate::bar::as_panel(&mut ui, st, |ui| crate::launcher::draw(ui, st, w, h)),
-                    Some(Modal::Power) => crate::bar::as_panel(&mut ui, st, |ui| crate::power::draw(ui, st, w, h)),
+                    Some(Modal::Launcher) => crate::bar::as_window(&mut ui, st, |ui| crate::launcher::draw(ui, st, w, h)),
+                    Some(Modal::Power) => crate::bar::as_window(&mut ui, st, |ui| crate::power::draw(ui, st, w, h)),
                     Some(Modal::Displays) => crate::displaymode::draw(&mut ui, st, w, h),
                     Some(Modal::Settings) => {
                         // окно настроек записывает своё дерево доступности: для Tab, кольца фокуса и экранного диктора
@@ -160,7 +160,7 @@ impl App {
                     }
                     Some(Modal::Reply) => crate::reply::draw(&mut ui, st, w, h),
                     Some(Modal::Walls) => crate::walls::draw(&mut ui, st, w, h),
-                    Some(Modal::Cheat) => crate::cheat::draw(&mut ui, st, w, h),
+                    Some(Modal::Cheat) => crate::bar::with_window_alpha(&mut ui, &st.set, |ui| crate::cheat::draw(ui, st, w, h)),
                     Some(Modal::Gallery) => crate::gallery::window(&mut ui, st, w, h),
                     None => {}
                 },
