@@ -496,7 +496,7 @@ impl<'a> Canvas<'a> {
         if !self.mirror {
             return f(self, x);
         }
-        let px = self.w - (x + self.ox) - w - 0;
+        let px = self.w - (x + self.ox) - w;
         let (ox, m) = (self.ox, self.mirror);
         self.mirror = false;
         self.ox = 0;

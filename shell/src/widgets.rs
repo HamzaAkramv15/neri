@@ -1447,8 +1447,8 @@ impl App {
         let base = if design.is_empty() { kind } else { format!("{kind} · {design}") };
         let name = format!("{base} — {}", crate::i18n::tr("моя версия"));
         match crate::widgetlib::save_new(&w, &name) {
-            Ok(d) => self.toast_note(&crate::i18n::tr("дизайн сохранён"), &d.name),
-            Err(e) => self.toast_note(&crate::i18n::tr("не вышло сохранить дизайн"), &e),
+            Ok(d) => self.toast_note(crate::i18n::tr("дизайн сохранён"), &d.name),
+            Err(e) => self.toast_note(crate::i18n::tr("не вышло сохранить дизайн"), &e),
         }
         self.dirty(&SKind::Modal);
     }

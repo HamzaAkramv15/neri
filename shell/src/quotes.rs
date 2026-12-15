@@ -227,7 +227,7 @@ pub fn of_the_day(n: usize, day: i64) -> usize {
         return 0;
     }
     let mock = MOCK_DAY.lock().ok().is_some_and(|m| m.is_some());
-    let stride: i64 = if mock || n % 37 == 0 { 1 } else { 37 };
+    let stride: i64 = if mock || n.is_multiple_of(37) { 1 } else { 37 };
     (day.rem_euclid(n as i64) * stride).rem_euclid(n as i64) as usize
 }
 

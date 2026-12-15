@@ -251,11 +251,14 @@ fn spawn(id: String, stop: Arc<AtomicBool>, pid: Arc<AtomicU32>, done: Arc<Atomi
                 }
             }
             // спим короткими шагами: убрали модуль из бара — он быстро останавливается
-            while once {
-                if stop.load(Ordering::SeqCst) {
-                    return;
+            // `interval: 0` — run once: wait here until the module is removed from the bar
+            if once {
+                loop {
+                    if stop.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(250));
                 }
-                std::thread::sleep(std::time::Duration::from_millis(250));
             }
             for _ in 0..wait * 4 {
                 if stop.load(Ordering::SeqCst) {

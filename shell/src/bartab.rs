@@ -114,7 +114,7 @@ pub(crate) fn tab_bar(ui: &mut Ui, st: &State, b: R) {
     // два раздела: модули (перетаскивание) и вид (форма бара, отступы, разделители)
     // ширина кнопок по надписи (в немецком «Aussehen» не влезало в одинаковые 70 px); ряд — справа налево
     let pages = [("модули", "menu", !ed.look && !ed.designs && !ed.notch, "bar_page_mods"), ("вид", "eye", ed.look, "bar_page_look"), ("выемка", "up", ed.notch, "bar_page_notch"), ("дизайны", "grid", ed.designs, "bar_page_designs")];
-    let widths: Vec<i32> = pages.iter().map(|p| ui.w(PX, &crate::i18n::tr(p.0)) + 36).collect();
+    let widths: Vec<i32> = pages.iter().map(|p| ui.w(PX, crate::i18n::tr(p.0)) + 36).collect();
     let mut px = b.right();
     for (i, p) in pages.iter().enumerate().rev() {
         px -= widths[i];
@@ -244,7 +244,7 @@ fn tab_bar_designs(ui: &mut Ui, st: &State, b: R) {
     let renaming = st.bar_ed.rename.is_some();
     let label = if renaming { "переименовать" } else { "сохранить этот бар как новый дизайн" };
     // ширина кнопки — по надписи (немецкая и французская длиннее русской), но не больше двух третей строки
-    let btn_w = (ui.w(PX, &crate::i18n::tr(label)) + 44).clamp(150, b.w * 2 / 3);
+    let btn_w = (ui.w(PX, crate::i18n::tr(label)) + 44).clamp(150, b.w * 2 / 3);
     ui.field(R::new(b.x, y, b.w - btn_w - 8, 28), &st.bar_name, "название дизайна", st.field_focus == Some("bar_name"), false, Act::SField("bar_name"));
     ui.button(R::new(b.right() - btn_w, y, btn_w, 28), label, if renaming { "gear" } else { "plus" }, Tone::Plain, false, true, Act::SBarSave);
     y += 36;

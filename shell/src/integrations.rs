@@ -73,7 +73,7 @@ pub fn parse(text: &str, builtin: bool) -> Result<(String, Option<String>, Vec<A
             .get("command")
             .and_then(|x| x.as_array())
             .map(|c| c.iter().filter_map(|s| s.as_str().map(|s| s.to_string())).collect())
-            .filter(|c: &Vec<String>| !c.is_empty() && c.len() <= MAX_ARGV && c[0].len() > 0 && !c[0].contains(['\n', '\0']))
+            .filter(|c: &Vec<String>| !c.is_empty() && c.len() <= MAX_ARGV && !c[0].is_empty() && !c[0].contains(['\n', '\0']))
             .ok_or(format!("action {}: \"command\" must be a list of 1-{MAX_ARGV} strings, the first one the program", i + 1))?;
         out.push(Action {
             from: id.clone(),

@@ -445,8 +445,8 @@ impl App {
             return;
         }
         // type to search: a letter or digit typed with nothing focused goes into the search field (no click needed first)
-        if self.st.field_focus.is_none() && self.st.welcome.is_none() && self.st.a11y_focus.is_none() && !self.mods.ctrl && !self.mods.alt && !self.mods.logo {
-            if e.utf8.as_deref().is_some_and(|u| u.chars().next().is_some_and(|c| !c.is_control() && !c.is_whitespace())) {
+        if self.st.field_focus.is_none() && self.st.welcome.is_none() && self.st.a11y_focus.is_none() && !self.mods.ctrl && !self.mods.alt && !self.mods.logo
+            && e.utf8.as_deref().is_some_and(|u| u.chars().next().is_some_and(|c| !c.is_control() && !c.is_whitespace())) {
                 self.st.field_focus = Some("set_search");
                 let mods = self.mods;
                 App::edit_field(&mut self.st.search_field, e, &mods);
@@ -454,7 +454,6 @@ impl App {
                 self.dirty(&SKind::Modal);
                 return;
             }
-        }
         // Tab, Enter, стрелки: обход окна с клавиатуры (a11y.rs); в поле ввода Tab не нужен — там своё
         if self.st.field_focus.is_none() && self.a11y_key(e) {
             return;

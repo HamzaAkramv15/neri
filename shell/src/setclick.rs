@@ -1054,12 +1054,12 @@ impl App {
                 let name = if typed.is_empty() { crate::i18n::tr("мой бар").to_string() } else { typed };
                 if let Some(id) = self.st.bar_ed.rename.take() {
                     if crate::barlib::rename_in(&crate::barlib::dir(), &id, &name) {
-                        self.toast_note(&crate::i18n::tr("дизайн сохранён"), &name);
+                        self.toast_note(crate::i18n::tr("дизайн сохранён"), &name);
                     }
                 } else {
                     match crate::barlib::save_new_in(&crate::barlib::dir(), &self.st.set, &name) {
-                        Ok(d) => self.toast_note(&crate::i18n::tr("дизайн сохранён"), &d.name),
-                        Err(e) => self.toast_note(&crate::i18n::tr("не вышло сохранить дизайн"), &e),
+                        Ok(d) => self.toast_note(crate::i18n::tr("дизайн сохранён"), &d.name),
+                        Err(e) => self.toast_note(crate::i18n::tr("не вышло сохранить дизайн"), &e),
                     }
                 }
                 self.st.bar_name.set("");
@@ -1079,8 +1079,8 @@ impl App {
                 if let Some(d) = crate::barlib::all().get(*i) {
                     let name = format!("{} — {}", crate::i18n::tr(&d.name), crate::i18n::tr("копия"));
                     match crate::barlib::duplicate_in(&crate::barlib::dir(), d, &name) {
-                        Ok(n) => self.toast_note(&crate::i18n::tr("дизайн сохранён"), &n.name),
-                        Err(e) => self.toast_note(&crate::i18n::tr("не вышло сохранить дизайн"), &e),
+                        Ok(n) => self.toast_note(crate::i18n::tr("дизайн сохранён"), &n.name),
+                        Err(e) => self.toast_note(crate::i18n::tr("не вышло сохранить дизайн"), &e),
                     }
                 }
                 self.dirty(&SKind::Modal);
@@ -1089,8 +1089,8 @@ impl App {
                 let n = crate::barlib::builtin().len();
                 if let Some(d) = i.checked_sub(n).and_then(|j| crate::barlib::mine().get(j).cloned()) {
                     match crate::barlib::update_in(&crate::barlib::dir(), &d.id, &self.st.set) {
-                        Ok(()) => self.toast_note(&crate::i18n::tr("дизайн сохранён"), &d.name),
-                        Err(e) => self.toast_note(&crate::i18n::tr("не вышло сохранить дизайн"), &e),
+                        Ok(()) => self.toast_note(crate::i18n::tr("дизайн сохранён"), &d.name),
+                        Err(e) => self.toast_note(crate::i18n::tr("не вышло сохранить дизайн"), &e),
                     }
                 }
                 self.dirty(&SKind::Modal);

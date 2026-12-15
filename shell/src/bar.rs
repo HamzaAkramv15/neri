@@ -228,7 +228,7 @@ fn hug_plate(ui: &mut Ui, s: &Settings, w: i32) {
 
 /// раздельный бар: три плашки; только у горизонтального бара (боковой остаётся столбцом)
 pub fn split(s: &Settings) -> bool {
-    s.bar_split && !vert(s) && shape(s) == ""
+    s.bar_split && !vert(s) && shape(s).is_empty()
 }
 
 /// раздельный бар таблетками: плашка у каждой группы между разделителями
@@ -2283,7 +2283,7 @@ impl App {
         let (m, side, th) = geo(s, if vert(s) { oh } else { ow });
         // плашка рисуется в начале поверхности, тень (th - H) — после неё: справа и снизу
         // у hug и notch лишняя высота — не тень и не отнимает ширину
-        let sh = if shape(s) != "" { 0 } else { th - H - if embedded(s) { EXP } else { 0 } };
+        let sh = if !shape(s).is_empty() { 0 } else { th - H - if embedded(s) { EXP } else { 0 } };
         Some(match s.bar_pos.as_str() {
             "bottom" => R::new(side, oh - m - th, ow - 2 * side - sh, H),
             "left" => R::new(m, side, H, oh - 2 * side - sh),

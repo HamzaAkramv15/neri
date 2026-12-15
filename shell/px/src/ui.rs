@@ -543,7 +543,7 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
     /// ползунок из клеток: подпись, значение справа, шкала под ними
     #[allow(clippy::too_many_arguments)]
     pub fn slider(&mut self, r: R, text: &str, v: f32, vtext: &str, segments: i32, act: A) {
-        self.note(crate::a11y::Role::Slider, text, vtext, R::new(r.x, r.y, r.w, 40.min(r.h.max(40))), false, false, true, v);
+        self.note(crate::a11y::Role::Slider, text, vtext, R::new(r.x, r.y, r.w, 40), false, false, true, v);
         let t = self.t;
         self.text_in(font::PX, R::new(r.x, r.y, r.w - 80, 20), text, t.text);
         self.text_right(font::PX, R::new(r.x, r.y, r.w, 20), vtext, t.red);

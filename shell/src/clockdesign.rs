@@ -23,7 +23,7 @@ pub fn kanji_num(n: u32) -> String {
         }
         s.push('十');
     }
-    if n % 10 > 0 || n == 0 {
+    if !n.is_multiple_of(10) || n == 0 {
         s.push(D[(n % 10) as usize]);
     }
     s
@@ -180,7 +180,7 @@ pub(crate) fn washi(ui: &mut Ui, w: &Widget, r: R, c: C) {
 
 /// 十二支 — двенадцать двойных часов (時辰, 刻): 子 с 23 до 1, 丑 с 1 до 3 … 亥 с 21 до 23
 pub fn branch(hour: u32) -> char {
-    ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'][(((hour + 1) / 2) % 12) as usize]
+    ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'][(hour.div_ceil(2) % 12) as usize]
 }
 
 /// дизайн «двойной час»: столбец знаков двойного часа (未時) прямо на обоях, под ним время «час над минутой» без рамки, рядом пунктир шкалы из
@@ -235,7 +235,7 @@ pub(crate) fn koku(ui: &mut Ui, w: &Widget, r: R, c: C) {
         return;
     }
     let (top, bot) = (pad, r.h - pad);
-    let cur = ((tm.hour + 1) / 2) % 12;
+    let cur = tm.hour.div_ceil(2) % 12;
     for i in 0..12i32 {
         let ty = top + (bot - top - 2) * i / 11;
         let on = i as u32 == cur;

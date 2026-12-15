@@ -61,7 +61,7 @@ pub fn prepare(runners: &Path, tmp: &Path) -> Result<PathBuf, String> {
     let got = String::from_utf8_lossy(&got.stdout).split_whitespace().next().unwrap_or("").to_lowercase();
     if got != want {
         let _ = std::fs::remove_file(&tar);
-        return Err(format!("the download does not match its checksum (got {}…, wanted {}…): removed, nothing was installed", &got.chars().take(12).collect::<String>(), &want[..12]));
+        return Err(format!("the download does not match its checksum (got {}…, wanted {}…): removed, nothing was installed", got.chars().take(12).collect::<String>(), &want[..12]));
     }
     eprintln!("neri-game: the checksum matches (it shows the file is whole; the release carries no signature, so it does not show who made it)");
     // unpack beside the final name, then rename: a half-unpacked runner is never taken for a whole one

@@ -171,7 +171,7 @@ pub fn unit_name(raw: &str) -> String {
     let b = raw.as_bytes();
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'\\' && i + 3 < b.len() + 0 && b[i + 1] == b'x' {
+        if b[i] == b'\\' && i + 3 < b.len() && b[i + 1] == b'x' {
             if let Ok(n) = u8::from_str_radix(&raw[i + 2..i + 4], 16) {
                 out.push(n as char);
                 i += 4;
@@ -202,7 +202,7 @@ pub fn probe() -> Probe {
     p.asusctl = gb.asusctl;
     p.gpu_eco_ok = crate::config::Settings::load().game_gpu_eco_ok;
     for b in ["neri-files", "neri-view", "neri-play", "neri-shot", "neri-agents", "neri-greet"] {
-        if let Some(v) = std::process::Command::new(b).arg("--version").output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().split_whitespace().last().unwrap_or("").to_string()) {
+        if let Some(v) = std::process::Command::new(b).arg("--version").output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().last().unwrap_or("").to_string()) {
             if !crate::cmd::same_release(&v, env!("CARGO_PKG_VERSION")) {
                 p.mismatched.push((b.to_string(), v));
             }
@@ -269,7 +269,7 @@ pub fn to_json(findings: &[Finding], at: u64, lang: &str) -> serde_json::Value {
 pub fn cli(args: &[&str]) -> i32 {
     let findings = evaluate(&probe());
     if args.contains(&"--json") {
-        println!("{}", serde_json::to_string_pretty(&to_json(&findings, now_secs(), &crate::i18n::code())).unwrap_or_default());
+        println!("{}", serde_json::to_string_pretty(&to_json(&findings, now_secs(), crate::i18n::code())).unwrap_or_default());
     } else if findings.is_empty() {
         println!("{}", crate::tf!("Всё в порядке: замечаний нет.", "All good: nothing to report.", "Tudo certo: nada a relatar."));
     } else {

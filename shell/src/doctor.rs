@@ -206,7 +206,7 @@ pub fn to_json(sections: &[Sec], problems: u32, at: u64, lang: &str) -> serde_js
 pub fn run_json(y: &Sty) -> i32 {
     let (secs, problems) = gather_rows(y);
     let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    println!("{}", serde_json::to_string_pretty(&to_json(&secs, problems, at, &crate::i18n::code())).unwrap_or_default());
+    println!("{}", serde_json::to_string_pretty(&to_json(&secs, problems, at, crate::i18n::code())).unwrap_or_default());
     i32::from(problems > 0)
 }
 

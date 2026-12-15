@@ -212,7 +212,7 @@ pub fn doctor(y: &Sty) -> i32 {
     }
     // what a game gets for each choice (the launcher sets exactly these): the system's own table when switcheroo-control answers
     let sw = crate::gpu::switcheroo();
-    println!("   {} {}", y.dim(&crate::tf!("на какой карте идёт игра:", "which card a game runs on:", "em que placa o jogo roda:")), y.dim(&if sw.is_some() { "switcheroo-control" } else { "neri" }.to_string()));
+    println!("   {} {}", y.dim(&crate::tf!("на какой карте идёт игра:", "which card a game runs on:", "em que placa o jogo roda:")), y.dim(if sw.is_some() { "switcheroo-control" } else { "neri" }));
     for c in [crate::gpu::Choice::Auto, crate::gpu::Choice::Integrated, crate::gpu::Choice::Discrete] {
         let e = crate::gpu::launch_env(&p.gpu, &gv, c, sw.as_deref());
         let what = match (&e.why, e.vars.is_empty()) {

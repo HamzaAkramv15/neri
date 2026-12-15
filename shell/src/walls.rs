@@ -221,7 +221,7 @@ fn spawn(tiles: Arc<[PathBuf]>, q: Arc<(Mutex<Q>, Condvar)>, send: impl Fn(usize
 fn card_theme(st: &State, acc: Option<u32>) -> neri_px::theme::Theme {
     match acc {
         Some(a) => neri_px::theme::Theme::new(a, st.set.tint, st.set.glass, st.set.lift, st.set.inner, st.set.light),
-        None => st.t.clone(),
+        None => st.t,
     }
 }
 
