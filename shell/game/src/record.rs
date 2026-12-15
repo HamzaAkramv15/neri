@@ -152,7 +152,21 @@ mod tests {
         // a stand-in for the recorder: it notes each signal it gets in a file
         let mark = rt.join("got");
         let script = format!("trap 'echo save >> {m}' USR1; trap 'echo pause >> {m}' USR2; trap 'echo stop >> {m}; exit 0' INT; while :; do sleep 0.05; done", m = mark.display());
-        let mut child = Command::new("sh").args(["-c", &script]).stdin(Stdio::null()).spawn().unwrap();
+        // a shell cannot trap a signal that was ignored when it started, and a test run from a background job or `nohup` inherits SIGINT
+        // as ignored (the stand-in would then never stop and `wait()` below would hang for ever): start it with the default action
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", &script]).stdin(Stdio::null());
+        {
+            use std::os::unix::process::CommandExt;
+            // SAFETY: between fork and exec only signal() is called
+            unsafe {
+                cmd.pre_exec(|| {
+                    libc::signal(libc::SIGINT, libc::SIG_DFL);
+                    Ok(())
+                })
+            };
+        }
+        let mut child = cmd.spawn().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));
         std::fs::write(state_file(&rt), format!("{} gsr-replay /v", child.id())).unwrap();
         send(&rt, Op::Save).unwrap();
