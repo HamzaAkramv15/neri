@@ -1,0 +1,383 @@
+# NEXT_CLAUDE_WORK_PLAN.md
+
+**Neri: complete handoff and work plan for the next Claude Code session**
+Written 2026-12-15 by the Claude session that did the audit. Status of this document: **authoritative for what was found and what to do next; every claim carries its evidence level** (see legend). Update it as work proceeds (rule 11 below).
+
+> Read this whole file before changing anything. Then read `~/neri/CLAUDE.md` (project rules), `~/yami/CLAUDE.md` (kept out of git) and `~/neri/PLAN.md` (the job cards live in `~/neri/phases/`). This file does **not** replace the job cards: it records what the audit found, what the user wants, and the order to do it in. IDs such as `0.15` or `1A.3` are the job-card numbers; `F-xx` are audit findings; `W-xx` wallpaper-picker bugs.
+
+---
+
+## 0. How to read this file
+
+**Evidence levels** (used on every finding):
+- **CONFIRMED**: reproduced by running something this session, or read in the current code with the lines named.
+- **CODE-READ**: read in the code, behaviour deduced, not executed.
+- **REPORTED**: the user (or an older note) reported it; not reproduced this session.
+- **SUSPECTED**: a hypothesis with a stated reason.
+- **DESIGN**: a weakness of the design rather than a defect.
+- **INCOMPLETE**: planned or half-built.
+- **RESOLVED**: fixed and checked this session (commit named).
+
+**Where the evidence lives** (a private folder outside the repository, not to be published):
+`~/The project of a life time/` (START-HERE.md first). Key files there: `AUDIT-FINDINGS.md` (every finding with proof), `VISUAL-QUALITY-AUDIT.md`, `ALPHA-BLUR-SOURCES.md`, `WALLPAPER-PICKER-AUDIT.md`, `NOTIFICATION-TEST.md`, `SECURITY-DESIGN.md`, `CODE-REVIEW.md` + `AUDIT-FILES.tsv`, `FEATURE-REVIEW.md`, `PR-1-REVIEW.md`, `REFERENCE-ANALYSIS.md`, `BRAND-MIX.md`, `DESKTOP-IMPROVEMENT-PLAN.md`, `evidence/` (pictures, lab scripts, the PR patch), `logos/vector/` (new logo as SVG). If that folder is missing, this file is still self-sufficient for the *plan*, but the pictures and numbers quoted here cannot be re-checked without re-running the labs (section 9 explains how).
+
+**Limits of this handoff** (stated so nobody trusts it too far):
+- Earlier conversations (before 2026-12-14) are not available to me; I have only the notes they left: `~/neri/STATE.md`, `~/neri/FOUND.md`, `~/neri/BUG-CAUSES.md`, `~/neri/DESKTOP.md`, `~/neri/phases/*`, `~/neri/audit/*`, and the auto-memory index. Where this file says "previously reported", the source is one of those notes.
+- The audit did **not** read every line of code (610 lines fully, risky parts of about 25 more files, the rest by lint tools). `CODE-REVIEW.md` has the exact coverage and the batches still to do.
+- No test on a second monitor, a weak PC, a real chat app, a screen reader, or a real update/rollback in a VM was done.
+
+---
+
+## 1. Project status and current state (2026-12-15)
+
+### 1.1 What Neri is
+A Rust desktop for the **niri** Wayland compositor: one shell (`neri-shell`, bar, notch/island, dock, launcher, notifications, control panel, settings, lock screen, widgets, wallpaper picker) that draws everything itself on the CPU with its own library `neri-px` (no GUI toolkit; ADR 0002/0003), a small app family (Files, Viewer, Player, Screenshot, Login/greeter, Monitor, Minnow settings), a patched niri (`neri-niri`: 5 niri + 2 smithay patches), an updater with signed tags, and an installer. It is a **fork of Yami** (`Trendorin/yami`, MIT; the upstream author is still active; Neri keeps the attribution). Aim (user, 2026-12-10): "THE Linux desktop: light, any distro, very customisable, fun, beginner friendly, no coding and no AI needed". Platform truth today: **niri 26.04 (neri-niri 26.04-neri.6) on Fedora 45, ASUS laptop (Intel iGPU + RTX 4060, 1920×1080 @ 144 Hz)**; other distros are "expected", not tested by this audit.
+
+### 1.2 Brand decisions made on 2026-12-15 (the user's words are in `~/The project of a life time/DECISIONS.md`)
+- The **jellyfish is gone completely** (not the logo, not a mascot). The new logo is the **geometric ivory wordmark** (`logos/Minimalist Ivory “Neri” Logo on Black.png`; traced SVGs in `logos/vector/`; ivory `#f7eac9`, red `#be2c36`, olive `#909552`, blue `#32667d`). A symbol candidate (the "n" with the red dot) exists but is **not approved**.
+- The look is a **hybrid** (the user's idea): **pixel icons**, **geometric display type for short Latin titles**, **plain sans (Noto Sans) for everything you read**. The old pixel look stays selectable as its own World ("Neri Pixel"); nothing the user likes is deleted.
+- **Still open (the user said "later")**: draw or pick the display font; whether "Neri Pixel" ships as a separate World; whether the hybrid rule applies to every World or only the default. Do not build anything that depends on these three.
+- **Never**: AI features, cloud features, telemetry, an own package manager or distro, X11, a print stack, manga/anime readers.
+
+### 1.3 Repository state at hand-over
+Repository `~/yami` (remote `HamzaAkramv15/neri`), branch `main`, **local commits not pushed**:
+```
+436090b Lint gate that cannot be blind: fail when clippy fails; real baseline 25
+534fa27 Recorder test no longer hangs when SIGINT was inherited as ignored
+6a3c5eb Launcher opacity slider; the shortcut window is the cheat sheet
+0326d0b (origin/main) README art: ...
+```
+- `6a3c5eb` is the user's previously uncommitted work (job 0.22 `windowAlpha`, cheat-sheet rename), reviewed, with three translations shortened (es/fr/pt-BR were cut by `shot --fit`) and 16 golden pictures regenerated after looking at them.
+- `436090b` makes `tools/lint.sh` fail when clippy fails, fixes two clippy errors and applies clippy's safe fixes (52 → 25 warnings). **The baseline is now 25 on purpose**: the old 9 was a partial count (see V/G-03).
+- `tools/check.sh --fast` is **green on `main`** (verified before the commits and on the lint branch: "check: all good").
+- A git worktree `~/yami-work` (branch `audit-fixes`, already merged into `main`) exists and can be removed with `git worktree remove ~/yami-work`.
+- The companion repos (`~/neri-modules/neri-*`, `~/nemo-files`, `~/nemo-greet`, `~/minnow`) were **not modified**; `neri-monitor` and `neri-minnow` do **not build** (G-04).
+- Installed on the live desktop: see section 1.5 (the update was in progress when this was written; the result is recorded there).
+
+### 1.4 Quality gates and tools you can rely on
+| Tool | What it proves | Command |
+|---|---|---|
+| Gate | build without warnings, versions, i18n (EN/RU docs in step, `shot --fit` in 9 languages), widget audit, golden pictures, clippy ratchet + cargo-deny, exposure ratchets, detail audit, size and idle budgets, unit tests, script parsing, niri config validation | `tools/check.sh --fast` (≈10–15 min cold) |
+| Golden pictures | 334 deterministic offscreen pictures; hashes in `tools/golden.txt` | `tools/golden.sh` (`--update` only after looking at the changed pictures in `~/.cache/neri/golden-changed`) |
+| Offscreen render | any surface without a display | `shell/target/release/neri-shell shot [TARGET…] --defaults [--transparent] [--fit --lang xx] [--scale N] -o DIR` |
+| e2e in a nested niri | real shell, real clicks, private bus, throwaway home | `tools/e2e.sh [case…]` (default skips `lock`, which leaves the nested session locked on purpose) |
+| Budgets | binary size and idle PSS, wakeups, CPU | in the gate (`tools/budget.sh`) |
+| Blur/lab harness (new) | real compositor blur, frame bursts, wallpaper and notification tests | `~/The project of a life time/evidence/blur-lab/lab.sh LAB.py OUTDIR` (see section 9) |
+Known traps: **never launch the gate as a background job without resetting SIGINT** (a shell cannot trap an inherited-ignored signal; a recorder test then hangs; fixed in the test by `534fa27`, but other scripts may have the same dependency); `/tmp` is a tmpfs with a per-user quota: put heavy builds in `~/.cache/…`; `tools/e2e.sh` cases `lock` and the others must not be mixed in one run.
+
+### 1.5 The live desktop update (recorded when it ended)
+`./install.sh --update --yes --files --view --play --shot` from `~/yami` (the explicit app flags are mandatory: **without them the updater would remove Files, Viewer, Player and Screenshot**, see C-01). **Status when this was written: the update was STILL RUNNING in the background** (rollback point made, module sources fetched, shell building). Check `~/.cache/neri-audit/logs/desktop-update.log` (look for `exit=`) and `~/.cache/neri/install.log`; confirm with `~/.local/bin/neri-shell --version`, `pgrep -x neri-shell`, and `niri msg version`. If it failed or the desktop misbehaves, the rollback point is the newest folder made by the installer's snapshot step (see `installer/backup.sh`); do not run it again until C-01 is understood. Record the outcome here.
+
+---
+
+## 2. Executive summary of the audit
+
+1. **Strong base.** About 10 MB idle shell (17 MB PSS live), 2 wakeups/s, 0% CPU, budgets as tests, 334 golden pictures, 488 tests, signed updates, a real hardening culture (images, paths, D-Bus senders, hostile input survived).
+2. **The quality gate had blind spots** and the project's own safety claims were not all met: the lint gate never linted the shell (fixed), the update path does not know the apps and would delete them (open), the display Keep/Revert and the "last known good" recovery do not survive a crash (open), the lock can fail silently (open).
+3. **The visual-quality complaint is real and measured.** Blur geometry is correct (0 px leaks for four bar designs; hue-correct), but **readability is not guarded anywhere**: eight different alpha sources, four blur triggers, no floor, dim text roles at 1.7–3.0:1, one alpha knob overwriting each widget style's own alpha. On a bright wallpaper with the user's settings: bar clock 2.4:1, notification body 1.6:1, hints ≈ 2:1 (minimum 4.5).
+4. **Blur arrives about 100 ms before the plate in opening animations** (a ghost rectangle).
+5. **The wallpaper picker has 11 reproduced bugs**, the worst: a broken file can be chosen and the desktop goes dark with no message; EXIF orientation ignored; AVIF/JXL/HEIC/GIF/BMP/TIFF/SVG silently not listed.
+6. **Notifications are a strength**: spec 1.2 with inline reply, proven with real D-Bus and libnotify senders (reply reaches only the sender; replace/close protected; hostile input and a 300-flood survived). Not proven with a real chat app.
+7. **The brand is changing**: the jellyfish is compiled into the binary and drawn in many places; the new wordmark exists as traced SVG.
+8. **Outside contribution waiting**: PR #1 (crisp text on fractional scale, any font) merged locally onto main builds, 336 tests pass; decision: adopt; nothing posted on GitHub.
+9. **Decision on the Unity question** (earlier in the session): continue Neri as the main project; Unity at most as a small side track (upstream Ubuntu Unity is alive; `sage-shell` is a copy of Unity 7.7.1, byte-identical to its parent; X11-only, Nux/Compiz-bound). The user's old Python/GTK3 Unity apps stay Python; they are not part of Neri.
+10. **Credentials were typed into the chat** (a root password and a GitHub token). They are not stored anywhere by the audit. The user should rotate both. Never ask for or store secrets.
+
+---
+
+## 3. Complete record of the audit results
+
+Format for each issue: **What / Where / Now / Expected / Why inadequate / Cause / To investigate / Next Claude should / Proper solution / Test / Affects.** Status uses the evidence legend. IDs are stable; the backlog in section 5 refers to them.
+
+### GROUP C: Critical safety and data issues
+
+**C-01. The updater would delete the user's apps** (CONFIRMED by `install.sh --update --dry-run`, 2026-12-15)
+- *Where:* `installer/` (plan_apps / `drop_app`), `~/.local/state/neri/install.json`, `shell/updates/`, `shell/src/upinstall.rs`.
+- *Now:* the install record lists `components: "core login games look"` only. `./install.sh --update --dry-run --yes` plans "remove neri-shot (not chosen)", "remove neri-files", "remove neri-view", "remove neri-play" although all four are installed and running (`neri-files` is running now). With `--files --view --play --shot` the plan keeps and rebuilds them.
+- *Expected:* an update keeps every installed component, accounts for all of them, and reports each separately (job 0.18).
+- *Why inadequate:* a plain `neri update` or `install.sh --update` can silently uninstall the file manager, image viewer, player and screenshot tool. It also explains why the apps lag (3.4.0 vs shell 3.4.3).
+- *Cause:* CODE-READ/CONFIRMED symptom: the record written by an older installer did not list modules chosen later; `plan_apps` treats "not in the record" as "not chosen". Exact writer of `components` not yet traced.
+- *Investigate:* `installer/apps.sh`, `installer/desktop.sh do_stamp`, `shell/src/upinstall.rs` and `neri update` (`cmd.rs` ~398 takes a snapshot first); who writes `components`; whether first-run setup writes the apps; what a fresh install records.
+- *Next Claude:* (1) before anything else, make the updater **detect installed binaries** (`~/.local/bin/neri-*`) and treat them as chosen; (2) make "remove X (not chosen)" require a yes and show what it removes; (3) record all components at install; (4) add a test: fixture home with apps installed and a record without them → plan keeps them.
+- *Test:* `install.sh --update --dry-run` on this machine shows no `remove`; unit/shell test of the planner; VM update from an older install (job 0.6/0.18).
+- *Affects:* job 0.18, 0.6, 0.13; the live desktop (so **never run a bare `--update`**).
+
+**C-02. The lock can fail silently** (CODE-READ, F-43)
+- *Where:* `shell/src/lock.rs` `lock_now()` lines ≈149–158.
+- *Now:* if `lock_state.lock()` returns `Err` (compositor lacks `ext-session-lock`, or another client holds the lock) the code sets `locked=false`, removes the flag file and returns. No notification.
+- *Expected:* "could not lock: <reason>" and a fallback (`loginctl lock-session`).
+- *Why:* the person walks away believing the screen is locked.
+- *Investigate:* what errors `SessionLockState::lock` can return; test with a second locker (`swaylock` or a second `neri-shell`).
+- *Solution:* toast + notification with the reason, try the fallback, keep the Super+Esc binding working. *Test:* e2e case (nested niri supports `ext-session-lock`; start a second locker first).
+
+**C-03. Display Keep/Revert does not survive a crash** (CODE-READ, F-58/F-59/F-60)
+- *Where:* `shell/src/displays.rs` `disp_apply` (≈488), `disp_revert`, `disp_tick`; `REVERT_S = 15`.
+- *Now:* the previous text and deadline live only in `self.st.disp.revert` (memory). A shell crash/restart/logout during the 15 s leaves the unconfirmed configuration active. Write errors are ignored (`let _ =`). A monitor defined in the user's own `config.kdl` overrides Neri's file, so the panel can count down for a change with no effect.
+- *Expected (plan rule 19, master prompt §16):* "Keep/Revert, countdown, revert by default; recovery even if the shell crashes".
+- *Solution:* write `pending-display-revert` (previous text + deadline) to the state folder **before** applying; at shell start and in `neri-session-watch`, revert if overdue and say so; report write failures and cancel the countdown; detect a user-defined output and warn.
+- *Test:* nested session: apply, kill the shell, restart, expect revert; read-only state folder test. Needs a second output for a full test.
+
+**C-04. "Last known good" is recorded but never applied** (CODE-READ, F-57; job 0.11)
+- *Where:* `shell/src/cfgsnap.rs` (`mark_good`, `restore_in`), `config.rs` `Settings::load` (≈1136–1160), `app.rs` ≈935, `crashlog.rs`.
+- *Now:* snapshots, broken-file-kept-aside, and safe mode (defaults, scripts off, settings file not overwritten) exist and are well tested. **Nothing restores `last-good`**: it needs the CLI `neri config restore last-good`. No on-screen message for a broken file other than the health page.
+- *Solution:* at start: parse failure or three crashes → restore last-good automatically, notify with the reason and the "undo" (the broken file is already kept), write `last-good.json` atomically.
+- *Test:* corrupt `shell.json` in the nested session; crash loop via a deliberately panicking script module.
+
+**C-05. Silent write failures on state files** (CODE-READ/grep, F-44)
+- *Where:* 122 `let _ = std::fs::write|rename|copy|remove_file…` across `shell/src`, notably `cfgsnap.rs:89` (last-good), `upinstall.rs:186,460` (install.json staging), `niri.rs:371`, `dirs.rs`, `displays.rs`.
+- *Solution:* one `write_state(path, text) -> Result` that logs and surfaces a notification once; replace the safety-critical ones first (last-good, update staging, display). *Test:* tmpfs of 1 MB (disk full), read-only folder.
+
+**C-06. Lock has no rate limit** (CODE-READ, F-45). `on_pam` only counts failures. *Solution:* growing delay after 3 failures (1 s … 10 s) with visible message; fail closed if PAM cannot start. *Test:* e2e `lock` (already checks a wrong password clears the field).
+
+**C-07. Scripts and "click" commands run unsandboxed** (CODE-READ, ADR 0009 not built for scripts; F-20)
+- *Where:* `shell/src/plugins.rs` ≈189 (`/bin/sh` as the user), `click.rs` 99 (`Act::Plug(cmd) => App::sh(&cmd)`: the script's own "click" string runs through `sh -c`).
+- *Solution:* see `SECURITY-DESIGN.md` (bubblewrap, permission manifest, click containment). Prototype result: 16 of 20 shipped scripts give identical output sandboxed; 4 need permissions (`net`, `processes`); cost ≈ 6 ms per run. *Test:* hostile-script test (read `~/.ssh`, network, session bus, kill the shell).
+
+**C-08. Smaller security items** (CODE-READ): polkit dialog says "wrong ×N" when the helper cannot be started (F-55, `agents/src/polkit.rs session()`); `getpwuid` is not thread-safe and is called from several threads (F-56, `pam.rs`, `polkit.rs`); 48 `unsafe` blocks lack `// SAFETY:` (F-46; `sys.rs` 8, `camera.rs` 7, `widgets.rs` 5, px 7); notification image array copied in full before a size ceiling (F-47, `dbus.rs image_data`); two `&mut [u32]` over one shm buffer (F-48, `lock.rs draw_lock`, `render.rs`); IPC commands that change state still run while locked (F-49, `ipc.rs`); realtime patch 0003 has no watchdog (F-23); `REPLY.lock().unwrap()` panics on a poisoned mutex (3 sites, `polkit.rs`). *Each is small; see backlog S-xx.*
+
+### GROUP V: Visual quality, blur, glass, frost, transparency (the user's top complaint)
+
+> The user's statements, recorded: "some designs (frost, blur, transparency, glass-like) have poor results; surfaces become muddy or excessively transparent; text and notification messages become extremely difficult to read"; "blur must sample only the background immediately behind its own component"; "some bar modules took their blur from outside the bar" (STATE.md 2026-12-10); and on 2026-12-15: "each thing gets its blur from something: some from panel, some from notch and some from the opacity in Look".
+
+**V-01. Readability failures are measured** (CONFIRMED, F-37)
+- *Where:* every translucent surface; method in `VISUAL-QUALITY-AUDIT.md` part 2 and `evidence/blur-lab/`.
+- *Now (real compositor, nested niri 26.04-neri.6, bright busy wallpaper), text vs plate:* with the user's settings: bar clock **2.4:1**, notification body **1.6:1**, notification header 1.5:1, launcher key hints 2.0:1, cheat footer 1.9:1; with product defaults: notification body 3.9:1, widget glass date 3.5:1, **frost 2.5:1**, hints 1.7–1.9:1; `outline` widgets unreadable by eye. Over a dark wallpaper most pass (bar clock 8.7–12.8:1) but hints stay 2.4:1.
+- *Expected:* every text ≥ 4.5:1 (3:1 for large text and icons) on any wallpaper, with blur on or off.
+- *Causes (all in code):* (1) no alpha floor: popup/notch/widget alpha clamp 0.2 (`config.rs` 1248–1308), master `glass` clamp 0.15 (1217), bar alpha no floor; (2) `text_dim #8c8282` and `text_faint #5c5252` (dark theme, `px/src/theme.rs` ≈177) are about 5:1 and 2.4:1 on the panel and are only lifted in High contrast (`lift_to`, ≈285); (3) `widgetAlpha` replaces every style's own alpha (`widgetpanel.rs base_recipe`: `a(default)`), so `solid`/`pixel` become translucent and styles converge; (4) `frost` is thinner than `glass` (fill `surface` at 0.62 vs `bg` at 0.72) and lighter; (5) `outline` fill is `bg` at 0.26; (6) blur strength 2 = niri `passes 2, offset 2`, stripes remain faintly visible; (7) the shell never uses what it knows about the wallpaper behind a plate.
+- *Investigate further:* real photographic wallpapers (the lab used synthetic stripes); light themes; custom themes in `~/.config/neri/themes/`; `High contrast` World (only theme with a contrast test, `bundle.rs` ≈687); text on widgets without plates (`widget_contrast`, `app.rs` ≈443, `input.rs` ≈420).
+- *Proper solution:* the **surface contract** and then the **material system** (V-03). *Test:* job 0.23: the lab as a gate step.
+
+**V-02. Blur geometry (the "blur from outside the component" report)** (REPORTED, NOT REPRODUCED for static scenes; F-36)
+- *What was tested:* four of the user's bar designs (`bella`, `my-bar`, `panel-with-a-notch`, `the-separate-one`) over a striped wallpaper with blur on vs off: **0 pixels changed outside the bar's own drawing**; gradient wallpaper: hue error under 4° between blurred plate and wallpaper at the same x.
+- *How blur works (read):* the shell draws on the CPU and sends rectangles with `fx.set_blur_region` (`render.rs` ≈193–249); rectangles come from `Canvas::blur_rect` (`px/src/gfx.rs` ≈629) which `pxbox` calls **only when the box has a shadow and a translucent fill** (`gfx.rs` 741–742); the strip bar, header, bar ears and notch call it explicitly (`bar.rs` 215, 354, 559, 739, 1501); widgets call their own (`widgetpanel.rs`). niri does the blur; `xray` (user: `blurXray false`) decides whether windows behind are sampled.
+- *Not yet tested (the likely places for the report):* motion (module added, tasks list growing, notch opening/closing), a second monitor, hover on the notch, fractional scale, RTL mirror, a module box with a translucent fill and `shadow == 0` (registers no blur), stale region when the frame hash does not change (`render.rs` ≈211: `hash == s.drawn && blur == s.blur_set`), pixel-stair corner rounding vs smooth shapes.
+- *Next Claude should:* extend the lab with each of those; compare blur-changed pixels with the surface rectangle per frame; if a leak appears, record the exact configuration. Do **not** change blur code before reproducing.
+
+**V-03. Transparency and blur have no single source** (CONFIRMED by reading all surfaces; F-51, `ALPHA-BLUR-SOURCES.md`)
+- *Now:* eight alpha sources (theme `glass` and `glass+0.08`; `barAlpha`; `popupAlpha`; `barNotchAlpha`; `widgetAlpha`; new `windowAlpha`; style recipes 0.26–1.0; hidden constants such as `bar.max(0.6)` in `plate_alpha`, dock `0.97/0.55/0.7`); four blur triggers (implicit via shadow in `pxbox`; explicit `blur_rect`; widget recipes; compositor window rules for terminals and Neri Monitor); five switches (`blurShell`, `blurTerm`, `barNotchBlur`, `lite`, `blurXray`) and **one global blur strength** (niri allows `passes/offset` only globally; per surface only `blur`, `xray`, `noise`, `saturation`). Notifications follow `popupAlpha`, cheat sheet follows theme glass, launcher/power follow `windowAlpha`. Settings previews suppress blur (`widgetpanel::set_preview`).
+- *Expected:* a surface declares its material and class; one function decides alpha (with a readability floor) and requests blur explicitly for exactly its rectangle.
+- *Solution:* job 0.26: materials (glass, frost, solid, scrim) per World; surface classes (chrome, popup, window, widget, lock); `surface()` draw call; four user controls; old keys migrated with a note. *Test:* the lab (readability + 0 px outside).
+- *Quick wins:* give cheat sheet/settings/reply the same `windowAlpha`; notifications their own density with floor ≥ 0.8; lift hint colours; bar alpha floor 0.45 with a warning.
+
+**V-04. Blur ghost in opening animations** (CONFIRMED, F-52)
+- *Now:* `render.rs` ≈193 drops the blur list while `k < 0.35` and then sends the **full** rectangle while the plate is still revealed by `dissolve_as(k, …)`. Frame bursts (`evidence/blur-lab/9-…`, `10-…`): launcher frame at ≈0.11 s is a fully blurred box with the panel ≈20% drawn; a notification card first appears as a blurred rectangle with no card.
+- *History:* the code comment says "blur from the first third; before it waited for the end and popped in (#18)". So both directions were tried.
+- *Solution options:* start blur when the plate is ≥ 60% drawn; reveal the blur region in the same mask steps; or fade by tinting. *Test:* the frame-burst lab with a pixel check that no frame has blur without ≥ X% plate. *Not yet captured:* closing animations, notch opening (needs a `t:hover` test command, F-53).
+
+**V-05. Second monitor blur** (UNVERIFIED, F-54): no virtual output in niri 26.04, `sway` not installed, one display. By reading: surfaces collect their own rectangles in logical coordinates (correct for fractional scale), per output. Manual protocol in `VISUAL-QUALITY-AUDIT.md` §3.3. *Investigate with hardware or install `sway` and run `tools/smoke.sh` with two headless outputs.*
+
+**V-06. Other visual findings** (CODE-READ/CONFIRMED): unplated widgets show wallpaper detail through digits ("1:18" struck through in the lab); quick-settings tiles are icon-only (no labels); the Settings header shows the design version "Neri 0.1.0" while the package is 3.4.3 (`brand.rs`, intended but confusing); the default window open/close animation is a pixel Bayer dissolve shader (`config/niri/base.kdl` ≈85–120) that belongs to the pixel look; the 2 px **red** active border `#c4161c`; the jellyfish drawn on lock, welcome, About, Updates page, fixtures and README art (list in `BRAND-MIX.md`); an animated mark wakes the shell every 125 ms while visible (`st.jelly`, `tick.rs`).
+
+**V-07. Not-a-bug, recorded so nobody chases it:** a `grim` capture of a notification hidden from capture shows a black box **only on stock niri** (`curtain.rs kdl()` writes `block-out-from` when the fork is not detected; the live rules use `hide-from`). RESOLVED as explanation.
+
+### GROUP N: Notifications (strength, with gaps)
+**N-01.** Replies and actions: RESOLVED as "works with D-Bus and libnotify senders" (`NOTIFICATION-TEST.md`; 8 tests T1–T8 all pass; T9 explained). **Not proven with a real chat app** (Discord installed but not started because it would log into the account; Telegram Desktop not installed).
+**N-02 gaps (CODE-READ/CONFIRMED):** Enter on an empty reply does nothing and says nothing (`reply.rs reply_send`); an app that advertises `inline-reply` as an ordinary action gets no `ActionInvoked`; capabilities `action-icons`, `body-hyperlinks`, `body-images`, `sound` not offered (decide on purpose); a cancelled reply loses its text (no draft); no snooze or per-app rules beyond mute (job 1A.3); body/header text contrast (V-01).
+**N-03. Job 0.1 (notification vanishes with the notch embedded)** CODE-READ: `bar.rs` ≈803–860: while `island::shows(st)` the centre row is skipped (847) and the island is not drawn when the notch is embedded and dynamic (856), so nothing draws the message. The user's island is off, so they may never see it. *Not yet shown by a picture.* Fix: draw the message in the notch; e2e per bar design.
+
+### GROUP W: Wallpaper picker (11 reproduced problems; `WALLPAPER-PICKER-AUDIT.md`)
+Method: nested session, 61 awkward files, 620-image folder, big images, EXIF files; scripts `evidence/wallpaper/lab8–11.py`.
+| ID | Problem | Status | Cause |
+|---|---|---|---|
+| W-1 | A corrupt/zero-byte/fake image is listed as an empty card, can be chosen, is saved in `wallpaper`, and the desktop goes near-black with **no message**; persists after restart | CONFIRMED | `walls.rs list()` checks only the extension (`wall::decodable`); `walls_choose → walls_set → wall.rs set_wall()` stores any string; loader has no fallback |
+| W-2 | EXIF orientation ignored (phone photos sideways) | CONFIRMED | no `orientation|exif` anywhere in `wall.rs`, `walls.rs`, `px/src/icons.rs` |
+| W-3 | GIF, BMP, TIFF, AVIF, HEIC, JXL, SVG not listed; no "N skipped" | CONFIRMED | `wall.rs IMAGES = [png,jpg,jpeg,webp]` |
+| W-4 | Images > 8192 px a side refused, thumbnails > 40 MP skipped: empty card forever | CONFIRMED | `icons::decode` limits 8192; `icons::thumb` 40 MP |
+| W-5 | First thumbnails of 8K PNG / 48 MP JPEG take > 1.5 s with only a dark placeholder | CONFIRMED | one `walls` thread, full decode |
+| W-6 | 620 images show "1 / 501 +120" unexplained | CONFIRMED | `MAX = 500`; header prints `+N` |
+| W-7 | Chosen target (desk/login/both) forgotten after closing | CODE-READ | `walls_free()` resets `Walls` |
+| W-8 | No feedback after choosing (what was set, what failed) | CONFIRMED | design gap |
+| W-9 | 1×1 or 64×64 images accepted and stretched | CONFIRMED | no minimum size check |
+| W-10 | A file deleted after choosing makes the wallpaper black on next load | SUSPECTED (same cause as W-1) | no fallback |
+| W-11 | Portrait/ultrawide are cover-cropped; the picker does not show the crop | CONFIRMED | only "fill" mode in the picker |
+Works well (keep): 4K–24 MP and 8K JPEG, WebP, animated WebP, 620 images listed instantly, rapid clicking, odd file names, symlinks; memory 23 MB → 41 MB peak → 23 MB.
+
+### GROUP G: Gate, build, repository
+**G-01 (RESOLVED, `6a3c5eb`).** The gate was red: text too long in es/fr/pt-BR (`settings-color`), and `tools/golden.txt` held hashes of a different build for 12 pictures; both fixed, 16 pictures that really change regenerated after looking.
+**G-02 (RESOLVED, `534fa27`).** `game/src/record.rs` test hung forever when SIGINT was inherited as ignored (background/nohup launch).
+**G-03 (RESOLVED, `436090b`).** The lint gate was blind: `cargo clippy --workspace` errored in `px/src/ui.rs:546` (`40.min(r.h.max(40))`) so the shell crate was never linted; `lint.sh` counted only warnings. Now fails on clippy errors; second error in `plugins.rs:254` fixed; baseline 25 (real count after safe auto-fixes). *Remaining:* 25 warnings (11× too many arguments, `type_complexity`, `manual_checked_div`, loop index) to fix by hand; lower the baseline as they go.
+**G-04 (CONFIRMED).** `neri-monitor` and `neri-minnow` do not build: they pin `neri-px` tags `px-v3.2.2` / `px-v3.3.0`, at which the package was still called `nemo-px` (`git show px-v3.2.2:shell/px/Cargo.toml`); `neri-px` first appears at `px-v3.3.1`. Fix: bump to `px-v3.3.1`, check API drift, run tests (Monitor has 190 tests, Minnow settings 0). Also `modules.lock` pins view/play at 3.4.0 vs shell 3.4.3: intended or drift? (job 0.18).
+**G-05 (CONFIRMED).** `tools/e2e.sh island` fails 2 of 6 checks **when run alone** (passes inside the full suite): test isolation, not a shell bug (F-30). Fix the case to set its own starting state.
+**G-06 (CONFIRMED).** Shellcheck (installed to `~/.local/bin/shellcheck`, v0.12.0) reports 72 warnings in `install.sh`, `installer/*.sh`, `tools/*.sh` (56 are SC2034 "unused", many false positives from sourced modules; 6 SC2046, 6 SC2010 `ls|grep`, 3 SC2155…). Not triaged.
+**G-07 (CONFIRMED).** Documentation parity: `CONTRIBUTING.md` has no Russian version; `GAMES`, `handbook`, `GLOSSARY`, `QUALITY`, `VALIDATION`, `INSPIRATION`, `HEALTH-JSON` and the ADRs are English only (plan rule 11).
+**G-08 (CONFIRMED).** GitHub: repository description still "Nemo: a pixel-art desktop for niri…"; topics include `pixel-art`; outside PR #1 unanswered since 2026-12-04; **do not change anything outward-facing without the user's yes**.
+
+### GROUP B: Functional bugs and gaps carried from earlier notes (state must be re-verified)
+| ID | Item | Source | Status | Note |
+|---|---|---|---|---|
+| B-01 | Night Light "reset page" also resets Do Not Disturb and the caffeine timer | BUG-CAUSES R0.2; job 0.2 | CONFIRMED in code | `config.rs` ≈668 `"comfort"` list holds `caffeineMinutes, caffeineAuto, personality, dnd` |
+| B-02 | Searching "caffeine"/"do not disturb" lands on Night Light | R0.3; job 0.2 | CONFIRMED | `setindex_data.rs` 12, 153, 159–161 file them under `comfort`; the launcher picture `?caffeine` shows "settings → night light" first |
+| B-03 | Updates page says "everything is up to date" over a failed check | R0.4; job 0.3 | CONFIRMED in code | `updpage.rs` ≈221–228 `total == 0` → "всё обновлено" |
+| B-04 | Message pill at the far right in the notch design | R0.8; job 0.4a | REPORTED | not traced |
+| B-05 | Free-hand "move modules on the bar" stays on after leaving | job 0.4b | REPORTED; e2e `barfree` passes today | re-test with the real flow (Done, Esc, outside click, closing settings, restart) |
+| B-06 | Games page shows a terminal command (asusctl) instead of a button; other pages may too | job 0.4c/d | REPORTED | grep strings for `sudo`, `dnf`, `asusctl`, `flatpak `, `--` |
+| B-07 | Companion apps remain on old versions after an update | STATE.md; job 0.18 | CONFIRMED (C-01) | |
+| B-08 | A system update ended `dnf exited 127` (2026-12-09) | `~/.local/state/neri/fedora-update.log` | CONFIRMED log; cause not found | 2026-12-08 run was postponed ("on battery", "no snapshot to roll back to") |
+| B-09 | LibreOffice presentations scroll far too fast with mouse and touchpad | user, STATE.md | REPORTED; not investigated | niri window rules accept `scroll-factor` (`niri-config/src/window_rule.rs:78`); device `scroll-factor` too; the generated `input.kdl` sets none; root cause (does Impress step a slide per wheel event?) unknown |
+| B-10 | Inactive windows are faded to 0.97 for every app incl. video, games, screen share | `config/niri/base.kdl` ≈165 | CONFIRMED | master prompt forbids fading video/games/fullscreen/share without a controllable exception |
+| B-11 | Old-name programs remain: `~/.local/bin/nemo`, `nemo-minnow`, `nemo-monitor`, `nemo-monitor-px` | | CONFIRMED | job 0.13 (needs the user's yes and a logout for the session part) |
+| B-12 | Screenshot window mode; games not starting; duplicate clock in some bars; Arabic first setup; script widgets not redrawing | master prompt job 0.20 "old reports" | REPORTED, **not re-verified by the audit** | recheck each; the e2e `designs` and others pass today |
+| B-13 | File dialogs, downloads, show-in-folder, screen-share picker in GTK/Qt/Firefox/office/Flatpak apps with old `nemo` markers | job 0.17 | REPORTED; user said the portal config "works (perfect)" after a manual fix | the updater fix for everyone is not done (`~/.config/xdg-desktop-portal/niri-portals.conf`) |
+| B-14 | Neri Monitor does not build | job 0.12 | CONFIRMED (G-04) | |
+| B-15 | Hold-Super shows the cheat sheet (job 0.16); currently a `keyd` rule sends Super+F1 on a quick tap (STATE.md: `/etc/keyd/default.conf`, must ignore `0000:0000` and `0000:0006` or the Armoury Crate button breaks) | job 0.16 | INCOMPLETE | built-in replacement without an external tool is not built |
+| B-16 | KDE Akonadi and calendar services run in the background (≈20 agents, ≈330 MB per STATE.md) | STATE.md | CONFIRMED present; memory not re-measured | ask before changing |
+| B-17 | Battery `cycle_count` reads `0` in sysfs: must display "Not available" | probe | CONFIRMED | job 1B.13; also battery health ≈81% (73.2 of 90.0 Wh) |
+| B-18 | `supergfxd` inactive, `supergfxctl` absent; only `asusd` and `power-profiles-daemon` run; NVIDIA idle 2.4 W, power limit N/A | probes | CONFIRMED | graphics-mode control must hide itself with a reason |
+| B-19 | Settings: 29 tabs (target 11); mouse page has pointer speed but no scroll speed; dim description text | `settings.rs` | CONFIRMED | job 1A.1, 0.14 |
+| B-20 | First setup has 16 steps (target 4) and shows the jellyfish; asks beginners about niri/modules/services | welcome pictures | CONFIRMED | job 2.1 |
+| B-21 | Text engine: `ab_glyph` + `unicode-bidi` + hand-made Arabic table; no shaping for Indic/Thai/etc., no vertical writing; `icons::decode` caps 8192 px | `px/Cargo.toml`, `px/src/rtl.rs` | CONFIRMED | job 1B.9; PR #1 touches fonts/scale |
+| B-22 | Binary size headroom 1% (14.5 of 14.7 MiB); ADR 0001 asks 5% | gate output | CONFIRMED | any feature must pay for itself; do not raise the limit to pass |
+| B-23 | Notch opening, closing animations, hover: no test; test driver has no `t:hover` | F-53 | CONFIRMED gap | |
+| B-24 | The `personality` setting ("рыбка Neri", fish/character) exists | `config.rs 302`, `setindex_data.rs 155` | CONFIRMED | remove or rename with the brand change (jellyfish gone) |
+
+### GROUP D: Design weaknesses (not defects)
+- D-01 One notch/island overlap (two components, one top-centre slot); `bar.rs` is 2,327 lines holding every shape.
+- D-02 The pixel look is "a property of the code" (ADR 0002), not of a theme file: the new brand (smooth geometric titles, tiles) is a library change.
+- D-03 Many independent bar knobs for the same idea (shape, panel style, alpha, notch plate/alpha/colour).
+- D-04 Worlds exist only as `bundle.rs` theme files (2 built in: Neri, High contrast); there is no per-World recipe for materials.
+- D-05 The compositor patch 0003 (SCHED_RR) is a risk without a watchdog; patches 0002/0004/0005 are Neri-specific.
+- D-06 Single maintainer; outside PR unanswered; fork of an active upstream (merge procedure not documented).
+- D-07 Scripts and add-ons will need the sandbox before Widget Studio/Add-ons (phase 4).
+
+### GROUP P: Performance and cost facts (measured)
+Idle fixtures: 9.4–10.1 MB PSS, 2 wakeups/s, 0% CPU, 19 threads. Live shell (13 h uptime): 17 MB PSS / 27 MB RSS, 22 threads; `neri-agents` 1.8 MB PSS; niri 161 MB PSS. Picker walking 11 big files: 23 → 41 → 23 MB. Whole-desktop idle table, 24-hour soak and the weak-PC proof are **not done**.
+
+---
+
+## 4. What the next Claude must investigate independently (do not trust this audit blindly)
+
+Each item: **inspect → where → why → look for → evidence → success.**
+| # | Inspect | Where | Why / what to look for | Evidence to collect | Success |
+|---|---|---|---|---|---|
+| I-1 | The updater's component model (C-01) | `installer/apps.sh`, `desktop.sh do_stamp`, `shell/src/upinstall.rs`, `shell/updates/`, `cmd.rs` ≈398 | who writes `components`; why apps are missing; does `neri update` (not only `install.sh --update`) plan removals | dry-run output before/after on a fixture home | a plan that never removes installed apps without a yes |
+| I-2 | Blur "from outside the component" (V-02) | `px/src/gfx.rs` `pxbox`/`blur_rect`, `bar.rs` module drawing, `render.rs` 186–262, lab `evidence/blur-lab` | the user's report did not reproduce statically: test motion (module added, tasks growing, notch open/close), hover, RTL mirror, fractional scale, `shadow==0` boxes, stale `blur_set` with unchanged hash | per-frame pixel masks of blur-changed vs surface rect | either a reproduced leak with the exact settings, or a documented negative over those cases |
+| I-3 | Notch opening/closing and hover | `bar.rs` notch (≈469–620), `testdrive.rs` (add `t:hover`) | no test exists; opening is where blur/plate desync shows | frame bursts at 25 fps | frames with blur but no plate are counted and fixed (V-04) |
+| I-4 | Second output | hardware (HDMI) or `sway` headless with two outputs (`tools/smoke.sh`), niri output config | untested by design; check scale mixing, bar per output, wallpaper per output, lock surfaces, popups on the focused output | pictures + zones per output | protocol in `VISUAL-QUALITY-AUDIT.md` §3.3 passes |
+| I-5 | Real wallpapers and light themes for readability | `evidence/blur-lab/lab.sh` with photos (the user's `~/Pictures`), `config/themes`, `~/.config/neri/themes` | lab used synthetic stripes and a dark theme | contrast tables per surface/world | numbers reproduced on photos; light theme covered |
+| I-6 | Last-good/safe-mode flow end to end (C-04) | `config.rs` 1136–1160, `cfgsnap.rs`, `crashlog.rs`, `app.rs` 935 | what exactly happens on parse failure, partial fields (`Settings::lenient`), crash loop | nested run with corrupt file / panicking script | automatic restore with explanation, tested |
+| I-7 | Update, rollback and `dnf 127` (F-08/B-08) | `shell/src/update.rs`, `upinstall.rs`, `sysupd.rs`, `neri-fedora-update`, `~/.local/state/neri/fedora-update.log`, `tools/vm.sh` | never run in a VM this session; exit 127 = command not found: PATH in a timer? | VM run from an old install, log of the failing call | update + automatic rollback proven in a VM |
+| I-8 | Display recovery (C-03) | `displays.rs`, `niricfg.rs`, `neri-session-watch`, a real second monitor | revert state in memory only | kill-during-countdown test, unplug test | no path leaves an unconfirmed config active |
+| I-9 | Remaining code batches | `CODE-REVIEW.md` batches 3–8; `AUDIT-FILES.tsv` | only 610 lines read fully | update the TSV `review` column | Tier 1 (≈6k lines of security/recovery/untrusted data) all `read-fully` |
+| I-10 | LibreOffice scroll speed (B-09) | niri `input.kdl` / window rules, `px/src/wheel.rs`, LibreOffice Impress behaviour | root cause unknown | event counts per notch, with and without `scroll-factor` | per-app factor shipped and the cause written |
+| I-11 | Real chat-app notification replies (N-01) | a throwaway Telegram/Matrix/Discord account | only synthetic senders tested | recording of the reply reaching the app | confirmed or capability gaps listed |
+| I-12 | PR #1 diff in full (`PR-1-REVIEW.md`, patch in `evidence/pr1/`) | `px/src/gfx.rs` +407, `fonttab.rs`, settings | only description/file list/tests read | golden at scale 1 identical; budgets at scale 1 and 1.5; e2e | safe to merge with authorship kept |
+| I-13 | Weak-PC and 24-hour behaviour | `tools/soak.sh`, `tools/budget.sh`, a 4 GB machine/VM | never measured | idle table, memory growth over 24 h | budgets hold |
+| I-14 | Things not yet looked at | `neri-greet` fallback login, `neri-agents` automount/screencast (6 unwraps), games layer, minnow firmware, Orca on the settings window, all themes in `~/.config/neri/themes`, installers on other distros (`distros.yml`) | coverage gaps in `AUDIT-TRACKER.md` | tracker rows | no component left at "not started" |
+
+## 5. Backlog (bug fixing and technical improvement)
+
+Priority: **Critical** (data/safety) · **High** · **Medium** · **Low**. "Cause" = confirmed (C) or unknown (U). Dependencies use these IDs. Acceptance and tests are in the cited section of the audit record above and in the job card.
+| ID | Issue | Location | Pri | Cause | Dependencies |
+|---|---|---|---|---|---|
+| K-01 | Updater removes installed apps (C-01) | installer, `upinstall.rs` | Critical | C (symptom), writer U | none (do first) |
+| K-02 | Lock fails silently (C-02) | `lock.rs` | Critical | C | none |
+| K-03 | Display revert not crash-proof; write errors ignored (C-03) | `displays.rs` | Critical | C | K-05 |
+| K-04 | Auto-restore last-good + explain (C-04) | `config.rs`, `cfgsnap.rs` | Critical | C | K-05 |
+| K-05 | `write_state()` helper replacing 122 silent writes, safety-critical first (C-05) | `shell/src/*` | High | C | none |
+| K-06 | Lint: 25 warnings to zero; keep baseline falling (G-03) | workspace | Medium | C | none |
+| K-07 | Monitor/Minnow build (G-04) | their `Cargo.toml` | High | C | none |
+| K-08 | Notch message vanishes (N-03, job 0.1) | `bar.rs` 803–860 | High | C (read) | picture first |
+| K-09 | Reset scope + search index (B-01, B-02, job 0.2) | `config.rs` ≈668, `setindex_data.rs`, `settings.rs` | Medium | C | none |
+| K-10 | Updates headline truth (B-03, job 0.3) | `updpage.rs` | High | C | none |
+| K-11 | Wallpaper honesty: validate, fallback, notify, EXIF, skipped-format count, "+N" (W-1,2,3,6,8) | `wall.rs`, `walls.rs`, `px/icons.rs` | High | C | none |
+| K-12 | Readability test (job 0.23) + text role floors + alpha floors (V-01) | `px/theme.rs`, `config.rs`, lab | High | C | K-06 helpful |
+| K-13 | Material system (job 0.26, V-03) | `bar.rs`, `widgetpanel.rs`, `gfx.rs`, `ui.rs`, `config.rs` | High | C | K-12 |
+| K-14 | Blur ghost in opening (V-04) | `render.rs` ≈193 | Medium | C | K-13 or before |
+| K-15 | Per-app scroll speed (B-09, job 0.14) | niri rules writer (`config.rs fx_kdl`), Settings mouse page | Medium | U | I-10 |
+| K-16 | Inactive-window fade exceptions (B-10) | `config/niri/base.kdl`, `rules.kdl` writer | Medium | C | none |
+| K-17 | Script sandbox + click containment (C-07) | `plugins.rs`, `click.rs` | High | C | `SECURITY-DESIGN.md` |
+| K-18 | Lock rate limit; polkit honesty; `getpwuid_r`; SAFETY comments; image ceiling; aliasing; IPC-while-locked; RT watchdog (C-06, C-08) | listed there | Medium | C | none |
+| K-19 | Adopt PR #1 (I-12) | `px/gfx.rs`, `fonttab.rs` | Medium | n/a | K-06 |
+| K-20 | e2e `island` isolation (G-05) | `tools/e2e_cases.py case_island` | Low | C | none |
+| K-21 | shellcheck triage (G-06) | scripts | Low | C | none |
+| K-22 | Legacy `nemo*` names and GitHub description (B-11, G-08) | `~/.local/bin`, repo settings | Low | C | the user's yes |
+| K-23 | Portal/file-dialog updater fix for everyone (B-13) | `config/portal`, updater | Medium | U | I-7 |
+| K-24 | Hold-Super cheat sheet built in (B-15, job 0.16) | `keys.rs`, niri binds | Medium | n/a | none |
+| K-25 | Re-verify the old reports (B-12) | per report | Medium | U | none |
+| K-26 | Battery "Not available" and hardware controls honesty (B-17, B-18) | `power.rs`, `hw`, `gpu` | Low | C | none |
+| K-27 | Settings 29→11 pages (B-19, job 1A.1) | `settings*.rs` | High (v1) | n/a | K-13 |
+| K-28 | First setup 16→4 steps (B-20, job 2.1) | `welcome*.rs`, `wiz*.rs` | High (v1) | n/a | K-27 |
+| K-29 | Text shaping engine (B-21, job 1B.9) | `px` | Medium | n/a | K-19 |
+| K-30 | Docs RU parity, ADR translations (G-07) | `docs/` | Low | C | none |
+Each K-item must be split into subtasks when started (one logical change per commit), with test and picture named in the commit message.
+
+## 6. Requested features and improvements
+
+**A. Explicitly requested by the user** (sources: master prompt of 2026-12-14/15, `~/neri/PLAN.md`, conversation)
+- **Worlds**: complete data-based appearances (palette, type, icons, bar, notch, dock, widgets, popups, notifications, wallpaper, lock); first three: *Neri* (hybrid), *Newspaper*, *Japanese*; preview, apply, undo, save, export, import as one file; never executable. Jobs 3.1–3.3, 3.9.
+- **One notch** (island + notch merged): calm closed state with time + one live event (priority: call > recording > timer > message > charging > download > music > time), thin line when maximized, fullscreen option; open pages Now, Calendar, Notifications, Controls, Shelf (+ optional Timers, Notes, Clipboard, System). Job 1A.2.
+- **Real notification replies** and actions, history, grouping, snooze, per-app mute, game quiet, DND. Job 1A.3 (reply path exists and is proven with synthetic senders).
+- **Beginner-first Settings**, 11 pages (Appearance, Bar & Dock, Widgets, Windows, Notifications, Network, Sound, Screen & Power, Keyboard & Mouse, My PC, System); search, favourites, recent changes, import/export, reset/undo. Job 1A.1.
+- **Four-step first setup** (language, look, wallpaper, done) tested with a real beginner. Job 2.1, 2.17.
+- **Appearance → Details** (opacity, dim, blur, shadows, corners, gaps, animation speed, hover delay) with live preview, undo, defaults; **separate opacity for launcher, cheat sheet, power menu** (job 0.22: one shared slider exists now). 
+- **Cheat sheet**: hold Super to show, release to hide, without an external tool (job 0.16).
+- **Independent pointer and scroll speed, per-app scroll** (job 0.14; LibreOffice).
+- **Display changes with preview, Keep/Revert, 15 s, revert by default.** Rule 19.
+- **Hardware control for the ASUS laptop** (profiles, charge limit, fans, graphics, lights) only where real, "Not available" otherwise. Jobs 1B.12–1B.19.
+- **Quick Preview (Space)**, Files, Viewer (AVIF/HEIC/JXL/TIFF/SVG), Player, Screenshot/recording, Login, Minnow, Monitor rebuild. Jobs 1B.2–1B.8, 5.2.
+- **Widget Studio, Bar and World Studio, Customize this (right-click), Rules, Share, Add-ons with permissions, Time travel, Undo anything, Why?, Try before apply.** Phases 3–4.
+- **Update system that cannot leave you without a desktop** (verify, keep three older versions, automatic rollback, one updates page). Jobs 0.6, 0.18.
+- **Weak-PC target** (4 GB, 10-year-old CPU): whole desktop idle < 500 MB (target, unverified). Jobs 0.7, 2.16, 5.7.
+- **Brand**: new logo, hybrid look (pixel icons, geometric titles, plain sans), colour tokens, icon tiles, wallpapers, widget family. `BRAND-MIX.md`, group B jobs.
+- **Keep**: the old Reef widget look (user prefers it to the rewrite); the pixel look as a selectable World; every look the user likes.
+- **Work rules the user set**: no AI, no cloud, no telemetry; English and Russian docs; support Arabic/RTL; nothing pops up unasked; missing readings say "Not available"; one new app at a time; printing stays with existing Linux tools.
+**B. Previously discussed and agreed (this audit)**: material system (0.26); readability test (0.23); wallpaper picker honesty (0.25); script sandbox and Privacy page; adopt PR #1; honest lint gate; labelled quick-settings tiles; remove the 8 Hz mark animation with the new logo; rename the "character" setting; installer must detect installed apps; display revert persistence; last-good auto restore.
+**C. Design/UX improvements**: unify surface transparency and blur by class; text role floors; blur reveal in step with the plate; tooltips and labels on icon-only controls; empty/error states with next step; "+N" style hidden counts explained; settings text contrast; consistent window open/close motion per World.
+**D. Claude's suggestions (not requests)**: a readability meter in Appearance; a safe-mode recovery screen at login with "restore last good"; a Wallpaper-folder health line ("12 files skipped: why"); a `t:hover` and two-output test; notification drafts; a one-page support-matrix table (tested/experimental/unsupported distros); `shellcheck` in the gate; mark each file `read-fully` in `AUDIT-FILES.tsv` as it is reviewed.
+For every feature the intended behaviour, components and acceptance criteria are in the job cards (`~/neri/phases/PHASE-*.md`: Today / Where / Build / Edges / Test / Done when / Needs). Read the card before building; correct the card if the code disagrees.
+
+## 7. How to implement (project rules)
+1. **Architecture:** shell and apps draw with `neri-px` on the CPU (ADR 0002/0003); blur and shadows come from the compositor; niri stays the compositor and `neri-niri` stays small (≤ ~1,000 patch lines; consider upstreaming). Do not migrate to QML/GTK, rewrite the renderer, or add a GUI toolkit.
+2. **Integrate, do not isolate:** new surfaces use the shared `surface()`/material path once 0.26 exists; until then use `ui.frame`/`follow_plate`/`window_plate` consistently and never add a new alpha setting without a floor.
+3. **Settings:** new keys go through `defaults.json`, `config.rs` (page keys, clamp, sanitize), `prefs.rs`, search index, EN+RU docs and changelog, migration of old keys. One thing lives in one place with one name.
+4. **Text:** Russian source strings are translated at draw time (`tf!`, `i18n.rs PAIRS`); every new string in all 9 languages; run `shot --fit` per language.
+5. **Colours/sizes:** from the theme; new hardcoded values need a reason in `tools/exposure-allow.txt`.
+6. **Blur/transparency:** blur only for the surface's own rectangle; never raise alpha/blur "until it looks good"; contrast ≥ 4.5:1 text, 3:1 icons on bright, dark and busy wallpapers, blur on and off; fallbacks are opaque-enough plates, never transparent text on an uncontrolled background.
+7. **Motion:** Full/Calm/Off profiles; effects measurable; blur must not appear before its plate; never fade video, games, fullscreen or screen share without a controllable exception.
+8. **Errors:** nothing fails silently; every error says what, why and what to do; no raw codes; use `write_state()` for state files.
+9. **Security:** untrusted data (notifications, images, themes, scripts, network) is size-capped and parsed defensively; spawns use argv, not `sh -c`, except the explicit user-script path; no secrets in files/logs/commits.
+10. **Performance:** budgets are tests (size 14.7 MiB limit with 1% headroom; idle PSS ≤ 11–12.5 MB; 2 wakeups/s); report cost with every change.
+11. **Accessibility:** keyboard path, AT-SPI name/role/state, reduce-motion, RTL, high contrast.
+12. **Tests:** unit test for each rule, golden picture for each state (look at it), e2e in the nested session for anything with a window, budget run; `tools/check.sh --fast` green before every commit.
+13. **Documentation:** EN and RU docs and changelog for user-visible change; ADR for architecture decisions; keep this file updated.
+**Avoid:** raising `tools/lint-baseline`, budgets or golden hashes to pass a check; screenshotting the live desktop without a yes; restarting the live shell, logging out, uninstalling, pushing or releasing without a yes; bare `./install.sh --update` (C-01); background-launched gates without resetting SIGINT; `cargo` builds in `/tmp` (quota); copying GPL code (Neri is MIT; references are for ideas only; `neri-niri` patches stay GPL).
+
+## 8. Roadmap (phases, order, completion criteria)
+**Phase 0: baseline and safety net (days).** Verify the numbers in this file (`git log`, `tools/check.sh --fast`, `tools/golden.sh`, `install.sh --update --dry-run`). Do K-01, K-02, K-05, K-03, K-04, K-07, K-10, K-09, K-08. *Done when:* the gate is green, no dry-run plan removes an app, the lock/display/config paths have e2e proofs, Monitor and Minnow build.
+**Phase 1: critical and high bugs (1–2 weeks).** K-11 wallpaper honesty, K-16, K-15, K-18, K-06 (25→0), K-20, K-21, K-24, K-25, K-26. *Done when:* each has its test; `FOUND.md` updated.
+**Phase 2: readability and the material system (2–4 weeks).** K-12 (lab as a gate step) → text/alpha floors → K-13 material system → K-14 blur timing → I-2/I-3/I-4 motion and monitor tests. *Done when:* every surface class ≥ 4.5:1 in every World over bright/dark/busy wallpapers and the blur lab shows 0 px outside surfaces and no ghost frames.
+**Phase 3: security hardening (parallel).** K-17 sandbox, Privacy page, lock rate limit, RT watchdog, Tier-1 code review finished (I-9). *Done when:* hostile-script test passes; every Tier-1 file `read-fully`.
+**Phase 4: integrate contributions and fix foundations of text.** K-19 (PR #1 after I-12), K-29. *Done when:* fractional scales crisp, golden identical at 1.0, budgets hold.
+**Phase 5: Version 1 scope (4–6 weeks).** K-27 Settings 11 pages, K-28 four-step setup, one notch (1A.2), notification centre (1A.3), launcher (1A.4), Worlds Neri/Newspaper/Japanese (3.1–3.3), weak-PC proof and a beginner test (2.16, 2.17). *Done when:* the quality bar in `~/neri/PLAN.md` holds and the user says yes.
+**Phase 6: brand rollout.** Logo refinement (B.1), tokens (B.2), title font after the user decides (B.3/B.4), icon tiles, replace the jellyfish everywhere (B.9), README art. *Depends on* the user's three open decisions.
+**Phase 7: ecosystem and polish.** Apps (Quick Preview, Files, Viewer formats, Player, Screenshot), My PC hardware, installer distro matrix, docs RU, community (PR reply, contributing guide), Phase 4–5 job cards (Studios, Add-ons, Time travel). *Done when:* distro table says tested/experimental/unsupported and the final integration pass (every screen used as a new person) is written up.
+Independent in parallel: Phase 3 with Phase 2; K-06/K-20/K-21/K-30 anywhere; Phase 7 docs. Must wait: K-13 before the Worlds recipes; K-27 before K-28; K-17 before any Add-ons/Widget Studio.
+
+## 9. RULES FOR THE NEXT CLAUDE SESSION
+1. Read this entire document before modifying the project.
+2. Inspect the current repository state (`git status`, `git log`) instead of assuming nothing changed since 2026-12-15.
+3. Review the audit findings and verify the important ones before relying on them.
+4. Do not repeat the completed audit; investigate the specific open questions in section 4.
+5. Follow the roadmap and its dependencies.
+6. Do not ignore previously requested features (section 6).
+7. Do not introduce arbitrary redesigns or rewrites; keep Rust, niri, `neri-px`.
+8. Do not compromise existing functionality or looks the user likes (Reef, pixel).
+9. Test every meaningful change (gate, goldens looked at, e2e, budgets).
+10. Update this document as tasks complete; tick the checklist below.
+11. Record newly discovered issues in `FOUND.md` and here; never silently skip them.
+12. Explain technical decisions when choosing between significantly different approaches (ADR).
+13. Distinguish verified results from assumptions; use the evidence legend.
+14. Never mark incomplete work finished.
+15. Project rules from `~/neri/CLAUDE.md`: one job at a time; say what it could break; plain short words, they/them for the user; no helper agents unless asked; never screenshot or restart the live desktop, push, release, delete tags, or log out without a yes; never write passwords or tokens anywhere (two were typed in chat on 2026-12-15: do not use or store them; ask the user to rotate).
+Work with initiative and judgment: the user does not want to guide every step, but expects the direction above to be respected.
+
+## 10. Progress checklist (tick as done; add the date and commit)
+- [ ] K-01 updater keeps installed apps · [ ] K-02 lock failure visible · [ ] K-03 display revert crash-proof · [ ] K-04 last-good auto restore · [ ] K-05 `write_state()` · [ ] K-07 Monitor/Minnow build
+- [ ] K-08 notch message · [ ] K-09 reset/search · [ ] K-10 updates headline · [ ] K-11 wallpaper honesty · [ ] K-12 readability test + floors
+- [ ] K-13 material system · [ ] K-14 blur timing · [ ] K-15 scroll speed · [ ] K-16 fade exceptions · [ ] K-17 sandbox · [ ] K-18 small security items
+- [ ] K-19 PR #1 · [ ] K-06 clippy 25→0 · [ ] K-20..K-26, K-29, K-30 · [ ] K-27 Settings 11 pages · [ ] K-28 four-step setup
+- [ ] Version 1 scope (phase 5) · [ ] brand rollout (phase 6, after the user's three decisions) · [ ] ecosystem (phase 7)
+- [x] gate green, lint gate honest, recorder test fixed (`6a3c5eb`, `534fa27`, `436090b`)
+
+## 11. Appendix: how to re-run the labs
+Nested real-compositor lab: `~/The project of a life time/evidence/blur-lab/lab.sh LAB.py OUTDIR` (needs `ROOT=$HOME/yami` release build, `grim`, a Wayland session; it starts a nested niri with a throwaway home and prints nothing to the live desktop; `LAB_BASE=defaults` uses product defaults, otherwise the user's own `shell.json` minus widgets/personal keys). Scripts: `lab2.py` (surfaces over wallpapers), `lab4/5.py` (blur position), `lab7-notification-sender-test.py`, `lab8–11.py` (wallpaper), `lab12/13.py` (frame bursts). Contrast helper: `tools/contrast-probe.py`. Heavy builds and clones: `~/.cache/neri-audit/` (safe to delete; 5 GB).
