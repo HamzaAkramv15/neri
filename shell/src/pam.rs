@@ -37,6 +37,7 @@ const PAM_PROMPT_ECHO_OFF: c_int = 1;
 const PAM_PROMPT_ECHO_ON: c_int = 2;
 
 extern "C" fn conv(n: c_int, msgs: *mut *const PamMessage, resp: *mut *mut PamResponse, data: *mut c_void) -> c_int {
+    // SAFETY: PAM calls this with `n` messages in `msgs` and a place for the responses in `resp`; `data` is the NUL-terminated password our caller passed in `PamConv.appdata_ptr` and keeps alive for the whole authenticate call. The response array is calloc'ed here and freed by PAM, as the protocol says.
     unsafe {
         let arr = libc::calloc(n as usize, std::mem::size_of::<PamResponse>()) as *mut PamResponse;
         if arr.is_null() {
@@ -83,6 +84,7 @@ pub fn check(password: &str) -> bool {
     let (Ok(svc), Ok(pass), Ok(cdir)) = (CString::new(sys.unwrap_or("neri-lock")), CString::new(password), CString::new(dir.to_string_lossy().as_bytes())) else { return false };
     let c = PamConv { conv, appdata_ptr: pass.as_ptr() as *mut c_void };
     let mut h: *mut c_void = std::ptr::null_mut();
+    // SAFETY: `svc`, `user`, `cdir` and the password behind `c.appdata_ptr` are CStrings that live to the end of this block; `h` is the handle PAM fills in and `pam_end` is called on it exactly once on every path after a successful start.
     unsafe {
         let started = if sys.is_some() { pam_start(svc.as_ptr(), user.as_ptr(), &c, &mut h) } else { pam_start_confdir(svc.as_ptr(), user.as_ptr(), &c, cdir.as_ptr(), &mut h) };
         if started != PAM_SUCCESS {

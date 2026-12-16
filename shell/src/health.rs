@@ -187,7 +187,9 @@ pub fn unit_name(raw: &str) -> String {
 fn percent_free(path: &str) -> Option<u8> {
     // statvfs through libc: no program is run for this
     let c = std::ffi::CString::new(path).ok()?;
+    // SAFETY: an all-zero statvfs is a valid value of the C struct (integers).
     let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `c` is a NUL-terminated path that lives for the call; statvfs writes only into `s`.
     if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 || s.f_blocks == 0 {
         return None;
     }

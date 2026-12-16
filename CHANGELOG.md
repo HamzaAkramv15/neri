@@ -9,6 +9,9 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **The readability guard now works at any panel opacity:** the opacity sliders go down to 15 % again and the panels keep the opacity you set; on a see-through panel the text gets a soft backing so the density behind the letters is at least 80 %. The default look is unchanged. (The older 86 % / 90 % limits stay only for panels that have no opacity of their own.)
+- **A broken password helper no longer reads «wrong ×3»:** the polkit dialog now says that the check program was not found, could not start or did not answer, and does not retry; only a real wrong password counts.
+- **Safety notes in the code:** every `unsafe` block now says why it is safe; the two shared-memory casts check their alignment first.
 - **Readability guard, with a switch:** settings → colors → «readability guard» (on by default). On, panels are not more see-through than 86 % (pop-ups 90 %) and the quiet text colours keep at least 7:1 and 5.6:1 contrast; off, the opacity sliders have their whole old range (down to 15 %), the pop-up and launcher opacities go as low as you set them and the palette's own text colours are used. The setting is shared with the other Neri apps through `style.json`.
 - **Games can no longer freeze the desktop by running out of memory:** every game is now started in its own memory-limited group (a hard cap that leaves the desktop a sixth of the RAM, at least 1.5 GB, and a small swap allowance). A game that goes over is stopped alone, quickly, and Neri says why and what to try, instead of the whole session freezing until the power button is held (seen with a Unity game on a 16 GB laptop).
 - **`neri doctor` checks what opens things:** a new section reports whether the default program for `.exe` files exists, whether file dialogs point at Neri's file window, and whether the login screen can be ended by a Ctrl+C, each with the command that fixes it.

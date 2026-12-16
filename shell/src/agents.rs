@@ -84,6 +84,7 @@ pub fn alive() -> bool {
     let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else { return true };
     let Ok(f) = std::fs::File::open(std::path::PathBuf::from(dir).join("neri-agents.lock")) else { return false };
     // замок общий и без ожидания: получили — значит, исключительного держателя нет; не получили — держит служба
+    // SAFETY: flock on a file descriptor that `f` owns and keeps open for the call; it touches no memory.
     let got = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) } == 0;
     !got
 }

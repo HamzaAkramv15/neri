@@ -36,6 +36,7 @@ pub fn dir() -> PathBuf {
 /// экран входа установлен и папка вида — наша
 pub fn writable() -> bool {
     let Ok(c) = std::ffi::CString::new(dir().to_string_lossy().as_bytes()) else { return false };
+    // SAFETY: `c` is a NUL-terminated path that lives for the call; access() reads nothing of ours.
     unsafe { libc::access(c.as_ptr(), libc::W_OK) == 0 }
 }
 

@@ -246,7 +246,12 @@ impl App {
         }
         let Some(pool) = ls.pool.as_mut() else { return };
         let Ok((buffer, bytes)) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888) else { return };
+        // a u32 view of the byte buffer needs 4-byte alignment (the pool gives it; a buffer that is not aligned is skipped, not read wrongly)
+        if !(bytes.as_ptr() as usize).is_multiple_of(std::mem::align_of::<u32>()) {
+            return;
+        }
         let (out_ptr, out_len) = (bytes.as_mut_ptr() as *mut u32, bytes.len() / 4);
+        // SAFETY: `bytes` is the shm buffer of this frame, only used through `buf` from here on (its last use is the line above); the alignment and length are checked just before, and the buffer outlives `buf` (both end with this function).
         let buf: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) };
         let sid = LOCK_BASE + i as u32;
         let ptr = self.ptr.filter(|p| p.0 == sid).map(|p| (p.1, p.2));

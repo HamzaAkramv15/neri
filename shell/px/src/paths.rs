@@ -217,6 +217,7 @@ pub fn self_exe() -> PathBuf {
 pub fn pids(exe: &str, arg: &str) -> Vec<u32> {
     use std::os::unix::fs::MetadataExt;
     let Ok(rd) = std::fs::read_dir("/proc") else { return vec![] };
+    // SAFETY: getuid takes no arguments and cannot fail.
     let me = unsafe { libc::getuid() };
     rd.flatten()
         .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
@@ -314,6 +315,7 @@ pub fn user_name_of(uid: u32) -> Option<std::ffi::CString> {
         // &pwd or null; the name is copied out before `buf` goes away
         let mut pwd: libc::passwd = unsafe { std::mem::zeroed() };
         let mut result: *mut libc::passwd = std::ptr::null_mut();
+        // SAFETY: `pwd`, `result` and `buf` are ours and alive for the call; `buf.len()` is passed, so getpwuid_r writes only inside it; `result` and the return code are checked below.
         let rc = unsafe { libc::getpwuid_r(uid, &mut pwd, buf.as_mut_ptr() as *mut libc::c_char, buf.len(), &mut result) };
         if rc == libc::ERANGE && buf.len() < 1 << 20 {
             let n = buf.len() * 2;

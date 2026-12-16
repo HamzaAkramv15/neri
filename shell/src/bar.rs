@@ -332,18 +332,64 @@ pub(crate) fn window_plate(ui: &mut Ui, st: &State, r: R) -> bool {
 
 /// прозрачность подложки; 0 — как задаёт сама тема
 fn plate_alpha(window: bool, popup: f32, bar: f32, glass: f32, guard: bool) -> f32 {
-    let floor = if guard { neri_px::theme::PLATE_FLOOR } else { 0.0 };
     if window {
         glass
     } else if popup > 0.0 {
-        // K-12: a pop-up or a notification card carries text: not more see-through than the readability floor, whatever the slider says
-        popup.max(floor)
+        popup
     } else if bar > 0.0 {
         // на панели текст и списки: без своей прозрачности она не прозрачнее порога читаемости, даже если сам бар прозрачнее
-        bar.max(if guard { floor } else { 0.6 })
+        // a plate the owner gave no opacity of its own: the guard keeps it dense (90 %); an opacity the owner sets (popupAlpha) is theirs, and the text gets a backing instead
+        bar.max(if guard { 0.9 } else { 0.6 })
     } else {
         0.0
     }
+}
+
+/// which kind of plate lies under the text of a surface, for the readability guard's backing
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum PlateClass {
+    /// launcher, power menu, cheat sheet: the window opacity
+    Window,
+    /// pop-ups, menus, notifications, tips: the pop-up opacity (or the bar's)
+    Panel,
+    /// settings and the like: the density of the panels
+    Glass,
+}
+
+pub(crate) fn scrim_for_surface(st: &State, kind: &crate::app::SKind, t: &crate::theme::Theme) -> Option<crate::gfx::C> {
+    use crate::app::{Modal, SKind};
+    let class = match kind {
+        SKind::Modal => match st.modal {
+            Some(Modal::Launcher | Modal::Power | Modal::Cheat) => PlateClass::Window,
+            Some(Modal::Walls) | None => return None,
+            _ => PlateClass::Glass,
+        },
+        SKind::Popup | SKind::Menu | SKind::Notifs | SKind::Tip | SKind::Osd => PlateClass::Panel,
+        _ => return None,
+    };
+    scrim_for_class(st, t, class)
+}
+
+/// the backing colour for text on a plate of this class (None: guard off, or the plate is dense enough). Used by the live renderer and by `shot`
+pub(crate) fn scrim_for_class(st: &State, t: &crate::theme::Theme, class: PlateClass) -> Option<crate::gfx::C> {
+    let s = &st.set;
+    if !s.readability_guard {
+        return None;
+    }
+    let plate = match class {
+        PlateClass::Window => window_density(s.window_alpha, t.glass),
+        PlateClass::Glass => t.glass,
+        PlateClass::Panel => {
+            let own = !s.bar_panel.is_empty() || s.bar_alpha > 0.0 || s.bar_radius >= 0 || s.bar_border >= 0;
+            if s.popup_follow_bar && (own || s.popup_alpha > 0.0) {
+                let a = plate_alpha(false, s.popup_alpha, s.bar_alpha, t.glass, s.readability_guard);
+                if a > 0.0 { a } else { t.glass }
+            } else {
+                t.glass
+            }
+        }
+    };
+    t.scrim_for(plate)
 }
 
 fn plate_for(ui: &mut Ui, st: &State, r: R, window: bool) -> bool {
@@ -2326,15 +2372,10 @@ mod plate_tests {
     #[test]
     fn a_window_takes_panel_density_not_the_dropdown_opacity() {
         assert_eq!(plate_alpha(true, 0.2, 0.25, 0.75, true), 0.75);
-        // K-12: with the guard on, a pop-up or a bar-derived plate is never more see-through than the readability floor
-        let floor = neri_px::theme::PLATE_FLOOR;
-        assert_eq!(plate_alpha(false, 0.2, 0.25, 0.75, true), floor);
-        assert_eq!(plate_alpha(false, 0.95, 0.25, 0.75, true), 0.95, "a denser own value is kept");
-        assert_eq!(plate_alpha(false, 0.0, 0.25, 0.75, true), floor);
-        assert_eq!(plate_alpha(false, 0.0, 0.0, 0.75, true), 0.0);
-        // guard off: the owner's value as it is (and the old 60 % for a plate that follows a see-through bar)
-        assert_eq!(plate_alpha(false, 0.2, 0.25, 0.75, false), 0.2);
+        assert_eq!(plate_alpha(false, 0.2, 0.25, 0.75, true), 0.2, "the owner's pop-up opacity as set, guard or not");
+        assert_eq!(plate_alpha(false, 0.0, 0.25, 0.75, true), 0.9, "a plate that follows a see-through bar and has no opacity of its own stays dense with the guard");
         assert_eq!(plate_alpha(false, 0.0, 0.25, 0.75, false), 0.6);
+        assert_eq!(plate_alpha(false, 0.0, 0.0, 0.75, true), 0.0);
         assert_eq!(window_density(0.0, 0.75), 0.75);
         assert_eq!(window_density(0.4, 0.75), 0.4);
     }

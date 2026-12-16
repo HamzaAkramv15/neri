@@ -95,6 +95,7 @@ pub(crate) fn note_inherited() {
 pub(crate) fn reap_inherited() {
     let Ok(mut v) = INHERITED.lock() else { return };
     // 0 — ещё жив; pid — подобран; -1 — уже не наш
+    // SAFETY: waitpid with WNOHANG on a pid of a child we started; a null status pointer is allowed.
     v.retain(|&p| unsafe { libc::waitpid(p, std::ptr::null_mut(), libc::WNOHANG) } == 0);
 }
 

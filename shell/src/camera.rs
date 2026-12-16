@@ -73,6 +73,7 @@ fn watch(tx: &Sender<Msg>) -> bool {
         if now != watched {
             for d in &now {
                 if let Ok(c) = CString::new(d.as_str()) {
+                    // SAFETY: `fd` is the inotify descriptor opened above and still open; `c` is a NUL-terminated string that lives for the call.
                     unsafe { libc::inotify_add_watch(fd, c.as_ptr(), libc::IN_OPEN | libc::IN_CLOSE_WRITE | libc::IN_CLOSE_NOWRITE) };
                 }
             }
@@ -81,6 +82,7 @@ fn watch(tx: &Sender<Msg>) -> bool {
         let u = if watched.is_empty() { vec![] } else { users() };
         if last.as_ref() != Some(&u) {
             if tx.send(Msg::Camera(u.clone())).is_err() {
+                // SAFETY: `fd` is our inotify descriptor, closed exactly once on this path (the loop ends right after).
                 unsafe { libc::close(fd) };
                 return false;
             }
@@ -88,16 +90,21 @@ fn watch(tx: &Sender<Msg>) -> bool {
         }
         // ждать события камеры не дольше 30 с (потом пересмотреть /dev и спросить, нужна ли нить)
         let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+        // SAFETY: `p` is a valid pollfd for the open `fd`; one entry is passed.
         if unsafe { libc::poll(&mut p, 1, 30_000) } > 0 {
+            // SAFETY: `buf` is ours and `buf.len()` is passed; read writes at most that many bytes.
             unsafe { libc::read(fd, buf.as_mut_ptr() as *mut libc::c_void, buf.len()) };
             // открытие и закрытие идут пачкой: дать программе договорить
             std::thread::sleep(std::time::Duration::from_millis(150));
             let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+            // SAFETY: as above: a valid pollfd, one entry, a zero timeout (only a look).
             while unsafe { libc::poll(&mut p, 1, 0) } > 0 {
+                // SAFETY: `buf` is ours and `buf.len()` is passed.
                 unsafe { libc::read(fd, buf.as_mut_ptr() as *mut libc::c_void, buf.len()) };
             }
         }
     }
+    // SAFETY: `fd` is our inotify descriptor, closed exactly once here.
     unsafe { libc::close(fd) };
     true
 }

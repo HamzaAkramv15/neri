@@ -77,7 +77,7 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     let (lx, rx) = (b.x, b.x + hw + 24);
     let pct = |v: f32| format!("{:.0}%", v * 100.0);
     ui.slider(R::new(lx, y, hw, 40), "насыщенность фона", s.tint / 2.0, &format!("{:.1}", s.tint), 12, Act::SSlider("tint", 0.0, 2.0, 20));
-    ui.slider(R::new(rx, y, hw, 40), "плотность панелей", (s.glass - s.glass_min()) / (1.0 - s.glass_min()), &pct(s.glass), 12, Act::SSlider("glass", s.glass_min(), 1.0, 17));
+    ui.slider(R::new(rx, y, hw, 40), "плотность панелей", (s.glass - 0.15) / 0.85, &pct(s.glass), 12, Act::SSlider("glass", 0.15, 1.0, 17));
     y += 50;
     ui.slider(R::new(lx, y, hw, 40), "яркость панелей", s.lift, &pct(s.lift), 12, Act::SSlider("lift", 0.0, 1.0, 20));
     ui.slider(R::new(rx, y, hw, 40), "карточки и графики", (s.inner - 0.2) / 0.8, &pct(s.inner), 12, Act::SSlider("inner", 0.2, 1.0, 16));
@@ -94,8 +94,8 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     ui.slider(R::new(lx, y, hw, 40), "прозрачность лаунчера", wf, &wa, 16, Act::SSlider("window_alpha", 0.0, 1.0, 16));
     ui.text_in(PX, R::new(rx, y + 12, hw, 18), "и шпаргалки, и меню питания", t.text_faint);
     y += 50;
-    // K-12: the guard is the owner's to switch: on, panels are not more see-through than 86 % and quiet text keeps its contrast; off, the full range
-    ui.toggle(R::new(lx, y, b.w, 40), "защита читаемости", "панели не прозрачнее 86 %; выкл — любая прозрачность", s.readability_guard, Act::SBool("readability_guard"));
+    // K-12: the guard is the owner's to switch: on, text on a see-through panel gets a backing and quiet text keeps its contrast, at any opacity; off, neither
+    ui.toggle(R::new(lx, y, b.w, 40), "защита читаемости", "текст читаем при любой прозрачности; выкл — без подложки", s.readability_guard, Act::SBool("readability_guard"));
     y += 50;
     // образец
     let r = R::new(b.x, y, b.w, (b.bottom() - y).min(70));

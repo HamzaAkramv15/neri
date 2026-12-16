@@ -137,6 +137,9 @@ pub struct Canvas<'a> {
     /// тень у букв (виджеты прямо на обоях): каждая буква сначала этим цветом на «пиксель
     /// шрифта» ниже и правее
     pub text_shade: Option<C>,
+    /// the readability guard's backing: every text run gets a rectangle of this colour behind it (theme.rs `scrim_for`: on a see-through panel it
+    /// makes the density behind the text what the guard promises, while the panel itself keeps the opacity the person chose)
+    pub scrim: Option<C>,
     /// углы, тени, значки (style.rs)
     pub style: Style,
     /// зеркало слева направо (языки с письмом справа налево): раскладка считается как обычно, а на буфер ложится отражённой по ширине;
@@ -296,7 +299,7 @@ fn hash(x: i32, y: i32) -> u32 {
 
 impl<'a> Canvas<'a> {
     pub fn new(buf: &'a mut [u32], w: i32, h: i32) -> Canvas<'a> {
-        Canvas { buf, w, h, s: 1.0, pw: w, ph: h, ox: 0, oy: 0, clip: R::new(0, 0, w, h), clips: vec![], opacity: 1.0, blur: vec![], reach: 0, shade: C(SHADE.load(std::sync::atomic::Ordering::Relaxed)), text_shade: None, style: crate::style::current(), mirror: false }
+        Canvas { buf, w, h, s: 1.0, pw: w, ph: h, ox: 0, oy: 0, clip: R::new(0, 0, w, h), clips: vec![], opacity: 1.0, blur: vec![], reach: 0, shade: C(SHADE.load(std::sync::atomic::Ordering::Relaxed)), text_shade: None, scrim: None, style: crate::style::current(), mirror: false }
     }
 
     /// холст на буфере в физических пикселях: приложение по-прежнему раскладывает в w×h, а
@@ -1231,6 +1234,13 @@ impl<'a> Canvas<'a> {
             // строка не переворачивается: отражается её место
             let w = fonts.width(face, s);
             return self.unmirrored(x, w, |cv, px| cv.text(fonts, face, px - cv.ox, y, s, c));
+        }
+        if let Some(sc) = self.scrim {
+            // drawn also with `NO_TEXT`: it belongs to the surface, and the readability lab must see it as part of what lies behind the text
+            let (w, h) = (fonts.width(face, s), fonts.line(face));
+            if w > 0 {
+                self.fill(R::new(x - 3, y - 1, w + 6, h + 2), sc);
+            }
         }
         if let Some(sh) = self.text_shade {
             // сдвиг — на «пиксель» шрифта: у Tiny5 это 1/8 кегля, у мелкого текста — 1 px

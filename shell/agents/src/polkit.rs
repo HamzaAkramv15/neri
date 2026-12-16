@@ -88,6 +88,7 @@ fn user_name(uid: u32) -> Option<String> {
 
 /// за кого входить: сам пользователь, если он в списке, иначе первый (обычно root)
 fn pick(ids: &[(String, HashMap<String, OwnedValue>)]) -> Option<String> {
+    // SAFETY: getuid takes no arguments and cannot fail.
     let me = unsafe { libc::getuid() };
     let uids: Vec<u32> = ids
         .iter()
@@ -104,25 +105,38 @@ fn pick(ids: &[(String, HashMap<String, OwnedValue>)]) -> Option<String> {
 
 enum Out {
     Ok,
+    /// the password was wrong (PAM said FAILURE): "wrong ×N", and another try
     Bad,
     Cancel,
+    /// the check itself could not run (no helper, no connection, the helper ended without an answer): says so, counts nothing as a wrong
+    /// password and is not repeated (K-18, F-55: it used to read "wrong ×3" for a missing helper)
+    Broken(String),
+}
+
+fn lost() -> String {
+    crate::tf!("проверка пароля оборвалась: помощник polkit не ответил", "the password check broke off: the polkit helper did not answer", "a verificação da senha foi interrompida: o auxiliar do polkit não respondeu")
 }
 
 /// один заход PAM через помощника: строки PAM_* туда-сюда до SUCCESS/FAILURE
 fn session(user: &str, cookie: &str, tx: &Sender<Msg>, rx: &mpsc::Receiver<Option<String>>) -> Out {
-    let (mut w, r): (Box<dyn Write>, Box<dyn std::io::Read>) = if let Ok(s) = std::os::unix::net::UnixStream::connect(SOCKET) {
-        let Ok(s2) = s.try_clone() else { return Out::Bad };
+    session_with(SOCKET, helper(), user, cookie, tx, rx)
+}
+
+/// the same, with the helper's socket and program given (tests use fake ones)
+fn session_with(socket: &str, helper: Option<std::path::PathBuf>, user: &str, cookie: &str, tx: &Sender<Msg>, rx: &mpsc::Receiver<Option<String>>) -> Out {
+    let (mut w, r): (Box<dyn Write>, Box<dyn std::io::Read>) = if let Ok(s) = std::os::unix::net::UnixStream::connect(socket) {
+        let Ok(s2) = s.try_clone() else { return Out::Broken(lost()) };
         let mut w: Box<dyn Write> = Box::new(s);
         if writeln!(w, "{user}\n{cookie}").is_err() {
-            return Out::Bad;
+            return Out::Broken(lost());
         }
         (w, Box::new(s2))
     } else {
-        let Some(h) = helper() else { return Out::Bad };
-        let Ok(mut ch) = std::process::Command::new(h).arg(user).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn() else { return Out::Bad };
-        let (Some(mut i), Some(o)) = (ch.stdin.take(), ch.stdout.take()) else { return Out::Bad };
+        let Some(h) = helper else { return Out::Broken(crate::tf!("не найден помощник проверки пароля (polkit-agent-helper-1): установите polkit", "the password check program (polkit-agent-helper-1) was not found: install polkit", "o programa de verificação da senha (polkit-agent-helper-1) não foi encontrado: instale o polkit")) };
+        let Ok(mut ch) = std::process::Command::new(h).arg(user).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn() else { return Out::Broken(crate::tf!("не удалось запустить помощник проверки пароля (polkit-agent-helper-1)", "could not start the password check program (polkit-agent-helper-1)", "não foi possível iniciar o programa de verificação da senha (polkit-agent-helper-1)")) };
+        let (Some(mut i), Some(o)) = (ch.stdin.take(), ch.stdout.take()) else { return Out::Broken(lost()) };
         if writeln!(i, "{cookie}").is_err() {
-            return Out::Bad;
+            return Out::Broken(lost());
         }
         // помощник сам выйдет, когда закроем ему вход; ждём его в фоне, чтобы не было зомби
         std::thread::spawn(move || {
@@ -146,7 +160,7 @@ fn session(user: &str, cookie: &str, tx: &Sender<Msg>, rx: &mpsc::Receiver<Optio
                         let ok = writeln!(w, "{p}").and_then(|_| w.flush()).is_ok();
                         neri_px::ui::wipe(&mut p);
                         if !ok {
-                            return Out::Bad;
+                            return Out::Broken(lost());
                         }
                     }
                     _ => return Out::Cancel,
@@ -158,7 +172,8 @@ fn session(user: &str, cookie: &str, tx: &Sender<Msg>, rx: &mpsc::Receiver<Optio
             _ => {}
         }
     }
-    Out::Bad
+    // the helper closed the connection without SUCCESS or FAILURE: not a wrong password
+    Out::Broken(lost())
 }
 
 #[zbus::interface(name = "org.freedesktop.PolicyKit1.AuthenticationAgent")]
@@ -188,6 +203,14 @@ impl Agent {
                     }
                     Out::Cancel => {
                         res = Err(PkError::Cancelled("cancelled".into()));
+                        break;
+                    }
+                    // the check could not run: say why in the dialog (not "wrong ×N") and stop: repeating a broken helper helps nobody
+                    Out::Broken(why) => {
+                        let _ = tx.send(Msg::Auth(Ev::Info { cookie: cookie.clone(), text: why.clone() }));
+                        res = Err(PkError::Failed(why));
+                        // a moment on screen: End closes the dialog at once
+                        std::thread::sleep(std::time::Duration::from_secs(4));
                         break;
                     }
                 }
@@ -380,5 +403,44 @@ impl App {
             }
         }
         self.dirty();
+    }
+}
+
+#[cfg(test)]
+mod session_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn fake_helper(dir: &std::path::Path, name: &str, script: &str) -> std::path::PathBuf {
+        let p = dir.join(name);
+        std::fs::write(&p, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    }
+
+    fn run(socket: &str, helper: Option<std::path::PathBuf>) -> Out {
+        let (tx, _events) = calloop::channel::channel::<Msg>();
+        let (_ptx, prx) = mpsc::channel();
+        session_with(socket, helper, "nobody", "cookie", &tx, &prx)
+    }
+
+    #[test]
+    fn a_broken_helper_is_not_a_wrong_password() {
+        let d = neri_px::paths::private_tmp("polkit-session").unwrap();
+        let nosock = d.join("no.sock").to_string_lossy().to_string();
+        // no helper at all: the message says what to install
+        match run(&nosock, None) {
+            Out::Broken(m) => assert!(m.contains("polkit"), "{m}"),
+            _ => panic!("a missing helper must be Broken"),
+        }
+        // a helper that cannot be started
+        assert!(matches!(run(&nosock, Some(d.join("does-not-exist"))), Out::Broken(_)));
+        // a helper that ends without an answer
+        assert!(matches!(run(&nosock, Some(fake_helper(&d, "silent", "read c; exit 0"))), Out::Broken(_)));
+        // a helper that says the password was wrong: that is Bad (counted, tried again)
+        assert!(matches!(run(&nosock, Some(fake_helper(&d, "no", "read c; echo FAILURE"))), Out::Bad));
+        // and one that says yes
+        assert!(matches!(run(&nosock, Some(fake_helper(&d, "yes", "read c; echo SUCCESS"))), Out::Ok));
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

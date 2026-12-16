@@ -866,6 +866,7 @@ impl App {
                 } else {
                     line.split_once('\t').map(|x| x.1.trim().to_string()).unwrap_or_default()
                 };
+                // SAFETY: time(NULL) writes nothing and cannot fail with a null pointer.
                 let ts = unsafe { libc::time(std::ptr::null_mut()) };
                 pins.insert(0, Pin { id, file, mime: mime.into(), image: ext != "txt", name, ts });
                 save_pins(&pins);

@@ -133,7 +133,7 @@ bar and widget scripts left out, the file untouched.
 | `radius` | `-1` | corner radius in pixels; `-1`: from the style |
 | `colors` | `{}` | your colours over those derived from the accent |
 | `tint` | `1.0` | how strongly the graphite takes the accent's hue |
-| `readabilityGuard` | `true` | the readability guard: panels and pop-ups are not more see-through than 86 % / 90 % and the quieter text colours keep at least 6:1 and 4.5:1 contrast. Off: the full range of the opacity sliders (down to 15 %) and the palette's own colours; your choice, at the price of text that can be hard to read on a bright or busy wallpaper |
+| `readabilityGuard` | `true` | the readability guard: at any panel opacity (the sliders go down to 15 %) text on a see-through panel gets a backing so the density behind it is at least 80 %, and the quieter text colours keep at least 6:1 and 4.5:1 contrast. Panels with no opacity of their own stay at 86 % / 90 %. Off: no backing, the palette's own colours |
 | `glass` | `0.86` | panel opacity, 0.86 (the most see-through that stays readable on any wallpaper) … 1 (solid); lower values, also from older files, are raised to 0.86 |
 | `lift` | `0.0` | panel brightness: 0 near-black graphite, 1 noticeably lighter |
 | `inner` | `1.0` | opacity of cards, graphs and fields inside panels |

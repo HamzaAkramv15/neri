@@ -2,7 +2,7 @@
 #[rustfmt::skip]
 const PT_BR: &[(&str, &str)] = &[
     ("readability guard", "proteção de legibilidade"),
-    ("panels no more see-through than 86 %; off: any opacity", "painéis até 86 % de transparência; desligado: qualquer opacidade"),
+    ("text stays readable at any opacity; off: no backing", "texto legível em qualquer opacidade; desligado: sem fundo"),
     ("a system monitor that explains itself", "um monitor do sistema que se explica"),
     ("the wallpaper was not changed", "o papel de parede não foi alterado"),
     ("the wallpaper did not open: the default one is shown", "o papel de parede não abriu: o padrão é exibido"),

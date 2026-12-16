@@ -182,6 +182,7 @@ fn main() {
     // освобождении: иначе glibc поднимает порог и держит их в куче нитей после каждого декода
     // (musl так не делает, и настроек этих у него нет)
     #[cfg(target_env = "gnu")]
+    // SAFETY: mallopt only sets allocator parameters; it is called first thing in main, before other threads allocate.
     unsafe {
         libc::mallopt(libc::M_MMAP_THRESHOLD, 256 << 10);
         libc::mallopt(libc::M_ARENA_MAX, 2);

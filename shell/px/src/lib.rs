@@ -54,6 +54,7 @@ pub fn fnv(mut h: u64, d: &[u8]) -> u64 {
 /// вызова не знает и свободные страницы отдаёт сам
 pub fn trim_heap() {
     #[cfg(target_env = "gnu")]
+    // SAFETY: malloc_trim(0) only returns free heap pages to the system; it takes and returns no pointer.
     unsafe {
         libc::malloc_trim(0);
     }
@@ -82,6 +83,7 @@ pub fn shed_code() {
         let Some((a, b)) = f[0].split_once('-') else { continue };
         let (Ok(a), Ok(b)) = (usize::from_str_radix(a, 16), usize::from_str_radix(b, 16)) else { continue };
         if b > a {
+            // SAFETY: [a, b) is a mapping of this very executable taken from /proc/self/maps a moment ago; madvise with MADV_RANDOM/MADV_PAGEOUT only changes paging hints of file-backed pages (they are read back from the file when touched), never the contents.
             unsafe {
                 libc::madvise(a as *mut libc::c_void, b - a, libc::MADV_RANDOM);
                 libc::madvise(a as *mut libc::c_void, b - a, libc::MADV_PAGEOUT);

@@ -418,6 +418,16 @@ pub fn run(args: &[String]) -> i32 {
         targets = TARGETS.iter().map(|s| s.to_string()).collect();
     }
     let mut set = if defaults { Settings::default() } else { Settings::load() };
+    // NERI_SHOT_SET='{"glass":0.3}': settings laid over the ones above, for pictures and the readability lab (tools/readability.py --low)
+    if let Some(over) = std::env::var("NERI_SHOT_SET").ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
+        if let (Ok(serde_json::Value::Object(mut base)), Some(o)) = (serde_json::to_value(&set), over.as_object()) {
+            base.extend(o.iter().map(|(k, v)| (k.clone(), v.clone())));
+            if let Ok(s) = serde_json::from_value::<Settings>(serde_json::Value::Object(base)) {
+                set = s;
+                set.sanitize();
+            }
+        }
+    }
     if !lang.is_empty() {
         set.lang = lang;
     }
@@ -1629,6 +1639,16 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         let st = &*st;
         // как в render.rs: интерфейс зеркалится в языках с письмом справа налево
         ui.cv.mirror = neri_px::i18n::rtl() && !matches!(kind, "widget" | "wall" | "curtain" | "curtain-badge");
+        {
+            use crate::bar::PlateClass::{Glass, Panel, Window};
+            let class = match kind {
+                "launcher" | "clipboard" | "power" | "power-armed" | "cheat" => Some(Window),
+                "popup" | "tip" | "menu" | "notif" | "osd" => Some(Panel),
+                "settings" | "welcome" | "reply" | "displays" => Some(Glass),
+                _ => None,
+            };
+            ui.cv.scrim = class.and_then(|c| crate::bar::scrim_for_class(st, &st.t, c));
+        }
         match kind {
             "bar" => {
                 // боковой — столбец уже обоев: под ним просто стол, без кандзи обоев

@@ -138,6 +138,7 @@ fn load(file: &str, idx: u32) -> Option<FontRef<'static>> {
     if len == 0 {
         return None;
     }
+    // SAFETY: `f` is the open font file and `len` its size; a private read-only mapping of the whole file. It is never unmapped (fonts live as long as the process), so the `'static` slice stays valid; the file is not written by anything of ours.
     let data: &'static [u8] = unsafe {
         let p = libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ, libc::MAP_PRIVATE, f.as_raw_fd(), 0);
         if p == libc::MAP_FAILED {

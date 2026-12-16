@@ -361,7 +361,9 @@ impl Sys {
 
 fn nix_statvfs(path: &str) -> Result<f32, ()> {
     let c = std::ffi::CString::new(path).map_err(|_| ())?;
+    // SAFETY: an all-zero statvfs is a valid value of the C struct (integers).
     let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `c` is a NUL-terminated path that lives for the call; statvfs writes only into `st`.
     if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
         return Err(());
     }
@@ -376,23 +378,29 @@ fn local_ip(iface: &str) -> String {
         return String::new();
     }
     let mut all: *mut libc::ifaddrs = std::ptr::null_mut();
+    // SAFETY: getifaddrs fills `all` with a list it allocates; it is freed once by freeifaddrs below, after the last use.
     if unsafe { libc::getifaddrs(&mut all) } != 0 {
         return String::new();
     }
     let mut out = String::new();
     let mut p = all;
     while !p.is_null() {
+        // SAFETY: `p` is a non-null node of the list getifaddrs returned; the list is alive until freeifaddrs.
         let a = unsafe { &*p };
         p = a.ifa_next;
+        // SAFETY: `ifa_addr` was checked for null on this line before it is read; the list is alive.
         if a.ifa_addr.is_null() || a.ifa_name.is_null() || unsafe { (*a.ifa_addr).sa_family } as i32 != libc::AF_INET {
             continue;
         }
+        // SAFETY: `ifa_name` was checked for null above and is a NUL-terminated name inside the list, which is alive.
         if unsafe { std::ffi::CStr::from_ptr(a.ifa_name) }.to_bytes() == iface.as_bytes() {
+            // SAFETY: the family was checked to be AF_INET above, so `ifa_addr` points at a sockaddr_in; the list is alive.
             let sin = unsafe { &*(a.ifa_addr as *const libc::sockaddr_in) };
             out = std::net::Ipv4Addr::from(u32::from_be(sin.sin_addr.s_addr)).to_string();
             break;
         }
     }
+    // SAFETY: `all` came from a successful getifaddrs and is freed exactly once, after the last pointer into it was used.
     unsafe { libc::freeifaddrs(all) };
     out
 }

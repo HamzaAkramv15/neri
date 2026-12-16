@@ -540,6 +540,7 @@ pub fn run(args: &[String], me: &str) -> i32 {
     let y = Sty::new(&set);
     let a: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     // `… | head` не должен падать с паникой
+    // SAFETY: restoring the default SIGPIPE action before any thread exists; signal() is called with a valid signal number and SIG_DFL.
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
     match a.first().copied() {
         None | Some("help") | Some("-h") | Some("--help") => {

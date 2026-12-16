@@ -49,7 +49,7 @@ pub struct Theme {
     /// a destructive action (delete, reset): red whatever the accent is, so it never looks like a selected thing
     pub err: C,
     pub glass: f32,
-    /// the least opaque a panel may be (the readability guard, `GLASS_FLOOR`); 0 with the guard off
+    /// the density the readability guard keeps behind text (`SCRIM_FLOOR`); 0 with the guard off
     pub plate_floor: f32,
     pub light: bool,
 }
@@ -135,12 +135,23 @@ fn lift_to(fg: C, bgs: &[C], ratio: f32, toward: C) -> C {
     fg.lerp(toward, hi)
 }
 
-/// K-12 (readability): the least opaque a plate that carries text may be (the theme's `glass`, the popup and bar plates behind pop-ups), and the least
-/// contrast of the two quieter text roles against the opaque backgrounds. Under it, text on a bright or busy wallpaper was 1.2-2:1 (`tools/readability.py`)
-pub const GLASS_FLOOR: f32 = 0.86;
-pub const PLATE_FLOOR: f32 = 0.9;
+/// K-12 (readability guard): the contrast the two quieter text roles keep against the backgrounds they are drawn on; where a panel is
+/// more see-through than `SCRIM_FLOOR` a backing behind the text makes up the density (`scrim_for`)
 const DIM_MIN: f32 = 7.0;
 const FAINT_MIN: f32 = 5.6;
+
+/// the density the guard keeps behind every text: where the panel is less dense than this, a backing makes up the difference
+pub const SCRIM_FLOOR: f32 = 0.80;
+
+/// the alpha of a backing that brings a plate of density `plate` (0..1) up to `floor` behind the text: 1-(1-plate)(1-s) = floor.
+/// Zero where the plate is dense enough already (nothing is drawn: the default look is untouched)
+pub fn scrim_alpha(plate: f32, floor: f32) -> f32 {
+    let plate = plate.clamp(0.0, 0.99);
+    if floor <= 0.0 || plate >= floor {
+        return 0.0;
+    }
+    (1.0 - (1.0 - floor) / (1.0 - plate)).clamp(0.0, 1.0)
+}
 
 pub fn lightness(c: C) -> f32 {
     let (r, g, b) = c.rgbf();
@@ -214,7 +225,7 @@ impl Theme {
             warn: C::hex(0xffaa28),
             err: C::hex(0xb53b3b),
             glass,
-            plate_floor: GLASS_FLOOR,
+            plate_floor: SCRIM_FLOOR,
             light: false,
         }
     }
@@ -261,7 +272,7 @@ impl Theme {
             warn: C::hex(0xb86a00),
             err: C::hex(0xc0392b),
             glass,
-            plate_floor: GLASS_FLOOR,
+            plate_floor: SCRIM_FLOOR,
             light: true,
         }
     }
@@ -330,12 +341,19 @@ impl Theme {
         self
     }
 
+    /// the backing for text on a panel of density `plate`: the background colour at the alpha that brings the density behind the text to the
+    /// guard's floor; None with the guard off or a dense panel
+    pub fn scrim_for(&self, plate: f32) -> Option<C> {
+        let a = scrim_alpha(plate, self.plate_floor);
+        (a > 0.01).then(|| self.bg.alpha(a))
+    }
+
     /// фон панелей с матовостью
     pub fn glass_bg(&self) -> C {
-        self.bg.alpha(self.glass.max(self.plate_floor))
+        self.bg.alpha(self.glass)
     }
     pub fn glass_panel(&self) -> C {
-        self.panel.alpha((self.glass.max(self.plate_floor) + 0.08).min(1.0))
+        self.panel.alpha((self.glass + 0.08).min(1.0))
     }
 
     /// тона для пиксельных значков программ: обводка, затем от тёмного к светлому
@@ -415,5 +433,22 @@ mod contrast_tests {
         assert!(worst(hc.text, &hc) >= 10.0);
         let again = hc.high_contrast();
         assert_eq!(again.text.0, hc.text.0, "applying it twice changes nothing");
+    }
+
+    #[test]
+    fn the_backing_brings_any_plate_up_to_the_floor_and_a_dense_plate_gets_none() {
+        for plate in [0.0f32, 0.15, 0.3, 0.5, 0.7, 0.79] {
+            let a = scrim_alpha(plate, SCRIM_FLOOR);
+            let density = 1.0 - (1.0 - plate) * (1.0 - a);
+            assert!((density - SCRIM_FLOOR).abs() < 0.001, "plate {plate}: density behind the text {density}");
+        }
+        assert_eq!(scrim_alpha(0.86, SCRIM_FLOOR), 0.0, "the default panel is dense enough: nothing is drawn");
+        assert_eq!(scrim_alpha(0.8, SCRIM_FLOOR), 0.0);
+        assert_eq!(scrim_alpha(0.3, 0.0), 0.0, "guard off: no floor");
+        let on = Theme::new(0xa78bfa, 1.0, 0.3, 0.0, 1.0, false);
+        assert!(on.scrim_for(0.3).is_some());
+        assert!(on.scrim_for(0.9).is_none());
+        let off = Theme::new_unguarded(0xa78bfa, 1.0, 0.3, 0.0, 1.0, false);
+        assert!(off.scrim_for(0.1).is_none());
     }
 }

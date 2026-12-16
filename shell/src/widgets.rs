@@ -824,8 +824,10 @@ pub(crate) fn with_family<R>(ui: &mut Ui, family: &str, f: impl FnOnce(&mut Ui) 
     let p: *mut neri_px::font::Fonts = &mut *own;
     let old: *mut neri_px::font::Fonts = &mut *ui.f;
     // Box живёт до конца функции; прежний шрифт возвращается на место до выхода
+    // SAFETY: `p` points into a Box<Fonts> owned by this function, alive until it returns; `old` (the previous font set) is put back before it returns, so no reference outlives its owner. UI thread only.
     ui.f = unsafe { &mut *p };
     let r = f(ui);
+    // SAFETY: `old` is the pointer taken from `ui.f` before the swap; its owner outlives this function.
     ui.f = unsafe { &mut *old };
     return_widget_fonts(family, own);
     r
@@ -852,6 +854,7 @@ fn draw_scaled(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     panel(ui, st, w, r);
     let mut tmp = vec![0u32; (pw * ph) as usize];
     // буфер живёт до конца функции; холст на нём подменяет холст окна на время рисования и возвращается на место
+    // SAFETY: `tmp` is a buffer owned by this function; the canvas on it replaces the window's canvas only while drawing and is dropped before `tmp`.
     let slice: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(tmp.as_mut_ptr(), tmp.len()) };
     let mut small = neri_px::gfx::Canvas::new(slice, pw, ph);
     small.shade = ui.cv.shade;
@@ -948,6 +951,7 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
         let p: *mut neri_px::font::Fonts = &mut **f;
         let old: *mut neri_px::font::Fonts = &mut *ui.f;
         // шрифт на время рисования этого виджета: Fonts лежит в Box, который живёт до конца функции
+        // SAFETY: `p` points into the Box<Fonts> of this widget, alive until the end of the function; the old set is restored below.
         ui.f = unsafe { &mut *p };
         old
     });
@@ -966,6 +970,7 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
     }
 
     if let Some(old) = saved_f {
+        // SAFETY: `old` is the pointer taken from `ui.f` before the swap; its owner outlives this function.
         ui.f = unsafe { &mut *old };
     }
     if let Some(f) = own_fonts {

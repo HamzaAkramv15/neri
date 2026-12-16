@@ -110,8 +110,13 @@ def measure(target, with_png, without_png, runs_json, walls):
     return results
 
 
-def run_targets(binary, targets, tmp):
+LOW = '{"glass":0.3,"popupAlpha":0.3,"windowAlpha":0.3}'   # panels set to 30 % opacity: the guard must still keep text readable
+
+
+def run_targets(binary, targets, tmp, shot_set=None):
     env = {"HOME": os.path.join(tmp, "home"), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "NERI_FROZEN_NOW": "1795000000", "NERI_NO_KBD": "1"}
+    if shot_set:
+        env["NERI_SHOT_SET"] = shot_set
     os.makedirs(env["HOME"], exist_ok=True)
     for sub, extra in (("with", ["--text-json"]), ("without", ["--no-text"])):
         out = os.path.join(tmp, sub)
@@ -127,6 +132,8 @@ def main():
     ap.add_argument("targets", nargs="*")
     ap.add_argument("--update", action="store_true")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--low", action="store_true", help="panels at 30 %% opacity (the guard must keep text readable); keys get the suffix @low")
+    ap.add_argument("--guard-off", action="store_true", help="with --low: the guard switched off (for comparison; never recorded)")
     ap.add_argument("--bin", default=os.path.join(ROOT, "shell/target/release/neri-shell"))
     ap.add_argument("--report", default=os.path.expanduser("~/.cache/neri/readability.json"))
     a = ap.parse_args()
@@ -137,7 +144,10 @@ def main():
     walls = wallpapers()
     summary = {}
     with tempfile.TemporaryDirectory() as tmp:
-        run_targets(a.bin, targets, tmp)
+        shot_set = None
+        if a.low:
+            shot_set = LOW[:-1] + (',"readabilityGuard":false}' if a.guard_off else '}')
+        run_targets(a.bin, targets, tmp, shot_set)
         for t in targets:
             n = t.replace(":", "-")
             wp, op, js = (os.path.join(tmp, "with", n + ".png"), os.path.join(tmp, "without", n + ".png"), os.path.join(tmp, "with", n + ".text.json"))
@@ -156,8 +166,10 @@ def main():
             worst = min(by_text.values())[0]
             ws = min(by_text.items(), key=lambda kv: kv[1][0])
             summary[t] = {"runs": len(by_text), "failing": len(failing), "worst": round(worst, 2), "worst_run": f"{ws[0]!r} on {ws[1][1]}", "failing_runs": [f"{s!r} {r:.1f}:1 on {w}" for r, s, w in failing[:12]]}
+    if a.low:
+        summary = {t + ("@low-guard-off" if a.guard_off else "@low"): v for t, v in summary.items()}
     os.makedirs(os.path.dirname(a.report), exist_ok=True)
-    json.dump(summary, open(a.report, "w"), indent=1, ensure_ascii=False)
+    json.dump(summary, open(a.report if not a.low else a.report.replace(".json", "-low.json"), "w"), indent=1, ensure_ascii=False)
     base = json.load(open(BASELINE)) if os.path.exists(BASELINE) else {}
     bad, better = [], []
     for t, s in sorted(summary.items()):
@@ -173,6 +185,9 @@ def main():
     total_fail = sum(s["failing"] for s in summary.values())
     total = sum(s["runs"] for s in summary.values())
     print(f"readability: {total_fail} of {total} texts under {TEXT_MIN}:1 on some wallpaper, {len(summary)} surfaces (report {a.report})")
+    if a.update and a.guard_off:
+        print("readability: the guard-off run is a comparison only and is never recorded", file=sys.stderr)
+        return 1
     if a.update:
         if bad and base:
             print("readability: refusing to record a worse baseline:\n  " + "\n  ".join(bad), file=sys.stderr)

@@ -1420,7 +1420,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("железо", "hardware"),
     ("не удалось записать предел заряда", "could not write the charge limit"),
     ("защита читаемости", "readability guard"),
-    ("панели не прозрачнее 86 %; выкл — любая прозрачность", "panels no more see-through than 86 %; off: any opacity"),
+    ("текст читаем при любой прозрачности; выкл — без подложки", "text stays readable at any opacity; off: no backing"),
     ("системный монитор с объяснениями", "a system monitor that explains itself"),
     ("обои не изменены", "the wallpaper was not changed"),
     ("обои не открылись: показаны обычные", "the wallpaper did not open: the default one is shown"),

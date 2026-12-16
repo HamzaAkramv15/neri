@@ -26,6 +26,7 @@ impl Night {
     fn stop(&mut self) {
         if let Some(mut c) = self.child.take() {
             // wlsunset сам возвращает гамму, когда завершается
+            // SAFETY: `c` is the child we spawned and still own (not yet waited for), so its pid cannot belong to anything else.
             unsafe { libc::kill(c.id() as i32, libc::SIGTERM) };
             let _ = c.wait();
         }

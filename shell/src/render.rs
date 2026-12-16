@@ -72,7 +72,12 @@ impl App {
             self.surfs.insert(id, s);
             return;
         };
+        // a u32 view of the byte buffer needs 4-byte alignment (the pool gives it; a buffer that is not aligned is skipped, not read wrongly)
+        if !(bytes.as_ptr() as usize).is_multiple_of(std::mem::align_of::<u32>()) {
+            return;
+        }
         let (out_ptr, out_len) = (bytes.as_mut_ptr() as *mut u32, bytes.len() / 4);
+        // SAFETY: `bytes` is the shm buffer of this frame, only used through `buf` from here on (its last use is the line above); the alignment and length are checked just before, and the buffer outlives `buf` (both end with this function).
         let buf: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) };
         let ptr = self.ptr.filter(|p| p.0 == id).map(|p| (p.1, p.2));
         let down = self.press.as_ref().map(|p| p.sid == id && p.button == 0x110).unwrap_or(false);
@@ -125,6 +130,8 @@ impl App {
             let moves = st.set.anims.get(group).is_none_or(|a| a.motion);
             ui.cv.oy = if moves { rise - ((1.0 - k) * rise as f32).round() as i32 } else { rise };
             let (w, h) = (s.w, s.h - rise);
+            // the readability guard (K-12): text on a see-through panel gets a backing, so the density behind it is what the guard promises
+            ui.cv.scrim = crate::bar::scrim_for_surface(st, &s.kind, &ui.t);
             match &s.kind {
                 SKind::Wall => crate::wall::draw(&mut ui, st, w, h),
                 SKind::Bar => crate::bar::draw(&mut ui, st, &s.output, w, h),

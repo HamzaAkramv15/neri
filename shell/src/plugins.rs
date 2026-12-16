@@ -32,6 +32,7 @@ pub struct Plug {
 fn term(pid: &AtomicU32) {
     let p = pid.load(Ordering::SeqCst);
     if p > 0 {
+        // SAFETY: kill(-pgid, SIGTERM) on the process group of a script we started (it is its own group leader); no memory is touched.
         unsafe { libc::kill(-(p as i32), libc::SIGTERM) };
     }
 }

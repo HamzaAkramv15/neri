@@ -13,6 +13,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 
 pub fn path() -> PathBuf {
+    // SAFETY: getuid takes no arguments and cannot fail.
     let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| format!("/run/user/{}", unsafe { libc::getuid() }));
     PathBuf::from(dir).join("neri-shell.sock")
 }
@@ -81,6 +82,7 @@ fn same_user(s: &UnixStream) -> bool {
     let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
     // SAFETY: getsockopt пишет не больше len байт в cred
     let r = unsafe { libc::getsockopt(s.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, &mut cred as *mut _ as *mut libc::c_void, &mut len) };
+    // SAFETY: SO_PEERCRED writes a ucred into `cred`, and at most `len` bytes (the size of ucred, passed by pointer and updated); the descriptor is the connected socket `s`.
     r == 0 && cred.uid == unsafe { libc::getuid() }
 }
 

@@ -32,11 +32,14 @@ pub fn uptime_secs() -> u64 {
 }
 
 pub fn local_now() -> Tm {
+    // SAFETY: time(NULL) writes nothing and cannot fail with a null pointer.
     let now = frozen_now().unwrap_or_else(|| unsafe { libc::time(std::ptr::null_mut()) });
     local_tm(now)
 }
 pub fn local_tm(t: i64) -> Tm {
+    // SAFETY: an all-zero `tm` is a valid value of the C struct (integers; a null tm_zone is allowed).
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    // SAFETY: localtime_r reads `t` and writes only `tm`, both ours and alive for the call; the _r variant keeps no static state.
     unsafe { libc::localtime_r(&t, &mut tm) };
     Tm { year: tm.tm_year + 1900, mon: tm.tm_mon as u32 + 1, day: tm.tm_mday as u32, hour: tm.tm_hour as u32, min: tm.tm_min as u32, sec: tm.tm_sec as u32, wday: tm.tm_wday as u32 }
 }
