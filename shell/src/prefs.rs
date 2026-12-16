@@ -161,6 +161,18 @@ impl App {
         let m = std::fs::metadata(config::settings_path()).and_then(|m| m.modified()).ok();
         if m != self.set_mtime {
             self.set_mtime = m;
+            // K-04: a file that cannot be read (a typo in the middle of a hand edit, a half-written import) is NOT adopted: loading it
+            // would switch the running desktop to the defaults and the next save would write them over the file. The broken text is kept
+            // aside, the settings in use stay, and the person is told
+            if let Ok(t) = std::fs::read_to_string(config::settings_path()) {
+                if !crate::cfgsnap::readable(&t) {
+                    let kept = crate::cfgsnap::keep_broken();
+                    let place = kept.map(|p| p.display().to_string()).unwrap_or_default();
+                    let body = crate::tf!("Прежние настройки продолжают работать. Исправьте файл или верните копию: neri config restore last-good. {}", "The settings in use keep working. Fix the file or bring a copy back: neri config restore last-good. {}", "As configurações em uso continuam funcionando. Corrija o arquivo ou restaure uma cópia: neri config restore last-good. {}", place);
+                    self.toast_alert("файл настроек не читается", &body);
+                    return;
+                }
+            }
             let s = Settings::load();
             if s != self.st.set {
                 // правка извне (своя тема, neri config set, руками): шрифты и курсор программ

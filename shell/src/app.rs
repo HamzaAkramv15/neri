@@ -277,6 +277,8 @@ pub struct State {
     pub field_focus: Option<&'static str>,
     pub prof: crate::profile::Prof,
     pub disp: crate::displays::Disp,
+    /// что шелл должен сказать человеку, когда появятся экраны (при запуске карточке негде встать): заголовок, текст, когда можно
+    pub notices: Vec<(String, String, std::time::Instant)>,
     pub bar_ed: crate::settings::BarEd,
     pub sel_widget: u32,
     /// id раскладки, применённой последней (подсказка в настройках виджетов)
@@ -621,6 +623,7 @@ impl State {
             field_focus: None,
             prof: Default::default(),
             disp: Default::default(),
+            notices: Vec::new(),
             bar_ed: Default::default(),
             sel_widget: 0,
             layout_note: None,
@@ -984,6 +987,8 @@ pub fn run() {
     // перезапуск или падение под замком: сеанс у niri заперт, а замка нет — запираем снова, до первого кадра
     // раскладка экранов, которую не подтвердили до падения или перезапуска, возвращается сама (displays.rs, K-03)
     app.disp_recover_at_start();
+    // а настройки, поправленные при старте (файл не читался, шелл падал подряд), объясняются так же (cfgsnap.rs, K-04)
+    app.heal_notice();
     if crate::lock::was_locked() {
         app.lock_now();
     } else {

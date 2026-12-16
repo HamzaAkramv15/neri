@@ -36,6 +36,11 @@ pub fn list_in(d: &Path) -> Vec<(u64, String, PathBuf)> {
     v
 }
 
+/// can this text be the settings file (a JSON object)? An empty or half-written file cannot
+pub fn readable(text: &str) -> bool {
+    valid(text)
+}
+
 fn valid(text: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(text).map(|v| v.is_object()).unwrap_or(false)
 }
@@ -85,8 +90,8 @@ pub fn last_good_path() -> PathBuf {
 pub fn mark_good() {
     if let Ok(t) = std::fs::read_to_string(crate::config::settings_path()) {
         if valid(&t) {
-            let _ = std::fs::create_dir_all(dir());
-            let _ = std::fs::write(last_good_path(), t);
+            // atomically, and a failure is said (stderr; there is no card for a background copy): a torn last-good is worse than none
+            let _ = crate::config::write_state(&last_good_path(), &t, "the last good settings copy");
         }
     }
 }
@@ -135,6 +140,69 @@ pub fn restore_in(d: &Path, target: &Path, which: &str) -> Result<String, String
     Ok(from.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
 }
 
+/// what the start of the shell found about the settings file and did (K-04)
+#[derive(Debug, PartialEq)]
+pub enum Healed {
+    Nothing,
+    /// the file could not be read (not JSON, or empty): it was kept aside (None: empty, nothing to keep) and the last good copy put back
+    Broken { kept: Option<PathBuf>, restored: String },
+    /// the file could not be read and there is no good copy yet: the shell starts with the defaults, the file is kept aside
+    BrokenNoGood { kept: Option<PathBuf> },
+    /// the shell crashed `LIMIT` times in a row: the last good copy replaces the settings (what was there is a snapshot, `before_autorestore`)
+    CrashLoop { restored: String },
+}
+
+/// Before the settings are read: a file that cannot be read, or a crash loop, puts the last good copy back by itself.
+/// `crashes`: panics and bad exits in the last ten minutes. Never overwrites the person's file without keeping it (a broken one is kept
+/// aside, a readable one is snapshotted first); an unreadable last-good is not used.
+pub fn heal_in(d: &Path, target: &Path, crashes: u32, at: u64) -> Healed {
+    let Ok(text) = std::fs::read_to_string(target) else { return Healed::Nothing };
+    let good = std::fs::read_to_string(d.join("last-good.json")).ok().filter(|t| valid(t));
+    if !valid(&text) {
+        let kept = keep_broken_in(target, d, at);
+        return match good {
+            Some(_) => match restore_in(d, target, "last-good") {
+                Ok(name) => Healed::Broken { kept, restored: name },
+                Err(e) => {
+                    eprintln!("neri: the last good settings could not be put back: {e}");
+                    Healed::BrokenNoGood { kept }
+                }
+            },
+            None => Healed::BrokenNoGood { kept },
+        };
+    }
+    if crashes >= crate::crashlog::LIMIT {
+        if let Some(g) = good {
+            if g != text {
+                take_in(d, target, "before_autorestore", at);
+                return match restore_in(d, target, "last-good") {
+                    Ok(name) => Healed::CrashLoop { restored: name },
+                    Err(e) => {
+                        eprintln!("neri: the last good settings could not be put back: {e}");
+                        Healed::Nothing
+                    }
+                };
+            }
+        }
+    }
+    Healed::Nothing
+}
+
+static HEALED: std::sync::OnceLock<Healed> = std::sync::OnceLock::new();
+
+/// the shell's start, before `Settings::load`: heal, and remember what was done for the notice (`healed()`)
+pub fn heal_at_start() {
+    let h = heal_in(&dir(), &crate::config::settings_path(), crate::crashlog::crashes_within(crate::crashlog::WINDOW), now());
+    if h != Healed::Nothing {
+        eprintln!("neri: settings healed at start: {h:?}");
+    }
+    let _ = HEALED.set(h);
+}
+
+pub fn healed() -> &'static Healed {
+    HEALED.get().unwrap_or(&Healed::Nothing)
+}
+
 pub fn cli(args: &[&str]) -> i32 {
     match args {
         ["snapshots"] | [] => {
@@ -175,6 +243,34 @@ pub fn cli(args: &[&str]) -> i32 {
         _ => {
             eprintln!("neri config snapshots | snapshot | restore <N|last-good>");
             2
+        }
+    }
+}
+
+impl crate::app::App {
+    /// at the start: say what `heal_at_start` did (a few seconds later, when there is a screen to put a card on)
+    pub fn heal_notice(&mut self) {
+        let shown = |k: &Option<PathBuf>| k.as_ref().map(|p| p.display().to_string());
+        match healed() {
+            Healed::Nothing => {}
+            Healed::Broken { kept, restored: _ } => {
+                let body = match shown(kept) {
+                    Some(p) => crate::tf!("файл настроек был повреждён; он сохранён здесь: {}", "the settings file was damaged; it is kept here: {}", "o arquivo de configurações estava danificado; ele foi guardado aqui: {}", p),
+                    None => crate::tf!("файл настроек был пуст", "the settings file was empty", "o arquivo de configurações estava vazio"),
+                };
+                self.notice_later("настройки не читались: вернули последнюю рабочую копию", &body);
+            }
+            Healed::BrokenNoGood { kept } => {
+                let body = match shown(kept) {
+                    Some(p) => crate::tf!("повреждённый файл сохранён здесь: {}. Рабочей копии ещё нет, поэтому всё по умолчанию", "the damaged file is kept here: {}. There is no good copy yet, so everything is at its defaults", "o arquivo danificado foi guardado aqui: {}. Ainda não há uma cópia boa, então tudo está no padrão", p),
+                    None => crate::tf!("файл настроек пуст. Всё по умолчанию", "the settings file is empty. Everything is at its defaults", "o arquivo de configurações está vazio. Tudo está no padrão"),
+                };
+                self.notice_later("настройки не читаются: начали с обычных", &body);
+            }
+            Healed::CrashLoop { .. } => {
+                let body = crate::tf!("шелл падал три раза подряд. Прежние настройки сохранены снимком: «neri config restore 1» вернёт их", "the shell crashed three times in a row. The settings from before are kept as a snapshot: “neri config restore 1” brings them back", "o shell travou três vezes seguidas. As configurações anteriores foram guardadas em um snapshot: “neri config restore 1” as traz de volta");
+                self.notice_later("после сбоев вернули последние рабочие настройки", &body);
+            }
         }
     }
 }
@@ -239,6 +335,74 @@ mod tests {
         std::fs::write(snaps.join("last-good.json"), r#"{"v":"good"}"#).unwrap();
         restore_in(&snaps, &cfg, "last-good").unwrap();
         assert_eq!(std::fs::read_to_string(&cfg).unwrap(), r#"{"v":"good"}"#);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn an_unreadable_file_is_kept_aside_and_the_last_good_comes_back() {
+        let root = tmp("heal-broken");
+        let (snaps, cfg) = (root.join("snaps"), root.join("shell.json"));
+        std::fs::create_dir_all(&snaps).unwrap();
+        std::fs::write(snaps.join("last-good.json"), r#"{"v":"good"}"#).unwrap();
+        std::fs::write(&cfg, "{ half written").unwrap();
+        let h = heal_in(&snaps, &cfg, 0, 5000);
+        let Healed::Broken { kept, restored } = h else { panic!("{h:?}") };
+        assert_eq!(restored, "last-good.json");
+        assert_eq!(std::fs::read_to_string(kept.unwrap()).unwrap(), "{ half written", "the broken file is kept");
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), r#"{"v":"good"}"#);
+        // an empty file reads as half written too
+        std::fs::write(&cfg, "  \n").unwrap();
+        assert!(matches!(heal_in(&snaps, &cfg, 0, 5001), Healed::Broken { kept: None, .. }));
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), r#"{"v":"good"}"#);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn with_no_good_copy_the_broken_file_is_only_kept() {
+        let root = tmp("heal-nogood");
+        let (snaps, cfg) = (root.join("snaps"), root.join("shell.json"));
+        std::fs::write(&cfg, "not json").unwrap();
+        assert!(matches!(heal_in(&snaps, &cfg, 0, 1), Healed::BrokenNoGood { kept: Some(_) }));
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), "not json", "nothing is overwritten without a good copy");
+        // a damaged last-good is not used
+        std::fs::create_dir_all(&snaps).unwrap();
+        std::fs::write(snaps.join("last-good.json"), "{ also broken").unwrap();
+        assert!(matches!(heal_in(&snaps, &cfg, 0, 2), Healed::BrokenNoGood { .. }));
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), "not json");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_crash_loop_puts_the_last_good_back_and_keeps_what_was_there() {
+        let root = tmp("heal-loop");
+        let (snaps, cfg) = (root.join("snaps"), root.join("shell.json"));
+        std::fs::create_dir_all(&snaps).unwrap();
+        std::fs::write(snaps.join("last-good.json"), r#"{"v":"good"}"#).unwrap();
+        std::fs::write(&cfg, r#"{"v":"new and crashing"}"#).unwrap();
+        // two crashes are not a loop
+        assert_eq!(heal_in(&snaps, &cfg, crate::crashlog::LIMIT - 1, 1), Healed::Nothing);
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), r#"{"v":"new and crashing"}"#);
+        assert!(matches!(heal_in(&snaps, &cfg, crate::crashlog::LIMIT, 2), Healed::CrashLoop { .. }));
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), r#"{"v":"good"}"#);
+        assert!(list_in(&snaps).iter().any(|(_, r, p)| r == "before_autorestore" && std::fs::read_to_string(p).unwrap() == r#"{"v":"new and crashing"}"#), "what was replaced can be had back");
+        // the loop's log is still there on the next start: the same good file is not touched again
+        assert_eq!(heal_in(&snaps, &cfg, crate::crashlog::LIMIT, 3), Healed::Nothing);
+        // and a loop with nothing different to restore changes nothing
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_good_file_and_no_crashes_are_left_alone() {
+        let root = tmp("heal-ok");
+        let (snaps, cfg) = (root.join("snaps"), root.join("shell.json"));
+        std::fs::create_dir_all(&snaps).unwrap();
+        std::fs::write(snaps.join("last-good.json"), r#"{"v":"old good"}"#).unwrap();
+        std::fs::write(&cfg, r#"{"v":"mine"}"#).unwrap();
+        assert_eq!(heal_in(&snaps, &cfg, 0, 1), Healed::Nothing);
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), r#"{"v":"mine"}"#);
+        // no file at all: the defaults, nothing to heal
+        std::fs::remove_file(&cfg).unwrap();
+        assert_eq!(heal_in(&snaps, &cfg, 5, 2), Healed::Nothing);
         let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -871,6 +871,80 @@ def case_dispcrash(e):
         open(kdl, "w").write(before)
 
 
+def _restart_and_wait(e):
+    e.send("restart", 0.5)
+    for _ in range(60):
+        time.sleep(0.25)
+        try:
+            e.send("t:lockinfo", 0.2)
+            break
+        except OSError:
+            continue
+    time.sleep(1.0)
+
+
+def _notice_in_history(e, *words):
+    for _ in range(40):
+        e.send("t:notifs", 0.2)
+        if any(w in e.out() for w in words):
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def case_hotbroken(e):
+    print("a settings file that turns unreadable while the shell runs is not adopted (K-04): the look stays, the text is kept aside, the person is told")
+    snaps = os.path.join(e.HOME, ".local/state/neri/config-snapshots")
+    sj = os.path.join(e.HOME, ".config/neri/shell.json")
+    c = dict(e.cfg())
+    c["barMargin"] = 17
+    json.dump(c, open(sj, "w"))
+    time.sleep(2.0)   # the shell reads the change
+    good = 17
+    e.send("t:clearnotifs", 0.3)
+    open(sj, "w").write("{ a typo in the middle of an edit")
+    e.check(_notice_in_history(e, "файл настроек не читается", "settings file cannot be read"), "the shell says the file cannot be read")
+    kept = [f for f in os.listdir(snaps)] if os.path.isdir(snaps) else []
+    e.check(any(f.startswith("broken-") for f in kept), f"the broken text is kept aside ({kept})")
+    # a save from the shell writes its own settings back (a change by hand is the person's to redo; the file is whole again)
+    e.send("t:slider widget_radius 0.4", 0.3)
+    e.settle(1.5)
+    c = e.cfg()
+    e.check(c.get("barMargin") == good, f"the settings in use were never reset ({c.get('barMargin')} vs {good})")
+
+
+def case_heal(e):
+    print("bad settings heal themselves (K-04): an unreadable file and a crash loop both bring back the last good copy, keep what was there, and say so")
+    snaps = os.path.join(e.HOME, ".local/state/neri/config-snapshots")
+    sj = os.path.join(e.HOME, ".config/neri/shell.json")
+    os.makedirs(snaps, exist_ok=True)
+    good = dict(e.cfg())
+    good["barMargin"] = 21
+    json.dump(good, open(os.path.join(snaps, "last-good.json"), "w"))
+    # 1. a half-written file
+    open(sj, "w").write("{ half writ")
+    e.send("t:clearnotifs", 0.3)
+    _restart_and_wait(e)
+    c = e.cfg()
+    e.check(c.get("barMargin") == 21, f"after the restart the last good settings are in place (barMargin {c.get('barMargin')})")
+    kept = [f for f in os.listdir(snaps) if f.startswith("broken-")]
+    e.check(bool(kept) and open(os.path.join(snaps, kept[0])).read() == "{ half writ", f"the broken file is kept aside ({kept})")
+    e.check(_notice_in_history(e, "настройки не читались", "settings could not be read"), "the shell says what it did")
+    # 2. a crash loop: a good file that is not the last good one, and three bad exits a minute ago
+    c = dict(c)
+    c["barMargin"] = 5
+    json.dump(c, open(sj, "w"))
+    now = int(time.time())
+    open(os.path.join(e.HOME, ".local/state/neri/shell-exits.log"), "w").write("".join(f"{now - 60 + i} 1\n" for i in range(3)))
+    _restart_and_wait(e)
+    c = e.cfg()
+    e.check(c.get("barMargin") == 21, f"after three crashes the last good settings are back (barMargin {c.get('barMargin')})")
+    snap = [f for f in os.listdir(snaps) if "before_autorestore" in f]
+    e.check(bool(snap) and json.load(open(os.path.join(snaps, snap[0]))).get("barMargin") == 5, f"what was replaced is a snapshot ({snap})")
+    e.check(_notice_in_history(e, "после сбоев вернули", "after the crashes"), "the shell says what it did")
+    os.remove(os.path.join(e.HOME, ".local/state/neri/shell-exits.log"))
+
+
 def case_why(e):
     print("why: the launcher lists what is unusual now, or says all is as usual")
     e.send("t:close", 0.5)
@@ -1006,7 +1080,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n != "lock"] if which == ["all"] else which

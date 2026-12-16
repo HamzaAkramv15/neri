@@ -726,6 +726,23 @@ impl App {
         self.toast_note_plus(summary, body, None);
     }
 
+    /// сказать человеку важное, что случилось ДО появления экранов (при запуске): через 3 секунды, когда карточке есть где встать
+    pub fn notice_later(&mut self, summary: &str, body: &str) {
+        self.st.notices.push((summary.to_string(), body.to_string(), Instant::now() + std::time::Duration::from_secs(3)));
+    }
+
+    /// раз в тик: что подошло по времени, выходит карточкой
+    pub fn notices_tick(&mut self) {
+        if self.st.notices.iter().any(|n| Instant::now() >= n.2) {
+            let now = Instant::now();
+            let (ready, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.st.notices).into_iter().partition(|n| now >= n.2);
+            self.st.notices = wait;
+            for (summary, body, _) in ready {
+                self.toast_alert(&summary, &body);
+            }
+        }
+    }
+
     /// сообщение, которое нельзя пропустить: критическое, «не беспокоить» его не прячет (экран не заперт, замок
     /// не встал — человек должен узнать сразу)
     pub fn toast_alert(&mut self, summary: &str, body: &str) {

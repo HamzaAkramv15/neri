@@ -64,8 +64,6 @@ pub struct Disp {
     /// прежний outputs.kdl (None — его не было) и когда откатить
     pub revert: Option<(Option<String>, Instant)>,
     pub reload_at: Option<Instant>,
-    /// что сказать человеку на первом тике (при запуске выводов ещё нет: карточке негде встать)
-    pub notice: Option<(&'static str, String, Instant)>,
     /// wl-mirror повторяет экран (проверяется при открытии страницы, не в каждом кадре)
     pub mirror: bool,
     /// wl-mirror установлен (тоже при открытии: картинки shot не зависят от машины)
@@ -601,13 +599,11 @@ impl App {
 
     /// запуск шелла: откат, оставшийся от прошлого запуска, значит, раскладку не подтвердили (падение, перезапуск, выход)
     pub fn disp_recover_at_start(&mut self) {
-        // не сразу: в первую секунду у шелла ещё нет экранов, и карточке негде встать
-        let at = Instant::now() + Duration::from_secs(3);
-        self.st.disp.notice = match recover_at(&pending_path(), None) {
-            Ok(Some(_)) => Some(("экраны вернулись как были", crate::i18n::tr("новую раскладку не подтвердили, и она отменена").to_string(), at)),
-            Ok(None) => None,
-            Err(m) => Some(("экраны не удалось вернуть", crate::tf!("{}. Проверьте настройки экранов", "{}. Check the display settings", "{}. Verifique as configurações de tela", m), at)),
-        };
+        match recover_at(&pending_path(), None) {
+            Ok(Some(_)) => self.notice_later("экраны вернулись как были", crate::i18n::tr("новую раскладку не подтвердили, и она отменена")),
+            Ok(None) => {}
+            Err(m) => self.notice_later("экраны не удалось вернуть", &crate::tf!("{}. Проверьте настройки экранов", "{}. Check the display settings", "{}. Verifique as configurações de tela", m)),
+        }
     }
 
     fn disp_revert(&mut self) {
@@ -639,11 +635,6 @@ impl App {
 
     /// раз в тик: отсчёт отката и перечитывание после применения
     pub fn disp_tick(&mut self) {
-        if self.st.disp.notice.as_ref().is_some_and(|n| Instant::now() >= n.2) {
-            if let Some((summary, body, _)) = self.st.disp.notice.take() {
-                self.toast_alert(summary, &body);
-            }
-        }
         if let Some((_, at)) = &self.st.disp.revert {
             if Instant::now() >= *at {
                 self.disp_revert();

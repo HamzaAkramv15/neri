@@ -1,6 +1,10 @@
 // Brazilian Portuguese. Keys are the English reference labels.
 #[rustfmt::skip]
 const PT_BR: &[(&str, &str)] = &[
+    ("the settings file cannot be read", "o arquivo de configurações não pode ser lido"),
+    ("the settings could not be read: the last good copy is back", "as configurações não puderam ser lidas: a última cópia boa foi restaurada"),
+    ("the settings cannot be read: starting with the defaults", "as configurações não podem ser lidas: começando com o padrão"),
+    ("after the crashes the last working settings are back", "após as falhas, as últimas configurações que funcionavam foram restauradas"),
     ("displays went back as they were", "as telas voltaram como estavam"),
     ("the new layout was not confirmed and was undone", "o novo layout não foi confirmado e foi desfeito"),
     ("displays were not changed", "as telas não foram alteradas"),
