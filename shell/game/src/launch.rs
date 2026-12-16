@@ -94,6 +94,16 @@ pub fn desktop_file() -> String {
     )
 }
 
+/// the desktop file names this program has had; a default that is one of them is ours, not the person's choice. The Nemo-era one points at
+/// `nemo-game`, which no longer exists: left as the default, double-clicking a .exe did nothing (K-32)
+const OUR_DESKTOP_FILES: &[&str] = &["neri-game-exe.desktop", "nemo-game-exe.desktop", "yami-game-exe.desktop"];
+
+/// may the default for a type be replaced? Empty, or one of our own names (old ones included). A program the person chose stays
+pub fn is_ours_or_stale(current: &str) -> bool {
+    let c = current.trim();
+    c.is_empty() || OUR_DESKTOP_FILES.contains(&c)
+}
+
 /// write the desktop file and make it the default for the types; returns how many types. Only a default that is not set (or is ours) is
 /// replaced: a program the person chose for .exe files stays.
 pub fn register(home: &Path) -> Result<usize, String> {
@@ -103,12 +113,16 @@ pub fn register(home: &Path) -> Result<usize, String> {
     let mut n = 0;
     for t in EXE_TYPES {
         let cur = Command::new("xdg-mime").args(["query", "default", t]).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
-        if cur.is_empty() || cur == "neri-game-exe.desktop" {
+        if is_ours_or_stale(&cur) {
             let st = Command::new("xdg-mime").args(["default", "neri-game-exe.desktop", t]).stdin(Stdio::null()).status().map_err(|e| format!("xdg-mime: {e}"))?;
             if st.success() {
                 n += 1;
             }
         }
+    }
+    // the old files of this program are removed (their Exec names a program that is gone); a file the person made is not named like this
+    for old in ["nemo-game-exe.desktop", "yami-game-exe.desktop"] {
+        let _ = std::fs::remove_file(apps.join(old));
     }
     let _ = Command::new("update-desktop-database").arg(&apps).stdin(Stdio::null()).stderr(Stdio::null()).status();
     Ok(n)
@@ -364,5 +378,27 @@ mod tests {
         assert!(find_runner(&h, "GE-Proton9-27").unwrap().ends_with("GE-Proton9-27"));
         assert!(find_runner(&h, "nope").is_none());
         let _ = std::fs::remove_dir_all(&h);
+    }
+}
+
+#[cfg(test)]
+mod default_tests {
+    use super::*;
+
+    #[test]
+    fn a_default_of_ours_under_any_of_our_names_is_replaced_and_a_foreign_one_is_not() {
+        assert!(is_ours_or_stale(""));
+        assert!(is_ours_or_stale("neri-game-exe.desktop"));
+        assert!(is_ours_or_stale("nemo-game-exe.desktop\n"), "the Nemo-era name (its Exec is a program that is gone)");
+        assert!(is_ours_or_stale("yami-game-exe.desktop"));
+        assert!(!is_ours_or_stale("wine.desktop"), "a program the person chose stays");
+        assert!(!is_ours_or_stale("org.winehq.Wine.desktop"));
+    }
+
+    #[test]
+    fn the_desktop_file_runs_the_program_that_exists() {
+        let d = desktop_file();
+        assert!(d.contains("Exec=neri-game open %f"), "{d}");
+        assert!(!d.contains("nemo-game"));
     }
 }
