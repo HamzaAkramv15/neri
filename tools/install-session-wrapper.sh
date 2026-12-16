@@ -20,7 +20,7 @@ WRAP="${2:-$HOME/.local/share/neri/modules/neri-greet/neri-session}"
 [[ -f $WRAP ]] || { echo "no wrapper at $WRAP" >&2; exit 1; }
 sh -n "$WRAP" || { echo "the wrapper does not parse" >&2; exit 1; }
 "$NEW" --version >/dev/null || { echo "the new greeter does not run" >&2; exit 1; }
-strings "$NEW" | grep -q neri-session || { echo "the new greeter does not know the wrapper" >&2; exit 1; }
+(($(strings "$NEW" | grep -c neri-session) > 0)) || { echo "the new greeter does not know the wrapper" >&2; exit 1; }
 B="/var/lib/neri-greet/backup-$(date +%Y%m%d-%H%M%S)"
 sudo mkdir -p "$B"
 sudo cp -p /usr/local/bin/neri-greet "$B/neri-greet.old"
