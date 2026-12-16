@@ -167,6 +167,16 @@ window-rule {
     opacity 0.97
 }
 
+// the fade must not touch what is being watched, played or shared (K-16): video players, games and a window that is a screen-share target keep
+// full opacity when they are not focused. A later rule overrides the one above. More app ids: settings → games (rules.kdl) or here
+window-rule {
+    match is-active=false app-id=r#"^(mpv|vlc|neri-play|io\.mpv\.Mpv|org\.videolan\.VLC|io\.github\.celluloid_player\.Celluloid|org\.kde\.haruna|gamescope|steam_app_[0-9]+)$"#
+    match is-active=false app-id=r#"\.exe$"#
+    match is-active=false title=r#"^(Picture-in-Picture|Картинка в картинке)$"#
+    match is-active=false is-window-cast-target=true
+    opacity 1.0
+}
+
 // dialogs and small utilities open floating
 window-rule {
     match app-id=r#"^org\.pulseaudio\.pavucontrol$"#
