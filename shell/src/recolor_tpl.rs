@@ -229,7 +229,12 @@ fn one(cx: &Cx, f: &Path, name: &str, cols: &HashMap<String, String>, sums: &mut
                 return row;
             }
             let bak = real.with_file_name(format!("{}.bak-neri", real.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
-            let _ = std::fs::copy(&real, bak);
+            // K-05: no copy of the hand-edited file, no overwrite of it
+            if std::fs::copy(&real, &bak).is_err() {
+                eprintln!("neri: could not keep a copy of {} as {}: it is left as it is", real.display(), bak.display());
+                mark(&mut row, "unreadable");
+                return row;
+            }
         }
     }
     if write(&real, &text).is_err() {

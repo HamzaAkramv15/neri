@@ -1,4 +1,6 @@
 # 0010 A setting is one row of a schema; the type stays the truth about its value
+
+[Русская версия](0010-settings-schema.ru.md)
 Status: accepted
 Date: 2026-12-01
 

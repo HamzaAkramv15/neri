@@ -1,4 +1,6 @@
 # 0011 Keep the command-line helpers (nmcli, pactl, playerctl) until a measurement says otherwise
+
+[Русская версия](0011-keep-the-command-line-helpers.ru.md)
 Status: accepted
 Date: 2026-12-01
 

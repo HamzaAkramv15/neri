@@ -1,4 +1,6 @@
 # 0008 The session environment is a short audited list
+
+[Русская версия](0008-environment-policy.ru.md)
 Status: accepted
 Date: 2026-11-30
 

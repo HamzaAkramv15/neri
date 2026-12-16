@@ -1,4 +1,6 @@
 # 0004 niri is the compositor; a small fork adds what Neri needs
+
+[Русская версия](0004-niri-and-the-neri-niri-fork.ru.md)
 Status: accepted
 Date: 2026-11-30
 

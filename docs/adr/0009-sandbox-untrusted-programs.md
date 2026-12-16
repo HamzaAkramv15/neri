@@ -1,4 +1,6 @@
 # 0009 Programs Neri did not verify run sandboxed
+
+[Русская версия](0009-sandbox-untrusted-programs.ru.md)
 Status: accepted (not built yet: planned with the game layer, P2, and script widgets, P7)
 Date: 2026-11-30
 

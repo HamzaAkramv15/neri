@@ -1,4 +1,6 @@
 # 0003 Drawing is done on the CPU into shared-memory buffers
+
+[Русская версия](0003-cpu-rendering.ru.md)
 Status: accepted
 Date: 2026-11-30
 

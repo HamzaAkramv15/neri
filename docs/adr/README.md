@@ -1,5 +1,7 @@
 # Architecture decision records
 
+[Русская версия](README.ru.md)
+
 One short file per decision that shaped Neri, written so that nobody has to re-argue it: what we faced, what we chose, what it costs.
 A decision is changed by a new record that says it replaces the old one; the old record stays.
 
@@ -27,3 +29,5 @@ Date: YYYY-MM-DD
 ## Decision     what we chose, in one or two sentences
 ## Consequences what it costs and what it gives, what must stay true
 ```
+
+The headings above are the English ones; the Russian twins of the records translate them.

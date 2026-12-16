@@ -12,7 +12,7 @@ pub fn templates_example(d: &std::path::Path) {
     let empty = std::fs::read_dir(d).map(|mut r| r.next().is_none()).unwrap_or(false);
     if empty {
         let ex = "# neri template example: copy this file, put your app's colour config below and add the line\n# «neri-output: ~/.config/APP/colors» (where to write) and, if the app can reload,\n# «neri-reload: USR1 APP». Colours: {{accent}} {{deep}} {{bright}} {{bg}} {{panel}} {{surface}}\n# {{border}} {{text}} {{textDim}} {{textFaint}} {{foreground}} {{background}} {{cursor}} {{color0}}…{{color15}};\n# {{accent.strip}} — without «#», {{accent.rgb}} — «r, g, b». Files ending in .md are skipped.\n";
-        let _ = std::fs::write(d.join("example.md"), ex);
+        let _ = config::write_state(&d.join("example.md"), ex, "the example colour template");
     }
 }
 
@@ -421,14 +421,17 @@ pub fn settings_get_f32(s: &Settings, key: &str) -> f32 {
 pub fn kitty_attach() {
     let dir = config::config_dir().join("kitty");
     let _ = std::fs::create_dir_all(&dir);
-    let _ = config::write_atomic(&dir.join("neri.conf"), include_str!("../../config/kitty/neri.conf"));
+    let _ = config::write_state(&dir.join("neri.conf"), include_str!("../../config/kitty/neri.conf"), "kitty's neri.conf");
     let conf = dir.join("kitty.conf");
     let t = std::fs::read_to_string(&conf).unwrap_or_default();
     if !t.lines().any(|l| l.trim() == "include neri.conf") {
         let sep = if t.is_empty() || t.ends_with('\n') { "" } else { "\n" };
         let text = format!("{t}{sep}\n# NERI: settings → color → apps → kitty off takes this line out\ninclude neri.conf\n");
         // ссылка (stow, Home Manager) остаётся ссылкой: пишем сквозь неё, а не подменяем файлом
-        let _ = if conf.is_symlink() { std::fs::write(&conf, text) } else { config::write_atomic(&conf, &text) };
+        let r = if conf.is_symlink() { std::fs::write(&conf, text).map_err(|e| e.to_string()) } else { config::write_state(&conf, &text, "kitty.conf (the include line)") };
+        if let Err(e) = r {
+            eprintln!("neri: kitty.conf was not changed, so kitty keeps its own colours: {e}");
+        }
     }
 }
 

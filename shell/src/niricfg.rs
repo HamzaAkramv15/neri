@@ -477,11 +477,15 @@ pub fn disconnect() -> Result<String, String> {
     }
     let out: Vec<&str> = lines.iter().zip(&drop).filter(|(_, d)| !**d).map(|(l, _)| *l).collect();
     crate::config::write_atomic(&cfg, &(out.join("\n") + "\n")).map_err(|e| e.to_string())?;
-    validate(&cfg).inspect_err(|_| {
-        let _ = crate::config::write_atomic(&cfg, &text);
-    })?;
+    if let Err(e) = validate(&cfg) {
+        // K-05: put the old file back, and if even that fails say so: the niri config is then the broken one
+        return Err(match crate::config::write_atomic(&cfg, &text) {
+            Ok(()) => e,
+            Err(w) => format!("{e}; and the old file could not be put back ({w}): {}", cfg.display()),
+        });
+    }
     let _ = std::fs::create_dir_all(crate::config::state_dir());
-    let _ = std::fs::write(off_mark(), "");
+    let _ = crate::config::write_state(&off_mark(), "", "the mark that neri's niri lines are off");
     Ok(crate::tf!("строки neri убраны из {}", "neri's lines are out of {}", "as linhas do neri saíram de {}", neri_px::paths::pretty(&cfg)))
 }
 

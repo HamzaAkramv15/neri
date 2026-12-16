@@ -9,6 +9,8 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Fewer silent failures:** when a write that matters fails, it now says so: the niri-config rollback (it says if even the old file could not be put back), kitty's colour include, the support-report files and several small marks; and a hand-edited colour file is no longer overwritten when its backup copy could not be made.
+- **Russian twins of the architecture records (ADR 0001–0011 and the index)**, checked for parity like the other documents.
 - **A wallpaper that is too big says so:** a picture over 80 megapixels or 32768 px on a side is refused when you choose it, with its size and the limit, instead of failing halfway (8K is 33 megapixels, so every normal wallpaper and panorama still works).
 - **The readability guard now works at any panel opacity:** the opacity sliders go down to 15 % again and the panels keep the opacity you set; on a see-through panel the text gets a soft backing so the density behind the letters is at least 80 %. The default look is unchanged. (The older 86 % / 90 % limits stay only for panels that have no opacity of their own.)
 - **A broken password helper no longer reads «wrong ×3»:** the polkit dialog now says that the check program was not found, could not start or did not answer, and does not retry; only a real wrong password counts.

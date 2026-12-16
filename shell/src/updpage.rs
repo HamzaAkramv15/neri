@@ -118,7 +118,7 @@ impl App {
                 let page_open = self.st.modal == Some(crate::app::Modal::Settings) && self.st.stab == "updates";
                 if !page_open && worth_a_note(before.as_ref(), &s, last, t) {
                     let _ = std::fs::create_dir_all(neri_px::paths::state_dir());
-                    let _ = std::fs::write(noted_path(), t.to_string());
+                    let _ = crate::config::write_state(&noted_path(), &t.to_string(), "the mark of the last update notice (it may be shown again)");
                     let body = if s.summary.security > 0 { crate::tf!("исправлений защиты: {}", "security fixes: {}", "correções de segurança: {}", s.summary.security) } else { String::new() };
                     let n = crate::dbus::Incoming {
                         id: NOTE_ID,

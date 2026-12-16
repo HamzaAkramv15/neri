@@ -1,4 +1,6 @@
 # 0007 Shared widgets live in `neri-px`, and a gallery proves them
+
+[Русская версия](0007-shared-widgets-in-neri-px.ru.md)
 Status: accepted
 Date: 2026-11-30
 

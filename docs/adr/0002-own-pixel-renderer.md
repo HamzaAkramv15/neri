@@ -1,4 +1,6 @@
 # 0002 The shell and the apps draw with their own pixel renderer
+
+[Русская версия](0002-own-pixel-renderer.ru.md)
 Status: accepted
 Date: 2026-11-30 (written down; the choice dates from the start of the project)
 

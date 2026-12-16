@@ -1,5 +1,7 @@
 # ADR 0001: the size of neri-shell is budgeted, and moving the limit needs a reason
 
+[Русская версия](0001-binary-size-budget.ru.md)
+
 Status: accepted 2026-11-30 (corrected the same day: the first draft misread the file size). Context: plan card F12.
 
 ## Context

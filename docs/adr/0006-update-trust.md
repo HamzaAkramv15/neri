@@ -1,4 +1,6 @@
 # 0006 Updates are trusted through signed release tags, never through moving refs
+
+[Русская версия](0006-update-trust.ru.md)
 Status: accepted
 Date: 2026-11-30
 

@@ -368,7 +368,7 @@ impl Niri {
     /// режим «стол» ↔ «лента»
     pub fn set_stacking(&mut self, on: bool) {
         self.stacking = on;
-        let _ = std::fs::write(crate::config::state_dir().join("stacking"), if on { "1\n" } else { "0\n" });
+        let _ = crate::config::write_state(&crate::config::state_dir().join("stacking"), if on { "1\n" } else { "0\n" }, "the stacking-mode mark");
         if on {
             let ids: Vec<u64> = self.wins.iter().filter(|w| !w.floating && !self.is_min(w)).map(|w| w.id).collect();
             for id in ids {

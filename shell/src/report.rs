@@ -109,7 +109,9 @@ pub fn run(y: &Sty, args: &[&str]) -> i32 {
     let user = std::env::var("USER").unwrap_or_default();
     let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default().trim().to_string();
     let put = |name: &str, text: &str| {
-        let _ = std::fs::write(base.join(name), scrub(text, &h, &user, &host, name.starts_with("journal")));
+        if let Err(e) = std::fs::write(base.join(name), scrub(text, &h, &user, &host, name.starts_with("journal"))) {
+            eprintln!("neri: report: {name} was not written ({e}): the report lacks it");
+        }
     };
     let me = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| "neri-shell".into());
 
@@ -146,7 +148,9 @@ pub fn run(y: &Sty, args: &[&str]) -> i32 {
     for f in files {
         if let (Some(name), Ok(t)) = (f.file_name(), std::fs::read_to_string(&f)) {
             let t = private_keys(&t);
-            let _ = std::fs::write(base.join("config").join(name), scrub(&t, &h, &user, &host, false));
+            if let Err(e) = std::fs::write(base.join("config").join(name), scrub(&t, &h, &user, &host, false)) {
+                eprintln!("neri: report: {} was not written ({e}): the report lacks it", name.to_string_lossy());
+            }
         }
     }
     let ok = Command::new("tar").arg("-czf").arg(&target).arg("-C").arg(&dir).arg("neri-report").status().map(|s| s.success()).unwrap_or(false);

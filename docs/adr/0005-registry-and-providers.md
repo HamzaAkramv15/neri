@@ -1,4 +1,6 @@
 # 0005 Surfaces, actions and data come from one registry, one surface per widget
+
+[Русская версия](0005-registry-and-providers.ru.md)
 Status: accepted
 Date: 2026-11-30
 
