@@ -37,6 +37,18 @@ pub fn cannot_start(game: &str, why: &str) -> bool {
     Command::new("busctl").args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
+/// a game the memory guard stopped (it ran, it did not "fail to start"): its own title and the sentence of `guard::stopped_text`
+pub fn stopped(game: &str, why: &str, lang: &str) -> bool {
+    let title = match lang {
+        l if l.starts_with("ru") => format!("{game}: остановлена"),
+        l if l.starts_with("pt") => format!("{game}: parado"),
+        _ => format!("{game}: stopped"),
+    };
+    let args: Vec<String> = ["--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
+        "susssasa{sv}i", "neri-game", "0", "applications-games", &title, why, "0", "1", "urgency", "y", "2", "0"].iter().map(|s| s.to_string()).collect();
+    Command::new("busctl").args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+
 /// send it; false when there is no `busctl` or no session bus (the terminal message is then all there is)
 pub fn failed(game: &str, findings: &[Finding], lang: &str, log: &str) -> bool {
     Command::new("busctl").args(notify_args(game, findings, lang, log)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())

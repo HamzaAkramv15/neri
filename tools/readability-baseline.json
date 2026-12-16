@@ -9,7 +9,7 @@
  },
  "bar:hug": {
   "failing": 0,
-  "worst": 6.41
+  "worst": 7.09
  },
  "bar:notch": {
   "failing": 1,
@@ -17,35 +17,35 @@
  },
  "bar:pills": {
   "failing": 0,
-  "worst": 4.54
+  "worst": 5.51
  },
  "bar:split": {
   "failing": 0,
   "worst": 5.67
  },
  "cheat": {
-  "failing": 3,
-  "worst": 3.17
+  "failing": 1,
+  "worst": 3.84
  },
  "clipboard": {
-  "failing": 6,
-  "worst": 3.2
+  "failing": 4,
+  "worst": 3.3
  },
  "dock": {
   "failing": 0,
   "worst": null
  },
  "launcher": {
-  "failing": 5,
-  "worst": 3.45
+  "failing": 1,
+  "worst": 3.53
  },
  "launcher:calc": {
-  "failing": 2,
+  "failing": 1,
   "worst": 3.53
  },
  "lock": {
   "failing": 0,
-  "worst": 5.3
+  "worst": 6.51
  },
  "menu:widget": {
   "failing": 0,
@@ -53,7 +53,7 @@
  },
  "notif": {
   "failing": 0,
-  "worst": 4.91
+  "worst": 5.33
  },
  "notif:actions": {
   "failing": 1,
@@ -65,55 +65,55 @@
  },
  "osd": {
   "failing": 0,
-  "worst": 5.86
+  "worst": 6.76
  },
  "popup:cal": {
-  "failing": 4,
-  "worst": 4.09
+  "failing": 2,
+  "worst": 4.46
  },
  "popup:control": {
   "failing": 1,
-  "worst": 3.22
+  "worst": 3.99
  },
  "popup:media": {
-  "failing": 1,
-  "worst": 3.81
+  "failing": 0,
+  "worst": 4.68
  },
  "popup:net": {
-  "failing": 6,
-  "worst": 3.17
+  "failing": 1,
+  "worst": 3.89
  },
  "popup:sound": {
-  "failing": 4,
-  "worst": 3.76
+  "failing": 1,
+  "worst": 4.46
  },
  "popup:sys": {
-  "failing": 1,
-  "worst": 3.32
+  "failing": 0,
+  "worst": 4.51
  },
  "popup:weather": {
-  "failing": 5,
-  "worst": 3.17
+  "failing": 2,
+  "worst": 3.84
  },
  "power": {
   "failing": 0,
-  "worst": 4.73
+  "worst": 4.98
  },
  "reply": {
   "failing": 0,
-  "worst": 4.87
+  "worst": 5.67
  },
  "settings:color": {
-  "failing": 8,
-  "worst": 2.54
+  "failing": 4,
+  "worst": 3.05
  },
  "settings:power": {
-  "failing": 7,
-  "worst": 3.37
+  "failing": 3,
+  "worst": 4.37
  },
  "settings:updates": {
-  "failing": 3,
-  "worst": 3.71
+  "failing": 0,
+  "worst": 4.6
  },
  "tip:battery": {
   "failing": 0,
@@ -129,7 +129,7 @@
  },
  "widget:media": {
   "failing": 1,
-  "worst": 3.6
+  "worst": 3.98
  },
  "widget:note": {
   "failing": 0,
@@ -137,14 +137,14 @@
  },
  "widget:quote": {
   "failing": 1,
-  "worst": 3.79
+  "worst": 4.19
  },
  "widget:vitals": {
   "failing": 4,
-  "worst": 3.53
+  "worst": 3.91
  },
  "widget:weather": {
   "failing": 10,
-  "worst": 2.56
+  "worst": 2.94
  }
 }

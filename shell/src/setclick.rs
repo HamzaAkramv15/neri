@@ -180,6 +180,11 @@ impl App {
                     "week_numbers" => s.week_numbers = !s.week_numbers,
                     "arabic_digits" => s.arabic_digits = !s.arabic_digits,
                     "dnd" => s.dnd = !s.dnd,
+                    "readability_guard" => {
+                        s.readability_guard = !s.readability_guard;
+                        // the limits follow the switch at once: on, a value below the floor is raised; off, the sliders have their old range back
+                        s.sanitize();
+                    }
                     "island" => s.island = !s.island,
                     "caffeine_auto" => s.caffeine_auto = !s.caffeine_auto,
                     "float_media" => s.float_media = !s.float_media,

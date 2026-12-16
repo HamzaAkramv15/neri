@@ -16,6 +16,7 @@
   "colors": {},
   "tint": 1.0,
   "glass": 0.86,
+  "readabilityGuard": true,
   "lift": 0.0,
   "inner": 1.0,
   "dim": 0.5,

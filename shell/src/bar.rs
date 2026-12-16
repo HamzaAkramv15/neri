@@ -331,15 +331,16 @@ pub(crate) fn window_plate(ui: &mut Ui, st: &State, r: R) -> bool {
 }
 
 /// прозрачность подложки; 0 — как задаёт сама тема
-fn plate_alpha(window: bool, popup: f32, bar: f32, glass: f32) -> f32 {
+fn plate_alpha(window: bool, popup: f32, bar: f32, glass: f32, guard: bool) -> f32 {
+    let floor = if guard { neri_px::theme::PLATE_FLOOR } else { 0.0 };
     if window {
         glass
     } else if popup > 0.0 {
         // K-12: a pop-up or a notification card carries text: not more see-through than the readability floor, whatever the slider says
-        popup.max(neri_px::theme::PLATE_FLOOR)
+        popup.max(floor)
     } else if bar > 0.0 {
         // на панели текст и списки: без своей прозрачности она не прозрачнее порога читаемости, даже если сам бар прозрачнее
-        bar.max(neri_px::theme::PLATE_FLOOR)
+        bar.max(if guard { floor } else { 0.6 })
     } else {
         0.0
     }
@@ -351,7 +352,7 @@ fn plate_for(ui: &mut Ui, st: &State, r: R, window: bool) -> bool {
     if !s.popup_follow_bar || (!own && (window || s.popup_alpha == 0.0)) {
         return false;
     }
-    let alpha = plate_alpha(window, s.popup_alpha, s.bar_alpha, ui.t.glass);
+    let alpha = plate_alpha(window, s.popup_alpha, s.bar_alpha, ui.t.glass, s.readability_guard);
     if crate::widgetpanel::valid_style(&s.bar_panel) {
         let mut o = crate::widgetpanel::Opts::bar(s);
         o.spread_cap = 6;
@@ -2324,13 +2325,16 @@ mod plate_tests {
 
     #[test]
     fn a_window_takes_panel_density_not_the_dropdown_opacity() {
-        assert_eq!(plate_alpha(true, 0.2, 0.25, 0.75), 0.75);
-        // K-12: a pop-up or a bar-derived plate is never more see-through than the readability floor, whatever the sliders say
+        assert_eq!(plate_alpha(true, 0.2, 0.25, 0.75, true), 0.75);
+        // K-12: with the guard on, a pop-up or a bar-derived plate is never more see-through than the readability floor
         let floor = neri_px::theme::PLATE_FLOOR;
-        assert_eq!(plate_alpha(false, 0.2, 0.25, 0.75), floor);
-        assert_eq!(plate_alpha(false, 0.95, 0.25, 0.75), 0.95, "a denser own value is kept");
-        assert_eq!(plate_alpha(false, 0.0, 0.25, 0.75), floor);
-        assert_eq!(plate_alpha(false, 0.0, 0.0, 0.75), 0.0);
+        assert_eq!(plate_alpha(false, 0.2, 0.25, 0.75, true), floor);
+        assert_eq!(plate_alpha(false, 0.95, 0.25, 0.75, true), 0.95, "a denser own value is kept");
+        assert_eq!(plate_alpha(false, 0.0, 0.25, 0.75, true), floor);
+        assert_eq!(plate_alpha(false, 0.0, 0.0, 0.75, true), 0.0);
+        // guard off: the owner's value as it is (and the old 60 % for a plate that follows a see-through bar)
+        assert_eq!(plate_alpha(false, 0.2, 0.25, 0.75, false), 0.2);
+        assert_eq!(plate_alpha(false, 0.0, 0.25, 0.75, false), 0.6);
         assert_eq!(window_density(0.0, 0.75), 0.75);
         assert_eq!(window_density(0.4, 0.75), 0.4);
     }

@@ -199,6 +199,9 @@ pub struct Settings {
 
     // вид
     pub glass: f32,
+    /// the readability guard (K-12): panels are not more see-through than 86 % and the quieter text colours keep their contrast; off: the full
+    /// range of the sliders and the palette's own colours
+    pub readability_guard: bool,
     /// яркость панелей: 0 — графит почти чёрный, 1 — заметно светлее
     pub lift: f32,
     /// плотность карточек, графиков и полей внутри панелей
@@ -671,7 +674,7 @@ pub struct Settings {
 /// Ключ с «*» в конце — все ключи с таким началом
 pub fn page_keys(tab: &str) -> &'static [&'static str] {
     match tab {
-        "color" => &["palette", "accent", "tint", "light", "glass", "windowAlpha", "lift", "inner", "dim", "wallAccent", "wallScheme", "wallSkwd", "wallSkwdColors", "themeGtk4", "themeApps", "templatesOff"],
+        "color" => &["palette", "accent", "tint", "light", "glass", "readabilityGuard", "windowAlpha", "lift", "inner", "dim", "wallAccent", "wallScheme", "wallSkwd", "wallSkwdColors", "themeGtk4", "themeApps", "templatesOff"],
         "look" => &["preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
         "fonts" => &["fontShell", "fontFiles", "fontView", "fontUi", "fontPt", "fontSize", "fontMono", "browserMenus", "browserFont", "terminalFish", "fetchFull"],
         "access" => &["highContrast", "reduceMotion"],
@@ -776,6 +779,15 @@ impl Settings {
                 true
             }
             Err(_) => false,
+        }
+    }
+
+    /// the least panel density the sliders and the file allow: the guard's floor, or the old 0.15 (lower, panels are almost invisible)
+    pub fn glass_min(&self) -> f32 {
+        if self.readability_guard {
+            neri_px::theme::GLASS_FLOOR
+        } else {
+            0.15
         }
     }
 
@@ -890,6 +902,7 @@ impl Default for Settings {
             tint: 1.0,
             light: false,
             glass: 0.86,
+            readability_guard: true,
             lift: 0.0,
             inner: 1.0,
             dim: 0.5,
@@ -1233,7 +1246,7 @@ impl Settings {
         self.cursor_size = self.cursor_size.clamp(16, 96);
         // как у ползунка: ниже 0.15 панели почти невидимы, а тень и размытие под ними — «битые рамки» (#8)
         // K-12: panels are not more see-through than the readability floor (neri_px::theme::GLASS_FLOOR), whatever an old file or a slider says
-        self.glass = self.glass.clamp(neri_px::theme::GLASS_FLOOR, 1.0);
+        self.glass = self.glass.clamp(self.glass_min(), 1.0);
         self.font_pt = self.font_pt.clamp(0, 48);
         self.dnd_from = self.dnd_from.clamp(0, 23);
         self.dnd_to = self.dnd_to.clamp(0, 23);
@@ -1264,8 +1277,8 @@ impl Settings {
         if !matches!(self.bar_notch_speed.as_str(), "off" | "fast" | "normal" | "slow") {
             self.bar_notch_speed = "normal".into();
         }
-        self.popup_alpha = if self.popup_alpha < 0.03 { 0.0 } else { self.popup_alpha.clamp(neri_px::theme::PLATE_FLOOR, 1.0) };
-        self.window_alpha = if self.window_alpha < 0.03 { 0.0 } else { self.window_alpha.clamp(neri_px::theme::GLASS_FLOOR, 1.0) };
+        self.popup_alpha = if self.popup_alpha < 0.03 { 0.0 } else { self.popup_alpha.clamp(if self.readability_guard { neri_px::theme::PLATE_FLOOR } else { 0.2 }, 1.0) };
+        self.window_alpha = if self.window_alpha < 0.03 { 0.0 } else { self.window_alpha.clamp(if self.readability_guard { neri_px::theme::GLASS_FLOOR } else { 0.2 }, 1.0) };
         self.bar_notch_alpha = if self.bar_notch_alpha < 0.03 { 0.0 } else { self.bar_notch_alpha.clamp(0.2, 1.0) };
         if self.bar_center_align != "after-left" {
             self.bar_center_align = "center".into();
@@ -1604,9 +1617,9 @@ impl Settings {
     /// то, что шелл отдаёт всем модулям (~/.config/neri/style.json); те же ключи читает neri_px::look.
     /// Необязательное выкладывается, только когда задано: иначе решает пресет
     pub fn style_value(&self) -> serde_json::Value {
-        const KEYS: [&str; 23] = [
+        const KEYS: [&str; 24] = [
             "preset", "palette", "accent", "tint", "glass", "lift", "inner", "light", "lang", "reveal", "revealGrain", "animations", "animSpeed", "lite", "iconTheme", "blurShell", "iconPixel", "iconTint",
-            "fontShell", "fontFiles", "fontView", "highContrast", "reduceMotion",
+            "fontShell", "fontFiles", "fontView", "highContrast", "reduceMotion", "readabilityGuard",
         ];
         let all = serde_json::to_value(self).unwrap_or_default();
         let mut o = serde_json::Map::new();
@@ -1899,6 +1912,25 @@ mod tests {
         assert_eq!(s.reset_page("keys"), 0);
         assert_eq!(s.night_temp, 3000);
     }
+    /// the owner can go below the readability floor by switching the guard off (and gets it back by switching it on)
+    #[test]
+    fn the_readability_guard_sets_how_see_through_panels_may_be() {
+        let mut s = Settings { glass: 0.3, popup_alpha: 0.3, window_alpha: 0.3, ..Settings::default() };
+        s.sanitize();
+        assert!(s.glass >= neri_px::theme::GLASS_FLOOR && s.popup_alpha >= neri_px::theme::PLATE_FLOOR && s.window_alpha >= neri_px::theme::GLASS_FLOOR, "guard on: raised to the floors");
+        let mut s = Settings { readability_guard: false, glass: 0.3, popup_alpha: 0.3, window_alpha: 0.3, ..Settings::default() };
+        s.sanitize();
+        assert_eq!((s.glass, s.popup_alpha, s.window_alpha), (0.3, 0.3, 0.3), "guard off: as set");
+        let mut s = Settings { readability_guard: false, glass: 0.01, ..Settings::default() };
+        s.sanitize();
+        assert_eq!(s.glass, 0.15, "never below the old 0.15 (panels would be almost invisible)");
+        // the theme follows: with the guard off a panel keeps the density it was given
+        let on = neri_px::look::Look::from_json(&Settings { glass: 0.3, readability_guard: true, ..Settings::default() }.style_value(), Some(false)).theme;
+        let off = neri_px::look::Look::from_json(&Settings { glass: 0.3, readability_guard: false, ..Settings::default() }.style_value(), Some(false)).theme;
+        assert!(on.glass_bg().a() as f32 / 255.0 >= neri_px::theme::GLASS_FLOOR - 0.01);
+        assert!((off.glass_bg().a() as f32 / 255.0) < 0.5);
+    }
+
     /// K-09 (B-01): «reset» on the night-light page used to turn off do-not-disturb, the caffeine timer and the fish's character too
     #[test]
     fn resetting_the_night_light_page_leaves_caffeine_dnd_and_the_character_alone() {

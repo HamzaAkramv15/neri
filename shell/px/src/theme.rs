@@ -49,6 +49,8 @@ pub struct Theme {
     /// a destructive action (delete, reset): red whatever the accent is, so it never looks like a selected thing
     pub err: C,
     pub glass: f32,
+    /// the least opaque a panel may be (the readability guard, `GLASS_FLOOR`); 0 with the guard off
+    pub plate_floor: f32,
     pub light: bool,
 }
 
@@ -137,8 +139,8 @@ fn lift_to(fg: C, bgs: &[C], ratio: f32, toward: C) -> C {
 /// contrast of the two quieter text roles against the opaque backgrounds. Under it, text on a bright or busy wallpaper was 1.2-2:1 (`tools/readability.py`)
 pub const GLASS_FLOOR: f32 = 0.86;
 pub const PLATE_FLOOR: f32 = 0.9;
-const DIM_MIN: f32 = 6.0;
-const FAINT_MIN: f32 = 4.5;
+const DIM_MIN: f32 = 7.0;
+const FAINT_MIN: f32 = 5.6;
 
 pub fn lightness(c: C) -> f32 {
     let (r, g, b) = c.rgbf();
@@ -158,6 +160,14 @@ impl Theme {
     /// графиков внутри панелей (0.2 — почти прозрачные, 1 — сплошные); light — светлая тема
     pub fn new(accent: u32, tint: f32, glass: f32, lift: f32, inner: f32, light: bool) -> Theme {
         Theme::build(accent, tint, glass, lift, inner, light).readable()
+    }
+
+    /// the same theme without the readability guard (settings → colors → «readability guard» off): panels may be as see-through as the person
+    /// sets them, and the quieter text roles keep the palette's own colours
+    pub fn new_unguarded(accent: u32, tint: f32, glass: f32, lift: f32, inner: f32, light: bool) -> Theme {
+        let mut t = Theme::build(accent, tint, glass, lift, inner, light);
+        t.plate_floor = 0.0;
+        t
     }
 
     /// the quieter text roles keep their hierarchy but never fall under the floor against the backgrounds they are drawn on (they are
@@ -204,6 +214,7 @@ impl Theme {
             warn: C::hex(0xffaa28),
             err: C::hex(0xb53b3b),
             glass,
+            plate_floor: GLASS_FLOOR,
             light: false,
         }
     }
@@ -250,6 +261,7 @@ impl Theme {
             warn: C::hex(0xb86a00),
             err: C::hex(0xc0392b),
             glass,
+            plate_floor: GLASS_FLOOR,
             light: true,
         }
     }
@@ -320,10 +332,10 @@ impl Theme {
 
     /// фон панелей с матовостью
     pub fn glass_bg(&self) -> C {
-        self.bg.alpha(self.glass.max(GLASS_FLOOR))
+        self.bg.alpha(self.glass.max(self.plate_floor))
     }
     pub fn glass_panel(&self) -> C {
-        self.panel.alpha((self.glass.max(GLASS_FLOOR) + 0.08).min(1.0))
+        self.panel.alpha((self.glass.max(self.plate_floor) + 0.08).min(1.0))
     }
 
     /// тона для пиксельных значков программ: обводка, затем от тёмного к светлому

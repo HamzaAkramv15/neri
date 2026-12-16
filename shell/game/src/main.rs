@@ -87,7 +87,8 @@ fn start(mut g: Game, argv: Vec<String>, extra: Vec<(String, String)>, cwd: Opti
         env.retain(|(x, _)| x != k);
         env.push((k.clone(), v.clone()));
     }
-    let argv = l.argv;
+    // the memory guard: the game runs in its own cgroup with a hard memory cap that leaves the desktop a reserve (guard.rs)
+    let (argv, cap) = neri_game::guard::wrap_here(&l.argv);
     let result = run_with_retry(&argv, &env, cwd, &log, Duration::from_secs(25), 2);
     if let Ok(o) = &result {
         launch::Last::from_outcome(o).write(&log);
@@ -108,6 +109,12 @@ fn start(mut g: Game, argv: Vec<String>, extra: Vec<(String, String)>, cwd: Opti
                 if g.save(&home()).is_ok() {
                     eprintln!("neri-game: it started with {} — kept for the next start", o.added.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" "));
                 }
+            } else if o.code.is_none() && cap.is_some() {
+                // killed by a signal inside the capped scope: the memory guard (or someone's kill -9): say so, the desktop stayed alive
+                let why = neri_game::guard::stopped_text(cap.unwrap_or(0), &lang());
+                eprintln!("neri-game: {why}");
+                eprintln!("neri-game: the log: {}", o.log.display());
+                neri_game::notify::stopped(&g.name, &why, &lang());
             } else if o.code != Some(0) {
                 show_findings(&o.findings);
                 eprintln!("neri-game: the log: {}", o.log.display());

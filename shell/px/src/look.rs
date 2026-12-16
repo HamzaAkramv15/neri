@@ -133,7 +133,8 @@ impl Look {
             None => PRESETS[0].accent,
         });
         let is_light = light.or_else(|| v.get("light").and_then(|x| x.as_bool())).unwrap_or_else(|| plain && system_light());
-        let mut theme = Theme::new(accent, f("tint", if plain { 0.6 } else { 1.0 }), f("glass", if plain { 1.0 } else { 0.55 }), f("lift", if plain { 0.25 } else { 0.0 }), f("inner", 1.0), is_light);
+        let make = if b("readabilityGuard", true) { Theme::new } else { Theme::new_unguarded };
+        let mut theme = make(accent, f("tint", if plain { 0.6 } else { 1.0 }), f("glass", if plain { 1.0 } else { 0.55 }), f("lift", if plain { 0.25 } else { 0.0 }), f("inner", 1.0), is_light);
         if let Some(c) = v.get("colors").and_then(|x| x.as_object()) {
             theme.override_colors(c);
         }

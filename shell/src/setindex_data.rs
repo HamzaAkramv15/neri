@@ -159,6 +159,7 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "power", label: "кофе", kw: "caffeine coffee keep awake" },
     Entry { tab: "power", label: "выкл. через, мин (0=нет)", kw: "caffeine timer default duration minutes auto off" },
     Entry { tab: "notif", label: "не беспокоить", kw: "dnd do not disturb silent quiet notifications mute focus" },
+    Entry { tab: "color", label: "защита читаемости", kw: "readability guard contrast opacity transparency glass see-through minimum floor panel density low opacity lower" },
     Entry { tab: "comfort", label: "ночной свет", kw: "night light blue light filter warm colours wlsunset redshift eye strain" },
     Entry { tab: "comfort", label: "весь день, без расписания", kw: "night light all day always on schedule" },
     Entry { tab: "comfort", label: "температура (ниже — теплее)", kw: "night light temperature kelvin warm" },
