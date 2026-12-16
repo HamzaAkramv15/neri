@@ -89,7 +89,7 @@ pub fn looks_like_installer(file: &Path, home: &Path) -> bool {
 
 pub fn desktop_file() -> String {
     format!(
-        "[Desktop Entry]\nType=Application\nName=Windows program (Proton)\nComment=Run a Windows program through Proton\nExec=neri-game open %f\nIcon=applications-games\nTerminal=false\nCategories=Utility;\nMimeType={};\n",
+        "[Desktop Entry]\nType=Application\nName=Windows program (Proton)\nComment=Run a Windows program through Proton\nExec=neri-game open %f\nIcon=applications-games\nTerminal=false\nCategories=Utility;\nMimeType={}\n",
         EXE_TYPES.iter().map(|t| format!("{t};")).collect::<String>()
     )
 }
@@ -400,5 +400,8 @@ mod default_tests {
         let d = desktop_file();
         assert!(d.contains("Exec=neri-game open %f"), "{d}");
         assert!(!d.contains("nemo-game"));
+        // every type ends with one ';' and the list does not end with an empty entry (desktop-file-validate: «"" is an invalid MIME type»)
+        let line = d.lines().find(|l| l.starts_with("MimeType=")).unwrap();
+        assert!(line.ends_with(';') && !line.ends_with(";;"), "{line}");
     }
 }
