@@ -385,3 +385,8 @@ Nested real-compositor lab: `~/The project of a life time/evidence/blur-lab/lab.
 
 ### 1.6 The live desktop update of 2026-12-16 (owner said "commit and install here")
 `./install.sh --update --yes --files --view --play --shot` from `~/yami` at commit `9d18115` (K-01..K-04, K-05 slice 1, K-08..K-10). Dry run first: nothing removed, rollback point made. Log `~/.cache/neri-audit/logs/install-2026-12-16.log`. Checked after: `neri-shell --version` 3.4.3, one shell and one agents process, `msg ping` answers, `install.json` lists all components, no `safe-mode` or `pending-display-revert` file. NOT checked: the owner has not looked at the desktop since; no screenshot of the live desktop was taken. Nothing was pushed.
+
+### 1.7 Card 0.4 and K-20 (2026-12-16)
+- 0.4 (b) done: the bar arrange mode now ends on `close_all()` and on switching to the default placement; `barfree` asserts it (red before, green after; the driver gained the `editbar` zone kind). The old "barfree then designs fails" did not reproduce (both pass).
+- 0.4 (a) deferred to card 1A.2 (the notch redesign): the message pill is beside the clock, not centred. 0.4 (c) deferred to 1B.15 (graphics switch button: hardware write). 0.4 (d) written as a list in `~/neri/FOUND.md`.
+- K-20: `tools/e2e.sh island` passes alone today (6/6 checks, 2026-12-16): the G-05 failure no longer reproduces; kept open only until the full `all` run is repeated. `lock` and `lockfail` are excluded from `all` (they leave the nested session locked).

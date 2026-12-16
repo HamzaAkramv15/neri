@@ -1235,6 +1235,10 @@ impl App {
     }
 
     pub fn close_all(&mut self) {
+        // расстановка модулей бара — тоже «открытое»: закрыть всё значит и выйти из неё (0.4 b: она оставалась включённой)
+        if self.st.bar_editing {
+            self.set_bar_editing(false);
+        }
         self.close_modal();
         self.close_popup();
         self.close_menu();

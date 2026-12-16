@@ -28,6 +28,7 @@ fn kind_of(k: &str) -> Option<SKind> {
         "notifs" => SKind::Notifs,
         "dock" => SKind::Dock,
         "menu" => SKind::Menu,
+        "editbar" => SKind::EditBar,
         w => SKind::Widget(w.strip_prefix("widget:")?.parse().ok()?),
     })
 }

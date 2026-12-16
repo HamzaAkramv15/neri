@@ -1076,14 +1076,17 @@ def case_barfree(e):
     e.click("modal", 'SCycle("bar_free_off")')
     e.settle(0.6)
     e.check(e.cfg().get("barFree") in (False, None), "«default» is saved")
-    e.send("t:close", 0.3)
+    e.send("t:close", 0.5)
+    # the arrange mode ends with the things that end a visit to the bar (0.4 b): no drag handles, no «done» panel left behind
+    e.check("BarFree(" not in e.zones("bar"), "after closing everything the modules have no drag handles")
+    e.check("EditDone" not in e.zones("editbar") and not e.zones("editbar").strip(), "and the «done» panel is gone")
 
 
 def run(e, which):
     cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
-    names = [n for n in cases if n != "lock"] if which == ["all"] else which
+    names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which
     for n in names:
         cases[n](e)
     print(f"\n{'all checks passed' if not e.fails else str(len(e.fails)) + ' check(s) failed'}")

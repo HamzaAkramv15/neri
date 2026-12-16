@@ -371,6 +371,10 @@ impl App {
                 }
                 "bar_free_on" | "bar_free_off" => {
                     s.bar_free = *k == "bar_free_on";
+                    // свободная расстановка выключена — выходить из неё тоже надо (панель «готово» без неё не нужна)
+                    if *k == "bar_free_off" && self.st.bar_editing {
+                        self.set_bar_editing(false);
+                    }
                     self.settings_changed();
                     self.dirty(&SKind::Bar);
                 }
