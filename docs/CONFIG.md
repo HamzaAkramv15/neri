@@ -213,6 +213,8 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 |---|---|---|
 | `fontShell` | `"sans"` | the shell's font (any fontconfig family); `"sans"` the system sans, empty: Tiny5 (the pixel look). Non-pixel fonts are sized to Tiny5's cap height so layouts hold |
 | `fontFiles`, `fontView` | `"sans"` | neri-files / neri-view; empty: as the shell |
+| `fontShell` | `"sans"` | the shell's font (any fontconfig family); `"sans"` the system sans, empty: Tiny5 (the pixel look). Settings → fonts opens the list of every installed family with a search, and `neri-shell config set fontShell "Name"` refuses a name the system does not have. Non-pixel fonts are sized to Tiny5's cap height so layouts hold; on a fractional screen scale text is drawn in the screen's own pixels, so it stays sharp |
+| `fontFiles`, `fontView` | `"sans"` | neri-files / neri-view; empty: as the shell |
 | `fontUi` | `"sans"` | GTK/Qt apps: empty Tiny5 on its grid, `"sans"` the system sans, or a family |
 | `fontPt` | `0` | size of a non-pixel `fontUi`, pt; 0: 11 |
 | `fontSize` | `0` | size of the pixel `fontUi`: 16, 24, 32 px, or 0 by screen height |

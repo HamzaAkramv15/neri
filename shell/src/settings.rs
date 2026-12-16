@@ -444,16 +444,45 @@ impl App {
         if self.keys_key(e) {
             return;
         }
+        // открыт список шрифтов: Esc — назад, к вкладке (поле поиска Esc просто снимает фокус),
+        // стрелки — по списку, а не по вкладкам
+        if self.st.font_pick.is_some() && self.st.stab == "fonts" && self.st.field_focus.is_none() && self.st.a11y_focus.is_none() {
+            match e.keysym {
+                Keysym::Escape => {
+                    self.settings_click(&Act::SFontClose);
+                    return;
+                }
+                Keysym::Down | Keysym::Up => {
+                    self.settings_scroll(if e.keysym == Keysym::Down { WHEEL } else { -WHEEL });
+                    return;
+                }
+                _ => {}
+            }
+        }
         // type to search: a letter or digit typed with nothing focused goes into the search field (no click needed first)
-        if self.st.field_focus.is_none() && self.st.welcome.is_none() && self.st.a11y_focus.is_none() && !self.mods.ctrl && !self.mods.alt && !self.mods.logo
-            && e.utf8.as_deref().is_some_and(|u| u.chars().next().is_some_and(|c| !c.is_control() && !c.is_whitespace())) {
-                self.st.field_focus = Some("set_search");
-                let mods = self.mods;
+        if self.st.field_focus.is_none()
+            && self.st.welcome.is_none()
+            && self.st.a11y_focus.is_none()
+            && !self.mods.ctrl
+            && !self.mods.alt
+            && !self.mods.logo
+            && e.utf8.as_deref().is_some_and(|u| u.chars().next().is_some_and(|c| !c.is_control() && !c.is_whitespace()))
+        {
+            // на странице выбора шрифтов буквы — в её поиск, а не в поиск по настройкам
+            let target = if self.st.font_pick.is_some() && self.st.stab == "fonts" { "font_find" } else { "set_search" };
+            self.st.field_focus = Some(target);
+            let mods = self.mods;
+            if target == "font_find" {
+                if let Some(p) = self.st.font_pick.as_mut() {
+                    App::edit_field(&mut p.find, e, &mods);
+                }
+            } else {
                 App::edit_field(&mut self.st.search_field, e, &mods);
                 self.st.search_scroll = 0;
-                self.dirty(&SKind::Modal);
-                return;
             }
+            self.dirty(&SKind::Modal);
+            return;
+        }
         // Tab, Enter, стрелки: обход окна с клавиатуры (a11y.rs); в поле ввода Tab не нужен — там своё
         if self.st.field_focus.is_none() && self.a11y_key(e) {
             return;
@@ -499,6 +528,15 @@ impl App {
                             self.tab_probe();
                         }
                         self.st.field_focus = None;
+                    } else if f == "font_find" {
+                        let pick = self.st.font_pick.as_ref().and_then(|p| {
+                            let q = p.find.text.trim().to_string();
+                            let key = p.key;
+                            (!q.is_empty()).then(|| crate::fonttab::choices(key, &q).into_iter().nth(2)).flatten().map(|(v, _)| (key, v))
+                        });
+                        if let Some((key, v)) = pick {
+                            self.font_choose(key, &v);
+                        }
                     } else if f == "hex" {
                         self.apply_hex();
                     } else if f == "bar_name" {
@@ -546,6 +584,10 @@ impl App {
                         "game_apps" => &mut self.st.game_field,
                         "night_geo" => &mut self.st.geo_field,
                         "weather_city" => &mut self.st.weather_field,
+                        "font_find" => match self.st.font_pick.as_mut() {
+                            Some(p) => &mut p.find,
+                            None => &mut self.st.search_field,
+                        },
                         "set_search" => &mut self.st.search_field,
                         "kb_layout" => &mut self.st.keys.lay,
                         "keys_q" => &mut self.st.keys.q,

@@ -71,6 +71,12 @@ pub enum Act {
     STplAdd(usize),
     SSlider(&'static str, f32, f32, i32),
     SCycle(&'static str),
+    /// настройки → шрифты: открыть список всех семейств системы для этого поля
+    SFontOpen(&'static str),
+    /// выбрать семейство из списка (номер в отфильтрованном списке, см. fonttab::choices)
+    SFontPick(usize),
+    /// назад из списка шрифтов
+    SFontClose,
     /// место на схеме экрана: бар (bar_pos), карточки уведомлений (notif_pos), OSD (osd_pos) — сразу значение
     SPlace(&'static str, &'static str),
     /// настройки → анимации: группа (config::ANIM_GROUPS) и что в ней менять (animtab.rs)

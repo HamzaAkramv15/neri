@@ -56,9 +56,10 @@ impl App {
             self.surfs.insert(id, s);
             return;
         }
-        // HiDPI: буфер в физических пикселях, холст — логический, потом увеличение
-        let (pw, ph) = if scaled || s.viewport.is_none() || s.scale == 1.0 { (bw, bh) } else { crate::gfx::phys(bw, bh, s.scale) };
-        let up = (pw, ph) != (bw, bh);
+        // HiDPI: буфер в физических пикселях, а холст сам раскладывает в логических координатах
+        // (Canvas::scaled): текст рисуется в родном разрешении экрана, остальное — теми же клетками
+        let dev = if scaled || s.viewport.is_none() || s.scale < 1.0 { 1.0 } else { s.scale as f32 };
+        let (pw, ph) = if dev == 1.0 { (bw, bh) } else { crate::gfx::phys(bw, bh, dev as f64) };
         let need = (pw * ph * 4) as usize;
         if s.pool.as_ref().map(|p| p.len() < need).unwrap_or(true) {
             s.pool = SlotPool::new(need * 2, &self.shm).ok();
@@ -72,14 +73,7 @@ impl App {
             return;
         };
         let (out_ptr, out_len) = (bytes.as_mut_ptr() as *mut u32, bytes.len() / 4);
-        let mut scratch = std::mem::take(&mut self.scratch);
-        let buf: &mut [u32] = if up {
-            scratch.clear();
-            scratch.resize((bw * bh) as usize, 0);
-            &mut scratch
-        } else {
-            unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) }
-        };
+        let buf: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) };
         let ptr = self.ptr.filter(|p| p.0 == id).map(|p| (p.1, p.2));
         let down = self.press.as_ref().map(|p| p.sid == id && p.button == 0x110).unwrap_or(false);
         let mut done_closing = false;
@@ -87,7 +81,7 @@ impl App {
         {
             let mut ui = Ui {
                 cv: {
-                    let mut cv = Canvas::new(buf, bw, bh);
+                    let mut cv = Canvas::scaled(buf, bw, bh, dev);
                     // языки с письмом справа налево: панели и меню зеркалятся; обои, виджеты на столе, шторка и затемнение — нет
                     cv.mirror = neri_px::i18n::rtl() && mirrors(&s.kind);
                     cv
@@ -210,17 +204,10 @@ impl App {
         let hash = if s.anim || done_closing || matches!(s.kind, SKind::Wall | SKind::Curtain) { 0 } else { frame_hash(buf, [s.w, s.h, pw, ph]) };
         if hash != 0 && hash == s.drawn && s.input == s.input_set && blur == s.blur_set {
             drop(buffer);
-            self.scratch = if scratch.capacity() > 1 << 20 { Vec::new() } else { scratch };
             self.surfs.insert(id, s);
             return;
         }
         s.drawn = hash;
-        if up {
-            let dst = unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) };
-            crate::gfx::upscale(&scratch, bw, bh, dst, pw, ph);
-        }
-        // большой холст (обои, скриншот) не держим
-        self.scratch = if scratch.capacity() > 1 << 20 { Vec::new() } else { scratch };
         let surf = s.layer.wl_surface().clone();
         if let Some(vp) = &s.viewport {
             vp.set_destination(s.w.max(1), s.h.max(1));

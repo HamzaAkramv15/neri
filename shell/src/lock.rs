@@ -238,8 +238,8 @@ impl App {
         if w <= 0 || h <= 0 {
             return;
         }
-        let (pw, ph) = if ls.vp.is_none() || ls.scale == 1.0 { (w, h) } else { crate::gfx::phys(w, h, ls.scale) };
-        let up = (pw, ph) != (w, h);
+        let dev = if ls.vp.is_none() || ls.scale < 1.0 { 1.0 } else { ls.scale as f32 };
+        let (pw, ph) = if dev == 1.0 { (w, h) } else { crate::gfx::phys(w, h, dev as f64) };
         let need = (pw * ph * 4) as usize;
         if ls.pool.as_ref().map(|p| p.len() < need).unwrap_or(true) {
             ls.pool = SlotPool::new(need * 2, &self.shm).ok();
@@ -247,12 +247,11 @@ impl App {
         let Some(pool) = ls.pool.as_mut() else { return };
         let Ok((buffer, bytes)) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888) else { return };
         let (out_ptr, out_len) = (bytes.as_mut_ptr() as *mut u32, bytes.len() / 4);
-        let mut scratch: Vec<u32> = if up { vec![0; (w * h) as usize] } else { vec![] };
-        let buf: &mut [u32] = if up { &mut scratch } else { unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) } };
+        let buf: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) };
         let sid = LOCK_BASE + i as u32;
         let ptr = self.ptr.filter(|p| p.0 == sid).map(|p| (p.1, p.2));
         let mut ui = Ui {
-            cv: Canvas::new(buf, w, h),
+            cv: Canvas::scaled(buf, w, h, dev),
             f: &mut self.res.fonts,
             ic: &mut self.res.icons,
             t: self.st.t,
@@ -267,9 +266,6 @@ impl App {
         let anim = ui.anim;
         ls.zones = std::mem::take(&mut ui.zones);
         drop(ui);
-        if up {
-            crate::gfx::upscale(&scratch, w, h, unsafe { std::slice::from_raw_parts_mut(out_ptr, out_len) }, pw, ph);
-        }
         let surf = ls.s.wl_surface().clone();
         if let Some(vp) = &ls.vp {
             vp.set_destination(w, h);

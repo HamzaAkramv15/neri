@@ -1825,4 +1825,10 @@ const PT_BR: &[(&str, &str)] = &[
     ("the notch works on a top bar", "o entalhe funciona numa barra no topo"),
     ("drop-down opacity", "opacidade dos menus"),
     ("panels and dock like the bar", "painéis como a barra"),
+    ("click a row: any font on the system, searched by name", "clique numa linha: qualquer fonte do sistema, busca por nome"),
+    ("the browser picks it up on its next start", "o navegador aplica na próxima inicialização"),
+    ("all system fonts", "todas as fontes do sistema"),
+    ("search by name", "buscar por nome"),
+    ("clear the search", "limpar a busca"),
+    ("families on this system", "famílias neste sistema"),
 ];

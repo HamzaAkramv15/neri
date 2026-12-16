@@ -159,6 +159,8 @@ impl App {
         if self.st.modal == Some(Modal::Settings) {
             self.sets_free();
             self.welcome_park();
+            // открытая страница выбора шрифта не переживает окно
+            self.st.font_pick = None;
         }
         if self.st.modal == Some(Modal::Launcher) {
             self.st.launcher.thumbs_free();

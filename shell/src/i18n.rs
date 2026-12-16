@@ -1712,6 +1712,12 @@ const PAIRS: &[(&str, &str)] = &[
     ("выемка работает у бара сверху", "the notch works on a top bar"),
     ("прозрачность всплывающих", "drop-down opacity"),
     ("панели и док в стиле бара", "panels and dock like the bar"),
+    ("нажми на строку: любой шрифт из системы, поиск по названию", "click a row: any font on the system, searched by name"),
+    ("браузер подхватит при следующем запуске", "the browser picks it up on its next start"),
+    ("все шрифты системы", "all system fonts"),
+    ("поиск по названию", "search by name"),
+    ("очистить поиск", "clear the search"),
+    ("семейств в системе", "families on this system"),
 ];
 
 #[cfg(test)]
