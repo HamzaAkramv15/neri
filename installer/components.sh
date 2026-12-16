@@ -38,6 +38,18 @@ components_init() {
       # build and ~4 GB, only for those who already run it
       c_set fork 0
     fi
+    # what is installed counts, not only the record (K-01): a record written by an older installer, or
+    # one the first-run setup shortened, may miss an app that is here and running. An update must not read
+    # «not in the record» as «not chosen» and remove it. Only a person's word removes an app: --no-ID
+    # (below) or the first-run setup's list (--apply, which sends the whole choice)
+    if ((!APPLY)); then
+      for id in files view play shot; do
+        if ! on "$id" && app_here "neri-$id"; then
+          c_set "$id" 1
+          echo "note: neri-$id is installed but not in the install record: it stays (--no-$id removes it)" >&2
+        fi
+      done
+    fi
   fi
   # the first install is the base alone: the rest comes from the first-run setup (--full: everything now)
   if ((SHELL_ONLY)); then

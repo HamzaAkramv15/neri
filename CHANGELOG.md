@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Updates keep your apps:** an update no longer removes Files, Viewer, Player or Screenshot when the install record does not list them. What is installed counts; only `--no-files` (and the like) or the first-run setup removes an app.
 - New slider, colors → launcher opacity, for the app launcher, cheat sheet and power menu. The bar's drop-down opacity no longer changes them.
 - **Cheat sheet:** the shortcuts window is now called «cheat sheet».
 
