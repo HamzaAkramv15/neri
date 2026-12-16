@@ -28,6 +28,11 @@ const TARGETS: &[&str] = &[
     "bar:notch-wide",
     "bar:notch-music",
     "bar:notch-event",
+    "bar:notch-note",
+    "bar:emb-float-note",
+    "bar:emb-pills-note",
+    "bar:emb-hug-note",
+    "bar:emb-panel-note",
     "bar:notch-open0",
     "bar:notch-open1",
     "bar:notch-open2",
@@ -483,7 +488,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         // формы бара: hug и notch (по содержимому) и notch шириной в долю экрана (остаётся место острову)
         // выемка: самостоятельная (notch, notch-music, notch-event, notch-openN, notch-frameNN) и внутри бара другой формы (emb-<форма>[-musicб-openN])
         let notch_mods = v(&["launcher", "workspaces", "sep", "notchdyn", "sep", "net", "vol", "bat", "control"]);
-        if arg.starts_with("notch-music") || arg.starts_with("notch-event") || arg.starts_with("notch-open") || arg.starts_with("notch-frame") || arg.starts_with("emb-") {
+        if arg.starts_with("notch-music") || arg.starts_with("notch-note") || arg.starts_with("notch-event") || arg.starts_with("notch-open") || arg.starts_with("notch-frame") || arg.starts_with("emb-") {
             st.set.bar_split = false;
             st.set.bar_left = v(&["launcher", "workspaces"]);
             st.set.bar_center = v(&["clock"]);
@@ -525,6 +530,17 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if arg.contains("event") {
                 st.set.island = true;
                 st.osd = Some(("vol", std::time::Instant::now()));
+            }
+            // K-08: a message while the island is on and the notch sits inside the bar (it used to take the clock away and show nothing)
+            if arg.ends_with("-note") {
+                st.set.island = true;
+                let mut n = mock_note();
+                n.id = 1;
+                n.app = "mail".into();
+                n.summary = "New mail".into();
+                n.body = "From Sam".into();
+                st.notifs.history = vec![n];
+                st.notifs.popups = vec![1];
             }
             crate::bar::set_notch_frame(None);
             if let Some(i) = arg.find("open") {

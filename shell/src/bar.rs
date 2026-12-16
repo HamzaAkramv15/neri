@@ -121,6 +121,12 @@ pub fn embedded(s: &Settings) -> bool {
     s.bar_notch && s.bar_pos == "top" && shape(s) != "notch"
 }
 
+/// таблетка острова закрывает середину бара, только если там нет выемки: динамическая выемка внутри бара показывает события сама (K-08:
+/// раньше ряд середины пропускался ради острова, а остров — ради выемки, и сообщение не рисовалось нигде)
+pub fn island_covers(st: &State) -> bool {
+    crate::island::shows(st) && !(embedded(&st.set) && st.set.bar_notch_dynamic)
+}
+
 /// высота открытой карточки выемки и запас под неё в поверхности
 const CARD: i32 = 232;
 pub const EXP: i32 = CARD + 26;
@@ -800,7 +806,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
             plates.push(R::new(rs - pad_in, 0, w - rs + pad_in, H));
         }
         // середину не рисуем плашкой, пока над ней остров: таблетка сама плашка
-        if gw > 0 && !crate::island::shows(st) && !(embedded(set) && set.bar_notch_plate == "never") {
+        if gw > 0 && !island_covers(st) && !(embedded(set) && set.bar_notch_plate == "never") {
             let c = R::new(scx - pad_in, 0, gw + 2 * pad_in, H);
             // не залезать на соседей: между плашками просвет не меньше выбранного (bar_split_gap)
             let gap = set.bar_split_gap;
@@ -816,7 +822,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
             for (a, b) in spans(ui, st, out, &mut set.bar_left.iter(), pad_l, 1, tw(0, tw_now)).into_iter().chain(spans(ui, st, out, &mut set.bar_right.iter().rev(), w - pad_r, -1, tw(2, tw_now))) {
                 plates.push(R::new(a - pad_in, 0, b - a + 2 * pad_in, H));
             }
-            if gw > 0 && !crate::island::shows(st) && !(embedded(set) && set.bar_notch_plate == "never") {
+            if gw > 0 && !island_covers(st) && !(embedded(set) && set.bar_notch_plate == "never") {
                 let (lo, hi) = (sx0 - mid + set.bar_split_gap, sx1 + mid - set.bar_split_gap);
                 for (a, b) in spans(ui, st, out, &mut set.bar_center.iter(), scx, 1, tw(1, tw_now)) {
                     let (x0, x1) = ((a - pad_in).max(lo), (b + pad_in).min(hi));
@@ -844,7 +850,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let cx = if set.bar_center_align == "after-left" { x0 } else { (w / 2 - gw / 2).clamp(x0, (x1 - gw).max(x0)) };
     crate::island::set_span(x0, x1);
     // пока на баре остров, середина (часы) под ним не рисуется: таблетка занимает её место
-    if !crate::island::shows(st) {
+    if !island_covers(st) {
         // выемке внутри бара клип по высоте бара не нужен: её карточка раскрывается вниз
         let tall = if embedded(set) { H + EXP + 8 } else { H };
         ui.cv.push_clip(R::new(if embedded(set) { 0 } else { x0 }, 0, if embedded(set) { w } else { (x1 - x0).max(0) }, tall));
