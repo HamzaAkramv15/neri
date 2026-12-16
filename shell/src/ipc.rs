@@ -69,6 +69,12 @@ pub fn serve(tx: Sender<Msg>) {
         .ok();
 }
 
+/// the commands a LOCKED screen still takes: none of them opens a window, runs a program or changes what the person set
+fn locked_ok(cmd: &str) -> bool {
+    let word = cmd.split_whitespace().next().unwrap_or("");
+    matches!(word, "ping" | "lock" | "restart" | "quit" | "reload" | "profile" | "night" | "caffeine" | "media") || cmd.starts_with("t:")
+}
+
 /// собеседник — процесс того же пользователя
 fn same_user(s: &UnixStream) -> bool {
     let mut cred = libc::ucred { pid: 0, uid: u32::MAX, gid: 0 };
@@ -81,6 +87,13 @@ fn same_user(s: &UnixStream) -> bool {
 impl crate::app::App {
     // ── команды (IPC) ───────────────────────────────────────────────────────
     pub fn ipc(&mut self, cmd: &str) {
+        // K-18 (F-49): a locked screen takes no commands that open windows, run programs or change settings: whoever can write to the
+        // socket (any process of this user) must not use the shell behind the lock. The safe ones (ping, lock again, restart, reload,
+        // power profile, night light, media keys, the test driver) still work: updates and the media keys need them
+        if self.st.locked && !locked_ok(cmd.trim()) {
+            eprintln!("neri: the screen is locked: the command «{}» was not run", cmd.trim().chars().take(40).collect::<String>());
+            return;
+        }
         match cmd.trim() {
             "launcher" => self.toggle_modal(Modal::Launcher, false),
             "cheat" => self.toggle_modal(Modal::Cheat, false),
@@ -194,5 +207,20 @@ impl crate::app::App {
             self.tab_probe();
         }
         self.dirty(&SKind::Modal);
+    }
+}
+
+#[cfg(test)]
+mod locked_tests {
+    use super::locked_ok;
+
+    #[test]
+    fn a_locked_screen_takes_only_the_harmless_commands() {
+        for ok in ["ping", "lock", "restart", "quit", "reload", "profile", "night", "night off", "caffeine 30", "media play-pause", "t:lockinfo"] {
+            assert!(locked_ok(ok), "{ok}");
+        }
+        for no in ["launcher", "launcher rm -rf", "settings", "settings keys", "power", "clipboard", "wallpaper /x.png", "curtain on", "popup net", "displays", "display mirror", "edit", "walls", "welcome", "notif clear", "undo", "dock 1", "screenshot", "cast-hide", "bar", "stacking", "minimize", "gallery", "cheat", ""] {
+            assert!(!locked_ok(no), "{no}");
+        }
     }
 }

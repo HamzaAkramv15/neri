@@ -720,6 +720,18 @@ def case_lock(e):
     e.check(li.get("locked") == 1 and li.get("surfs", 0) >= 1, f"locking puts the lock screen up ({li})")
     e.send("t:type abc", 0.5)
     e.check(lockinfo(e).get("len") == 3, "typed letters reach the password field")
+    # K-18: a locked screen takes no command that opens something or changes something
+    from PIL import Image
+    pic = os.path.join(e.HOME, "Pictures", "locked-try.png")
+    os.makedirs(os.path.dirname(pic), exist_ok=True)
+    Image.new("RGB", (64, 36), (10, 200, 10)).save(pic)
+    before = e.cfg().get("wallpaper")
+    for c in ("launcher", "settings keys", "power", "wallpaper " + pic):
+        e.send(c, 0.3)
+    e.settle(0.8)
+    e.check(not e.zones("modal").strip(), "commands sent while locked open nothing")
+    e.check(e.cfg().get("wallpaper") == before, f"and change nothing (wallpaper {e.cfg().get('wallpaper')!r})")
+    e.check(lockinfo(e).get("locked") == 1, "and the screen is still locked")
     e.send("restart", 0.5)
     li = {}
     for _ in range(40):
