@@ -106,6 +106,10 @@ for f in "$ROOT"/install.sh "$ROOT"/installer/*.sh "$ROOT"/installer/lang/*.sh "
 done
 if command -v shellcheck >/dev/null; then
   shellcheck -S error -x "$ROOT"/install.sh "$ROOT"/installer/*.sh "$ROOT"/installer/lang/*.sh "$ROOT"/tools/*.sh "$ROOT"/packaging/*.sh || bad "shellcheck"
+  # K-21: the warnings (reviewed 2026-12-16: none changes behaviour: unused language tables, a printed "~", optional word splitting) may not grow
+  sc_now="$(shellcheck -x -f gcc -S warning "$ROOT"/install.sh "$ROOT"/installer/*.sh "$ROOT"/installer/lang/*.sh "$ROOT"/tools/*.sh "$ROOT"/packaging/*.sh 2>&1 | grep -c 'warning:\|error:')"
+  sc_base="$(cat "$ROOT/tools/shellcheck-baseline" 2>/dev/null || echo 0)"
+  if ((sc_now > sc_base)); then bad "shellcheck warnings: $sc_now, the baseline allows $sc_base (fix the new ones; never raise tools/shellcheck-baseline)"; else ok "shellcheck: $sc_now warnings, baseline $sc_base"; fi
 fi
 ok "scripts parsed"
 # K-01: an update never plans to remove an installed app, whatever the record says
