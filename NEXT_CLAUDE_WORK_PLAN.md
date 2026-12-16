@@ -408,3 +408,6 @@ K-18 slice 3: `neri_px::paths::user_name_of` (getpwuid_r, thread-safe, unit test
 
 ### 1.12 K-23 / card 0.17 (2026-12-16)
 `agents::is_ours`: a portal file marked `# nemo:` or `# yami:` is taken over and rewritten (it was left alone, so apps kept asking for a file window that no longer exists: the cause on this machine); the installer's removal branch accepts the same marks. Unit test of the marker rule. NOT done from the card: the "file windows" line in `neri doctor`, repair on start when the file window points at something missing, a VM upgrade-from-Nemo run, the app-by-app open/save checks.
+
+### 1.13 K-24 (2026-12-16, owner's word)
+The owner says K-24 (cheat sheet on a Super press) is done. What exists in the repository: no built-in implementation (no code that reacts to a Super tap or hold). What exists on this machine: `keyd` is active with `/etc/keyd/default.conf` (a quick tap of Super sends Super+F1), the external-tool solution the card wants to replace with a built-in one. Recorded as "works for the owner via keyd"; the built-in version (no external tool, works on any machine) is still open unless the owner says otherwise.
