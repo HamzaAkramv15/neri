@@ -11,7 +11,7 @@
 //   nav next|prev|activate|left|right — обход с клавиатуры в окне настроек; пишет выбранный узел
 //   tree                  — дерево доступности окна настроек
 //   type ТЕКСТ            — набрать ТЕКСТ по буквам тем же путём, что клавиатура (on_key); «\n» в конце — Enter
-//   lockinfo              — заперт ли экран и сколько букв в поле пароля (сам текст не пишется): «locked 1 len 3»
+//   lockinfo              — заперт ли экран и сколько букв в поле пароля (сам текст не пишется), подряд неверных и сколько секунд ждать: «locked 1 len 3 fails 0 wait 0»
 //   notifs                — сколько в истории уведомлений и заголовки (по одному на строку): «count N», потом строки (проверка того, что шелл сказал сам)
 //   island                — id уведомления на таблетке, начальная и текущая ширина, мс с последней отрисовки, показана ли таблетка сейчас (1/0)
 // KIND: modal | bar | popup | dock | menu | widget:ID. Нажатие идёт тем же путём, что и мышь (`on_click`), с центром зоны.
@@ -77,7 +77,7 @@ impl App {
                 }
             }
             Some("lockinfo") => {
-                let _ = std::fs::write(out, format!("locked {} surfs {} len {}\n", self.lock.is_some() as u8, self.lock_surfs.len(), self.st.lock_field.text.chars().count()));
+                let _ = std::fs::write(out, format!("locked {} surfs {} len {} fails {} wait {}\n", self.lock.is_some() as u8, self.lock_surfs.len(), self.st.lock_field.text.chars().count(), self.st.lock_fails, self.st.lock_wait.map_or(0, |t| { let d = t.saturating_duration_since(std::time::Instant::now()); if d.is_zero() { 0 } else { d.as_secs() + 1 } })));
             }
             Some("lq") => {
                 // lq ТЕКСТ — набрать запрос в открытом лаунчере и записать строки результата: «название | подпись»

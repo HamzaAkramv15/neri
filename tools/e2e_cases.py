@@ -749,6 +749,19 @@ def case_lock(e):
     li = lockinfo(e)
     e.check(li.get("locked") == 1 and li.get("len") == 0, f"a wrong password keeps the lock and clears the field ({li})")
     e.shot("lock-after-restart")
+    # K-18 (C-06): several wrong passwords in a row slow the next attempt down, and the field keeps what was typed
+    for n in (2, 3):
+        e.send("t:type bad\\n", 0.2)
+        for _ in range(40):
+            time.sleep(0.25)
+            li = lockinfo(e)
+            if li.get("fails", 0) >= n:
+                break
+    e.check(li.get("fails") == 3 and li.get("wait", 0) >= 1, f"after three wrong passwords the lock makes you wait ({li})")
+    e.send("t:type nope\\n", 0.2)
+    time.sleep(3.5)
+    li = lockinfo(e)
+    e.check(li.get("fails") == 3 and li.get("len") == 4, f"an attempt during the wait is not made, and the typed text stays ({li})")
 
 
 def case_lockfail(e):

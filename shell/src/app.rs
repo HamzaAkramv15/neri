@@ -393,6 +393,8 @@ pub struct State {
     pub lock_field: Field,
     pub lock_status: String,
     pub lock_fails: u32,
+    /// K-18: until when the lock refuses a new attempt (after several wrong passwords in a row)
+    pub lock_wait: Option<Instant>,
     pub lock_shake: Option<Instant>,
     pub cal_month: i32,
     pub blink: bool,
@@ -698,6 +700,7 @@ impl State {
             lock_field: Field::default(),
             lock_status: String::new(),
             lock_fails: 0,
+            lock_wait: None,
             lock_shake: None,
             cal_month: 0,
             blink: true,

@@ -43,8 +43,12 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     let fr = R::new(fx, fy, fw, 36);
     ui.cv.pxbox(R::new(fr.x - 6, fr.y - 6, fr.w + 12, fr.h + 12), &BoxStyle::new(t.glass_panel(), t.border).shadow(4));
     ui.field(fr, &st.lock_field, "пароль", true, true, Act::LockField);
+    let waiting = st.lock_wait.and_then(|t| t.checked_duration_since(std::time::Instant::now()));
     let status = if !st.lock_status.is_empty() {
         st.lock_status.clone()
+    } else if let Some(left) = waiting {
+        ui.anim = true;
+        crate::tf!("неверно ×{}: подождите {} с", "wrong ×{}: wait {} s", "incorreta ×{}: aguarde {} s", st.lock_fails, left.as_secs() + 1)
     } else if st.lock_fails > 0 {
         crate::tf!("неверно ×{}", "wrong ×{}", "incorreta ×{}", st.lock_fails)
     } else {
@@ -54,6 +58,15 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     ui.text_center(PX, R::new(fx, fy + 48, fw, 20), &status, sc);
     ui.zone(R::new(0, 0, w, h), Act::Block, Cur::Default);
     ui.zone(fr, Act::LockField, Cur::Text);
+}
+
+/// K-18 (C-06): seconds the lock refuses a new attempt after `fails` wrong passwords in a row: none for the first two (a typo), then 1, 2, 4, 8
+/// and at most 10, so guessing at the keyboard is slow while a person who fumbles waits a moment
+pub fn lock_delay(fails: u32) -> u64 {
+    match fails {
+        0..=2 => 0,
+        n => (1u64 << (n - 3).min(4)).min(10),
+    }
 }
 
 /// метка «экран заперт» для других программ сеанса: neri-agents не подключает под ней чужие флешки.
@@ -93,6 +106,13 @@ impl App {
                 if pass.is_empty() {
                     return;
                 }
+                // too many wrong passwords in a row: not yet (the field keeps what was typed; the line below the field counts down)
+                if self.st.lock_wait.is_some_and(|t| Instant::now() < t) {
+                    for l in self.lock_surfs.iter_mut() {
+                        l.dirty = true;
+                    }
+                    return;
+                }
                 self.st.lock_status = "проверяю…".into();
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
@@ -117,6 +137,7 @@ impl App {
         self.st.lock_status.clear();
         if ok {
             self.st.lock_fails = 0;
+            self.st.lock_wait = None;
             self.unlock();
             self.sync_widgets();
             self.sync_titles();
@@ -126,6 +147,8 @@ impl App {
             }
         } else {
             self.st.lock_fails += 1;
+            let d = lock_delay(self.st.lock_fails);
+            self.st.lock_wait = (d > 0).then(|| Instant::now() + std::time::Duration::from_secs(d));
             self.st.lock_field.wipe();
             self.st.lock_shake = Some(Instant::now());
             for l in self.lock_surfs.iter_mut() {
@@ -257,5 +280,17 @@ impl App {
         }
         let _ = buffer.attach_to(&surf);
         surf.commit();
+    }
+}
+
+#[cfg(test)]
+mod delay_tests {
+    use super::lock_delay;
+
+    #[test]
+    fn wrong_passwords_slow_down_but_never_lock_a_person_out() {
+        let d: Vec<u64> = (0..=9).map(lock_delay).collect();
+        assert_eq!(d, [0, 0, 0, 1, 2, 4, 8, 10, 10, 10]);
+        assert_eq!(lock_delay(u32::MAX), 10, "no overflow, never more than ten seconds");
     }
 }
