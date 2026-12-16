@@ -368,6 +368,112 @@ fn neri_parts(y: &Sty) {
 }
 
 /// every check, in order, into `problems` (the count); printed or collected, see `line`
+// ── handlers: what opens things and starts the session points at programs that exist (K-32: a double-click on a .exe did nothing for days:
+// the default was a Nemo-era entry whose program is gone; K-31: the login session could still be ended by a Ctrl+C) ──
+
+/// the program a launcher entry starts: the first word of its Exec line, without field codes
+pub fn exec_program(desktop: &str) -> Option<String> {
+    let l = desktop.lines().find_map(|l| l.strip_prefix("Exec="))?;
+    let first = l.split_whitespace().next()?;
+    (!first.starts_with('%')).then(|| first.trim_matches('"').to_string())
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Handler {
+    /// nothing is the default
+    Unset,
+    /// the default names an entry that cannot be found
+    NoEntry(String),
+    /// the entry starts a program that is not there
+    Dead(String, String),
+    Ok(String),
+}
+
+/// judge a default handler: its entry text (None: no such file) and whether a program exists
+pub fn judge_handler(default: &str, entry: Option<&str>, have: &dyn Fn(&str) -> bool) -> Handler {
+    let d = default.trim();
+    if d.is_empty() {
+        return Handler::Unset;
+    }
+    let Some(text) = entry else { return Handler::NoEntry(d.to_string()) };
+    match exec_program(text) {
+        Some(p) if have(&p) => Handler::Ok(p),
+        Some(p) => Handler::Dead(d.to_string(), p),
+        None => Handler::NoEntry(d.to_string()),
+    }
+}
+
+fn desktop_text(name: &str) -> Option<String> {
+    let home = neri_px::paths::home();
+    [home.join(".local/share/applications"), "/usr/local/share/applications".into(), "/usr/share/applications".into()].iter().find_map(|d| std::fs::read_to_string(d.join(name)).ok())
+}
+
+fn default_for(mime: &str) -> String {
+    std::process::Command::new("xdg-mime").args(["query", "default", mime]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+}
+
+/// does this greeter binary start the session through the Ctrl+C-proof wrapper? (the wrapper's name is in it)
+pub fn greeter_knows_wrapper(binary: &[u8]) -> bool {
+    binary.windows(b"neri-session".len()).any(|w| w == b"neri-session")
+}
+
+fn handlers(y: &Sty, problems: &mut u32) {
+    sec(y, &crate::tf!("чем что открывается", "what opens what", "o que abre o quê"));
+    let have = |p: &str| which(p);
+    // Windows programs
+    if which("neri-game") {
+        let cur = default_for("application/x-ms-dos-executable");
+        let entry = desktop_text(&cur);
+        let name = crate::tf!(".exe — Windows-программы", ".exe: Windows programs", ".exe: programas do Windows");
+        match judge_handler(&cur, entry.as_deref(), &have) {
+            Handler::Ok(p) => line(y, &y.ok("✓"), &name, &format!("{cur} → {p}")),
+            Handler::Unset => {
+                line(y, &y.warn("·"), &name, &crate::tf!("ничем не открываются", "nothing opens them", "nada os abre"));
+                fix(y, "neri-game register");
+            }
+            Handler::NoEntry(d) => {
+                *problems += 1;
+                line(y, &y.bad("✕"), &name, &crate::tf!("{} — такой записи нет", "{}: there is no such entry", "{}: essa entrada não existe", d));
+                fix(y, "neri-game register");
+            }
+            Handler::Dead(d, p) => {
+                *problems += 1;
+                line(y, &y.bad("✕"), &name, &crate::tf!("{} запускает {}, а его нет", "{} starts {}, which is not there", "{} inicia {}, que não existe", d, p));
+                fix(y, "neri-game register");
+            }
+        }
+    }
+    // file dialogs of other programs
+    if which("neri-files") {
+        let portals = neri_px::paths::config_dir().join("xdg-desktop-portal/niri-portals.conf");
+        let name = crate::tf!("окна файлов", "file windows", "janelas de arquivos");
+        match std::fs::read_to_string(&portals) {
+            Ok(t) if t.starts_with("# neri:") && t.contains("FileChooser=neri;") => line(y, &y.ok("✓"), &name, "neri-files"),
+            Ok(t) if crate::agents::is_ours(&t) => {
+                *problems += 1;
+                line(y, &y.bad("✕"), &name, &crate::tf!("файл порталов старый или не указывает на neri-files", "the portal file is old or does not point at neri-files", "o arquivo de portais é antigo ou não aponta para o neri-files"));
+                fix(y, "neri-shell config portals");
+            }
+            Ok(_) => line(y, &y.dim("·"), &name, &crate::tf!("свой файл порталов — не трогаем", "your own portal file: left alone", "seu próprio arquivo de portais: deixado como está")),
+            Err(_) => line(y, &y.dim("·"), &name, &crate::tf!("порталы — как их отдаёт niri", "portals as niri ships them", "portais como o niri os entrega")),
+        }
+    }
+    // the login session: a Ctrl+C on the login terminal must not end the desktop
+    let greeter = std::path::Path::new("/usr/local/bin/neri-greet");
+    if greeter.exists() {
+        let name = crate::tf!("вход: Ctrl+C не завершает сеанс", "login: Ctrl+C does not end the session", "login: Ctrl+C não encerra a sessão");
+        let knows = std::fs::read(greeter).map(|b| greeter_knows_wrapper(&b)).unwrap_or(false);
+        let wrapper = std::path::Path::new("/usr/local/lib/neri/neri-session").is_file();
+        if knows && wrapper {
+            line(y, &y.ok("✓"), &name, "neri-session");
+        } else {
+            *problems += 1;
+            line(y, &y.bad("✕"), &name, &crate::tf!("экран входа старый: Ctrl+C на нём может закрыть сеанс", "the login screen is old: a Ctrl+C on it can end the session", "a tela de login é antiga: um Ctrl+C nela pode encerrar a sessão"));
+            fix(y, "tools/install-session-wrapper.sh");
+        }
+    }
+}
+
 fn gather(y: &Sty, problems: &mut u32) {
     sec(y, &crate::tf!("программы", "programs", "programas"));
     for (c, ru, en, req) in DEPS {
@@ -383,6 +489,7 @@ fn gather(y: &Sty, problems: &mut u32) {
     }
     services(y, problems);
     neri_parts(y);
+    handlers(y, problems);
     // новым функциям не хватает пакетов (установщик записал, обновление без sudo не поставило)
     if let Some(n) = crate::need::load() {
         sec(y, &crate::tf!("не поставлено из выбранного при установке", "not installed of what the install chose", "não instalado do que a instalação escolheu"));
@@ -540,5 +647,34 @@ mod json_tests {
         assert!(v[0].rows[0].fix.is_empty());
         assert_eq!(v[1].rows[0].status, "bad");
         assert!(!collecting(), "the collector is off again, so the text mode prints");
+    }
+}
+
+#[cfg(test)]
+mod handler_tests {
+    use super::*;
+
+    #[test]
+    fn the_program_of_a_launcher_entry_is_its_first_exec_word() {
+        assert_eq!(exec_program("[Desktop Entry]\nExec=neri-game open %f\n").as_deref(), Some("neri-game"));
+        assert_eq!(exec_program("Exec=\"/opt/x y/app\" %U").as_deref(), Some("/opt/x"), "split at spaces, quotes trimmed (good enough to look the program up)");
+        assert_eq!(exec_program("Name=x\n"), None);
+        assert_eq!(exec_program("Exec=%f\n"), None);
+    }
+
+    #[test]
+    fn a_default_that_points_nowhere_is_found_and_a_working_one_is_not() {
+        let have = |p: &str| p == "neri-game";
+        assert_eq!(judge_handler("", None, &have), Handler::Unset);
+        assert_eq!(judge_handler("gone.desktop", None, &have), Handler::NoEntry("gone.desktop".into()));
+        // what the owner's machine had: the Nemo-era entry whose program no longer exists
+        assert_eq!(judge_handler("nemo-game-exe.desktop", Some("[Desktop Entry]\nExec=nemo-game open %f\n"), &have), Handler::Dead("nemo-game-exe.desktop".into(), "nemo-game".into()));
+        assert_eq!(judge_handler("neri-game-exe.desktop", Some("[Desktop Entry]\nExec=neri-game open %f\n"), &have), Handler::Ok("neri-game".into()));
+    }
+
+    #[test]
+    fn an_old_greeter_is_told_from_a_new_one_by_the_wrapper_name() {
+        assert!(!greeter_knows_wrapper(b"\x7fELF ... neri-greet 3.4.2 /usr/local/bin ..."));
+        assert!(greeter_knows_wrapper(b"\x7fELF ... /usr/local/lib/neri/neri-session ..."));
     }
 }
