@@ -405,3 +405,6 @@ K-18 slice 3: `neri_px::paths::user_name_of` (getpwuid_r, thread-safe, unit test
 ### 1.11 K-16 and K-26 (2026-12-16)
 - K-16: `config/niri/base.kdl`: after the 0.97 inactive fade, a later rule sets `opacity 1.0` for video players, PiP, games (steam_app, gamescope, `.exe`) and `is-window-cast-target`. niri validates the config (checked with `niri validate`, 26.04-neri.6; the gate's niri-config step). NOT tested in a real session; "controllable" part = the app list is editable in this file; no setting yet.
 - K-26: nothing to fix today: the shell shows no battery cycle count yet (card 1B.13 will, and must say "Not available" for 0), and the graphics hint already hides itself without `asusctl` (test in `gpu.rs`). Rule recorded for 1B.13/1B.15.
+
+### 1.12 K-23 / card 0.17 (2026-12-16)
+`agents::is_ours`: a portal file marked `# nemo:` or `# yami:` is taken over and rewritten (it was left alone, so apps kept asking for a file window that no longer exists: the cause on this machine); the installer's removal branch accepts the same marks. Unit test of the marker rule. NOT done from the card: the "file windows" line in `neri doctor`, repair on start when the file window points at something missing, a VM upgrade-from-Nemo run, the app-by-app open/save checks.

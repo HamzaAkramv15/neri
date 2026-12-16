@@ -28,13 +28,19 @@ pub fn write_portals(s: &Settings) {
     // сюда каждое изменение настроек, каждый шаг ползунка)
     // без наших бэкендов свой файл не заводим (порталы — как их отдаёт niri)
     let mine = match std::fs::read_to_string(&p) {
-        // до переименования метка была «# yami:»
-        Ok(t) => t.starts_with("# neri:") || t.starts_with("# yami:"),
+        Ok(t) => is_ours(&t),
         Err(_) => crate::proc::have("neri-files") || crate::proc::have("neri-agents"),
     };
     if mine {
         let _ = crate::config::write_atomic(&p, &portals_conf(s));
     }
+}
+
+/// is this portal file one that this shell (under any of its names) wrote? Before the renames the mark was «# yami:», then «# nemo:»:
+/// a file with an old mark is taken over (K-23: a «# nemo:» file kept asking for a file window that no longer exists). A file without a mark
+/// is the person's own and is never touched
+pub fn is_ours(text: &str) -> bool {
+    ["# neri:", "# nemo:", "# yami:"].iter().any(|m| text.starts_with(m))
 }
 
 /// переключатели вкладки; true — ключ наш
@@ -190,5 +196,20 @@ mod alive_tests {
             None => std::env::remove_var("XDG_RUNTIME_DIR"),
         }
         let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
+mod portal_tests {
+    use super::*;
+
+    #[test]
+    fn a_portal_file_of_any_of_our_names_is_taken_over_and_a_foreign_one_is_not() {
+        assert!(is_ours(&portals_conf(&Settings::default())));
+        assert!(is_ours("# nemo: written by nemo-shell (settings → services)\n[preferred]\n"));
+        assert!(is_ours("# yami: written by yami-shell\n"));
+        assert!(!is_ours("[preferred]\ndefault=gtk;\n"), "the person's own file has no mark");
+        assert!(!is_ours("# my portals\n# neri: mentioned later\n"), "only the first line counts");
+        assert!(!is_ours(""));
     }
 }

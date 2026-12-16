@@ -64,13 +64,13 @@ mime_forget() {
 }
 
 # niri-portals.conf follows what is installed: file dialogs from neri-files, the screen-share picker from
-# neri-agents; a file of your own (no «# neri:» line) stays yours. The portal frontend reads it only at
+# neri-agents; a file of your own (no «# neri:» line; «# nemo:» and «# yami:» are ours from before the renames) stays yours. The portal frontend reads it only at
 # its start, so a change restarts it
 portal_sync() {
   local pc="$CFG/xdg-desktop-portal/niri-portals.conf" before=""
   [[ -f $pc ]] && before="$(cat "$pc")"
   if [[ ! -x $BIN/neri-files && ! -x $BIN/neri-agents ]]; then
-    head -1 "$pc" 2>/dev/null | grep -q '^# neri:' && rm -f -- "$pc"
+    head -1 "$pc" 2>/dev/null | grep -q '^# \(neri\|nemo\|yami\):' && rm -f -- "$pc"
   else
     "$BIN/neri-shell" config portals
   fi

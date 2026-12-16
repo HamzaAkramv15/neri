@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **File windows after the rename:** a portal file written by Nemo or Yami (marked `# nemo:` / `# yami:`) is now taken over and rewritten, so apps open Neri's file window instead of asking for one that no longer exists. A file of your own, without a mark, is still never touched.
 - **Windows you are watching are not faded:** the slight fade of windows that are not focused no longer applies to video players (mpv, VLC, Neri Player, Celluloid, Haruna), picture-in-picture, games (Steam, gamescope, Wine `.exe`) or a window that is being screen-shared.
 - **Smaller security fixes:** the user-name lookup used by the lock and the polkit agent no longer shares one buffer between threads (`getpwuid_r`); a crashed thread can no longer take the polkit agent down with it (poisoned lock recovered); notification pictures are size-checked before they are copied.
 - **The lock slows down guessing:** after three wrong passwords in a row the lock makes you wait 1, 2, 4, 8, then at most 10 seconds before the next attempt, says so under the password field, and keeps what you typed.
