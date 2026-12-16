@@ -49,7 +49,7 @@ impl D<'_> {
         }
     }
     /// прямоугольник со срезанными углами, рамка 1 px и жёсткая тень (как gfx.rs pxbox)
-    fn pxbox(&mut self, x: i64, y: i64, w: i64, h: i64, fill: C, edge: C, shadow: Option<C>) {
+    fn pxbox(&mut self, [x, y, w, h]: [i64; 4], fill: C, edge: C, shadow: Option<C>) {
         if let Some(s) = shadow {
             self.notched(x + 3, y + 3, w, h, s);
         }
@@ -171,7 +171,7 @@ fn features(d: &mut D, lang: &str) -> Result<RgbaImage, String> {
     let h = hh + pad + rows * ch + (rows - 1) * gap + pad;
     d.im = RgbaImage::new((w + 4) as u32, (h + 4) as u32);
     let (bg, border, surface, panel, accent, bright, on_accent, code, text, dim, faint) = (d.col("bg"), d.col("border"), d.col("surface"), d.col("panel"), d.col("accent"), d.col("bright"), d.col("onAccent"), d.col("codeBg"), d.col("text"), d.col("textDim"), d.col("textFaint"));
-    d.pxbox(0, 0, w, h, bg, border, Some(Rgba([0, 0, 0, 160])));
+    d.pxbox([0, 0, w, h], bg, border, Some(Rgba([0, 0, 0, 160])));
     // точечная сетка, как на обоях
     for yy in (hh + 6..h - 2).step_by(8) {
         for xx in (6..w - 2).step_by(8) {
@@ -198,8 +198,8 @@ fn features(d: &mut D, lang: &str) -> Result<RgbaImage, String> {
                 return Err(format!("readme-art: «{s}» is {:.0} px wide, the card has {room}", d.width(s, size)));
             }
         }
-        d.pxbox(x, y, cw, ch, panel, border, Some(code));
-        d.pxbox(x + 10, y + 10, 25, 25, accent, bright, None);
+        d.pxbox([x, y, cw, ch], panel, border, Some(code));
+        d.pxbox([x + 10, y + 10, 25, 25], accent, bright, None);
         d.icon(c[0], x + 12, y + 12, 3, on_accent);
         d.text((x + 46) as f32, (y + 6) as f32, &up, 16.0, text);
         d.rect(x + 46, y + 27, x + 46 + 15, y + 28, accent);

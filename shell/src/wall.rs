@@ -48,11 +48,26 @@ pub fn probe(p: &Path) -> Result<(u32, u32), String> {
         let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
         return Err(crate::tf!("формат .{} не поддерживается (png, jpg, webp): {}", "the .{} format is not supported (png, jpg, webp): {}", "o formato .{} não é suportado (png, jpg, webp): {}", ext, shown));
     }
-    image::ImageReader::open(p)
+    let (w, h) = image::ImageReader::open(p)
         .and_then(|r| r.with_guessed_format())
         .map_err(|e| e.to_string())
         .and_then(|r| r.into_dimensions().map_err(|e| e.to_string()))
-        .map_err(|e| crate::tf!("не читается как картинка: {} ({})", "it cannot be read as a picture: {} ({})", "não pode ser lido como imagem: {} ({})", shown, e))
+        .map_err(|e| crate::tf!("не читается как картинка: {} ({})", "it cannot be read as a picture: {} ({})", "não pode ser lido como imagem: {} ({})", shown, e))?;
+    size_ok(w, h).map_err(|m| format!("{m}: {shown}"))?;
+    Ok((w, h))
+}
+
+/// K-11 (W-3): the biggest wallpaper picture: 80 megapixels (8K is 33; a 16K panorama is 133) and 32768 px on a side. The decoder needs
+/// 4 bytes a pixel, so a bigger one would take hundreds of megabytes of the shell's memory or fail halfway; saying so up front is kinder
+pub const MAX_WALL_MPIX: u64 = 80;
+pub const MAX_WALL_SIDE: u32 = 32768;
+
+pub fn size_ok(w: u32, h: u32) -> Result<(), String> {
+    if w.max(h) > MAX_WALL_SIDE || (w as u64) * (h as u64) > MAX_WALL_MPIX * 1_000_000 {
+        let mp = (w as u64) * (h as u64) / 1_000_000;
+        return Err(crate::tf!("картинка слишком большая: {}×{} ({} Мпикс; предел {} Мпикс): уменьшите её", "the picture is too big: {}×{} ({} megapixels; the limit is {}): shrink it first", "a imagem é grande demais: {}×{} ({} megapixels; o limite é {}): reduza-a primeiro", w, h, mp, MAX_WALL_MPIX));
+    }
+    Ok(())
 }
 
 /// K-11 (W-2): the EXIF orientation of a picture (phones write photos sideways and a tag says how to turn them); no tag or no support: none
@@ -964,6 +979,16 @@ mod probe_tests {
 
 #[cfg(test)]
 mod orientation_tests {
+    #[test]
+    fn a_picture_beyond_the_ceiling_is_refused_with_its_size() {
+        assert!(size_ok(7680, 4320).is_ok(), "8K");
+        assert!(size_ok(8192, 8192).is_ok(), "67 megapixels: inside");
+        assert!(size_ok(11000, 4000).is_ok(), "an ultra-wide panorama of 44 megapixels");
+        let e = size_ok(16384, 9216).unwrap_err();
+        assert!(e.contains("16384") && e.contains("80"), "{e}");
+        assert!(size_ok(40000, 100).is_err(), "a side beyond 32768");
+    }
+
     use super::*;
 
     /// a JPEG that is 60 wide and 20 tall in storage, with an EXIF Orientation tag of 6 («turn 90° clockwise to see it»): upright it is 20 x 60

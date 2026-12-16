@@ -111,6 +111,14 @@ pub struct Img {
     pub px: Vec<u32>,
 }
 
+/// the three colours of a battery icon: the body, the charge and the empty part
+#[derive(Clone, Copy)]
+pub struct BatteryColors {
+    pub body: C,
+    pub fill: C,
+    pub empty: C,
+}
+
 pub struct Canvas<'a> {
     pub buf: &'a mut [u32],
     /// ширина и высота раскладки: всё, что зовёт приложение, считается в них
@@ -982,9 +990,10 @@ impl<'a> Canvas<'a> {
 
     /// батарейка клетками, как значки icon7: корпус 10×7 с фасками и «пипкой» (11 клеток в ширину),
     /// внутри 6 столбиков заряда; погасшие — цветом `empty`. frac > 0 зажигает хотя бы один
-    pub fn battery(&mut self, x: i32, y: i32, cell: i32, frac: f32, body: C, fill: C, empty: C) {
+    pub fn battery(&mut self, x: i32, y: i32, cell: i32, frac: f32, colors: BatteryColors) {
+        let BatteryColors { body, fill, empty } = colors;
         if vector_icons() {
-            return self.battery_vector(x, y, cell, frac, body, fill, empty);
+            return self.battery_vector(x, y, cell, frac, colors);
         }
         let c = |i: i32, j: i32, w: i32, h: i32| R::new(x + i * cell, y + j * cell, w * cell, h * cell);
         for r in [c(1, 0, 8, 1), c(1, 6, 8, 1), c(0, 1, 1, 5), c(9, 1, 1, 5), c(10, 2, 1, 3)] {
@@ -996,7 +1005,8 @@ impl<'a> Canvas<'a> {
         }
     }
     /// батарейка в обычном стиле: скруглённый корпус, «пипка», заряд полосой; те же 11×7 клеток
-    fn battery_vector(&mut self, x: i32, y: i32, cell: i32, frac: f32, body: C, fill: C, empty: C) {
+    fn battery_vector(&mut self, x: i32, y: i32, cell: i32, frac: f32, colors: BatteryColors) {
+        let BatteryColors { body, fill, empty } = colors;
         // на крупном буфере батарейка считается контурами в пикселях буфера, а не клетками
         let dev = self.s > 1.0;
         let c = cell as f32 * if dev { self.s } else { 1.0 };
@@ -1026,11 +1036,11 @@ impl<'a> Canvas<'a> {
         for j in 0..ch {
             for i in 0..cw {
                 let (fx, fy) = (i as f32 + 0.5, j as f32 + 0.5);
-                let ring = crate::vicon::rect_cov(s / 2.0, s / 2.0, 10.0 * c - s, 7.0 * c - s, c * 1.2, s, fx, fy);
-                let nub = crate::vicon::rect_cov(10.0 * c - 0.2, 2.0 * c, c + 0.2, 3.0 * c, c * 0.5, 0.0, fx, fy);
+                let ring = crate::vicon::rect_cov(crate::vicon::RRect { x: s / 2.0, y: s / 2.0, w: 10.0 * c - s, h: 7.0 * c - s, r: c * 1.2, stroke: s }, fx, fy);
+                let nub = crate::vicon::rect_cov(crate::vicon::RRect { x: 10.0 * c - 0.2, y: 2.0 * c, w: c + 0.2, h: 3.0 * c, r: c * 0.5, stroke: 0.0 }, fx, fy);
                 paint(i, j, body, ring.max(nub));
-                let inner = crate::vicon::rect_cov(2.0 * c, 2.0 * c, 6.0 * c, 3.0 * c, c * 0.5, 0.0, fx, fy);
-                let on = crate::vicon::rect_cov(2.0 * c, 2.0 * c, lit_w, 3.0 * c, c * 0.5, 0.0, fx, fy);
+                let inner = crate::vicon::rect_cov(crate::vicon::RRect { x: 2.0 * c, y: 2.0 * c, w: 6.0 * c, h: 3.0 * c, r: c * 0.5, stroke: 0.0 }, fx, fy);
+                let on = crate::vicon::rect_cov(crate::vicon::RRect { x: 2.0 * c, y: 2.0 * c, w: lit_w, h: 3.0 * c, r: c * 0.5, stroke: 0.0 }, fx, fy);
                 paint(i, j, empty, (inner - on).max(0.0));
                 paint(i, j, fill, on);
             }

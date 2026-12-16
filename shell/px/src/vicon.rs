@@ -206,7 +206,19 @@ pub fn coverage(name: &str, size: i32) -> Option<Vec<u8>> {
 }
 
 /// покрытие произвольной фигуры в пикселях (батарейка и подобное): сглаживание по краю в пиксель
-pub fn rect_cov(x: f32, y: f32, w: f32, h: f32, r: f32, stroke: f32, px: f32, py: f32) -> f32 {
+/// a rounded rectangle for `rect_cov`: position, size, corner radius and outline width (0: filled)
+#[derive(Clone, Copy)]
+pub struct RRect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub r: f32,
+    pub stroke: f32,
+}
+
+pub fn rect_cov(rr: RRect, px: f32, py: f32) -> f32 {
+    let RRect { x, y, w, h, r, stroke } = rr;
     let d = rrect(px, py, x, y, w, h, r);
     let d = if stroke > 0.0 { d.abs() - stroke / 2.0 } else { d };
     (0.5 - d).clamp(0.0, 1.0)

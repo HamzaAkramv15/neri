@@ -245,15 +245,31 @@ impl TrayItem {
     }
 }
 
+/// what a tray item reports (boxed in `TrayEv`: it is much bigger than a removal)
+pub struct TrayNew {
+    pub service: String,
+    pub bus: String,
+    pub path: String,
+    pub id: String,
+    pub title: String,
+    pub status: String,
+    pub icon: String,
+    pub file: Option<String>,
+    pub pixmap: Option<Img>,
+    pub menu: String,
+    pub is_menu: bool,
+}
+
 pub enum TrayEv {
-    Upsert { service: String, bus: String, path: String, id: String, title: String, status: String, icon: String, file: Option<String>, pixmap: Option<Img>, menu: String, is_menu: bool },
+    Upsert(Box<TrayNew>),
     Remove(String),
 }
 
 pub fn apply(list: &mut Vec<TrayItem>, e: TrayEv) {
     match e {
         TrayEv::Remove(s) => list.retain(|i| i.service != s),
-        TrayEv::Upsert { service, bus, path, id, title, status, icon, file, pixmap, menu, is_menu } => {
+        TrayEv::Upsert(u) => {
+            let TrayNew { service, bus, path, id, title, status, icon, file, pixmap, menu, is_menu } = *u;
             let it = TrayItem { service: service.clone(), bus, path, id, title, status, icon, file, pixmap: pixmap.map(std::rc::Rc::new), menu, is_menu };
             if let Some(x) = list.iter_mut().find(|i| i.service == service) {
                 *x = it;
@@ -406,7 +422,7 @@ fn refresh_item(bus: &str, path: &str, tx: &Sender<Msg>) {
         pm = pixmap(p.get_property::<OwnedValue>("IconPixmap").ok());
     }
     let id = s("Id");
-    let _ = tx.send(Msg::Tray(TrayEv::Upsert {
+    let _ = tx.send(Msg::Tray(TrayEv::Upsert(Box::new(TrayNew {
         service: format!("{bus}{path}"),
         bus: bus.into(),
         path: path.into(),
@@ -418,7 +434,7 @@ fn refresh_item(bus: &str, path: &str, tx: &Sender<Msg>) {
         pixmap: pm,
         menu,
         is_menu: p.get_property::<bool>("ItemIsMenu").unwrap_or(false),
-    }));
+    }))));
 }
 
 /// файл значка трея: IconName — путь к файлу, или имя в IconThemePath программы (прямо в
@@ -888,10 +904,10 @@ mod tray_bus_tests {
         }).unwrap();
         let mut got = vec![];
         let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !got.iter().any(|m| matches!(m, Msg::Tray(TrayEv::Upsert { .. }))) && std::time::Instant::now() < end {
+        while !got.iter().any(|m| matches!(m, Msg::Tray(TrayEv::Upsert(_)))) && std::time::Instant::now() < end {
             ev.dispatch(Some(std::time::Duration::from_millis(100)), &mut got).unwrap();
         }
-        let up = got.iter().find_map(|m| if let Msg::Tray(TrayEv::Upsert { id, title, status, icon, bus, path, .. }) = m { Some((id.clone(), title.clone(), status.clone(), icon.clone(), bus.clone(), path.clone())) } else { None }).expect("no tray event arrived");
+        let up = got.iter().find_map(|m| if let Msg::Tray(TrayEv::Upsert(u)) = m { Some((u.id.clone(), u.title.clone(), u.status.clone(), u.icon.clone(), u.bus.clone(), u.path.clone())) } else { None }).expect("no tray event arrived");
         assert_eq!((up.0.as_str(), up.1.as_str(), up.2.as_str(), up.3.as_str()), ("testapp", "Test application", "Active", "mail-unread"));
         assert_eq!((up.4.as_str(), up.5.as_str()), (me.as_str(), "/StatusNotifierItem"));
     }

@@ -226,7 +226,7 @@ fn bt(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
         ui.text_in(PX, R::new(r.x + 22, y, r.w - 22 - right, 20), &d.name, t.text);
         if let Some(p) = d.battery {
             let col = if p <= 15 { t.warn } else { c };
-            ui.cv.battery(r.right() - 66, y + 3, 2, p as f32 / 100.0, t.text_dim, col, t.surface_hi.lerp(t.border, 0.45));
+            ui.cv.battery(r.right() - 66, y + 3, 2, p as f32 / 100.0, neri_px::gfx::BatteryColors { body: t.text_dim, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
             ui.text_right(PX, R::new(r.right() - 40, y, 40, 20), &format!("{p}%"), t.text_dim);
         }
         y += 26;

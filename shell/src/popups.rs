@@ -321,7 +321,7 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
     let v = if a.muted { "тишина".to_string() } else { format!("{:.0}%", a.volume * 100.0) };
     ui.slider(R::new(b.x + 34, y, b.w - 34, 40), "громкость", a.volume.min(1.0) as f32, &v, 20, Act::VolSlider);
     y += 50;
-    y = devices(ui, st, b, y, "выход", &a.sinks, &a.sink, Act::Sink);
+    y = devices(ui, st, b, y, "выход", (&a.sinks, &a.sink), Act::Sink);
     // разъём того же выхода: колонки сзади или наушники спереди
     if let Some(s) = sink_ports(st) {
         let rows: Vec<(&str, String)> = s.ports.iter().map(|p| (p.name.as_str(), p.desc.clone())).collect();
@@ -332,7 +332,7 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
     let mv = if a.mic_muted { "выкл".to_string() } else { format!("{:.0}%", a.mic * 100.0) };
     ui.slider(R::new(b.x + 34, y, b.w - 34, 40), "микрофон", a.mic.min(1.0) as f32, &mv, 20, Act::MicSlider);
     y += 54;
-    y = devices(ui, st, b, y, "вход", &a.sources, &a.source, Act::Source);
+    y = devices(ui, st, b, y, "вход", (&a.sources, &a.source), Act::Source);
     // программы
     if !a.streams.is_empty() {
         ui.text_in(PX, R::new(b.x, y, b.w, 20), "программы", t.text_dim);
@@ -357,7 +357,7 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
 }
 
 /// выбор устройства (выход или микрофон), когда их больше одного
-fn devices(ui: &mut Ui, st: &State, b: R, y: i32, title: &str, list: &[crate::audio::Dev], cur: &str, act: fn(String) -> Act) -> i32 {
+fn devices(ui: &mut Ui, st: &State, b: R, y: i32, title: &str, (list, cur): (&[crate::audio::Dev], &str), act: fn(String) -> Act) -> i32 {
     let rows: Vec<(&str, String)> = list.iter().map(|d| (d.name.as_str(), crate::audio::label(&st.set, d))).collect();
     pick(ui, b, y, title, &rows, cur, act)
 }
@@ -665,7 +665,7 @@ fn profile(ui: &mut Ui, st: &State, b: R) {
     if let Some(bat) = st.sys.bat {
         // заряд, состояние и сколько осталось — то, что ноутбуку важнее профиля
         let col = if bat.charging || bat.plugged { t.ok } else if bat.pct <= 15 { t.ember } else { t.red };
-        ui.cv.battery(b.x, y + 3, 2, bat.pct as f32 / 100.0, t.text_dim, col, t.surface_hi.lerp(t.border, 0.45));
+        ui.cv.battery(b.x, y + 3, 2, bat.pct as f32 / 100.0, neri_px::gfx::BatteryColors { body: t.text_dim, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
         let state = if bat.charging { "заряжается" } else if bat.plugged { "от сети" } else { "от батареи" };
         let w = ui.text_in(PX, R::new(b.x + 30, y, 60, 20), &format!("{}%", bat.pct), t.text);
         ui.text_in(PX, R::new(b.x + 30 + w + 10, y, b.w - 140, 20), state, t.text_dim);

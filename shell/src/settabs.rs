@@ -225,7 +225,7 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
                 let label = if dname.is_empty() { crate::i18n::tr(k.name).to_string() } else { format!("{} · {}", crate::i18n::tr(k.name), crate::i18n::tr(dname)) };
                 // у вида с одним дизайном — прежнее «добавить» (у сети, музыки и скрипта есть свои значения по умолчанию)
                 let add = if k.designs.len() > 1 { Act::SWidgetAddD(k.id, did) } else { Act::SWidgetAdd(k.id) };
-                y += gallery_tile(ui, st, px, pw, y, &wv, &label, add, None);
+                y += gallery_tile(ui, st, (px, pw), y, &wv, &label, (add, None));
             }
         }
         // свои дизайны: сохранённые из меню виджета («сохранить как новый дизайн»); встроенные не трогаются
@@ -238,7 +238,7 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
             let mut wv = d.widget.clone();
             wv.size = "s".into();
             wv.frame = true;
-            y += gallery_tile(ui, st, px, pw, y, &wv, &d.name, Act::SDesignAdd(i), Some(Act::SDesignDel(i)));
+            y += gallery_tile(ui, st, (px, pw), y, &wv, &d.name, (Act::SDesignAdd(i), Some(Act::SDesignDel(i))));
         }
         widgetpanel::set_preview(false);
         return;
@@ -989,7 +989,7 @@ pub(crate) fn tab_access(ui: &mut Ui, st: &State, b: R) {
 
 /// плитка галереи виджетов: образец тем же кодом рисования, что и на столе, в малом размере, на двухцветном фоне; щелчок — добавить на стол
 /// (свой дизайн — ещё кнопка «убрать» справа сверху). Возвращает занятую высоту
-fn gallery_tile(ui: &mut Ui, st: &State, px: i32, pw: i32, y: i32, wv: &crate::config::Widget, label: &str, add: Act, del: Option<Act>) -> i32 {
+fn gallery_tile(ui: &mut Ui, st: &State, (px, pw): (i32, i32), y: i32, wv: &crate::config::Widget, label: &str, (add, del): (Act, Option<Act>)) -> i32 {
     let t = ui.t;
     let Some(k) = crate::widgetkind::get(&wv.kind) else { return 0 };
     let (bw, bh) = k.sizes[0];

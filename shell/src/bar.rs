@@ -425,8 +425,28 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
 }
 
 /// силуэт выемки одной фигурой: (flare) от края экрана расширяется «ушами» к плашке, внизу закруглённые углы; одна заливка и одна кромка.
+/// how a notch is painted: the flared shoulders, the corner radius, the fill and the outline
+#[derive(Clone, Copy)]
+struct NotchPaint {
+    flare: bool,
+    br: i32,
+    fill: crate::gfx::C,
+    border: Option<crate::gfx::C>,
+}
+
+/// the four numbers `row` and `col` share: where the run starts, which way it goes, whether it draws (false: only measures) and the room
+/// the desktop windows take in it
+#[derive(Clone, Copy)]
+struct Flow {
+    from: i32,
+    dir: i32,
+    draw: bool,
+    room: i32,
+}
+
 /// y0 — верх силуэта (у выемки внутри бара не от края экрана), hh — высота
-fn notch_silhouette(ui: &mut Ui, x0: i32, pw: i32, y0: i32, hh: i32, flare: bool, br: i32, fill: crate::gfx::C, border: Option<crate::gfx::C>) {
+fn notch_silhouette(ui: &mut Ui, x0: i32, pw: i32, y0: i32, hh: i32, paint: NotchPaint) {
+    let NotchPaint { flare, br, fill, border } = paint;
     let br = br.min(hh / 2);
     for y in 0..hh {
         let d = (EAR - y) as f32 - 0.5;
@@ -539,7 +559,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     let room = (w - 2 * EAR - 2 * pad).max(120);
     let tw = if has_tasks { tasks_width(st, out, room * 6 / 10) } else { 0 };
     let chev = if dynamic && click_mode { 22 } else { 0 };
-    let cw = row(ui, st, out, &mut list.iter(), 0, 1, false, tw).min(room) + chev;
+    let cw = row(ui, st, out, &mut list.iter(), Flow { from: 0, dir: 1, draw: false, room: tw }).min(room) + chev;
     // событие (уведомление, громкость…): плашка шире, чтобы таблетке острова было где раскрыться
     let event = dynamic && set.island && !matches!(crate::island::pick(st), crate::island::Pick::Nothing);
     let mut want_w = if embedded || set.bar_notch_fit { cw + 2 * pad } else { (w * set.num("bar_width_pc") / 100).max(cw + 2 * pad) };
@@ -625,7 +645,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
         let up = rad + 6;
         crate::widgetpanel::paint_opts(ui, st, notch_style(set), if set.bar_notch_alpha == 0.0 && e < 0.02 { set.bar_alpha } else { al }, o, R::new(cur_x, y0 - up, cur_w, hh + up));
     } else {
-        notch_silhouette(ui, cur_x, cur_w, y0, hh, !embedded, rad, body_fill, if set.bar_notch_border { Some(t.border) } else { None });
+        notch_silhouette(ui, cur_x, cur_w, y0, hh, NotchPaint { flare: !embedded, br: rad, fill: body_fill, border: if set.bar_notch_border { Some(t.border) } else { None } });
     }
     if !embedded {
         ui.zone(R::new(cur_x, 0, cur_w, H), Act::BarBg, Cur::Default);
@@ -637,7 +657,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     if event {
         crate::island::draw(ui, st, w, H, free);
     }
-    row(ui, st, out, &mut list.iter(), rx, 1, true, tw);
+    row(ui, st, out, &mut list.iter(), Flow { from: rx, dir: 1, draw: true, room: tw });
     if chev > 0 {
         // по щелчку: стрелка у правого края плашки открывает и закрывает карточку
         let c = R::new(cur_x + cur_w - pad - 18, y0 + 4, 18, base_h - 8);
@@ -830,9 +850,9 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let nat = tasks_width(st, out, i32::MAX);
     let tw = |g: usize, full: i32| if g == at { full } else { 0 };
     let mut grow = |full: i32| {
-        let lw = row(ui, st, out, &mut set.bar_left.iter(), 0, 1, false, tw(0, full));
-        let cw = row(ui, st, out, &mut set.bar_center.iter(), 0, 1, false, tw(1, full));
-        let rw = row(ui, st, out, &mut set.bar_right.iter(), 0, 1, false, tw(2, full));
+        let lw = row(ui, st, out, &mut set.bar_left.iter(), Flow { from: 0, dir: 1, draw: false, room: tw(0, full) });
+        let cw = row(ui, st, out, &mut set.bar_center.iter(), Flow { from: 0, dir: 1, draw: false, room: tw(1, full) });
+        let rw = row(ui, st, out, &mut set.bar_right.iter(), Flow { from: 0, dir: 1, draw: false, room: tw(2, full) });
         let mids = mid * ((lw > 0 && (cw > 0 || rw > 0)) as i32 + (cw > 0 && rw > 0) as i32);
         lw + cw + rw + mids
     };
@@ -841,10 +861,10 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     if split(set) {
         // раздельный бар: сначала меряем группы (draw = false), рисуем под ними плашки, потом сами модули
         let pad_in = PAD_IN;
-        let le = row(ui, st, out, &mut set.bar_left.iter(), pad_l, 1, false, tw(0, tw_now));
-        let rs = row(ui, st, out, &mut set.bar_right.iter().rev(), w - pad_r, -1, false, tw(2, tw_now));
+        let le = row(ui, st, out, &mut set.bar_left.iter(), Flow { from: pad_l, dir: 1, draw: false, room: tw(0, tw_now) });
+        let rs = row(ui, st, out, &mut set.bar_right.iter().rev(), Flow { from: w - pad_r, dir: -1, draw: false, room: tw(2, tw_now) });
         let (sx0, sx1) = (if le > pad_l { le + mid } else { le }, if rs < w - pad_r { rs - mid } else { rs });
-        let gw = row(ui, st, out, &mut set.bar_center.iter(), 0, 1, false, tw(1, tw_now));
+        let gw = row(ui, st, out, &mut set.bar_center.iter(), Flow { from: 0, dir: 1, draw: false, room: tw(1, tw_now) });
         let scx = if set.bar_center_align == "after-left" { sx0 } else { (w / 2 - gw / 2).clamp(sx0, (sx1 - gw).max(sx0)) };
         let mut plates: Vec<R> = vec![];
         if le > pad_l {
@@ -885,14 +905,14 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
             ui.zone(p, Act::BarBg, Cur::Default);
         }
     }
-    let left_end = row(ui, st, out, &mut set.bar_left.iter(), pad_l, 1, true, tw(0, tw_now));
-    let right_start = row(ui, st, out, &mut set.bar_right.iter().rev(), w - pad_r, -1, true, tw(2, tw_now));
+    let left_end = row(ui, st, out, &mut set.bar_left.iter(), Flow { from: pad_l, dir: 1, draw: true, room: tw(0, tw_now) });
+    let right_start = row(ui, st, out, &mut set.bar_right.iter().rev(), Flow { from: w - pad_r, dir: -1, draw: true, room: tw(2, tw_now) });
 
     // середина: между левыми и правыми модулями
     let x0 = if left_end > pad_l { left_end + mid } else { left_end };
     let x1 = if right_start < w - pad_r { right_start - mid } else { right_start };
     let ctw = tw(1, tw_now);
-    let gw = row(ui, st, out, &mut set.bar_center.iter(), 0, 1, false, ctw);
+    let gw = row(ui, st, out, &mut set.bar_center.iter(), Flow { from: 0, dir: 1, draw: false, room: ctw });
     // по центру бара, как часы в большинстве шеллов; длинная левая группа (трек в «музыке»)
     // сдвигает середину ровно настолько, чтобы не наехать; after-left — сразу за левыми
     let cx = if set.bar_center_align == "after-left" { x0 } else { (w / 2 - gw / 2).clamp(x0, (x1 - gw).max(x0)) };
@@ -902,7 +922,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
         // выемке внутри бара клип по высоте бара не нужен: её карточка раскрывается вниз
         let tall = if embedded(set) { H + EXP + 8 } else { H };
         ui.cv.push_clip(R::new(if embedded(set) { 0 } else { x0 }, 0, if embedded(set) { w } else { (x1 - x0).max(0) }, tall));
-        row(ui, st, out, &mut set.bar_center.iter(), cx, 1, true, ctw);
+        row(ui, st, out, &mut set.bar_center.iter(), Flow { from: cx, dir: 1, draw: true, room: ctw });
         ui.cv.pop_clip();
     }
     // остров (island.rs): таблетка поверх середины бара, пока есть что показать
@@ -915,7 +935,8 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
 /// ряд модулей от x0 в сторону dir (1 — вправо, -1 — влево). Разделитель — только между двумя
 /// видимыми модулями: без пар и висячих по краям. Возвращает внешний край последнего модуля (x0,
 /// если модулей нет); draw = false — только меряет; tw — ширина окон стола в этом ряду (0 — их нет)
-fn row(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &String>, x0: i32, dir: i32, draw: bool, tw: i32) -> i32 {
+fn row(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &String>, flow: Flow) -> i32 {
+    let Flow { from: x0, dir, draw, room: tw } = flow;
     let (gap, sw) = (st.set.num("bar_gap"), sep_room(st));
     let drawn_sep = !pills(&st.set);
     let mut x = x0;
@@ -1219,7 +1240,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 ui.cv.icon("bolt", x, cy - 7, 2, if hov { t.text_hi } else { t.ok });
             }
             let body = if low { t.ember } else if hov { t.text_hi } else { t.text_dim };
-            ui.cv.battery(x + bw, cy - 7, 2, bat.pct as f32 / 100.0, body, col, t.surface_hi.lerp(t.border, 0.45));
+            ui.cv.battery(x + bw, cy - 7, 2, bat.pct as f32 / 100.0, crate::gfx::BatteryColors { body, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
             ui.text_in(PX, R::new(x + bw + 28, 0, w, H - 1), &txt, if low { t.ember } else if hov { t.text } else { t.text_dim });
             ui.zone(r, Act::Popup("profile"), Cur::Pointer);
             ui.tip(r, "battery");
@@ -1569,27 +1590,28 @@ fn draw_v(ui: &mut Ui, st: &State, out: &str, h: i32) {
     let th = |g: usize, full: i32| if g == at { full } else { 0 };
     let nat = vtasks_h(st, out, i32::MAX);
     let mut need = |full: i32| {
-        let a = col(ui, st, out, &mut set.bar_left.iter(), 0, 1, false, th(0, full));
-        let b = col(ui, st, out, &mut set.bar_center.iter(), 0, 1, false, th(1, full));
-        let c = col(ui, st, out, &mut set.bar_right.iter(), 0, 1, false, th(2, full));
+        let a = col(ui, st, out, &mut set.bar_left.iter(), Flow { from: 0, dir: 1, draw: false, room: th(0, full) });
+        let b = col(ui, st, out, &mut set.bar_center.iter(), Flow { from: 0, dir: 1, draw: false, room: th(1, full) });
+        let c = col(ui, st, out, &mut set.bar_right.iter(), Flow { from: 0, dir: 1, draw: false, room: th(2, full) });
         a + b + c + mid * ((a > 0 && (b > 0 || c > 0)) as i32 + (b > 0 && c > 0) as i32)
     };
     let over = if at < 3 && nat > 0 { need(nat) - (h - pad_t - pad_b) } else { 0 };
     let th_now = if over > 0 { vtasks_h(st, out, nat - over) } else { nat };
-    let top_end = col(ui, st, out, &mut set.bar_left.iter(), pad_t, 1, true, th(0, th_now));
-    let bot_start = col(ui, st, out, &mut set.bar_right.iter().rev(), h - pad_b, -1, true, th(2, th_now));
+    let top_end = col(ui, st, out, &mut set.bar_left.iter(), Flow { from: pad_t, dir: 1, draw: true, room: th(0, th_now) });
+    let bot_start = col(ui, st, out, &mut set.bar_right.iter().rev(), Flow { from: h - pad_b, dir: -1, draw: true, room: th(2, th_now) });
     let y0 = if top_end > pad_t { top_end + mid } else { top_end };
     let y1 = if bot_start < h - pad_b { bot_start - mid } else { bot_start };
     let cth = th(1, th_now);
-    let gh = col(ui, st, out, &mut set.bar_center.iter(), 0, 1, false, cth);
+    let gh = col(ui, st, out, &mut set.bar_center.iter(), Flow { from: 0, dir: 1, draw: false, room: cth });
     let cy = if set.bar_center_align == "after-left" { y0 } else { (h / 2 - gh / 2).clamp(y0, (y1 - gh).max(y0)) };
     ui.cv.push_clip(R::new(0, y0, H, (y1 - y0).max(0)));
-    col(ui, st, out, &mut set.bar_center.iter(), cy, 1, true, cth);
+    col(ui, st, out, &mut set.bar_center.iter(), Flow { from: cy, dir: 1, draw: true, room: cth });
     ui.cv.pop_clip();
 }
 
 /// столбец модулей от y0 вниз (dir 1) или вверх (-1); как `row`, только по вертикали
-fn col(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &String>, y0: i32, dir: i32, draw: bool, th: i32) -> i32 {
+fn col(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &String>, flow: Flow) -> i32 {
+    let Flow { from: y0, dir, draw, room: th } = flow;
     let (gap, sw) = (st.set.num("bar_gap"), st.set.num("bar_sep_w"));
     let mut y = y0;
     let (mut pending, mut any) = (false, false);
@@ -1662,7 +1684,7 @@ fn vtext(ui: &mut Ui, st: &State, y: i32, s: &str, c: crate::gfx::C) {
 }
 
 /// значок и под ним короткая подпись (громкость, погода, батарея…): высота 30 или 14 без подписи
-fn vstack(ui: &mut Ui, st: &State, y: i32, icon: &str, ic: crate::gfx::C, label: &str, lc: crate::gfx::C, act: Act, measure: bool) -> i32 {
+fn vstack(ui: &mut Ui, st: &State, y: i32, (icon, ic): (&str, crate::gfx::C), (label, lc): (&str, crate::gfx::C), act: Act, measure: bool) -> i32 {
     let h = if label.is_empty() { 14 } else { 30 };
     if !measure {
         vicon(ui, st, icon, y, ic);
@@ -1790,7 +1812,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
             let off = !st.sys.online;
             let hov = !measure && ui.hover(R::new(x0, y - 2, W, 18));
             let c = if off { t.ember } else if hov { t.text_hi } else { t.text };
-            vstack(ui, st, y, if st.sys.wifi { "wifi" } else { "lan" }, c, "", c, Act::Popup("net"), measure)
+            vstack(ui, st, y, (if st.sys.wifi { "wifi" } else { "lan" }, c), ("", c), Act::Popup("net"), measure)
         }
         "netspeed" => {
             if !measure {
@@ -1810,12 +1832,12 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
             let n = st.bt.devices.iter().filter(|d| d.connected).count();
             let hov = !measure && ui.hover(R::new(x0, y - 2, W, 34));
             let c = if !st.bt.powered { t.text_faint } else if hov { t.text_hi } else if n > 0 { t.red } else { t.text_dim };
-            vstack(ui, st, y, "bt", c, &if n > 0 { n.to_string() } else { String::new() }, t.text, Act::Popup("bt"), measure)
+            vstack(ui, st, y, ("bt", c), (&if n > 0 { n.to_string() } else { String::new() }, t.text), Act::Popup("bt"), measure)
         }
         "profile" => {
             let hov = !measure && ui.hover(R::new(x0, y - 2, W, 18));
             let c = if hov { t.text_hi } else if !st.prof.present { t.text_faint } else if st.prof.active == "performance" { t.red } else if st.prof.active == "power-saver" { t.ok } else { t.text_dim };
-            vstack(ui, st, y, st.prof.icon(), c, "", c, Act::Popup("profile"), measure)
+            vstack(ui, st, y, (st.prof.icon(), c), ("", c), Act::Popup("profile"), measure)
         }
         "bat" => {
             let Some(bat) = st.sys.bat else { return 0 };
@@ -1835,7 +1857,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
                 vicon(ui, st, "bolt", y, if hov { t.text_hi } else { t.ok });
             }
             let body = if low { t.ember } else if hov { t.text_hi } else { t.text_dim };
-            ui.cv.battery(cx - 11, y + bh, 2, bat.pct as f32 / 100.0, body, col, t.surface_hi.lerp(t.border, 0.45));
+            ui.cv.battery(cx - 11, y + bh, 2, bat.pct as f32 / 100.0, crate::gfx::BatteryColors { body, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
             vtext(ui, st, y + bh + 16, &bat.pct.to_string(), if low { t.ember } else if hov { t.text } else { t.text_dim });
             ui.zone(r, Act::Popup("profile"), Cur::Pointer);
             ui.tip(r, "battery");
@@ -1913,7 +1935,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
             let s = if a.muted { "—".to_string() } else { format!("{}", (a.volume * 100.0).round()) };
             let hov = !measure && ui.hover(R::new(x0, y - 2, W, 34));
             let ic = if a.muted { t.text_faint } else if hov { t.text_hi } else { t.text };
-            vstack(ui, st, y, if a.muted { "mute" } else { "speaker" }, ic, &s, if a.muted { t.text_faint } else { t.text }, Act::Popup("sound"), measure)
+            vstack(ui, st, y, (if a.muted { "mute" } else { "speaker" }, ic), (&s, if a.muted { t.text_faint } else { t.text }), Act::Popup("sound"), measure)
         }
         "media" => {
             let me = &st.media;
@@ -1990,7 +2012,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
         "night" => {
             let hov = !measure && ui.hover(R::new(x0, y - 2, W, 18));
             let c = if hov { t.text_hi } else if st.night.on { t.warn } else { t.text_faint };
-            vstack(ui, st, y, "moon", c, "", c, Act::NightToggle, measure)
+            vstack(ui, st, y, ("moon", c), ("", c), Act::NightToggle, measure)
         }
         "health" => {
             let bad: Vec<&crate::health::Finding> = st.health.iter().filter(|f| f.sev >= crate::health::Sev::Warning).collect();
@@ -1998,19 +2020,19 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
                 return y;
             }
             let c = if bad.iter().any(|f| f.sev == crate::health::Sev::Error) { t.red } else { t.warn };
-            vstack(ui, st, y, "gauge", c, "", c, Act::OpenTab("diag"), measure)
+            vstack(ui, st, y, ("gauge", c), ("", c), Act::OpenTab("diag"), measure)
         }
         "caffeine" => {
             let hov = !measure && ui.hover(R::new(x0, y - 2, W, 18));
             let c = if hov { t.text_hi } else if st.caffeine.on { t.warn } else { t.text_faint };
-            vstack(ui, st, y, "coffee", c, "", c, Act::CaffeineToggle, measure)
+            vstack(ui, st, y, ("coffee", c), ("", c), Act::CaffeineToggle, measure)
         }
         "weather" => {
             let wt = crate::weather::ready(st);
             let txt = wt.map(|w| crate::weather::deg(w.temp)).unwrap_or_else(|| "?".into());
             let hov = !measure && ui.hover(R::new(x0, y - 2, W, 34));
             let c = if hov { t.text_hi } else if wt.is_some() { t.text } else { t.text_faint };
-            vstack(ui, st, y, wt.map(|w| crate::weather::icon(w.code, w.day)).unwrap_or("cloud"), c, &txt, c, Act::Popup("weather"), measure)
+            vstack(ui, st, y, (wt.map(|w| crate::weather::icon(w.code, w.day)).unwrap_or("cloud"), c), (&txt, c), Act::Popup("weather"), measure)
         }
         m if m.starts_with("x:") => {
             let Some(p) = st.plugins.shown.get(m) else { return 0 };
@@ -2049,7 +2071,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
             let n = st.notifs.history.len();
             let hov = !measure && ui.hover(R::new(x0, y - 2, W, 34));
             let c = if crate::notif::dnd_on(&st.set) { t.text_faint } else if hov { t.text_hi } else if n > 0 { t.red } else { t.text_dim };
-            vstack(ui, st, y, if crate::notif::dnd_on(&st.set) { "bellx" } else { "bell" }, c, &if n > 0 { n.min(99).to_string() } else { String::new() }, t.text, Act::Popup("cal"), measure)
+            vstack(ui, st, y, (if crate::notif::dnd_on(&st.set) { "bellx" } else { "bell" }, c), (&if n > 0 { n.min(99).to_string() } else { String::new() }, t.text), Act::Popup("cal"), measure)
         }
         "control" => {
             if !measure {

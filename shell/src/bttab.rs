@@ -70,7 +70,7 @@ fn row(ui: &mut Ui, st: &State, d: &BtDev, r: R) {
     tx += nw + 12;
     if let Some(p) = d.battery {
         let col = if p <= 15 { t.warn } else { t.ok };
-        ui.cv.battery(tx, r.cy() - 7, 2, p as f32 / 100.0, t.text_dim, col, t.surface_hi.lerp(t.border, 0.45));
+        ui.cv.battery(tx, r.cy() - 7, 2, p as f32 / 100.0, neri_px::gfx::BatteryColors { body: t.text_dim, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
         ui.text_in(PX, R::new(tx + 28, r.y, 50, r.h), &format!("{p}%"), t.text_dim);
     }
     let what = if d.connected { "отключить" } else if d.paired { "подключить" } else { "сопрячь" };
