@@ -55,6 +55,29 @@ pub fn probe(p: &Path) -> Result<(u32, u32), String> {
         .map_err(|e| crate::tf!("не читается как картинка: {} ({})", "it cannot be read as a picture: {} ({})", "não pode ser lido como imagem: {} ({})", shown, e))
 }
 
+/// K-11 (W-2): the EXIF orientation of a picture (phones write photos sideways and a tag says how to turn them); no tag or no support: none
+pub fn orientation_of(p: &Path) -> image::metadata::Orientation {
+    use image::ImageDecoder;
+    image::ImageReader::open(p)
+        .ok()
+        .and_then(|r| r.with_guessed_format().ok())
+        .and_then(|r| r.into_decoder().ok())
+        .and_then(|mut d| d.orientation().ok())
+        .unwrap_or(image::metadata::Orientation::NoTransforms)
+}
+
+/// the picture turned the way the camera meant it
+pub fn upright(mut img: image::DynamicImage, o: image::metadata::Orientation) -> image::DynamicImage {
+    img.apply_orientation(o);
+    img
+}
+
+/// does the turn swap width and height (a photo taken on its side)?
+fn swaps_axes(o: image::metadata::Orientation) -> bool {
+    use image::metadata::Orientation::*;
+    matches!(o, Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH)
+}
+
 /// «как обложка»: наибольший кусок из середины картинки sw×sh с пропорциями tw×th — x, y, ширина, высота
 pub fn cover_rect(sw: u32, sh: u32, tw: u32, th: u32) -> (u32, u32, u32, u32) {
     let (cw, ch) = if sw as u64 * th as u64 > sh as u64 * tw as u64 { ((sh as u64 * tw as u64 / th as u64) as u32, sh) } else { (sw, (sw as u64 * th as u64 / tw as u64) as u32) };
@@ -152,8 +175,12 @@ impl Job {
 /// готовая картинка и (если просили) акцент из неё
 pub fn prepare(j: &Job) -> (Option<Img>, Option<u32>) {
     // свой JPEG — сразу не меньше экрана (4K-обои на экране 1080p декодируются вдвое меньшими: вчетверо дешевле)
-    let scaled = if j.own { neri_px::icons::jpeg_scaled(&j.path, (j.w / j.cell).max(1), (j.h / j.cell).max(1)).map(image::DynamicImage::ImageRgba8) } else { None };
+    // K-11 (W-2): photos from a phone are stored sideways with a tag; the wallpaper is turned the way the camera meant. A turn that swaps
+    // width and height skips the scaled JPEG shortcut (its target size assumes the stored orientation)
+    let orient = if j.own { orientation_of(&j.path) } else { image::metadata::Orientation::NoTransforms };
+    let scaled = if j.own && !swaps_axes(orient) { neri_px::icons::jpeg_scaled(&j.path, (j.w / j.cell).max(1), (j.h / j.cell).max(1)).map(image::DynamicImage::ImageRgba8) } else { None };
     let Some(src) = scaled.or_else(|| image::open(&j.path).ok()) else { return (None, None) };
+    let src = upright(src, orient);
     let bg = C(j.ramp[0]);
     if !j.own {
         // сгенерированные уже в палитре и в четверть экрана: только затемнение
@@ -931,6 +958,40 @@ mod probe_tests {
         assert!(probe(&d).is_err());
         std::fs::write(d.join("pic.avif"), "x").unwrap();
         assert!(probe(&d.join("pic.avif")).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod orientation_tests {
+    use super::*;
+
+    /// a JPEG that is 60 wide and 20 tall in storage, with an EXIF Orientation tag of 6 («turn 90° clockwise to see it»): upright it is 20 x 60
+    fn sideways_jpeg(path: &Path, tag: u8) {
+        let mut buf = vec![];
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(60, 20, image::Rgb([200, 30, 30]))).write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Jpeg).unwrap();
+        // APP1 Exif segment, big-endian TIFF, one IFD entry: Orientation (0x0112), SHORT, 1 value
+        let mut exif: Vec<u8> = b"Exif\0\0MM\0\x2a\0\0\0\x08".to_vec();
+        exif.extend([0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, tag, 0, 0, 0, 0, 0, 0]);
+        let len = (exif.len() + 2) as u16;
+        let mut out = vec![0xff, 0xd8, 0xff, 0xe1];
+        out.extend(len.to_be_bytes());
+        out.extend(exif);
+        out.extend(&buf[2..]);
+        std::fs::write(path, out).unwrap();
+    }
+
+    #[test]
+    fn a_photo_stored_sideways_is_turned_upright() {
+        let d = neri_px::paths::private_tmp("wall-orient").unwrap();
+        sideways_jpeg(&d.join("side.jpg"), 6);
+        let o = orientation_of(&d.join("side.jpg"));
+        assert_eq!(o, image::metadata::Orientation::Rotate90);
+        let img = upright(image::open(d.join("side.jpg")).unwrap(), o);
+        assert_eq!((img.width(), img.height()), (20, 60), "upright it is tall");
+        // no tag: left as it is
+        sideways_jpeg(&d.join("plain.jpg"), 1);
+        assert_eq!(orientation_of(&d.join("plain.jpg")), image::metadata::Orientation::NoTransforms);
         let _ = std::fs::remove_dir_all(&d);
     }
 }
