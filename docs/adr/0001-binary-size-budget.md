@@ -23,3 +23,9 @@ graphics truth. What is in it, roughly: program text 13.4 MiB, data 0.7 MiB; the
 ## Consequences
 - The size risk in the plan stays a real watch item with a trigger (headroom < 5 % → reclaim first).
 - A feature larger than the headroom either brings a reclaim with it or ships as a module.
+
+## Addendum 2026-12-16: reclaim by building the dependencies for size
+After PR #1 the binary was 14.62 MiB against the 14.75 MiB limit (0.3 % headroom). Instead of moving the limit, `[profile.release.package."*"] opt-level = "s"`
+builds the third-party crates (image, zbus, fonts, …) for size; the shell and neri-px (workspace members, the hot loop of the renderer) stay at opt-level 3.
+Measured: 15,332,184 → 14,107,480 bytes (13.4 MiB, headroom 8 %, above the 5 % rule); agents 5.3 → 4.7 MiB; idle PSS 9.7 → 9.3 MB; 344 golden pictures byte-identical;
+the wallpaper deck performance e2e unchanged. The limit stays at 14.75 MiB. The translation-table and on-demand-module reclaims above are not needed yet.
