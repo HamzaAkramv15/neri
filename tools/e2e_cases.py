@@ -968,6 +968,8 @@ def case_heal(e):
     e.check(bool(snap) and json.load(open(os.path.join(snaps, snap[0]))).get("barMargin") == 5, f"what was replaced is a snapshot ({snap})")
     e.check(_notice_in_history(e, "после сбоев вернули", "after the crashes"), "the shell says what it did")
     os.remove(os.path.join(e.HOME, ".local/state/neri/shell-exits.log"))
+    # the shell that started after the "crashes" is in safe mode (it does not write the settings): the next case must not inherit that
+    _restart_and_wait(e)
 
 
 def case_wallfail(e):
