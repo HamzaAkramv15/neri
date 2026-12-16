@@ -40,7 +40,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         if cur {
             ui.cv.outline(r, t.ember, 1);
         }
-        ui.text_right(PX, R::new(r.x, r.y, r.w - 10, r.h), key, t.text_faint);
+        // K-12: on the filled danger button (and the armed one) the hint is drawn in the on-fill colour: the faint role on red was 1.8:1
+        let hint = if danger || arm { t.text_hi } else { t.text_faint };
+        ui.text_right(PX, R::new(r.x, r.y, r.w - 10, r.h), key, hint);
     }
 }
 

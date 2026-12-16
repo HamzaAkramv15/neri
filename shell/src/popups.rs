@@ -596,9 +596,10 @@ fn net(ui: &mut Ui, st: &State, b: R) {
                 }
                 ui.text_in(PX, R::new(r.x + 30, r.y, r.w - 90, r.h), &n.ssid, if n.active { t.text_hi } else { t.text });
                 if n.secure {
-                    ui.cv.icon("lock", r.right() - 40, r.cy() - 7, 2, if n.known { t.text_dim } else { t.text_faint });
+                    ui.cv.icon("lock", r.right() - 40, r.cy() - 7, 2, if n.active { t.text_hi } else if n.known { t.text_dim } else { t.text_faint });
                 }
-                ui.text_right(PX, R::new(r.x, r.y, r.w - 4, r.h), &format!("{}", n.signal), t.text_faint);
+                // K-12: on the connected (accent-filled) row the faint role was 1.9:1; the row's own text colour is used there
+                ui.text_right(PX, R::new(r.x, r.y, r.w - 4, r.h), &format!("{}", n.signal), if n.active { t.text_hi } else { t.text_faint });
                 y += 28;
                 if st.wifi_target == n.ssid {
                     let focused = st.field_focus == Some("wifi");

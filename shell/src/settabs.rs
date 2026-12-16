@@ -77,7 +77,7 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     let (lx, rx) = (b.x, b.x + hw + 24);
     let pct = |v: f32| format!("{:.0}%", v * 100.0);
     ui.slider(R::new(lx, y, hw, 40), "насыщенность фона", s.tint / 2.0, &format!("{:.1}", s.tint), 12, Act::SSlider("tint", 0.0, 2.0, 20));
-    ui.slider(R::new(rx, y, hw, 40), "плотность панелей", (s.glass - 0.15) / 0.85, &pct(s.glass), 12, Act::SSlider("glass", 0.15, 1.0, 17));
+    ui.slider(R::new(rx, y, hw, 40), "плотность панелей", (s.glass - neri_px::theme::GLASS_FLOOR) / (1.0 - neri_px::theme::GLASS_FLOOR), &pct(s.glass), 12, Act::SSlider("glass", neri_px::theme::GLASS_FLOOR, 1.0, 17));
     y += 50;
     ui.slider(R::new(lx, y, hw, 40), "яркость панелей", s.lift, &pct(s.lift), 12, Act::SSlider("lift", 0.0, 1.0, 20));
     ui.slider(R::new(rx, y, hw, 40), "карточки и графики", (s.inner - 0.2) / 0.8, &pct(s.inner), 12, Act::SSlider("inner", 0.2, 1.0, 16));

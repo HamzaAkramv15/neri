@@ -133,7 +133,7 @@ bar and widget scripts left out, the file untouched.
 | `radius` | `-1` | corner radius in pixels; `-1`: from the style |
 | `colors` | `{}` | your colours over those derived from the accent |
 | `tint` | `1.0` | how strongly the graphite takes the accent's hue |
-| `glass` | `0.78` | panel opacity, 0.15 (glass) … 1 (solid); lower values are raised to 0.15, where panels would be all but invisible |
+| `glass` | `0.86` | panel opacity, 0.86 (the most see-through that stays readable on any wallpaper) … 1 (solid); lower values, also from older files, are raised to 0.86 |
 | `lift` | `0.0` | panel brightness: 0 near-black graphite, 1 noticeably lighter |
 | `inner` | `1.0` | opacity of cards, graphs and fields inside panels |
 | `dim` | `0.5` | dim behind menus and settings |

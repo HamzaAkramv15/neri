@@ -133,6 +133,13 @@ fn lift_to(fg: C, bgs: &[C], ratio: f32, toward: C) -> C {
     fg.lerp(toward, hi)
 }
 
+/// K-12 (readability): the least opaque a plate that carries text may be (the theme's `glass`, the popup and bar plates behind pop-ups), and the least
+/// contrast of the two quieter text roles against the opaque backgrounds. Under it, text on a bright or busy wallpaper was 1.2-2:1 (`tools/readability.py`)
+pub const GLASS_FLOOR: f32 = 0.86;
+pub const PLATE_FLOOR: f32 = 0.9;
+const DIM_MIN: f32 = 6.0;
+const FAINT_MIN: f32 = 4.5;
+
 pub fn lightness(c: C) -> f32 {
     let (r, g, b) = c.rgbf();
     (r.max(g).max(b) + r.min(g).min(b)) / 2.0
@@ -150,6 +157,20 @@ impl Theme {
     /// lift — насколько поднять тёмные фоны к светлому графиту; inner — плотность карточек и
     /// графиков внутри панелей (0.2 — почти прозрачные, 1 — сплошные); light — светлая тема
     pub fn new(accent: u32, tint: f32, glass: f32, lift: f32, inner: f32, light: bool) -> Theme {
+        Theme::build(accent, tint, glass, lift, inner, light).readable()
+    }
+
+    /// the quieter text roles keep their hierarchy but never fall under the floor against the backgrounds they are drawn on (they are
+    /// moved toward the text colour only as far as needed: the look stays recognisable). The plates' own floor is `glass_bg`/`glass_panel`
+    fn readable(mut self) -> Theme {
+        let toward = if self.light { C::hex(0x000000) } else { WHITE };
+        let bgs = [self.bg, self.panel, self.surface.alpha(1.0), self.surface_hi.alpha(1.0), self.code_bg.alpha(1.0)];
+        self.text_dim = lift_to(self.text_dim, &bgs, DIM_MIN, toward);
+        self.text_faint = lift_to(self.text_faint, &bgs, FAINT_MIN, toward);
+        self
+    }
+
+    fn build(accent: u32, tint: f32, glass: f32, lift: f32, inner: f32, light: bool) -> Theme {
         if light {
             return Theme::light(accent, tint, glass, lift, inner);
         }
@@ -299,10 +320,10 @@ impl Theme {
 
     /// фон панелей с матовостью
     pub fn glass_bg(&self) -> C {
-        self.bg.alpha(self.glass)
+        self.bg.alpha(self.glass.max(GLASS_FLOOR))
     }
     pub fn glass_panel(&self) -> C {
-        self.panel.alpha((self.glass + 0.08).min(1.0))
+        self.panel.alpha((self.glass.max(GLASS_FLOOR) + 0.08).min(1.0))
     }
 
     /// тона для пиксельных значков программ: обводка, затем от тёмного к светлому

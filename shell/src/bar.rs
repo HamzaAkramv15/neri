@@ -335,10 +335,11 @@ fn plate_alpha(window: bool, popup: f32, bar: f32, glass: f32) -> f32 {
     if window {
         glass
     } else if popup > 0.0 {
-        popup
+        // K-12: a pop-up or a notification card carries text: not more see-through than the readability floor, whatever the slider says
+        popup.max(neri_px::theme::PLATE_FLOOR)
     } else if bar > 0.0 {
-        // на панели текст и списки: без своей прозрачности она не прозрачнее 60 %, даже если сам бар прозрачнее
-        bar.max(0.6)
+        // на панели текст и списки: без своей прозрачности она не прозрачнее порога читаемости, даже если сам бар прозрачнее
+        bar.max(neri_px::theme::PLATE_FLOOR)
     } else {
         0.0
     }
@@ -2324,8 +2325,11 @@ mod plate_tests {
     #[test]
     fn a_window_takes_panel_density_not_the_dropdown_opacity() {
         assert_eq!(plate_alpha(true, 0.2, 0.25, 0.75), 0.75);
-        assert_eq!(plate_alpha(false, 0.2, 0.25, 0.75), 0.2);
-        assert_eq!(plate_alpha(false, 0.0, 0.25, 0.75), 0.6);
+        // K-12: a pop-up or a bar-derived plate is never more see-through than the readability floor, whatever the sliders say
+        let floor = neri_px::theme::PLATE_FLOOR;
+        assert_eq!(plate_alpha(false, 0.2, 0.25, 0.75), floor);
+        assert_eq!(plate_alpha(false, 0.95, 0.25, 0.75), 0.95, "a denser own value is kept");
+        assert_eq!(plate_alpha(false, 0.0, 0.25, 0.75), floor);
         assert_eq!(plate_alpha(false, 0.0, 0.0, 0.75), 0.0);
         assert_eq!(window_density(0.0, 0.75), 0.75);
         assert_eq!(window_density(0.4, 0.75), 0.4);

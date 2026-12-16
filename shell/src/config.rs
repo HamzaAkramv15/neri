@@ -889,7 +889,7 @@ impl Default for Settings {
             accent: String::new(),
             tint: 1.0,
             light: false,
-            glass: 0.78,
+            glass: 0.86,
             lift: 0.0,
             inner: 1.0,
             dim: 0.5,
@@ -1232,7 +1232,8 @@ impl Settings {
         self.bar_outputs.truncate(16);
         self.cursor_size = self.cursor_size.clamp(16, 96);
         // как у ползунка: ниже 0.15 панели почти невидимы, а тень и размытие под ними — «битые рамки» (#8)
-        self.glass = self.glass.clamp(0.15, 1.0);
+        // K-12: panels are not more see-through than the readability floor (neri_px::theme::GLASS_FLOOR), whatever an old file or a slider says
+        self.glass = self.glass.clamp(neri_px::theme::GLASS_FLOOR, 1.0);
         self.font_pt = self.font_pt.clamp(0, 48);
         self.dnd_from = self.dnd_from.clamp(0, 23);
         self.dnd_to = self.dnd_to.clamp(0, 23);
@@ -1263,8 +1264,8 @@ impl Settings {
         if !matches!(self.bar_notch_speed.as_str(), "off" | "fast" | "normal" | "slow") {
             self.bar_notch_speed = "normal".into();
         }
-        self.popup_alpha = if self.popup_alpha < 0.03 { 0.0 } else { self.popup_alpha.clamp(0.2, 1.0) };
-        self.window_alpha = if self.window_alpha < 0.03 { 0.0 } else { self.window_alpha.clamp(0.2, 1.0) };
+        self.popup_alpha = if self.popup_alpha < 0.03 { 0.0 } else { self.popup_alpha.clamp(neri_px::theme::PLATE_FLOOR, 1.0) };
+        self.window_alpha = if self.window_alpha < 0.03 { 0.0 } else { self.window_alpha.clamp(neri_px::theme::GLASS_FLOOR, 1.0) };
         self.bar_notch_alpha = if self.bar_notch_alpha < 0.03 { 0.0 } else { self.bar_notch_alpha.clamp(0.2, 1.0) };
         if self.bar_center_align != "after-left" {
             self.bar_center_align = "center".into();
