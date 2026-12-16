@@ -614,6 +614,8 @@ pub fn run(args: &[String], me: &str) -> i32 {
             send(&y, &cmd)
         }
         Some("restart") => restart(&y, a.contains(&"--force")),
+        // сторож отката экранов (displays.rs): раскладку не подтвердили за 15 с, а шелл не вернулся — вернуть
+        Some("display-recover") => crate::displays::recover_cli(),
         Some("status") => status(&y),
         Some("health") => crate::health::cli(&a[1..]),
         Some("resilience") => crate::resilience::cli(&a[1..]),

@@ -811,6 +811,66 @@ def case_displays(e):
     e.send("displays", 0.4)
     e.check(wait_zones(e, lambda t: not t.strip()), "Super+P again closes it")
 
+def case_dispcrash(e):
+    print("display revert survives a crash (K-03): apply a layout, restart the shell before «keep», the layout is put back by itself")
+    kdl = os.path.join(e.HOME, ".config/neri/niri/outputs.kdl")
+    pend = os.path.join(e.HOME, ".local/state/neri/pending-display-revert.json")
+    def read(p):
+        try:
+            return open(p).read()
+        except OSError:
+            return None
+    before = read(kdl)
+    open_settings(e, "screens")
+    e.click("modal", 'STab("screens")')
+    time.sleep(1.5)
+    e.click("modal", 'Disp("scale")')
+    wait_zones(e, lambda t: 'Disp("apply")' in t)
+    e.click("modal", 'Disp("apply")')
+    time.sleep(1.0)
+    e.check(os.path.exists(pend), "applying leaves a record of how to go back")
+    e.check(read(kdl) != before, "the new layout is on disk")
+    e.send("t:clearnotifs", 0.3)
+    # the shell goes away before «keep» is pressed
+    e.send("restart", 0.5)
+    for _ in range(60):
+        time.sleep(0.25)
+        try:
+            e.send("t:lockinfo", 0.2)
+            break
+        except OSError:
+            continue
+    time.sleep(1.5)
+    e.check(read(kdl) == before, f"after the restart the layout is back as it was ({read(kdl)!r} vs {before!r})")
+    e.check(not os.path.exists(pend), "and the record is gone")
+    # the notice comes a few seconds after the start (no screens to put a card on before that); the history holds it
+    shown = False
+    for _ in range(40):
+        e.send("t:notifs", 0.2)
+        if "экраны вернулись как были" in e.out() or "displays went back as they were" in e.out() or "screens went back" in e.out():
+            shown = True
+            break
+        time.sleep(0.2)
+    e.check(shown, "the shell tells the person the layout was put back (it is in the notifications)")
+    # the watchdog: a record whose time is over, the shell not involved
+    open(kdl, "w").write("// tried\n")
+    json.dump({"file": kdl, "prev": "// as before\n", "deadline": 1}, open(pend, "w"))
+    exe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "shell/target/release/neri-shell")
+    env = {**os.environ, "HOME": e.HOME, "XDG_STATE_HOME": os.path.join(e.HOME, ".local/state"), "XDG_CONFIG_HOME": os.path.join(e.HOME, ".config")}
+    subprocess.run([exe, "display-recover"], env=env, capture_output=True, timeout=20)
+    e.check(read(kdl) == "// as before\n" and not os.path.exists(pend), "`display-recover` puts a layout back when its time is over")
+    # and leaves a window that is still open alone
+    open(kdl, "w").write("// tried again\n")
+    json.dump({"file": kdl, "prev": "// as before\n", "deadline": int(time.time()) + 600}, open(pend, "w"))
+    subprocess.run([exe, "display-recover"], env=env, capture_output=True, timeout=20)
+    e.check(read(kdl) == "// tried again\n" and os.path.exists(pend), "`display-recover` leaves a layout alone while its 15 s are still running")
+    os.remove(pend)
+    if before is None:
+        os.remove(kdl)
+    else:
+        open(kdl, "w").write(before)
+
+
 def case_why(e):
     print("why: the launcher lists what is unusual now, or says all is as usual")
     e.send("t:close", 0.5)
@@ -946,7 +1006,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n != "lock"] if which == ["all"] else which

@@ -64,6 +64,8 @@ pub struct Disp {
     /// прежний outputs.kdl (None — его не было) и когда откатить
     pub revert: Option<(Option<String>, Instant)>,
     pub reload_at: Option<Instant>,
+    /// что сказать человеку на первом тике (при запуске выводов ещё нет: карточке негде встать)
+    pub notice: Option<(&'static str, String, Instant)>,
     /// wl-mirror повторяет экран (проверяется при открытии страницы, не в каждом кадре)
     pub mirror: bool,
     /// wl-mirror установлен (тоже при открытии: картинки shot не зависят от машины)
@@ -74,6 +76,92 @@ pub struct Disp {
 
 fn path() -> std::path::PathBuf {
     crate::dirs::niri_dir().join("outputs.kdl")
+}
+
+// ── откат, переживающий падение шелла (K-03) ───────────────────────────────
+// До применения новой раскладки в папку состояния пишется «ожидающий откат»: что лежало в outputs.kdl и когда истекают
+// REVERT_S секунд. «Оставить» и «вернуть» его стирают. Остался он — значит, раскладку не подтвердили (шелл упал,
+// перезапустили, вышли): при следующем запуске шелла, или раньше — сторожем `neri-shell display-recover`, который
+// применяющий запускает отдельным процессом, раскладка возвращается сама. Откат по умолчанию, а не «как повезёт».
+
+fn pending_path() -> std::path::PathBuf {
+    crate::config::state_dir().join("pending-display-revert.json")
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// записать «ожидающий откат»: файл раскладки, его прежний текст (None — файла не было), крайний срок (unix-секунды)
+pub fn pending_write_at(pending: &std::path::Path, file: &std::path::Path, prev: &Option<String>, deadline: u64) -> Result<(), String> {
+    let v = serde_json::json!({ "file": file.to_string_lossy(), "prev": prev, "deadline": deadline });
+    crate::config::write_state(pending, &v.to_string(), "the pending display revert")
+}
+
+fn pending_clear_at(pending: &std::path::Path) {
+    if let Err(e) = std::fs::remove_file(pending) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            eprintln!("neri: the pending display revert could not be removed: {e}");
+        }
+    }
+}
+
+/// вернуть раскладку, если откат ждёт. `now`: None — безусловно (запуск шелла: прошлый запуск не подтвердил), Some — только когда срок
+/// вышел (сторож). Ответ: Ok(Some(файл)) вернули, Ok(None) нечего или рано, Err — не вышло (откат остаётся: следующая попытка при запуске)
+pub fn recover_at(pending: &std::path::Path, now: Option<u64>) -> Result<Option<String>, String> {
+    let Ok(text) = std::fs::read_to_string(pending) else { return Ok(None) };
+    let Ok(v) = serde_json::from_str::<Value>(&text) else {
+        // повреждён: вернуть нечего; оставлять его нельзя — он вечно мешал бы
+        eprintln!("neri: the pending display revert is unreadable and was dropped");
+        pending_clear_at(pending);
+        return Ok(None);
+    };
+    if let Some(now) = now {
+        if now < v["deadline"].as_u64().unwrap_or(0) {
+            return Ok(None);
+        }
+    }
+    let Some(file) = v["file"].as_str().map(std::path::PathBuf::from) else {
+        pending_clear_at(pending);
+        return Ok(None);
+    };
+    match v["prev"].as_str() {
+        Some(t) => crate::config::write_state(&file, t, "the display layout could not be put back")?,
+        None => match std::fs::remove_file(&file) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("the display layout could not be put back: {e} ({})", file.display())),
+        },
+    }
+    pending_clear_at(pending);
+    Ok(Some(file.to_string_lossy().into_owned()))
+}
+
+/// `neri-shell display-recover`: сторож после применения (и вручную): откат, если срок вышел и «оставить» не нажали
+pub fn recover_cli() -> i32 {
+    match recover_at(&pending_path(), Some(unix_now())) {
+        Ok(Some(f)) => {
+            println!("the display layout was not confirmed in time and was put back: {f}");
+            0
+        }
+        Ok(None) => 0,
+        Err(e) => {
+            eprintln!("neri: {e}");
+            1
+        }
+    }
+}
+
+/// сторож: через REVERT_S + 5 с отдельный процесс (переживёт падение шелла) вернёт раскладку, если её так и не подтвердили
+fn spawn_watchdog() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let _ = std::process::Command::new("setsid")
+        .args(["-f", "sh", "-c", &format!("sleep {}; exec \"$0\" display-recover", REVERT_S + 5)])
+        .arg(exe)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
 }
 
 fn transform_of(v: &str) -> String {
@@ -341,7 +429,7 @@ impl App {
             }
             // в панели режимов: «оставить» закрывает её
             if *op == "keep" && self.st.modal == Some(crate::app::Modal::Displays) {
-                self.st.disp.revert = None;
+                self.disp_confirm();
                 self.close_modal();
                 return;
             }
@@ -397,7 +485,7 @@ impl App {
                     }
                     "apply" => self.disp_apply(),
                     "keep" => {
-                        d.revert = None;
+                        self.disp_confirm();
                         // «авто»-шрифт подстраивается под новый экран
                         if self.st.set.font_size == 0 {
                             self.apply_fonts();
@@ -488,10 +576,38 @@ impl App {
     fn disp_apply(&mut self) {
         let p = path();
         let prev = std::fs::read_to_string(&p).ok();
-        let _ = crate::config::write_atomic(&p, &kdl(&self.st.disp.outs));
+        // сначала запись «как вернуть», потом сама раскладка: не получилось записать откат — раскладку не применяем
+        // (без отката упавший шелл оставил бы нерабочий экран), и человек узнаёт, почему ничего не произошло
+        if let Err(m) = pending_write_at(&pending_path(), &p, &prev, unix_now() + REVERT_S) {
+            self.toast_alert("экраны не изменены", &crate::tf!("{}. Без записи об откате менять раскладку небезопасно", "{}. Changing the layout without a way back is not safe", "{}. Mudar o layout sem um caminho de volta não é seguro", m));
+            return;
+        }
+        if let Err(m) = crate::config::write_state(&p, &kdl(&self.st.disp.outs), "the display layout") {
+            pending_clear_at(&pending_path());
+            self.toast_alert("экраны не изменены", &crate::tf!("{}. Прежняя раскладка осталась", "{}. The previous layout stays", "{}. O layout anterior continua", m));
+            return;
+        }
+        spawn_watchdog();
         crate::login::publish(&self.st.set);
         self.st.disp.edited = false;
         self.st.disp.revert = Some((prev, Instant::now() + Duration::from_secs(REVERT_S)));
+    }
+
+    /// «оставить»: раскладка принята, откат не нужен
+    fn disp_confirm(&mut self) {
+        self.st.disp.revert = None;
+        pending_clear_at(&pending_path());
+    }
+
+    /// запуск шелла: откат, оставшийся от прошлого запуска, значит, раскладку не подтвердили (падение, перезапуск, выход)
+    pub fn disp_recover_at_start(&mut self) {
+        // не сразу: в первую секунду у шелла ещё нет экранов, и карточке негде встать
+        let at = Instant::now() + Duration::from_secs(3);
+        self.st.disp.notice = match recover_at(&pending_path(), None) {
+            Ok(Some(_)) => Some(("экраны вернулись как были", crate::i18n::tr("новую раскладку не подтвердили, и она отменена").to_string(), at)),
+            Ok(None) => None,
+            Err(m) => Some(("экраны не удалось вернуть", crate::tf!("{}. Проверьте настройки экранов", "{}. Check the display settings", "{}. Verifique as configurações de tela", m), at)),
+        };
     }
 
     fn disp_revert(&mut self) {
@@ -505,13 +621,17 @@ impl App {
             self.close_modal();
         }
         let p = path();
-        match prev {
-            Some(t) => {
-                let _ = crate::config::write_atomic(&p, &t);
-            }
-            None => {
-                let _ = std::fs::remove_file(&p);
-            }
+        let r = match &prev {
+            Some(t) => crate::config::write_state(&p, t, "the display layout could not be put back"),
+            None => match std::fs::remove_file(&p) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("the display layout could not be put back: {e} ({})", p.display())),
+                _ => Ok(()),
+            },
+        };
+        match r {
+            // вернули: записи об откате больше нет; не вышло — она остаётся, следующий запуск или сторож попробуют снова
+            Ok(()) => pending_clear_at(&pending_path()),
+            Err(m) => self.toast_alert("экраны не удалось вернуть", &crate::tf!("{}. Проверьте настройки экранов", "{}. Check the display settings", "{}. Verifique as configurações de tela", m)),
         }
         crate::login::publish(&self.st.set);
         self.st.disp.reload_at = Some(Instant::now() + Duration::from_millis(800));
@@ -519,6 +639,11 @@ impl App {
 
     /// раз в тик: отсчёт отката и перечитывание после применения
     pub fn disp_tick(&mut self) {
+        if self.st.disp.notice.as_ref().is_some_and(|n| Instant::now() >= n.2) {
+            if let Some((summary, body, _)) = self.st.disp.notice.take() {
+                self.toast_alert(summary, &body);
+            }
+        }
         if let Some((_, at)) = &self.st.disp.revert {
             if Instant::now() >= *at {
                 self.disp_revert();
@@ -663,13 +788,20 @@ impl App {
         let Some(v) = with_mode(outs, m) else { return false };
         mirror_stop();
         // a «keep?» countdown is still running: the state to go back to stays the ORIGINAL one (not the one just tried)
-        let orig = self.st.disp.revert.take().map(|(prev, _)| prev);
+        let orig = self.st.disp.revert.take();
         self.st.disp.outs = v;
         self.disp_apply();
-        if let Some(prev) = orig {
-            if let Some((p, _)) = self.st.disp.revert.as_mut() {
-                *p = prev;
+        if let Some((prev, at)) = orig {
+            match self.st.disp.revert.as_mut() {
+                Some((p, _)) => *p = prev,
+                // the new layout could not be applied: the earlier countdown goes on, with its own way back
+                None => self.st.disp.revert = Some((prev, at)),
             }
+        }
+        // the way back on disk is the ORIGINAL one as well
+        if let Some((p, at)) = &self.st.disp.revert {
+            let left = at.saturating_duration_since(Instant::now()).as_secs();
+            let _ = pending_write_at(&pending_path(), &path(), p, unix_now() + left);
         }
         if m == DMode::Duplicate {
             // встроенный (источник) показывается во весь экран на каждом внешнем
@@ -742,5 +874,80 @@ mod mode_tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod pending_tests {
+    use super::*;
+
+    fn dir(name: &str) -> std::path::PathBuf {
+        neri_px::paths::private_tmp(name).unwrap()
+    }
+
+    #[test]
+    fn an_unconfirmed_layout_is_put_back_at_start() {
+        let d = dir("disp-pending-1");
+        let (pend, kdl_f) = (d.join("pending.json"), d.join("outputs.kdl"));
+        std::fs::write(&kdl_f, "output \"DP-1\" { off }\n").unwrap(); // the layout that was tried
+        pending_write_at(&pend, &kdl_f, &Some("output \"DP-1\" { scale 1 }\n".into()), 100).unwrap();
+        assert_eq!(recover_at(&pend, None).unwrap(), Some(kdl_f.to_string_lossy().into_owned()));
+        assert_eq!(std::fs::read_to_string(&kdl_f).unwrap(), "output \"DP-1\" { scale 1 }\n");
+        assert!(!pend.exists(), "the record goes away once it is done");
+        // nothing waiting: nothing happens
+        assert_eq!(recover_at(&pend, None).unwrap(), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_layout_that_had_no_file_before_loses_it_again() {
+        let d = dir("disp-pending-2");
+        let (pend, kdl_f) = (d.join("pending.json"), d.join("outputs.kdl"));
+        std::fs::write(&kdl_f, "x").unwrap();
+        pending_write_at(&pend, &kdl_f, &None, 100).unwrap();
+        recover_at(&pend, None).unwrap();
+        assert!(!kdl_f.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_watchdog_waits_for_the_deadline() {
+        let d = dir("disp-pending-3");
+        let (pend, kdl_f) = (d.join("pending.json"), d.join("outputs.kdl"));
+        std::fs::write(&kdl_f, "new").unwrap();
+        pending_write_at(&pend, &kdl_f, &Some("old".into()), 1000).unwrap();
+        // 15 s window still open: the live shell is counting down, the watchdog does not touch it
+        assert_eq!(recover_at(&pend, Some(999)).unwrap(), None);
+        assert_eq!(std::fs::read_to_string(&kdl_f).unwrap(), "new");
+        assert!(pend.exists());
+        // the window is over and nobody pressed keep
+        assert!(recover_at(&pend, Some(1000)).unwrap().is_some());
+        assert_eq!(std::fs::read_to_string(&kdl_f).unwrap(), "old");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_damaged_record_is_dropped_and_the_layout_left_alone() {
+        let d = dir("disp-pending-4");
+        let (pend, kdl_f) = (d.join("pending.json"), d.join("outputs.kdl"));
+        std::fs::write(&kdl_f, "mine").unwrap();
+        std::fs::write(&pend, "{ not json").unwrap();
+        assert_eq!(recover_at(&pend, None).unwrap(), None);
+        assert_eq!(std::fs::read_to_string(&kdl_f).unwrap(), "mine");
+        assert!(!pend.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_failed_put_back_keeps_the_record_for_the_next_try() {
+        let d = dir("disp-pending-5");
+        let pend = d.join("pending.json");
+        // the layout file sits under a plain file: it cannot be written
+        std::fs::write(d.join("blocker"), "x").unwrap();
+        let kdl_f = d.join("blocker/outputs.kdl");
+        pending_write_at(&pend, &kdl_f, &Some("old".into()), 1).unwrap();
+        assert!(recover_at(&pend, None).is_err());
+        assert!(pend.exists(), "a record that could not be applied stays");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

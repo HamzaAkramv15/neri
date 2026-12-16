@@ -12,6 +12,7 @@
 //   tree                  — дерево доступности окна настроек
 //   type ТЕКСТ            — набрать ТЕКСТ по буквам тем же путём, что клавиатура (on_key); «\n» в конце — Enter
 //   lockinfo              — заперт ли экран и сколько букв в поле пароля (сам текст не пишется): «locked 1 len 3»
+//   notifs                — сколько в истории уведомлений и заголовки (по одному на строку): «count N», потом строки (проверка того, что шелл сказал сам)
 //   island                — id уведомления на таблетке, начальная и текущая ширина, мс с последней отрисовки, показана ли таблетка сейчас (1/0)
 // KIND: modal | bar | popup | dock | menu | widget:ID. Нажатие идёт тем же путём, что и мышь (`on_click`), с центром зоны.
 
@@ -84,6 +85,10 @@ impl App {
                 self.launcher_typed();
                 let rows: String = self.st.launcher.items.iter().map(|i| format!("{} | {}\n", i.name, i.sub)).collect();
                 let _ = std::fs::write(out, rows);
+            }
+            Some("notifs") => {
+                let rows: String = self.st.notifs.history.iter().map(|n| format!("{}\n", n.summary)).collect();
+                let _ = std::fs::write(out, format!("count {}\n{rows}", self.st.notifs.history.len()));
             }
             Some("clearnotifs") => {
                 self.st.notifs.history.clear();

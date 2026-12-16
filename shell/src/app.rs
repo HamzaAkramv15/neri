@@ -982,6 +982,8 @@ pub fn run() {
     let _ = queue.roundtrip(&mut app);
     WaylandSource::new(conn.clone(), queue).insert(handle.clone()).expect("wayland source");
     // перезапуск или падение под замком: сеанс у niri заперт, а замка нет — запираем снова, до первого кадра
+    // раскладка экранов, которую не подтвердили до падения или перезапуска, возвращается сама (displays.rs, K-03)
+    app.disp_recover_at_start();
     if crate::lock::was_locked() {
         app.lock_now();
     } else {
