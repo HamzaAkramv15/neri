@@ -378,6 +378,7 @@ pub fn run(args: &[String]) -> i32 {
     let mut out = PathBuf::from("shots");
     let mut defaults = false;
     let mut fit = false;
+    let mut text_json = false;
     let mut mode: Option<bool> = None;
     let mut targets: Vec<String> = vec![];
     let mut it = args.iter();
@@ -389,8 +390,11 @@ pub fn run(args: &[String]) -> i32 {
             "--fit" => fit = true,
             "--theme" => mode = it.next().map(|m| m == "light"),
             "--transparent" => CLEAR.store(true, std::sync::atomic::Ordering::Relaxed),
+            "--no-text" => neri_px::gfx::NO_TEXT.store(true, std::sync::atomic::Ordering::Relaxed),
+            // next to each picture: <name>.text.json, where every text lies (the readability lab names what it measures)
+            "--text-json" => text_json = true,
             "-h" | "--help" | "list" => {
-                println!("neri-shell shot [TARGET…] [--lang CODE] [--defaults] [--fit] [--transparent] [-o DIR]\ntargets: {}", TARGETS.join(" "));
+                println!("neri-shell shot [TARGET…] [--lang CODE] [--defaults] [--fit] [--transparent] [--no-text] [--text-json] [-o DIR]\ntargets: {}", TARGETS.join(" "));
                 return 0;
             }
             // widget:КИНД-СУФФИКС — любой вид любого размера (s, m, l) с подложкой (f): `widget:graph-lf`; для проверки всех видов подряд
@@ -427,7 +431,7 @@ pub fn run(args: &[String]) -> i32 {
         return 2;
     }
     crate::i18n::audit(crate::i18n::translated());
-    neri_px::gfx::watch_text(fit);
+    neri_px::gfx::watch_text(fit || text_json);
     let (mut bad, mut loose) = (0, 0);
     for t in &targets {
         let path = out.join(format!("{}.png", t.replace(':', "-")));
@@ -440,6 +444,10 @@ pub fn run(args: &[String]) -> i32 {
             st.wall = wall_before;
             st.wall_prev = None;
             st.set.wall_kanji = kanji_before;
+        }
+        if text_json && !fit {
+            let runs: Vec<serde_json::Value> = neri_px::gfx::take_text().into_iter().map(|l| serde_json::json!({ "r": [l.r.x, l.r.y, l.r.w, l.r.h], "s": l.s })).collect();
+            let _ = std::fs::write(path.with_extension("text.json"), serde_json::Value::Array(runs).to_string());
         }
         if fit {
             // эти снимки и проверяют тесноту: там многоточие — задуманное

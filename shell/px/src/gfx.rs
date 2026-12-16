@@ -158,6 +158,10 @@ static LAID: std::sync::Mutex<Vec<Laid>> = std::sync::Mutex::new(Vec::new());
 /// знаки без глифа в надписях, нарисованных под наблюдением: (знак, надпись) — на их месте была бы пустота
 static NOGLYPH: std::sync::Mutex<Vec<(char, String)>> = std::sync::Mutex::new(Vec::new());
 
+/// the offscreen renderer can leave the text out (`neri-shell shot --no-text`): the readability lab compares a surface with and without
+/// its text to find the pixels that are text and what lies behind them (tools/readability.py)
+pub static NO_TEXT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// начать (или бросить) запись текстов; в обычной работе выключено и стоит один atomic load
 pub fn watch_text(on: bool) {
     WATCH.store(on, std::sync::atomic::Ordering::Relaxed);
@@ -1108,6 +1112,7 @@ impl<'a> Canvas<'a> {
     }
 
     fn glyphs(&mut self, fonts: &mut Fonts, face: Face, x: i32, y: i32, s: &str, c: C) -> i32 {
+        let no_text = NO_TEXT.load(std::sync::atomic::Ordering::Relaxed);
         let col = self.eff(c);
         let mut pen = x;
         let base = y + fonts.ascent(face);
@@ -1123,7 +1128,7 @@ impl<'a> Canvas<'a> {
                 for j in 0..g.h {
                     for i in 0..g.w {
                         let cov = g.cov[(j * g.w + i) as usize];
-                        if cov == 0 {
+                        if cov == 0 || no_text {
                             continue;
                         }
                         let p = if cov == 255 { col } else { scale_premul(col, cov as f32 / 255.0) };

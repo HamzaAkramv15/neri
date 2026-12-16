@@ -1,0 +1,150 @@
+{
+ "bar": {
+  "failing": 1,
+  "worst": 4.4
+ },
+ "bar:float": {
+  "failing": 1,
+  "worst": 4.4
+ },
+ "bar:hug": {
+  "failing": 2,
+  "worst": 4.35
+ },
+ "bar:notch": {
+  "failing": 3,
+  "worst": 2.34
+ },
+ "bar:pills": {
+  "failing": 7,
+  "worst": 2.34
+ },
+ "bar:split": {
+  "failing": 1,
+  "worst": 4.4
+ },
+ "cheat": {
+  "failing": 34,
+  "worst": 1.28
+ },
+ "clipboard": {
+  "failing": 8,
+  "worst": 1.29
+ },
+ "dock": {
+  "failing": 0,
+  "worst": null
+ },
+ "launcher": {
+  "failing": 7,
+  "worst": 1.35
+ },
+ "launcher:calc": {
+  "failing": 3,
+  "worst": 1.4
+ },
+ "lock": {
+  "failing": 2,
+  "worst": 2.61
+ },
+ "menu:widget": {
+  "failing": 0,
+  "worst": 5.68
+ },
+ "notif": {
+  "failing": 3,
+  "worst": 1.84
+ },
+ "notif:actions": {
+  "failing": 3,
+  "worst": 1.84
+ },
+ "notif:island": {
+  "failing": 3,
+  "worst": 1.84
+ },
+ "osd": {
+  "failing": 1,
+  "worst": 3.0
+ },
+ "popup:cal": {
+  "failing": 13,
+  "worst": 2.17
+ },
+ "popup:control": {
+  "failing": 2,
+  "worst": 1.31
+ },
+ "popup:media": {
+  "failing": 5,
+  "worst": 1.44
+ },
+ "popup:net": {
+  "failing": 10,
+  "worst": 1.1
+ },
+ "popup:sound": {
+  "failing": 9,
+  "worst": 1.42
+ },
+ "popup:sys": {
+  "failing": 6,
+  "worst": 1.32
+ },
+ "popup:weather": {
+  "failing": 14,
+  "worst": 1.28
+ },
+ "power": {
+  "failing": 5,
+  "worst": 1.18
+ },
+ "reply": {
+  "failing": 1,
+  "worst": 2.54
+ },
+ "settings:color": {
+  "failing": 26,
+  "worst": 1.4
+ },
+ "settings:power": {
+  "failing": 21,
+  "worst": 1.33
+ },
+ "settings:updates": {
+  "failing": 14,
+  "worst": 1.4
+ },
+ "tip:battery": {
+  "failing": 0,
+  "worst": 6.91
+ },
+ "widget:cal": {
+  "failing": 16,
+  "worst": 2.29
+ },
+ "widget:clock": {
+  "failing": 4,
+  "worst": 1.01
+ },
+ "widget:media": {
+  "failing": 1,
+  "worst": 2.71
+ },
+ "widget:note": {
+  "failing": 0,
+  "worst": 5.23
+ },
+ "widget:quote": {
+  "failing": 1,
+  "worst": 2.85
+ },
+ "widget:vitals": {
+  "failing": 4,
+  "worst": 2.67
+ },
+ "widget:weather": {
+  "failing": 10,
+  "worst": 1.69
+ }
+}

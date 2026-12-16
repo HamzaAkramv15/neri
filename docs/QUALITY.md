@@ -5,6 +5,7 @@
 |---|---|---|
 | Unit and property tests (`proptest`) of parsers and text matching | `shell/src/*`, `shell/px/src/*` | `cargo test`, the gate |
 | Golden pictures (205), deterministic: fixed time zone, repo fonts only, no system icons | `tools/golden.sh` | the gate, CI |
+| Readability lab: every surface's text against what lies behind it (bright, dark, busy, two-tone wallpapers; blurred and not); a ratchet, text under 4.5:1 may only go down | `tools/readability.py` | the gate |
 | D-Bus on a private bus (`dbus-daemon`): the notification service, the tray watcher with a fake item, the music code with a fake MPRIS player | `shell/src/dbus.rs` (`bus_tests`, `tray_bus_tests`), `shell/src/media.rs` (`bus_tests`) | `cargo test` (skips with a note when `dbus-daemon` or `playerctl` is missing) |
 | Ratchets: clippy, hard-coded colours, hard-coded numbers, detail audit, binary size | `tools/check.sh` | the gate, CI |
 | Kill-the-shell and soak | `tools/resilience.sh`, `tools/soak.sh` | by hand, before a release |

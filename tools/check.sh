@@ -79,6 +79,9 @@ done
 # widgets: every kind, framed, at every size, must fit inside its card (tools/widget-audit.sh)
 if "$ROOT/tools/widget-audit.sh" >"$TMP/widgets.log" 2>&1; then ok "$(head -1 "$TMP/widgets.log")"; else cat "$TMP/widgets.log" | head -12; bad "widget cards (tools/widget-audit.sh)"; fi
 # visual regression: the picture of every target that does not show the clock against tools/golden.txt
+# K-12: the text of every surface is read against what lies behind it, over bright, dark, busy and two-tone wallpapers (a ratchet: it may only get better)
+python3 "$ROOT/tools/readability.py" >"$TMP/readability.log" 2>&1; rc=$?
+if ((rc == 0)); then ok "$(head -1 "$TMP/readability.log")"; elif ((rc == 3)); then echo "$(head -1 "$TMP/readability.log")"; else cat "$TMP/readability.log" | head -14; bad "readability (tools/readability.py; after improving a surface: tools/readability.py --update)"; fi
 if "$ROOT/tools/golden.sh" >"$TMP/golden.log" 2>&1; then ok "$(head -1 "$TMP/golden.log")"; else cat "$TMP/golden.log" | head -14; bad "visual regression (tools/golden.sh; after looking: tools/golden.sh --update)"; fi
 step "lint and budget"
 tools/lint.sh && ok "clippy ratchet and cargo-deny" || bad "lint (tools/lint.sh)"
