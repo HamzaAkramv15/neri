@@ -19,7 +19,7 @@ LOGS="$WORK/logs"
 H="$WORK/home"
 REAL_HOME="$HOME"
 # the modules, each its own repository; the shell's services (neri-agents) come from the shell's tree
-MODULES=(neri-files neri-view neri-play neri-shot neri-greet neri-niri)
+MODULES=(neri-files neri-view neri-play neri-shot neri-monitor neri-greet neri-niri)
 BINS=(neri-shell neri-files neri-view neri-play neri-shot neri-agents)
 PASS=0 FAIL=0 FAILED_NAMES=()
 
@@ -306,7 +306,8 @@ t_module() { # one module on its own through a whole update, then back, then for
   check "  the choice is kept" has_comp "$m"
   [[ $m == files || $m == view || $m == play || $m == shot ]] && check "  $version_bin is 3.1.0" is_ver "$version_bin" 3.1.0
   check "  the shell's services moved with it" is_ver neri-agents 3.1.0
-  for b in files view play shot; do [[ $b == "$m" ]] || nocheck "  neri-$b did not appear" exists "$H/.local/bin/neri-$b"; done
+  for b in files view play shot monitor; do [[ $b == "$m" ]] || nocheck "  neri-$b did not appear" exists "$H/.local/bin/neri-$b"; done
+  [[ $m == monitor ]] && check "  the monitor and its launcher entry are in place" sh -c "test -x '$H/.local/bin/neri-monitor' && test -f '$H/.local/share/applications/neri-monitor.desktop'"
   check "  settings and user.kdl kept" user_kept
   check "  niri accepts the config" niri_ok
   check "  a rollback point exists" sh -c "ls -d '$(state snapshots)'/*/ | grep -q ."
@@ -791,7 +792,7 @@ t_migrate() { # the real previous release (2.7.0, one repository) updates to thi
   check "  neri doctor runs" sh -c "'$H/.local/bin/neri-shell' doctor >/dev/null 2>&1; [ \$? -le 1 ]"
 }
 
-SCENARIOS=(base prebuilt release pieces standalone module-files module-view module-play module-shot module-login module-games module-fork full failures repair privacy askpass tty migrate)
+SCENARIOS=(base prebuilt release pieces standalone module-files module-view module-play module-shot module-monitor module-login module-games module-fork full failures repair privacy askpass tty migrate)
 run_scenario() {
   SCEN=$1
   : >"$(log_for "$SCEN")"

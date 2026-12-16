@@ -13,12 +13,12 @@ SNAP_NOW=""
 # every file the installer may write outside its own cache, one per line
 snapshot_list() {
   local data="${XDG_DATA_HOME:-$HOME/.local/share}" b n
-  for b in neri-shell neri-setup neri-files neri-view neri-play neri-shot neri-agents neri-game neri-updates; do printf 'G %s\n' "$BIN/$b"; done
+  for b in neri-shell neri-setup neri-files neri-view neri-play neri-shot neri-monitor neri-agents neri-game neri-updates; do printf 'G %s\n' "$BIN/$b"; done
   # neri's part of niri; before 3.0 it lay next to config.kdl
   for n in neri.kdl base.kdl binds.kdl rules.kdl colors.kdl cursor.kdl; do printf 'G %s\n' "$CFG/neri/niri/$n"; done
   for n in neri-local.kdl neri-binds.kdl neri-fx.kdl neri-colors.kdl neri-cursor.kdl; do printf 'G %s\n' "$CFG/niri/$n"; done
   printf 'G %s\n' "$CFG/xdg-desktop-portal/niri-portals.conf" "$CFG/environment.d/60-neri-path.conf" "$CFG/systemd/user/niri.service.d/60-neri-path.conf" "$STATE/install.json" \
-    "$data/applications/neri-files.desktop" "$data/applications/neri-view.desktop" "$data/applications/neri-play.desktop" \
+    "$data/applications/neri-files.desktop" "$data/applications/neri-view.desktop" "$data/applications/neri-play.desktop" "$data/applications/neri-monitor.desktop" \
     "$data/xdg-desktop-portal/portals/neri.portal" "$data/xdg-desktop-portal/portals/neri-agents.portal" \
     "$data/dbus-1/services/org.freedesktop.impl.portal.desktop.neri.service" \
     "$data/dbus-1/services/org.freedesktop.impl.portal.desktop.neriagents.service" \

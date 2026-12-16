@@ -5,7 +5,7 @@
 # shellcheck shell=bash
 
 # the order of the components page; look is not on it (restyle.sh sets it)
-C_ID=(core files view play shot login games fork look)
+C_ID=(core files view play shot monitor login games fork look)
 # groups of packages that used to be components: their packages now come with core (apps, the night
 # light) or with what uses them (drives with files and the shell, text and QR with shot); agents: the
 # services (neri-agents) are part of the shell since 3.0, built and installed with it
@@ -20,8 +20,8 @@ c_idx() { local i; for i in "${!C_ID[@]}"; do [[ ${C_ID[$i]} == "$1" ]] && { ech
 c_set() { local i; i="$(c_idx "$1")" && C_ON[i]=$2; }
 
 components_init() {
-  # core files view play shot login games fork look
-  C_ON=(1 1 1 1 1 "$LOGIN_ON" "$GAMES_ON" "$FORK_ON" 1)
+  # core files view play shot monitor login games fork look
+  C_ON=(1 1 1 1 1 1 "$LOGIN_ON" "$GAMES_ON" "$FORK_ON" 1)
   COMP=""
   local known i f id
   if ((UPDATE || REPAIR)); then
@@ -43,7 +43,7 @@ components_init() {
     # «not in the record» as «not chosen» and remove it. Only a person's word removes an app: --no-ID
     # (below) or the first-run setup's list (--apply, which sends the whole choice)
     if ((!APPLY)); then
-      for id in files view play shot; do
+      for id in files view play shot monitor; do
         if ! on "$id" && app_here "neri-$id"; then
           c_set "$id" 1
           echo "note: neri-$id is installed but not in the install record: it stays (--no-$id removes it)" >&2
@@ -83,6 +83,7 @@ c_name() {
     view) t "картинки (neri-view)" "images (neri-view)" "imagens (neri-view)" ;;
     play) t "плеер (neri-play)" "player (neri-play)" "player (neri-play)" ;;
     shot) t "скриншоты (neri-shot)" "screenshots (neri-shot)" "capturas (neri-shot)" ;;
+    monitor) t "монитор системы (neri-monitor)" "system monitor (neri-monitor)" "monitor do sistema (neri-monitor)" ;;
     login) t "экран входа" "login screen" "tela de login" ;;
     games) t "игры" "games" "jogos" ;;
     fork) t "neri-niri (форк)" "neri-niri (fork)" "neri-niri (fork)" ;;
@@ -96,6 +97,7 @@ c_desc() {
     view) t "открывает картинки по умолчанию; быстрые правки: поворот, обрезка" "opens pictures by default; quick edits: rotate, crop" "abre imagens por padrão; edições rápidas: girar, recortar" ;;
     play) t "открывает видео и музыку по умолчанию (libmpv)" "opens videos and music by default (libmpv)" "abre vídeos e músicas por padrão (libmpv)" ;;
     shot) t "заморозить экран, разметить, скопировать; текст и QR (tesseract, zbar)" "freeze the screen, mark up, copy; text and QR (tesseract, zbar)" "congelar a tela, anotar, copiar; texto e QR (tesseract, zbar)" ;;
+    monitor) t "системный монитор, который объясняет, что с компьютером: процессы, память, диск, сеть, проверка" "a system monitor that explains itself: processes, memory, disk, network, a check-up" "um monitor do sistema que se explica: processos, memória, disco, rede, verificação" ;;
     login) if [[ -n $OTHER_DM ]]; then t "свой, как экран блокировки: greetd + neri-greet, без Qt; заменит {}" "our own, like the lock screen: greetd + neri-greet, no Qt; replaces {}" "a nossa, como a tela de bloqueio: greetd + neri-greet, sem Qt; substitui {}" "$OTHER_DM"
       else t "свой, как экран блокировки: greetd + neri-greet, без Qt, вход в niri" "our own, like the lock screen: greetd + neri-greet, no Qt, logs into niri" "a nossa, como a tela de bloqueio: greetd + neri-greet, sem Qt, entra no niri"; fi ;;
     games) t "GameMode и MangoHud в палитре" "GameMode and MangoHud in the palette" "GameMode e MangoHud na paleta" ;;
@@ -114,7 +116,7 @@ c_shown() {
 }
 # packages or files outside the home folder; the rest installs into it (missing packages of those go
 # to packages-needed)
-needs_root() { case $1 in files | view | play | shot | fork | look) return 1 ;; *) return 0 ;; esac; }
+needs_root() { case $1 in files | view | play | shot | monitor | fork | look) return 1 ;; *) return 0 ;; esac; }
 # the packages of a component are optional: without sudo they go to packages-needed
 can() { ! needs_root "$1" || ((SUDO)); }
 on() { local i; i="$(c_idx "$1")" || return 1; ((C_ON[i])); }

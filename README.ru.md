@@ -54,7 +54,7 @@ Neri начался как форк [**Yami**](https://github.com/Trendorin/yami
 **Что в Neri своё:**
 
 - имя, логотип (пиксельная медуза, меняющая цвет по палитре) и вид, свои репозитории (`neri`, `neri-files`, `neri-view`,
-  `neri-play`, `neri-shot`, `neri-greet`, `neri-niri`) и свой ключ выпусков: выпуски подписывает Neri, начиная с 3.2.0;
+  `neri-play`, `neri-shot`, `neri-monitor`, `neri-greet`, `neri-niri`) и свой ключ выпусков: выпуски подписывает Neri, начиная с 3.2.0;
 - уведомления островом в баре, повторы одной карточкой, заглушённые программы;
 - один поиск в лаунчере: программы, окна, настройки, файлы (индекс плюс обход привычных папок), калькулятор,
   перевод единиц, эмодзи и история буфера;
@@ -343,6 +343,7 @@ install -Dm755 target/release/neri-shell ~/.local/bin/neri-shell
 | [neri-view](https://github.com/HamzaAkramv15/neri-view) | просмотр и быстрая правка картинок | любой композитор Wayland |
 | [neri-play](https://github.com/HamzaAkramv15/neri-play) | плеер видео и музыки | libmpv |
 | [neri-shot](https://github.com/HamzaAkramv15/neri-shot) | скриншоты: заморозить, выделить, разметить, прочитать текст и QR | layer-shell, grim |
+| [neri-monitor](https://github.com/HamzaAkramv15/neri-monitor) | системный монитор, который объясняет: процессы, память, диск, сеть, проверка | egui |
 | [neri-greet](https://github.com/HamzaAkramv15/neri-greet) | экран входа | greetd, niri |
 | [neri-niri](https://github.com/HamzaAkramv15/neri-niri) | niri с tearing для игр и realtime-потоком | сборка из исходников |
 

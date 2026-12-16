@@ -14,7 +14,7 @@ plan_build() {
   ((APPLY)) || add "$(t "шелл: сборка из исходников" "shell: build from source" "shell: compilar do código-fonte")" do_build_shell
   # каждый модуль — своя строка: видно, что сейчас собирается
   local id
-  for id in files view play shot; do
+  for id in files view play shot monitor; do
     on "$id" && add "$(t "сборка:" "build:" "compilar:") neri-$id" do_build_module "$id"
   done
   wants login && add "$(t "сборка:" "build:" "compilar:") neri-greet" do_build_greet
@@ -96,14 +96,14 @@ do_build_module() {
 # every build has passed: all at once. A record per binary says which source it came from
 do_install_bins() {
   local b rev any=0
-  for b in neri-shell neri-files neri-view neri-play neri-shot neri-agents neri-game neri-updates; do
+  for b in neri-shell neri-files neri-view neri-play neri-shot neri-monitor neri-agents neri-game neri-updates; do
     [[ -f $CACHE/built-$b ]] || continue
     put_bin "$b" || return 1
     any=1
   done
   ((any)) || return 99
   # ready binaries: nothing worth keeping in the cache (neri-greet is taken after this step, login.sh)
-  ((PREBUILT)) && for b in neri-shell neri-files neri-view neri-play neri-shot neri-agents neri-game neri-updates; do rm -f "$CACHE/target/release/$b"; done
+  ((PREBUILT)) && for b in neri-shell neri-files neri-view neri-play neri-shot neri-monitor neri-agents neri-game neri-updates; do rm -f "$CACHE/target/release/$b"; done
   # Windows programs (.exe, .msi) open with Neri's launcher from the file manager and the browser; only a type with no program chosen is taken
   [[ -x $BIN/neri-game ]] && "$BIN/neri-game" register >/dev/null 2>&1
   # the separate setup program of the development tree is part of the shell now (`neri setup`)
@@ -126,7 +126,7 @@ do_install_bins() {
     install -Dm755 "$ROOT/tools/neri-fedora-update" "$BIN/neri-fedora-update"
   fi
   mkdir -p "$STATE/built"
-  for b in neri-shell neri-files neri-view neri-play neri-shot neri-agents neri-game neri-updates; do
+  for b in neri-shell neri-files neri-view neri-play neri-shot neri-monitor neri-agents neri-game neri-updates; do
     [[ -f $CACHE/built-$b ]] || continue
     rev="$(cat "$CACHE/built-$b")"
     if [[ $rev == - ]]; then rm -f "$STATE/built/$b"; else printf '%s\n' "$rev" >"$STATE/built/$b"; fi

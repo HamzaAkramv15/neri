@@ -1419,6 +1419,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("предел заряда", "charge limit"),
     ("железо", "hardware"),
     ("не удалось записать предел заряда", "could not write the charge limit"),
+    ("системный монитор с объяснениями", "a system monitor that explains itself"),
     ("обои не изменены", "the wallpaper was not changed"),
     ("обои не открылись: показаны обычные", "the wallpaper did not open: the default one is shown"),
     ("неизвестно", "not known"),

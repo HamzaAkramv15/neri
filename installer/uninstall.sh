@@ -26,7 +26,7 @@ uninstall() {
   local data="${XDG_DATA_HOME:-$HOME/.local/share}"
   pkill -f "$BIN/neri-files --portal" 2>/dev/null
   pkill -x neri-agents 2>/dev/null
-  rm -f "$BIN/neri-fedora-update" "$BIN/neri-setup" "$BIN/neri-shot" "$BIN/neri-agents" "$BIN/neri-game" "$BIN/neri-updates" "$data/xdg-desktop-portal/portals/neri-agents.portal" "$data/dbus-1/services/org.freedesktop.impl.portal.desktop.neriagents.service" "$STATE/first-run" "$STATE/source"
+  rm -f "$BIN/neri-fedora-update" "$BIN/neri-setup" "$BIN/neri-shot" "$BIN/neri-monitor" "$BIN/neri-monitor-px" "$data/applications/neri-monitor.desktop" "$BIN/neri-agents" "$BIN/neri-game" "$BIN/neri-updates" "$data/xdg-desktop-portal/portals/neri-agents.portal" "$data/dbus-1/services/org.freedesktop.impl.portal.desktop.neriagents.service" "$STATE/first-run" "$STATE/source"
   # ~/.config/neri: its niri part goes, the settings (*.json), themes, templates and scripts stay
   rm -rf "$HOME/.local/share/neri/modules" "$CFG/neri/niri"
   rm -f "$BIN/neri-files" "$BIN/neri-view" "$BIN/neri-play" "$data/applications/neri-files.desktop" "$data/applications/neri-view.desktop" "$data/applications/neri-play.desktop" "$data/xdg-desktop-portal/portals/neri.portal" \

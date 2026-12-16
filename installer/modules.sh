@@ -15,6 +15,7 @@ m_repo() {
     view) echo neri-view ;;
     play) echo neri-play ;;
     shot) echo neri-shot ;;
+    monitor) echo neri-monitor ;;
     login) echo neri-greet ;;
     fork) echo neri-niri ;;
     *) return 1 ;;
@@ -32,7 +33,7 @@ do_fetch_module() {
 # выбранные модули: одной строкой на экране; дальше root-шаги и сборка берут всё из готовых папок
 fetch_list() {
   local id repo
-  for id in files view play shot login fork; do
+  for id in files view play shot monitor login fork; do
     wants "$id" || continue
     repo="$(m_repo "$id")" && printf '%s\n' "$repo"
   done

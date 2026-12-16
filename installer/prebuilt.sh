@@ -117,9 +117,12 @@ do_prebuilt_bins() {
   # the game launcher came after 3.3.0: an older archive has none, and that is not an error
   ((APPLY)) || [[ ! -f $PREBUILT_DIR/bin/neri-game ]] || prebuilt_take neri-game || return 1
   ((APPLY)) || [[ ! -f $PREBUILT_DIR/bin/neri-updates ]] || prebuilt_take neri-updates || return 1
-  for id in files view play shot; do
+  for id in files view play shot monitor; do
     on "$id" || continue
-    repo="$(m_repo "$id")" && prebuilt_take "$repo" || return 1
+    repo="$(m_repo "$id")" || continue
+    # the monitor came after 3.4.3: an older archive has none, and that is not an error (it is built from the tag instead)
+    [[ $id == monitor && ! -f $PREBUILT_DIR/bin/$repo ]] && continue
+    prebuilt_take "$repo" || return 1
   done
   if wants login; then install -Dm755 "$PREBUILT_DIR/bin/neri-greet" "$CACHE/target/release/neri-greet" || return 1; fi
   rm -rf -- "$CACHE/prebuilt"

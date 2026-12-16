@@ -16,6 +16,17 @@ plan_apps() {
   elif may_drop && app_here neri-view; then add "$(t "картинки: убрать neri-view (не выбран)" "images: remove neri-view (not chosen)" "imagens: remover o neri-view (não escolhido)")" drop_app neri-view; fi
   if on play; then add "$(t "плеер: neri-play" "player: neri-play" "player: neri-play")" do_play
   elif may_drop && app_here neri-play; then add "$(t "плеер: убрать neri-play (не выбран)" "player: remove neri-play (not chosen)" "player: remover o neri-play (não escolhido)")" drop_app neri-play; fi
+  # K-33: the system monitor is a component of its own (it was never installed by the installer: nobody could find it)
+  if on monitor; then add "$(t "монитор системы: neri-monitor" "system monitor: neri-monitor" "monitor do sistema: neri-monitor")" do_monitor
+  elif may_drop && app_here neri-monitor; then add "$(t "монитор системы: убрать neri-monitor (не выбран)" "system monitor: remove neri-monitor (not chosen)" "monitor do sistema: remover o neri-monitor (não escolhido)")" drop_app neri-monitor; fi
+  return 0
+}
+# the monitor's launcher entry (the program itself comes from build.sh); its launcher name is the one the module ships
+do_monitor() {
+  local data="${XDG_DATA_HOME:-$HOME/.local/share}" src
+  src="$(m_src neri-monitor)" || return 1
+  install -Dm644 "$src/packaging/neri-monitor.desktop" "$data/applications/neri-monitor.desktop" || return 1
+  command -v update-desktop-database >/dev/null && update-desktop-database "$data/applications" >/dev/null 2>&1
   return 0
 }
 # unticked modules go only when someone chose: a base install over an old one removes nothing

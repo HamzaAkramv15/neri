@@ -54,7 +54,7 @@ contributors, and it exists because of their work. Thank you. Neri keeps their M
 **What Neri is now, on its own:**
 
 - its own name, logo (a pixel jellyfish that follows the palette) and look, its own repositories (`neri`, `neri-files`, `neri-view`,
-  `neri-play`, `neri-shot`, `neri-greet`, `neri-niri`) and its own release key: releases are signed by Neri, from 3.2.0 on;
+  `neri-play`, `neri-shot`, `neri-monitor`, `neri-greet`, `neri-niri`) and its own release key: releases are signed by Neri, from 3.2.0 on;
 - notifications as an island in the bar, repeats collapsed into one card, muted apps;
 - one launcher search for applications, windows, settings, files (an index plus a scan of your usual folders), a calculator,
   unit conversion, emoji and clipboard history;
@@ -336,6 +336,7 @@ this repository; they run as their own process, so restarting the shell never st
 | [neri-view](https://github.com/HamzaAkramv15/neri-view) | image viewer and quick editor | any Wayland compositor |
 | [neri-play](https://github.com/HamzaAkramv15/neri-play) | video and music player | libmpv |
 | [neri-shot](https://github.com/HamzaAkramv15/neri-shot) | screenshots: freeze, select, mark up, read text and QR | layer-shell, grim |
+| [neri-monitor](https://github.com/HamzaAkramv15/neri-monitor) | a system monitor that explains itself: processes, memory, disk, network, a check-up | egui |
 | [neri-greet](https://github.com/HamzaAkramv15/neri-greet) | the login screen | greetd, niri |
 | [neri-niri](https://github.com/HamzaAkramv15/neri-niri) | niri with tearing for games and a realtime thread | a build from source |
 
