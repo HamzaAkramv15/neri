@@ -305,17 +305,40 @@ pub fn tidy(dir: &Path, days: u64, max_bytes: u64) {
     }
 }
 
-/// запись через временный файл: читатель никогда не увидит половину
+/// запись через временный файл: читатель никогда не увидит половину. Файл и папка сбрасываются на диск
+/// (после сбоя питания остаётся старое или новое целиком, не пустой файл); имя временного файла своё у каждой
+/// записи (шелл и `neri config set` не затирают друг у друга общий); при ошибке временный файл не остаётся
 pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU32, Ordering};
     if std::fs::read_to_string(path).map(|t| t == text).unwrap_or(false) {
         return Ok(());
     }
-    if let Some(p) = path.parent() {
-        std::fs::create_dir_all(p)?;
+    let dir = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    std::fs::create_dir_all(dir)?;
+    static N: AtomicU32 = AtomicU32::new(0);
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = dir.join(format!(".{name}.{}.{}.tmp~", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let put = || -> std::io::Result<()> {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, path)?;
+        // сама перестановка записана в папке: без этого после сбоя питания может вернуться старое имя
+        if let Ok(d) = std::fs::File::open(dir) {
+            let _ = d.sync_all();
+        }
+        Ok(())
+    };
+    let r = put();
+    if r.is_err() {
+        let _ = std::fs::remove_file(&tmp);
     }
-    let tmp = path.with_extension("tmp~");
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, path)
+    r
 }
 
 /// Разбор JSON-настроек, прощающий ошибки: ключ с негодным значением берётся по умолчанию, а не
@@ -341,7 +364,7 @@ pub fn lenient_json<T: serde::de::DeserializeOwned + serde::Serialize + Default>
 
 #[cfg(test)]
 mod tests {
-    use super::{natural, private_tmp, tidy};
+    use super::{natural, private_tmp, tidy, write_atomic};
     use std::cmp::Ordering::*;
 
     #[test]
@@ -380,6 +403,35 @@ mod tests {
         put("again", 10, 300);
         tidy(&d, 120, 150);
         assert!(d.join("again").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn write_atomic_is_whole_unique_and_leaves_nothing_behind() {
+        let d = private_tmp("atomic-test").unwrap();
+        let f = d.join("a/b/state.json");
+        write_atomic(&f, "one").unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "one");
+        // same text: nothing to do
+        write_atomic(&f, "one").unwrap();
+        write_atomic(&f, "two").unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "two");
+        // no temporary file stays next to it
+        let left: Vec<_> = std::fs::read_dir(f.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(left, vec!["state.json".to_string()], "left: {left:?}");
+        // many writers at once: every one lands whole, no shared temporary name
+        let hs: Vec<_> = (0..8).map(|i| { let f = f.clone(); std::thread::spawn(move || { for n in 0..20 { write_atomic(&f, &format!("writer {i} round {n} {}", "x".repeat(4000))).unwrap(); } }) }).collect();
+        for h in hs { h.join().unwrap(); }
+        let t = std::fs::read_to_string(&f).unwrap();
+        assert!(t.starts_with("writer ") && t.ends_with(&"x".repeat(4000)), "torn: {}", &t[..t.len().min(40)]);
+        let left = std::fs::read_dir(f.parent().unwrap()).unwrap().count();
+        assert_eq!(left, 1, "temporary files left behind");
+        // a failure says so and leaves no temporary file: the destination is a directory
+        let dd = d.join("a/dir");
+        std::fs::create_dir_all(dd.join("inside")).unwrap();
+        assert!(write_atomic(&dd, "x").is_err());
+        let names: Vec<_> = std::fs::read_dir(d.join("a")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert!(names.iter().all(|n| !n.ends_with(".tmp~")), "left: {names:?}");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

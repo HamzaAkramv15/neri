@@ -26,6 +26,24 @@ pub fn write_atomic(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     neri_px::paths::write_atomic(path, text)
 }
 
+/// K-05: a write of state the person depends on (settings, the last good copy, a pending display revert). The error is not dropped:
+/// it says what was being saved, why it failed and where, in words a person can act on (disk full, no permission, read-only), and goes
+/// to stderr too. Safe mode still refuses silently-by-design to write the settings file (write_atomic says so itself).
+pub fn write_state(path: &std::path::Path, text: &str, what: &str) -> Result<(), String> {
+    write_atomic(path, text).map_err(|e| {
+        let why = match e.raw_os_error() {
+            Some(28) => "the disk is full".to_string(),
+            Some(30) => "the folder is read-only".to_string(),
+            Some(13) | Some(1) => "no permission to write there".to_string(),
+            Some(122) => "the disk quota is used up".to_string(),
+            _ => e.to_string(),
+        };
+        let m = format!("{what}: {why} ({})", path.display());
+        eprintln!("neri: {m}");
+        m
+    })
+}
+
 pub fn settings_path() -> PathBuf {
     neri_px::paths::shell_settings()
 }
@@ -2013,4 +2031,32 @@ mod schema_tests {
 
     /// сколько ключей пока без описания; число можно только уменьшать (новая настройка без документации ломает тест)
     const ALLOWED_UNDOCUMENTED: usize = 0;
+
+    #[test]
+    fn write_state_says_what_why_and_where() {
+        let d = neri_px::paths::private_tmp("write-state-test").unwrap();
+        let ok = d.join("ok.json");
+        assert!(write_state(&ok, "{}", "settings").is_ok());
+        assert_eq!(std::fs::read_to_string(&ok).unwrap(), "{}");
+        // the parent "folder" is a file: the write cannot happen, and the message names the thing, the cause and the place
+        let blocker = d.join("blocker");
+        std::fs::write(&blocker, "x").unwrap();
+        let bad = blocker.join("state.json");
+        let e = write_state(&bad, "{}", "settings").unwrap_err();
+        assert!(e.starts_with("settings: "), "{e}");
+        assert!(e.contains(&bad.display().to_string()), "{e}");
+        // a read-only folder reads as such, not as a number
+        let ro = d.join("ro");
+        std::fs::create_dir(&ro).unwrap();
+        let mut perm = std::fs::metadata(&ro).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut perm, 0o555);
+        std::fs::set_permissions(&ro, perm).unwrap();
+        if let Err(e) = write_state(&ro.join("s.json"), "{}", "settings") {
+            assert!(e.contains("no permission"), "{e}");
+        } // running as root: the write works and there is nothing to check
+        let mut perm = std::fs::metadata(&ro).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut perm, 0o755);
+        let _ = std::fs::set_permissions(&ro, perm);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }

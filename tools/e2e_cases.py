@@ -765,6 +765,33 @@ def case_lockfail(e):
         other.terminate()
 
 
+def case_savefail(e):
+    print("settings that cannot be saved say so (K-05): a read-only config folder gives a card and an honest file; once writable the change lands")
+    d = os.path.join(e.HOME, ".config/neri")
+    open_settings(e, "widgets")
+    e.send("t:clearnotifs", 0.5)
+    before = e.cfg().get("widgetRadius", -1)
+    os.chmod(d, 0o555)
+    try:
+        e.send("t:slider widget_radius 0.4", 0.3)
+        e.settle(1.5)
+        shown = False
+        for _ in range(15):
+            z = e.zones("notifs")
+            if "NotifClick" in z or "NotifAct" in z:
+                shown = True
+                break
+            time.sleep(0.2)
+        e.check(shown, "a card says the settings were not saved")
+        e.check(e.cfg().get("widgetRadius", -1) == before, f"the file on disk is untouched ({e.cfg().get('widgetRadius', -1)})")
+    finally:
+        os.chmod(d, 0o755)
+    e.send("t:slider widget_radius 0.6", 0.3)
+    e.settle(1.5)
+    r = e.cfg().get("widgetRadius", -1)
+    e.check(r != before and r != -1, f"after the folder is writable again the change is saved ({r})")
+
+
 def case_displays(e):
     print("display modes: Super+P opens the panel; with one screen no mode can be picked; its button opens the page; Esc closes")
     e.send("t:close", 0.3)
@@ -919,7 +946,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n != "lock"] if which == ["all"] else which

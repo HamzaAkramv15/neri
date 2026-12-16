@@ -1419,6 +1419,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("предел заряда", "charge limit"),
     ("железо", "hardware"),
     ("не удалось записать предел заряда", "could not write the charge limit"),
+    ("настройки не сохранены", "settings were not saved"),
     ("не удалось запереть экран", "could not lock the screen"),
     ("компоситор не умеет запирать сеанс. Экран остаётся открытым: не оставляйте компьютер без присмотра", "the compositor cannot lock the session. The screen stays open: do not leave the computer unattended"),
     ("замок экрана снят не вами", "the screen lock was removed, not by you"),

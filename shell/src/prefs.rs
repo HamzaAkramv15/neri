@@ -80,11 +80,29 @@ impl App {
         self.set_saved = j;
     }
 
+    /// K-05: настройки на диск, с ответом. Не записались (диск полон, нет прав) — человек узнаёт сразу (раз в минуту, не каждый кадр),
+    /// а шелл не считает их сохранёнными: они останутся «ненаписанными» и уйдут при следующей записи или перед перезапуском
+    pub(crate) fn persist_settings(&mut self, j: &str) -> bool {
+        match config::write_state(&config::settings_path(), j, "settings") {
+            Ok(()) => {
+                self.save_alert_at = None;
+                true
+            }
+            Err(m) => {
+                if self.save_alert_at.is_none_or(|t| t.elapsed().as_secs() >= 60) {
+                    self.save_alert_at = Some(std::time::Instant::now());
+                    let body = crate::tf!("{}. Изменения пропадут при перезапуске: освободите место или проверьте права на папку", "{}. Changes will be lost on restart: free some space or check the folder's permissions", "{}. As alterações serão perdidas ao reiniciar: libere espaço ou verifique as permissões da pasta", m);
+                    self.toast_alert("настройки не сохранены", &body);
+                }
+                false
+            }
+        }
+    }
+
     /// записать настройки сейчас (перед перезапуском), даже посреди перетаскивания
     pub fn save_now(&mut self) {
         let j = self.st.set.to_json();
-        if j != self.set_saved {
-            let _ = config::write_atomic(&config::settings_path(), &j);
+        if j != self.set_saved && self.persist_settings(&j) {
             self.remember_saved(j);
         }
     }
@@ -133,8 +151,7 @@ impl App {
         }
         self.set_seen = self.st.set.clone();
         let j = self.st.set.to_json();
-        if j != self.set_saved {
-            let _ = config::write_atomic(&config::settings_path(), &j);
+        if j != self.set_saved && self.persist_settings(&j) {
             self.remember_saved(j);
             self.set_mtime = std::fs::metadata(config::settings_path()).and_then(|m| m.modified()).ok();
         }
@@ -260,8 +277,9 @@ impl App {
     pub fn apply_cursor(&mut self) {
         // настройки должны быть на диске до запуска скрипта
         let j = self.st.set.to_json();
-        let _ = config::write_atomic(&config::settings_path(), &j);
-        self.remember_saved(j);
+        if self.persist_settings(&j) {
+            self.remember_saved(j);
+        }
         std::thread::spawn(|| {
             crate::proc::recolor_run(&["--cursor".as_ref()]);
         });
@@ -270,8 +288,9 @@ impl App {
     /// размер шрифта программ сменили (или экраны): recolor --fonts — GTK, Qt, kitty, браузер
     pub fn apply_fonts(&mut self) {
         let j = self.st.set.to_json();
-        let _ = config::write_atomic(&config::settings_path(), &j);
-        self.remember_saved(j);
+        if self.persist_settings(&j) {
+            self.remember_saved(j);
+        }
         std::thread::spawn(|| {
             crate::proc::recolor_run(&["--fonts".as_ref()]);
         });

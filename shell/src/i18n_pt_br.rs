@@ -1,6 +1,7 @@
 // Brazilian Portuguese. Keys are the English reference labels.
 #[rustfmt::skip]
 const PT_BR: &[(&str, &str)] = &[
+    ("settings were not saved", "as configurações não foram salvas"),
     ("could not lock the screen", "não foi possível bloquear a tela"),
     ("the compositor cannot lock the session. The screen stays open: do not leave the computer unattended", "o compositor não consegue bloquear a sessão. A tela continua aberta: não deixe o computador sem vigilância"),
     ("the screen lock was removed, not by you", "o bloqueio da tela foi removido, não por você"),

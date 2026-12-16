@@ -556,6 +556,8 @@ pub struct App {
     pub res: Res,
     pub st: State,
     pub set_saved: String,
+    /// когда в последний раз сказали, что настройки не сохраняются (чтобы не повторять каждую секунду)
+    pub save_alert_at: Option<Instant>,
     /// мост к экранному диктору (a11y.rs, feature `a11y`)
     #[cfg(feature = "a11y")]
     pub a11y: neri_px::a11y_bridge::Sync,
@@ -869,6 +871,7 @@ pub fn run() {
         res: Res { fonts: Fonts::with(&set_font), icons, font: set_font, iset },
         st,
         set_saved,
+        save_alert_at: None,
         #[cfg(feature = "a11y")]
         a11y: Default::default(),
         set_undoing: false,
