@@ -62,9 +62,14 @@ pub fn flag(on: bool) {
     let Some(d) = std::env::var_os("XDG_RUNTIME_DIR") else { return };
     let p = std::path::PathBuf::from(d).join("neri-locked");
     if on {
-        let _ = std::fs::write(p, std::env::var("NIRI_SOCKET").unwrap_or_default());
-    } else {
-        let _ = std::fs::remove_file(p);
+        // K-05: без метки перезапуск шелла под замком не запрёт снова, а niri держит сеанс запертым: отпереть нечем. Тихо терять её нельзя
+        if let Err(e) = std::fs::write(&p, std::env::var("NIRI_SOCKET").unwrap_or_default()) {
+            eprintln!("neri: the lock marker could not be written ({}): if the shell restarts while the screen is locked it cannot lock again: {e}", p.display());
+        }
+    } else if let Err(e) = std::fs::remove_file(&p) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            eprintln!("neri: the lock marker could not be removed ({}): the next start may lock the screen again: {e}", p.display());
+        }
     }
 }
 

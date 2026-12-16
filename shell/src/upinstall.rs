@@ -78,11 +78,20 @@ pub fn override_line(at: u64, i: &Info, policy: &str, how: &str) -> String {
     format!("{at}\tversion={}\tcommit={}\tsignature={}\tpolicy={policy}\tdecided={how}\n", i.latest, i.target, i.sig)
 }
 
-fn record_override(i: &Info, policy: &str, how: &str) {
+/// K-05: a decision to install against a failed signature check is written down BEFORE the install; if it cannot be written the install
+/// does not happen (the message above promises the record)
+fn record_override(i: &Info, policy: &str, how: &str) -> Result<(), String> {
     use std::io::Write;
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(overrides_path()) {
-        let _ = f.write_all(override_line(now(), i, policy, how).as_bytes());
-    }
+    let p = overrides_path();
+    let r = (|| {
+        if let Some(d) = p.parent() {
+            std::fs::create_dir_all(d)?;
+        }
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&p)?;
+        f.write_all(override_line(now(), i, policy, how).as_bytes())?;
+        f.sync_all()
+    })();
+    r.map_err(|e| crate::tf!("не удалось записать решение об установке без подписи ({}): {}", "the decision to install without a verified signature could not be recorded ({}): {}", "a decisão de instalar sem assinatura verificada não pôde ser registrada ({}): {}", p.display(), e))
 }
 
 /// поставить найденное обновление; Err — почему нет
@@ -100,7 +109,7 @@ pub fn apply(set: &Settings, force: bool) -> Result<String, String> {
     if force && !i.sig_ok(&set.update_verify) {
         // сознательное решение человека: говорим, что не сошлось, и записываем его
         progress(&crate::tf!("ставлю без подтверждённой подписи ({}): решение записано в {}", "installing without a verified signature ({}): the decision is recorded in {}", "instalando sem assinatura verificada ({}): decisão registrada em {}", sig_text(&i.sig), neri_px::paths::pretty(&overrides_path())));
-        record_override(&i, &set.update_verify, "apply --force");
+        record_override(&i, &set.update_verify, "apply --force")?;
     }
     if !force && !i.sig_ok(&set.update_verify) {
         return Err(crate::tf!("{} — не ставлю (настройки → обновления → подписи)", "{}: not installing (settings → updates → signatures)", "{}: não será instalado (configurações → atualizações → assinaturas)", sig_text(&i.sig)));
@@ -131,7 +140,7 @@ pub fn install_tag(set: &Settings, want: &str, force: bool) -> Result<String, St
     if force && !i.sig_ok(&set.update_verify) {
         // сознательное решение человека: говорим, что не сошлось, и записываем его
         progress(&crate::tf!("ставлю без подтверждённой подписи ({}): решение записано в {}", "installing without a verified signature ({}): the decision is recorded in {}", "instalando sem assinatura verificada ({}): decisão registrada em {}", sig_text(&i.sig), neri_px::paths::pretty(&overrides_path())));
-        record_override(&i, &set.update_verify, "to --force");
+        record_override(&i, &set.update_verify, "to --force")?;
     }
     if !force && !i.sig_ok(&set.update_verify) {
         return Err(crate::tf!("{} — не ставлю (настройки → обновления → подписи)", "{}: not installing (settings → updates → signatures)", "{}: não será instalado (configurações → atualizações → assinaturas)", sig_text(&i.sig)));
@@ -183,10 +192,13 @@ pub(crate) fn build_install(i: &Info) -> Result<(), String> {
     let stage = stage_dir();
     let _ = std::fs::remove_dir_all(&stage);
     copy_bins(&bin_dir(), &stage).map_err(|e| e.to_string())?;
-    let _ = std::fs::copy(stamp_path(), stage.join("install.json"));
-    // старая версия не знает новых настроек и при сохранении их выкинет: снимок, вернутся при обновлении
+    if stamp_path().exists() {
+        std::fs::copy(stamp_path(), stage.join("install.json")).map_err(|e| crate::tf!("не удалось сохранить запись об установке для отката: {}", "the install record could not be saved for the way back: {}", "o registro de instalação não pôde ser guardado para a reversão: {}", e))?;
+    }
+    // старая версия не знает новых настроек и при сохранении их выкинет: снимок, вернутся при обновлении.
+    // Не записался снимок — на старую версию не переходим: ключи пропали бы навсегда
     if older(&i.latest, &from) {
-        snapshot_settings(&from);
+        snapshot_settings(&from)?;
     }
     progress(&crate::tf!("сборка и установка (несколько минут)", "build and install (a few minutes)", "compilar e instalar (alguns minutos)"));
     let mut ch = Command::new("bash")
@@ -284,14 +296,14 @@ pub(crate) fn snap_path() -> PathBuf {
 }
 
 /// перед переходом на старую версию: настройки, как есть, с версией, из которой ушли
-pub(crate) fn snapshot_settings(from: &str) {
-    let Ok(text) = std::fs::read_to_string(crate::config::settings_path()) else { return };
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return };
+pub(crate) fn snapshot_settings(from: &str) -> Result<(), String> {
+    let Ok(text) = std::fs::read_to_string(crate::config::settings_path()) else { return Ok(()) };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return Ok(()) };
     // снимок уже есть (откат через несколько версий) — первый, самый полный, не трогаем
     if snap_path().exists() {
-        return;
+        return Ok(());
     }
-    let _ = crate::config::write_atomic(&snap_path(), &(serde_json::json!({ "version": from, "settings": v }).to_string() + "\n"));
+    crate::config::write_state(&snap_path(), &(serde_json::json!({ "version": from, "settings": v }).to_string() + "\n"), "the copy of your settings for the older version")
 }
 
 /// вернулись на версию не старее снимка: ключи, которых нет в настройках, — из снимка
@@ -315,8 +327,9 @@ pub(crate) fn restore_settings(now_ver: &str) {
             }
         }
     }
-    if added > 0 {
-        let _ = crate::config::write_atomic(&p, &(serde_json::to_string_pretty(&serde_json::Value::Object(cur)).unwrap_or_default() + "\n"));
+    if added > 0 && crate::config::write_state(&p, &(serde_json::to_string_pretty(&serde_json::Value::Object(cur)).unwrap_or_default() + "\n"), "the settings kept from the newer version").is_err() {
+        // не записались: снимок остаётся, ключи вернутся при следующей попытке
+        return;
     }
     let _ = std::fs::remove_file(snap_path());
 }
@@ -425,7 +438,7 @@ fn rollback_locked() -> Result<String, String> {
     if let Some((d, ver)) = snapshots().into_iter().next() {
         let from = installed().version;
         if older(&ver, &from) {
-            snapshot_settings(&from);
+            snapshot_settings(&from)?;
         }
         if let Err(e) = snapshot_back(&d) {
             // вернулось всё, что смогло (бинари в их числе): шелл — на них; точка отката остаётся для повтора
@@ -450,14 +463,14 @@ fn rollback_locked() -> Result<String, String> {
     let from = installed().version;
     let to = prev_version().unwrap_or_default();
     if older(&to, &from) {
-        snapshot_settings(&from);
+        snapshot_settings(&from)?;
     }
     copy_bins(&p, &bin_dir()).map_err(|e| e.to_string())?;
     if older(&to, "3.0.0") {
         crate::dirs::back_to_old();
     }
     if p.join("install.json").exists() {
-        let _ = std::fs::copy(p.join("install.json"), stamp_path());
+        std::fs::copy(p.join("install.json"), stamp_path()).map_err(|e| crate::tf!("не удалось вернуть запись об установке: {}", "the install record could not be put back: {}", "o registro de instalação não pôde ser restaurado: {}", e))?;
     }
     let _ = std::fs::remove_dir_all(&p);
     if !older(&to, &from) {

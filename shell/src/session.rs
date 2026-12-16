@@ -76,7 +76,10 @@ impl App {
         if now.is_empty() || now == self.st.session.last {
             return;
         }
-        let _ = crate::config::write_atomic(&path(), &serde_json::to_string_pretty(&now).unwrap_or_default());
+        // не записалось (сказано в журнал) — «последнее» не меняем: следующая перемена попробует снова
+        if crate::config::write_state(&path(), &serde_json::to_string_pretty(&now).unwrap_or_default(), "the list of open windows for the next login").is_err() {
+            return;
+        }
         self.st.session.last = now;
     }
 

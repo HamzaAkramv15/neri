@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Updates and rollbacks stop instead of failing silently:** if the copy of your settings (kept for going back to an older version), the install record, or the record of an install against a failed signature cannot be written, Neri now says so and does not go on, instead of carrying on without the safety net.
 - **«Move modules on the bar» ends when you close things:** closing everything (a shortcut, the lock, another panel) or switching the bar back to the default placement now also ends the arrange mode and removes its «done» panel; before it stayed on.
 - **A message is never lost behind the notch:** with the island switched on and the notch inside the bar (floating, pills, hug or panel), a new message used to remove the clock and show nothing. The notch row is now always drawn and the message shows in it.
 - **Reset and search follow where settings really are:** «reset this page» on night light no longer switches off do-not-disturb, the coffee timer or the fish's character (they are reset on Notifications and Power, where they are drawn), and searching «caffeine» or «do not disturb» opens the page that has them. Two permanent tests check that every search entry opens a page that draws it and that no page resets a setting drawn only on another page.
