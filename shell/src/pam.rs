@@ -3,7 +3,7 @@
 // запрёт учётку за опечатки). Пользователя не из /etc/passwd (LDAP, SSSD, systemd-homed)
 // pam_unix не знает: ему — системный сервис входа, как у swaylock.
 
-use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::ffi::{c_char, c_int, c_void, CString};
 
 #[repr(C)]
 struct PamMessage {
@@ -70,13 +70,8 @@ fn system_service() -> Option<&'static str> {
 
 pub fn check(password: &str) -> bool {
     let dir = crate::config::state_dir().join("pam");
-    let user = unsafe {
-        let pw = libc::getpwuid(libc::getuid());
-        if pw.is_null() {
-            return false;
-        }
-        CStr::from_ptr((*pw).pw_name).to_owned()
-    };
+    // SAFETY: getuid has no arguments and cannot fail
+    let Some(user) = neri_px::paths::user_name_of(unsafe { libc::getuid() }) else { return false };
     let sys = if local_user(user.to_bytes()) { None } else { system_service() };
     if sys.is_none() {
         let _ = std::fs::create_dir_all(&dir);

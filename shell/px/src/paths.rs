@@ -305,6 +305,29 @@ pub fn tidy(dir: &Path, days: u64, max_bytes: u64) {
     }
 }
 
+/// the login name of a user id, by `getpwuid_r` (the plain `getpwuid` returns a pointer into a static buffer that two threads overwrite);
+/// None: no such user, or the name cannot be read (K-18, F-56)
+pub fn user_name_of(uid: u32) -> Option<std::ffi::CString> {
+    let mut buf = vec![0u8; 1024];
+    loop {
+        // SAFETY: passwd and result are ours; getpwuid_r writes strings only into `buf` (its length is passed) and sets `result` to
+        // &pwd or null; the name is copied out before `buf` goes away
+        let mut pwd: libc::passwd = unsafe { std::mem::zeroed() };
+        let mut result: *mut libc::passwd = std::ptr::null_mut();
+        let rc = unsafe { libc::getpwuid_r(uid, &mut pwd, buf.as_mut_ptr() as *mut libc::c_char, buf.len(), &mut result) };
+        if rc == libc::ERANGE && buf.len() < 1 << 20 {
+            let n = buf.len() * 2;
+            buf.resize(n, 0);
+            continue;
+        }
+        if rc != 0 || result.is_null() || pwd.pw_name.is_null() {
+            return None;
+        }
+        // SAFETY: pw_name points into `buf`, NUL-terminated by getpwuid_r
+        return Some(unsafe { std::ffi::CStr::from_ptr(pwd.pw_name) }.to_owned());
+    }
+}
+
 /// запись через временный файл: читатель никогда не увидит половину. Файл и папка сбрасываются на диск
 /// (после сбоя питания остаётся старое или новое целиком, не пустой файл); имя временного файла своё у каждой
 /// записи (шелл и `neri config set` не затирают друг у друга общий); при ошибке временный файл не остаётся
@@ -364,7 +387,7 @@ pub fn lenient_json<T: serde::de::DeserializeOwned + serde::Serialize + Default>
 
 #[cfg(test)]
 mod tests {
-    use super::{natural, private_tmp, tidy, write_atomic};
+    use super::{natural, private_tmp, tidy, user_name_of, write_atomic};
     use std::cmp::Ordering::*;
 
     #[test]
@@ -433,5 +456,21 @@ mod tests {
         let names: Vec<_> = std::fs::read_dir(d.join("a")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         assert!(names.iter().all(|n| !n.ends_with(".tmp~")), "left: {names:?}");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_user_id_gives_a_name_and_nonsense_gives_none() {
+        // SAFETY: getuid has no arguments and cannot fail
+        let me = user_name_of(unsafe { libc::getuid() }).expect("the current user is in the passwd database");
+        assert!(!me.to_bytes().is_empty());
+        assert_eq!(user_name_of(0).map(|n| n.to_bytes().to_vec()), Some(b"root".to_vec()));
+        assert!(user_name_of(4_000_000_123).is_none());
+        // from several threads at once, each gets its own answer (the old getpwuid shared one buffer)
+        let hs: Vec<_> = (0..8).map(|_| std::thread::spawn(|| (user_name_of(0).unwrap().to_bytes().to_vec(), unsafe { user_name_of(libc::getuid()) }.unwrap().to_bytes().to_vec()))).collect();
+        for h in hs {
+            let (a, b) = h.join().unwrap();
+            assert_eq!(a, b"root");
+            assert!(!b.is_empty());
+        }
     }
 }

@@ -83,10 +83,7 @@ struct Agent {
 }
 
 fn user_name(uid: u32) -> Option<String> {
-    unsafe {
-        let pw = libc::getpwuid(uid);
-        (!pw.is_null()).then(|| std::ffi::CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned())
-    }
+    neri_px::paths::user_name_of(uid).map(|n| n.to_string_lossy().into_owned())
 }
 
 /// за кого входить: сам пользователь, если он в списке, иначе первый (обычно root)
@@ -174,7 +171,7 @@ impl Agent {
         }
         let Some(user) = pick(&identities) else { return Err(PkError::Failed("no unix-user identity".into())) };
         let (ptx, prx) = mpsc::channel();
-        REPLY.lock().unwrap().push((cookie.clone(), ptx));
+        REPLY.lock().unwrap_or_else(|e| e.into_inner()).push((cookie.clone(), ptx));
         let (done_tx, done_rx) = async_channel::bounded::<Result<(), PkError>>(1);
         let tx = self.tx.clone();
         let _ = tx.send(Msg::Auth(Ev::Begin { cookie: cookie.clone(), message, action: action_id, user: user.clone() }));
@@ -195,7 +192,7 @@ impl Agent {
                     }
                 }
             }
-            REPLY.lock().unwrap().retain(|(c, _)| *c != cookie);
+            REPLY.lock().unwrap_or_else(|e| e.into_inner()).retain(|(c, _)| *c != cookie);
             let _ = tx.send(Msg::Auth(Ev::End { cookie }));
             let _ = done_tx.send_blocking(res);
         });
@@ -219,7 +216,7 @@ async fn from_polkit(hdr: &zbus::message::Header<'_>, conn: &zbus::Connection) -
 
 /// пароль (или None — отмена) нити запроса
 pub fn reply(cookie: &str, pass: Option<String>) {
-    if let Some((_, s)) = REPLY.lock().unwrap().iter().find(|(c, _)| c == cookie) {
+    if let Some((_, s)) = REPLY.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(c, _)| c == cookie) {
         let _ = s.send(pass);
     }
 }

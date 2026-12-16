@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Smaller security fixes:** the user-name lookup used by the lock and the polkit agent no longer shares one buffer between threads (`getpwuid_r`); a crashed thread can no longer take the polkit agent down with it (poisoned lock recovered); notification pictures are size-checked before they are copied.
 - **The lock slows down guessing:** after three wrong passwords in a row the lock makes you wait 1, 2, 4, 8, then at most 10 seconds before the next attempt, says so under the password field, and keeps what you typed.
 - **A locked screen takes no commands that open or change things:** while the screen is locked, commands sent to the shell's socket (`neri launcher`, `neri settings`, `neri wallpaper`, …) are refused; only harmless ones (ping, lock, restart, reload, power profile, night light, media keys) still work.
 - **Phone photos are upright as wallpapers:** the EXIF orientation of a photo is now applied to the wallpaper and to its card in the picker; photos taken on their side used to appear sideways.

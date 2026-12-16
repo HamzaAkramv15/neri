@@ -108,7 +108,9 @@ fn image_data(v: &Value) -> Option<Img> {
         return None;
     }
     let Some(Value::Array(a)) = f.get(6) else { return None };
-    if (a.len() as i64) < stride * (h - 1) + w * ch {
+    // the size is bounded BEFORE anything is copied: a sender's array can be as large as a D-Bus message (128 MiB); a 1024 x 1024 x 4 picture with
+    // a row padding of a few bytes never needs more than this (K-18, F-47)
+    if a.len() as i64 > 1024 * 1024 * 4 + 1024 * 8 || (a.len() as i64) < stride * (h - 1) + w * ch {
         return None;
     }
     let bytes: Vec<u8> = a.inner().iter().filter_map(|x| if let Value::U8(b) = x { Some(*b) } else { None }).collect();
