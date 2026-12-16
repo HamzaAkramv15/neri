@@ -132,7 +132,7 @@ fn list(dir: &Path, sort: &str) -> (Vec<PathBuf>, usize) {
     if sort == "new" {
         // новые первыми: время изменения файла
         let t = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-        v.sort_by(|a, b| t(b).cmp(&t(a)));
+        v.sort_by_key(|p| std::cmp::Reverse(t(p)));
     }
     let more = v.len().saturating_sub(MAX);
     v.truncate(MAX);

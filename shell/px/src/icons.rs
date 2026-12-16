@@ -459,8 +459,8 @@ fn median_cut(cols: &[[u8; 3]], k: usize) -> (Vec<[u8; 3]>, Vec<usize>) {
             s[3] += 1;
         }
         for (j, s) in sum.iter().enumerate() {
-            if s[3] > 0 {
-                pal[j] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]].map(|v| v as u8);
+            if let (Some(r), Some(g), Some(b)) = (s[0].checked_div(s[3]), s[1].checked_div(s[3]), s[2].checked_div(s[3])) {
+                pal[j] = [r, g, b].map(|v| v as u8);
             }
         }
         if pass == 3 {

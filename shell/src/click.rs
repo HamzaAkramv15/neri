@@ -299,8 +299,8 @@ impl App {
                 crate::dbus::notif_closed(id, 2);
                 self.sync_notifs();
             }
-            Act::NotifAct(id, key) if key == "inline-reply" => self.reply_open(id),
-            Act::NotifAct(id, key) => {
+            Act::NotifAction(id, key) if key == "inline-reply" => self.reply_open(id),
+            Act::NotifAction(id, key) => {
                 if !self.update_note_action(id) {
                     crate::dbus::notif_action(id, &key);
                 }

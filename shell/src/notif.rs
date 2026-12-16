@@ -417,7 +417,7 @@ pub fn draw_card(ui: &mut Ui, n: &Note, r: R, close: bool) {
                 let (k, label) = acts[i];
                 let bw = widths[i].min(r.w);
                 let shown = if widths[i] > bw { ui.f.elide(PX, crate::i18n::tr(label), bw - 20) } else { label.clone() };
-                ui.button(R::new(ax, y, bw, ACT_H), &shown, "", Tone::Plain, false, true, Act::NotifAct(n.id, k.clone()));
+                ui.button(R::new(ax, y, bw, ACT_H), &shown, "", Tone::Plain, false, true, Act::NotifAction(n.id, k.clone()));
                 ax += bw + ACT_GAP;
             }
             y += ACT_H + ACT_GAP;

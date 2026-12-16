@@ -184,8 +184,9 @@ pub fn all() -> Vec<Quote> {
         return BUILTIN.iter().map(|(t, a)| Quote { text: t.to_string(), who: a.to_string() }).collect();
     }
     // перерисовка раз в минуту и при наведении в галерее: файл читается только когда его изменили
+    type QuoteCache = Option<(Option<std::time::SystemTime>, Vec<(String, String)>)>;
     thread_local! {
-        static CACHE: std::cell::RefCell<Option<(Option<std::time::SystemTime>, Vec<(String, String)>)>> = const { std::cell::RefCell::new(None) };
+        static CACHE: std::cell::RefCell<QuoteCache> = const { std::cell::RefCell::new(None) };
     }
     let path = file();
     let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();

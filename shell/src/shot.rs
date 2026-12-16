@@ -637,8 +637,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             // UPD шаг 7: обновления ждут — точка на шестерёнке
             st.set.bar_width_pc = 100;
             st.set.bar_right = v(&["net", "vol", "sep", "clock", "sep", "settings", "power"]);
-            let mut sm = neri_updates::model::Summary::default();
-            sm.total = 5;
+            let sm = neri_updates::model::Summary { total: 5, ..Default::default() };
             st.ups.state = Some(neri_updates::model::UpdState { summary: sm, ..Default::default() });
         } else if arg == "compact" {
             // #11: трей стрелкой и короткая температура
@@ -1694,7 +1693,7 @@ fn save_png(buf: &[u32], w: i32, h: i32, path: &Path) {
     for &p in buf {
         // холст — premultiplied ARGB; в PNG альфа прямая
         let a = p >> 24;
-        let un = |c: u32| if a == 0 { 0 } else { (c * 255 / a).min(255) as u8 };
+        let un = |c: u32| (c * 255).checked_div(a).map_or(0, |v| v.min(255) as u8);
         if CLEAR.load(std::sync::atomic::Ordering::Relaxed) {
             rgba.extend_from_slice(&[un((p >> 16) & 255), un((p >> 8) & 255), un(p & 255), a as u8]);
         } else {

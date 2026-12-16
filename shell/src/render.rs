@@ -285,11 +285,11 @@ fn frame_hash(px: &[u32], dims: [i32; 4]) -> u64 {
     for d in dims {
         eat(d as u32 as u64);
     }
-    let mut it = px.chunks_exact(2);
-    for c in &mut it {
+    let (pairs, rest) = px.as_chunks::<2>();
+    for c in pairs {
         eat(c[0] as u64 | (c[1] as u64) << 32);
     }
-    for c in it.remainder() {
+    for c in rest {
         eat(*c as u64);
     }
     h | 1

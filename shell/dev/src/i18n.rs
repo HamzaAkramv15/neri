@@ -337,8 +337,8 @@ fn coverage(dirs: &[PathBuf]) -> (Vec<String>, String) {
             got += k;
             all += need.len();
         }
-        if all > 0 {
-            line.push(format!("{code} {}%", got * 100 / all));
+        if let Some(pct) = (got * 100).checked_div(all) {
+            line.push(format!("{code} {pct}%"));
         }
     }
     (problems, line.join(", "))

@@ -549,7 +549,8 @@ pub fn tray_menu(service: &str, bus: &str, menu: &str, tx: Sender<Msg>) {
         let Ok(p) = Proxy::new(c, bus.clone(), menu.clone(), "com.canonical.dbusmenu") else { return };
         let _ = p.call_method("AboutToShow", &(0i32,));
         let Ok(m) = p.call_method("GetLayout", &(0i32, -1i32, Vec::<String>::new())) else { return };
-        let Ok((_rev, (_, _, kids))): Result<(u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>)), _> = m.body().deserialize() else { return };
+        type Layout = (u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>));
+        let Ok((_rev, (_, _, kids))): Result<Layout, _> = m.body().deserialize() else { return };
         let key = format!("{bus}|{menu}");
         let items: Vec<MItem> = kids.iter().filter_map(|k| menu_item(k, &key, &menu)).collect();
         let _ = tx.send(Msg::TrayMenu(svc, items));

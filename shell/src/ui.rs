@@ -221,7 +221,7 @@ pub enum Act {
     /// история уведомлений: развернуть или свернуть группу программы / убрать группу целиком
     NotifGroup(String),
     NotifGroupDel(String),
-    NotifAct(u32, String),
+    NotifAction(u32, String),
     NotifClick(u32),
     Pavu,
     SysMon,

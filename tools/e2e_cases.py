@@ -383,7 +383,7 @@ def case_dnd(e):
     def card_shows(title):
         subprocess.run(["notify-send", "-a", "Probe", "-t", "6000", title], env=env, capture_output=True)
         for _ in range(12):
-            if "NotifClick" in e.zones("notifs") or "NotifAct" in e.zones("notifs"):
+            if "NotifClick" in e.zones("notifs") or "NotifAction" in e.zones("notifs"):
                 return True
             time.sleep(0.2)
         return False
@@ -755,7 +755,7 @@ def case_lockfail(e):
         shown = False
         for _ in range(15):
             z = e.zones("notifs")
-            if "NotifClick" in z or "NotifAct" in z:
+            if "NotifClick" in z or "NotifAction" in z:
                 shown = True
                 break
             time.sleep(0.2)
@@ -778,7 +778,7 @@ def case_savefail(e):
         shown = False
         for _ in range(15):
             z = e.zones("notifs")
-            if "NotifClick" in z or "NotifAct" in z:
+            if "NotifClick" in z or "NotifAction" in z:
                 shown = True
                 break
             time.sleep(0.2)
