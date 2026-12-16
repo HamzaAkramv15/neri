@@ -367,7 +367,6 @@ fn neri_parts(y: &Sty) {
     }
 }
 
-/// every check, in order, into `problems` (the count); printed or collected, see `line`
 // ── handlers: what opens things and starts the session points at programs that exist (K-32: a double-click on a .exe did nothing for days:
 // the default was a Nemo-era entry whose program is gone; K-31: the login session could still be ended by a Ctrl+C) ──
 
@@ -474,6 +473,7 @@ fn handlers(y: &Sty, problems: &mut u32) {
     }
 }
 
+/// every check, in order, into `problems` (the count); printed or collected, see `line`
 fn gather(y: &Sty, problems: &mut u32) {
     sec(y, &crate::tf!("программы", "programs", "programas"));
     for (c, ru, en, req) in DEPS {
