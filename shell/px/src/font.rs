@@ -30,10 +30,12 @@ pub fn jp(size: u16) -> Face {
 }
 
 pub struct Glyph {
+    /// размеры покрытия — в пикселях буфера (на дробном масштабе экрана их больше, чем в раскладке)
     pub w: i32,
     pub h: i32,
     pub left: i32,
     pub top: i32,
+    /// шаг пера — в пикселях раскладки, от масштаба экрана не зависит
     pub adv: i32,
     pub cov: Vec<u8>,
 }
@@ -80,7 +82,8 @@ pub struct Fonts {
     // индексы в srcs: порядок поиска глифа для каждого вида
     chain_px: Vec<usize>,
     chain_jp: Vec<usize>,
-    cache: HashMap<(Face, char), Option<Glyph>>,
+    /// покрытие: вид, знак и во сколько раз экран крупнее раскладки (1.25 — родные пиксели экрана)
+    cache: HashMap<(Face, char, u16), Option<Glyph>>,
     adv_cache: HashMap<(Face, char), i32>,
     pub ellipsis: &'static str,
 }
@@ -322,18 +325,26 @@ impl Fonts {
     }
 
     pub fn glyph(&mut self, face: Face, ch: char) -> Option<&Glyph> {
-        if !self.cache.contains_key(&(face, ch)) {
-            let g = self.raster(face, ch);
-            self.cache.insert((face, ch), g);
+        self.glyph_at(face, ch, 1.0)
+    }
+
+    /// покрытие для буфера, увеличенного в dev раз: на дробном масштабе экрана (1.25) знак
+    /// растеризуется в пикселях экрана, а не растягивается потом клетками — текст остаётся чётким
+    pub fn glyph_at(&mut self, face: Face, ch: char, dev: f32) -> Option<&Glyph> {
+        let q = ((dev * 100.0).round() as i32).clamp(100, 600) as u16;
+        let key = (face, ch, q);
+        if !self.cache.contains_key(&key) {
+            let g = self.raster(face, ch, q as f32 / 100.0);
+            self.cache.insert(key, g);
             if self.cache.len() > 6000 {
                 // редкие знаки не копим бесконечно
                 self.cache.retain(|k, _| (k.1 as u32) < 0x500);
             }
         }
-        self.cache.get(&(face, ch)).and_then(|g| g.as_ref())
+        self.cache.get(&key).and_then(|g| g.as_ref())
     }
 
-    fn raster(&mut self, face: Face, ch: char) -> Option<Glyph> {
+    fn raster(&mut self, face: Face, ch: char, dev: f32) -> Option<Glyph> {
         let adv = self.advance(face, ch);
         let (i, gid) = match self.pick(face, ch) {
             Some(x) => x,
@@ -343,7 +354,7 @@ impl Fonts {
             }
         };
         let src = &self.srcs[i];
-        let scale = Self::scale(&src.font, self.em(face) * src.k);
+        let scale = Self::scale(&src.font, self.em(face) * src.k * dev);
         let glyph = gid.with_scale_and_position(scale, ab_glyph::point(0.0, 0.0));
         let Some(og) = src.font.outline_glyph(glyph) else {
             return Some(Glyph { w: 0, h: 0, left: 0, top: 0, adv, cov: vec![] });

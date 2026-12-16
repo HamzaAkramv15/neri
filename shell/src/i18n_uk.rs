@@ -1981,4 +1981,10 @@ const UK: &[(&str, &str)] = &[
     ("the notch works on a top bar", "виріз працює в бара зверху"),
     ("drop-down opacity", "прозорість спливних"),
     ("panels and dock like the bar", "панелі як бар"),
+    ("click a row: any font on the system, searched by name", "натисни на рядок: будь-який шрифт із системи, пошук за назвою"),
+    ("the browser picks it up on its next start", "браузер підхопить при наступному запуску"),
+    ("all system fonts", "усі шрифти системи"),
+    ("search by name", "пошук за назвою"),
+    ("clear the search", "очистити пошук"),
+    ("families on this system", "родин у системі"),
 ];

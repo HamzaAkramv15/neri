@@ -1981,4 +1981,10 @@ const FR: &[(&str, &str)] = &[
     ("the notch works on a top bar", "l'encoche fonctionne avec une barre en haut"),
     ("drop-down opacity", "opacité des panneaux surgissants"),
     ("panels and dock like the bar", "comme la barre"),
+    ("click a row: any font on the system, searched by name", "cliquez sur une ligne : n'importe quelle police du système, recherche par nom"),
+    ("the browser picks it up on its next start", "le navigateur l'appliquera au prochain démarrage"),
+    ("all system fonts", "toutes les polices du système"),
+    ("search by name", "rechercher par nom"),
+    ("clear the search", "effacer la recherche"),
+    ("families on this system", "familles sur ce système"),
 ];

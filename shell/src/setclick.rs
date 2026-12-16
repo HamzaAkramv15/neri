@@ -21,6 +21,8 @@ impl App {
                 self.st.stab = id;
                 self.st.search_field.set("");
                 self.st.field_focus = None;
+                // ушли с вкладки «шрифты» — список шрифтов закрыт, вернёшься — снова сама вкладка
+                self.st.font_pick = None;
                 self.keys_capture(None);
                 if *id == "screens" {
                     self.disp_open();
@@ -269,10 +271,18 @@ impl App {
                 self.settings_changed();
                 self.apply_cursor();
             }
-            Act::SCycle(k) if k.starts_with("font_") && *k != "font_size" => {
-                let k: &str = k;
-                return self.font_cycle(k);
+            Act::SCycle("font_pt") => {
+                s.font_pt = match s.font_pt {
+                    0 => 12,
+                    12 => 13,
+                    13 => 14,
+                    14 => 10,
+                    _ => 0,
+                };
+                self.settings_changed();
+                self.apply_fonts();
             }
+            Act::SFontOpen(_) | Act::SFontPick(_) | Act::SFontClose => return self.font_click(a),
             Act::SPlace(k, v) => {
                 match *k {
                     "bar_pos" => s.bar_pos = v.to_string(),
@@ -1233,6 +1243,10 @@ impl App {
                 self.settings_changed();
             }
             Act::SField(k) => {
+                // поиск по настройкам уводит со страницы выбора шрифта: показываются результаты
+                if *k == "set_search" {
+                    self.st.font_pick = None;
+                }
                 self.st.field_focus = Some(k);
                 if *k == "notif_muted" && self.st.muted_field.text.is_empty() {
                     let p = self.st.set.notif_muted.clone();

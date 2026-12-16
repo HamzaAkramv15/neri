@@ -138,6 +138,15 @@ pub fn config(args: &[String]) -> i32 {
                 return 2;
             }
             let val: Value = serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.to_string()));
+            // шрифт, которого нет в системе, шелл молча заменил бы пиксельным: лучше сказать сразу
+            if matches!(*k, "fontShell" | "fontFiles" | "fontView" | "fontUi" | "fontMono") {
+                if let Value::String(name) = &val {
+                    if !crate::fonttab::family_known(name) {
+                        eprintln!("no such font family: «{name}» — see `fc-list : family`; the shell would fall back to Tiny5");
+                        return 2;
+                    }
+                }
+            }
             let mut cur = serde_json::to_value(Settings::load()).unwrap_or_default();
             cur[*k] = val;
             // свой акцент при палитре из обоев (#33): обои его перекрасили бы — режим снимается

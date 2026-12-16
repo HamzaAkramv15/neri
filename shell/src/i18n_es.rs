@@ -1981,4 +1981,10 @@ const ES: &[(&str, &str)] = &[
     ("the notch works on a top bar", "la muesca funciona con la barra arriba"),
     ("drop-down opacity", "opacidad de los emergentes"),
     ("panels and dock like the bar", "paneles como la barra"),
+    ("click a row: any font on the system, searched by name", "haz clic en una fila: cualquier fuente del sistema, búsqueda por nombre"),
+    ("the browser picks it up on its next start", "el navegador lo aplicará en el próximo inicio"),
+    ("all system fonts", "todas las fuentes del sistema"),
+    ("search by name", "buscar por nombre"),
+    ("clear the search", "borrar la búsqueda"),
+    ("families on this system", "familias en este sistema"),
 ];

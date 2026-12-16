@@ -121,7 +121,6 @@ pub struct App {
     next_id: u32,
     ptr: Option<(u32, f64, f64)>,
     press: Option<(u32, Act)>,
-    scratch: Vec<u32>,
     pub fonts: Fonts,
     pub icons: Icons,
     pub look: Look,
@@ -204,7 +203,6 @@ pub fn run(look: Look, cfg: crate::cfg::Cfg, lock: Option<std::fs::File>) -> i32
         next_id: 1,
         ptr: None,
         press: None,
-        scratch: vec![],
         fonts,
         icons: Icons::new(&look.icon_theme),
         look,
@@ -368,7 +366,8 @@ impl App {
         }
         let dim = s.kind == Kind::Dim;
         let (bw, bh) = if dim { (1, 1) } else { (w, h) };
-        let (pw, ph) = if dim || s.vp.is_none() || s.scale == 1.0 { (bw, bh) } else { neri_px::gfx::phys(w, h, s.scale) };
+        let dev = if dim || s.vp.is_none() || s.scale < 1.0 { 1.0 } else { s.scale as f32 };
+        let (pw, ph) = if dev == 1.0 { (bw, bh) } else { neri_px::gfx::phys(w, h, dev as f64) };
         let need = (pw * ph * 4) as usize;
         if s.pool.as_ref().map(|p| p.len() < need).unwrap_or(true) {
             s.pool = SlotPool::new(need * 2, &self.shm).ok();
@@ -381,14 +380,11 @@ impl App {
         if dim {
             out[0] = self.look.theme.bg.alpha(0.45).premul();
         } else {
-            let up = (pw, ph) != (w, h);
-            let mut scratch = std::mem::take(&mut self.scratch);
-            scratch.clear();
-            scratch.resize((w * h) as usize, 0);
+            // текст — в родном разрешении экрана: холст сам раскладывает в логических координатах
             let ptr = self.ptr.filter(|p| p.0 == s.id).map(|p| (p.1, p.2));
             let down = self.press.as_ref().is_some_and(|p| p.0 == s.id);
             {
-                let mut ui: Ui = neri_px::ui::Ui { cv: Canvas::new(&mut scratch, w, h), f: &mut self.fonts, ic: &mut self.icons, t: self.look.theme, zones: vec![], ptr, down, anim: false, blink: true, tr: crate::i18n::tr };
+                let mut ui: Ui = neri_px::ui::Ui { cv: Canvas::scaled(out, w, h, dev), f: &mut self.fonts, ic: &mut self.icons, t: self.look.theme, zones: vec![], ptr, down, anim: false, blink: true, tr: crate::i18n::tr };
                 if !self.auth.is_empty() {
                     polkit::draw(&mut ui, &self.auth, w, h - 12);
                 } else if let Some(p) = &self.pick {
@@ -397,12 +393,6 @@ impl App {
                 s.zones = std::mem::take(&mut ui.zones);
                 s.anim = ui.anim;
             }
-            if up {
-                neri_px::gfx::upscale(&scratch, w, h, out, pw, ph);
-            } else {
-                out[..scratch.len()].copy_from_slice(&scratch);
-            }
-            self.scratch = scratch;
         }
         let surf = s.layer.wl_surface().clone();
         if let Some(vp) = &s.vp {

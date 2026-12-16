@@ -457,6 +457,8 @@ pub struct State {
     pub geo_field: Field,
     /// поиск по вкладкам настроек (поле над списком вкладок)
     pub search_field: Field,
+    /// настройки → шрифты: открыт список всех семейств системы (страница выбора шрифта)
+    pub font_pick: Option<crate::fonttab::FontPick>,
     /// выбранная строка результатов поиска настроек: (запрос, номер)
     pub search_sel: (String, usize),
     /// сдвиг списка результатов поиска (страница под ним листается отдельно: sscroll)
@@ -533,8 +535,6 @@ pub struct App {
     pub(crate) ksi_mgr: Option<ksi_mgr::ZwpKeyboardShortcutsInhibitManagerV1>,
     pub(crate) ksi: Option<ksi::ZwpKeyboardShortcutsInhibitorV1>,
     pub(crate) frac_mgr: Option<frac_mgr::WpFractionalScaleManagerV1>,
-    /// логический холст перед увеличением (HiDPI); большой — освобождается сразу
-    pub(crate) scratch: Vec<u32>,
     /// когда отдать ядру код, который больше не исполняется (neri_px::shed_code): через 30 с после
     /// старта и после закрытия настроек или выбора обоев (их код велик, а нужен изредка)
     pub(crate) shed_at: Option<Instant>,
@@ -741,6 +741,7 @@ impl State {
             reply: Default::default(),
             geo_field: Field::default(),
             search_field: Field::default(),
+            font_pick: None,
             search_sel: (String::new(), 0),
             search_scroll: 0,
             reset_armed: None,
@@ -858,7 +859,6 @@ pub fn run() {
         ksi_mgr,
         ksi: None,
         frac_mgr,
-        scratch: vec![],
         shed_at: Some(Instant::now() + Duration::from_secs(30)),
         agents_seen: Instant::now(),
         wheel: Default::default(),
