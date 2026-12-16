@@ -675,15 +675,15 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "look" => &["preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
         "fonts" => &["fontShell", "fontFiles", "fontView", "fontUi", "fontPt", "fontSize", "fontMono", "browserMenus", "browserFont", "terminalFish", "fetchFull"],
         "access" => &["highContrast", "reduceMotion"],
-        "power" => &["lockAfter", "screenOffAfter", "lockSleep", "profileBattery", "profileAc", "kbdLight", "kbdIdleSecs"],
+        "power" => &["lockAfter", "screenOffAfter", "lockSleep", "profileBattery", "profileAc", "kbdLight", "kbdIdleSecs", "caffeineMinutes", "caffeineAuto"],
         "anim" => &["animations", "animSpeed", "animClose", "reveal", "revealGrain", "anims"],
         "wall" => &["wallDir", "wallFit", "wallPixel", "wallTone", "wallDim", "wallKanji"],
         "bar" => &["bar*", "taskWidth", "cpuStyle", "tempStyle", "trayMode", "trayPixel", "batHideFull", "privacyMic", "privacyCam", "privacyScreen", "mediaViz", "mediaView", "controlTiles"],
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow"],
         "dock" => &["dock*"],
         "windows" => &["stacking", "titlebars", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
-        "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted"],
-        "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways", "caffeineMinutes", "caffeineAuto", "personality", "dnd"],
+        "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality"],
+        "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
         "system" => &["sessionRestore"],
         "games" => &["game*"],
@@ -1898,6 +1898,21 @@ mod tests {
         assert_eq!(s.reset_page("keys"), 0);
         assert_eq!(s.night_temp, 3000);
     }
+    /// K-09 (B-01): «reset» on the night-light page used to turn off do-not-disturb, the caffeine timer and the fish's character too
+    #[test]
+    fn resetting_the_night_light_page_leaves_caffeine_dnd_and_the_character_alone() {
+        let mut s = Settings { night_temp: 3000, night_always: true, dnd: true, caffeine_minutes: 45, caffeine_auto: true, personality: "playful".into(), ..Settings::default() };
+        assert!(s.reset_page("comfort") >= 2);
+        assert_eq!(s.night_temp, Settings::default().night_temp, "its own keys go back");
+        assert!(s.dnd && s.caffeine_minutes == 45 && s.caffeine_auto && s.personality == "playful", "the others stay");
+        // each lives on the page that draws it
+        assert!(s.reset_page("notif") >= 2);
+        assert!(!s.dnd && s.personality != "playful");
+        assert_eq!(s.caffeine_minutes, 45, "caffeine is on Power, not Notifications");
+        assert!(s.reset_page("power") >= 2);
+        assert_eq!(s.caffeine_minutes, Settings::default().caffeine_minutes);
+    }
+
     use super::Settings;
 
     #[test]

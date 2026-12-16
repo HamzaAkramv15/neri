@@ -220,8 +220,10 @@ mod tests {
     #[test]
     fn people_find_things_by_the_words_they_use() {
         let tab_of = |q: &str| search(q).first().map(|e| e.tab);
-        assert_eq!(tab_of("caffeine"), Some("comfort"));
-        assert_eq!(tab_of("keep awake"), Some("comfort"));
+        assert_eq!(tab_of("caffeine"), Some("power"));
+        assert_eq!(tab_of("keep awake"), Some("power"));
+        assert_eq!(tab_of("do not disturb"), Some("notif"));
+        assert_eq!(tab_of("personality"), Some("notif"));
         assert_eq!(tab_of("night light"), Some("comfort"));
         assert_eq!(tab_of("12 hour"), Some("region"));
         assert_eq!(tab_of("hijri"), Some("region"));
@@ -229,5 +231,110 @@ mod tests {
         assert_eq!(tab_of("blur"), Some("look"));
         assert!(search("zzzz nothing").is_empty());
         assert!(search("   ").is_empty());
+    }
+
+    /// the text of `fn name(` up to its closing brace
+    fn fn_body<'a>(src: &'a str, name: &str) -> &'a str {
+        let start = src.find(&format!("fn {name}(")).unwrap_or_else(|| panic!("no fn {name}"));
+        let rest = &src[start..];
+        let open = rest.find('{').expect("body");
+        let mut depth = 0i32;
+        for (i, c) in rest[open..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return &rest[..open + i + 1];
+                    }
+                }
+                _ => {}
+            }
+        }
+        panic!("fn {name} is not closed");
+    }
+
+    /// section titles: `title(ui, x, y, w, "text")`
+    fn titles_in(src: &str) -> Vec<String> {
+        let mut out = vec![];
+        let mut rest = src;
+        while let Some(p) = rest.find("title(") {
+            rest = &rest[p + 6..];
+            let end = rest.find(");").unwrap_or(rest.len());
+            if let Some(q) = rest[..end].find('"') {
+                if let Some(e) = rest[q + 1..end].find('"') {
+                    out.push(rest[q + 1..q + 1 + e].to_string());
+                }
+            }
+        }
+        out
+    }
+
+    /// the pages drawn by one function each in settabs.rs: tab id → function
+    const SETTABS_PAGES: &[(&str, &str)] = &[("color", "tab_color"), ("widgets", "tab_widgets"), ("look", "tab_look"), ("power", "tab_power"), ("comfort", "tab_comfort"), ("region", "tab_region"), ("system", "tab_system"), ("notif", "tab_notif"), ("dock", "tab_dock"), ("windows", "tab_windows"), ("shots", "tab_shots"), ("access", "tab_access")];
+
+    /// K-09 guard 1: a search entry opens the page that DRAWS its label. «caffeine» used to open the night-light page, which had no such row.
+    #[test]
+    fn every_search_entry_is_drawn_on_the_page_it_opens() {
+        let src = include_str!("settabs.rs");
+        let mut all: Vec<String> = labels_in(src);
+        all.extend(titles_in(src));
+        let mut wrong = vec![];
+        for e in INDEX {
+            let Some((_, f)) = SETTABS_PAGES.iter().find(|(t, _)| *t == e.tab) else { continue };
+            // a label that settabs.rs does not draw at all belongs to another file's page: not this guard's business
+            if !all.iter().any(|l| l == e.label) {
+                continue;
+            }
+            let _ = f;
+            let on = |g: &str| {
+                let b = fn_body(src, g);
+                labels_in(b).iter().chain(titles_in(b).iter()).any(|l| l == e.label)
+            };
+            // drawn in a helper function of a page (colour sub-pages) is fine: only «drawn on another page and not on this one» is a mistake
+            let drawn_on: Vec<&str> = SETTABS_PAGES.iter().filter(|(_, g)| on(g)).map(|(t, _)| *t).collect();
+            if !drawn_on.is_empty() && !drawn_on.contains(&e.tab) {
+                wrong.push(format!("«{}» opens {} but is drawn on {:?}", e.label, e.tab, drawn_on));
+            }
+        }
+        assert!(wrong.is_empty(), "search entries that open a page without the setting:\n{}", wrong.join("\n"));
+    }
+
+    fn snake(k: &str) -> String {
+        let mut o = String::new();
+        for c in k.chars() {
+            if c.is_ascii_uppercase() {
+                o.push('_');
+                o.push(c.to_ascii_lowercase());
+            } else {
+                o.push(c);
+            }
+        }
+        o
+    }
+
+    /// K-09 guard 2: «reset this page» resets only what the page shows. A key it resets must not be drawn ONLY on another page
+    /// («reset» on the night-light page used to switch off the caffeine timer and do-not-disturb, which are drawn on Power and
+    /// Notifications). Keys drawn by helper functions or by other files' pages are not looked at here; wildcard keys neither.
+    #[test]
+    fn a_reset_key_is_never_drawn_only_on_another_page() {
+        let src = include_str!("settabs.rs");
+        let mut wrong = vec![];
+        for (tab, f) in SETTABS_PAGES {
+            for k in crate::config::page_keys(tab) {
+                if k.ends_with('*') {
+                    continue;
+                }
+                let lit = format!("\"{}\"", snake(k));
+                if fn_body(src, f).contains(&lit) {
+                    continue;
+                }
+                let elsewhere: Vec<&str> = SETTABS_PAGES.iter().filter(|(t, g)| t != tab && fn_body(src, g).contains(&lit)).map(|(t, _)| *t).collect();
+                if !elsewhere.is_empty() {
+                    wrong.push(format!("«reset» on {tab} resets {k}, which is drawn on {elsewhere:?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "keys reset by a page that does not show them:\n{}", wrong.join("\n"));
     }
 }
