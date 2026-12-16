@@ -739,6 +739,32 @@ def case_lock(e):
     e.shot("lock-after-restart")
 
 
+def case_lockfail(e):
+    print("lock fails loudly (K-02): another locker already holds the session, so Neri's lock is refused; the person is told and Neri is not left half locked")
+    e.send("t:close", 0.5)
+    e.send("t:clearnotifs", 0.5)
+    env = {**os.environ, "XDG_RUNTIME_DIR": e.RUN, "WAYLAND_DISPLAY": e.WL}
+    env.pop("NIRI_SOCKET", None)
+    other = subprocess.Popen(["swaylock", "-c", "222222"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(2.0)
+        e.check(other.poll() is None, "the other locker is running and holds the session")
+        e.send("lock", 2.5)
+        li = lockinfo(e)
+        e.check(li.get("locked") == 0 and li.get("surfs", 0) == 0, f"Neri does not pretend to be locked ({li})")
+        shown = False
+        for _ in range(15):
+            z = e.zones("notifs")
+            if "NotifClick" in z or "NotifAct" in z:
+                shown = True
+                break
+            time.sleep(0.2)
+        e.check(shown, "a card tells the person the screen was not locked")
+        e.shot("lock-refused")
+    finally:
+        other.terminate()
+
+
 def case_displays(e):
     print("display modes: Super+P opens the panel; with one screen no mode can be picked; its button opens the page; Esc closes")
     e.send("t:close", 0.3)
@@ -893,7 +919,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n != "lock"] if which == ["all"] else which

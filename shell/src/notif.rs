@@ -726,6 +726,14 @@ impl App {
         self.toast_note_plus(summary, body, None);
     }
 
+    /// сообщение, которое нельзя пропустить: критическое, «не беспокоить» его не прячет (экран не заперт, замок
+    /// не встал — человек должен узнать сразу)
+    pub fn toast_alert(&mut self, summary: &str, body: &str) {
+        let id = 9_500_000 + 499_999;
+        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: crate::i18n::tr(body).into(), actions: vec![], urgency: 2, image: None, timeout: -1, progress: None };
+        self.on_notif(n);
+    }
+
     /// то же, с репликой рыбки второй строкой (personality.rs)
     pub fn toast_note_plus(&mut self, summary: &str, body: &str, quip: Option<String>) {
         // свои номера по кругу 9 500 000…9 999 999: не совпадают друг с другом и с карточкой обновления (update.rs NOTE_ID)

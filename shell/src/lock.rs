@@ -151,9 +151,12 @@ impl App {
                 self.lock = Some(l);
                 self.sync_lock_surfs();
             }
-            Err(_) => {
+            Err(e) => {
                 self.st.locked = false;
                 flag(false);
+                // K-02: нельзя молча остаться открытым — человек уходит, думая, что экран заперт
+                eprintln!("neri: the screen could not be locked: {e}");
+                self.toast_alert("не удалось запереть экран", "компоситор не умеет запирать сеанс. Экран остаётся открытым: не оставляйте компьютер без присмотра");
             }
         }
     }

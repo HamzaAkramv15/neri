@@ -112,10 +112,21 @@ impl SessionLockHandler for App {
     }
     fn finished(&mut self, _: &Connection, _: &QueueHandle<Self>, _: SessionLock) {
         self.sleep_locked();
+        // K-02: niri отказал (замок держит другая программа) или снял замок сам — это нельзя проглотить.
+        // Событие после нашей же разблокировки (замка уже нет) тревоги не даёт
+        let (had, held) = self.lock.as_ref().map_or((false, false), |l| (true, l.is_locked()));
         self.lock = None;
         self.drop_lock_surfs();
         self.st.locked = false;
         crate::lock::flag(false);
+        if had {
+            eprintln!("neri: the screen lock ended without an unlock (it was {})", if held { "held and then taken away" } else { "refused" });
+            if held {
+                self.toast_alert("замок экрана снят не вами", "компоситор закончил блокировку сам. Экран открыт: заприте его снова");
+            } else {
+                self.toast_alert("не удалось запереть экран", "другой экран блокировки уже держит сеанс. Закройте его и заприте экран снова");
+            }
+        }
     }
     fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, surface: SessionLockSurface, c: SessionLockSurfaceConfigure, _: u32) {
         if let Some(l) = self.lock_surfs.iter_mut().find(|l| l.s.wl_surface() == surface.wl_surface()) {

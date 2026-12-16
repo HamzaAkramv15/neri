@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Lock tells you when it fails:** if the screen cannot be locked (the compositor has no session lock, or another screen locker already holds the session) or the lock is taken away, Neri now says so with a card that do-not-disturb does not hide, instead of leaving the screen open without a word.
 - **Updates keep your apps:** an update no longer removes Files, Viewer, Player or Screenshot when the install record does not list them. What is installed counts; only `--no-files` (and the like) or the first-run setup removes an app.
 - New slider, colors → launcher opacity, for the app launcher, cheat sheet and power menu. The bar's drop-down opacity no longer changes them.
 - **Cheat sheet:** the shortcuts window is now called «cheat sheet».

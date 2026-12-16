@@ -1,6 +1,11 @@
 // Brazilian Portuguese. Keys are the English reference labels.
 #[rustfmt::skip]
 const PT_BR: &[(&str, &str)] = &[
+    ("could not lock the screen", "não foi possível bloquear a tela"),
+    ("the compositor cannot lock the session. The screen stays open: do not leave the computer unattended", "o compositor não consegue bloquear a sessão. A tela continua aberta: não deixe o computador sem vigilância"),
+    ("the screen lock was removed, not by you", "o bloqueio da tela foi removido, não por você"),
+    ("the compositor ended the lock itself. The screen is open: lock it again", "o compositor encerrou o bloqueio sozinho. A tela está aberta: bloqueie-a novamente"),
+    ("another screen locker already holds the session. Close it and lock the screen again", "outro bloqueador de tela já mantém a sessão. Feche-o e bloqueie a tela novamente"),
     ("gap from the screen edge", "distância da borda da tela"),
     ("component gallery", "galeria de componentes"),
     ("calmer in power saver", "mais calmo na economia de energia"),
