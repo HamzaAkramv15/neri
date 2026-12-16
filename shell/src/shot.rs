@@ -325,6 +325,9 @@ const TARGETS: &[&str] = &[
     "settings:updates-busy",
     "settings:updates-pick",
     "settings:updates-need",
+    "settings:updates-failed",
+    "settings:updates-never",
+    "settings:updates-stale",
     "welcome:hello",
     "welcome:hello-leave",
     "welcome:style",
@@ -986,7 +989,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if arg.starts_with("updates") {
                 // образец, а не то, что стоит на этой машине
                 st.stab = "updates";
-                st.upd = crate::update::Upd::mock(arg);
+                st.upd = crate::update::Upd::mock(if matches!(arg, "updates-failed" | "updates-never" | "updates-stale") { "updates" } else { arg });
                 // новая страница (updpage.rs): «updates» — всё свежее; «updates-software» — система, приложения, защита;
                 // остальные образцы — про выпуски самого Neri: «дополнительно» раскрыто и страница прокручена к нему
                 use neri_updates::model::{summarize, Group, Item, Kind, UpdState};
@@ -998,8 +1001,19 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 };
                 let summary = summarize(&items);
                 st.ups = crate::updpage::Ups { state: Some(UpdState { checked: neri_px::time::unix_now() - 600, summary, items, ..Default::default() }), ..Default::default() };
+                // the earlier targets left a scrolled page behind: these three show the top
+                if matches!(arg, "updates-failed" | "updates-never" | "updates-stale") {
+                    st.sscroll = (0, "updates");
+                }
                 if arg == "updates-software" {
                     st.ups.open = Some(Group::System);
+                } else if arg == "updates-failed" {
+                    // K-10: the check failed and nothing is known to wait: never «всё обновлено»
+                    st.ups.state = Some(UpdState { checked: neri_px::time::unix_now() - 2 * 86400, error: Some("no network: the update servers could not be reached".into()), ..Default::default() });
+                } else if arg == "updates-never" {
+                    st.ups.state = None;
+                } else if arg == "updates-stale" {
+                    st.ups.state = Some(UpdState { checked: neri_px::time::unix_now() - 9 * 86400, ..Default::default() });
                 } else if arg == "updates-prepared" || arg == "updates-scheduled" {
                     // UPD шаг 4: скачано и ждёт перезапуска / уже поставлено на перезапуск
                     let items = vec![it(Group::System, "kernel-core", "7.9.0", Kind::Normal), it(Group::System, "firefox", "151.0", Kind::Security)];

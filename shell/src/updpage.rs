@@ -157,6 +157,35 @@ mod tests {
         UpdState { summary: summarize(&items), items, ..Default::default() }
     }
 
+    #[test]
+    fn up_to_date_is_only_said_after_a_good_recent_check() {
+        let day = 24 * 3600;
+        let now = 100 * day;
+        // checking for the first time
+        assert_eq!(head(true, false, 0, None, 0, now), Head::Checking);
+        // a good, fresh check with nothing waiting
+        assert_eq!(head(false, true, 0, None, now - 60, now), Head::UpToDate);
+        // updates waiting beat everything: they were found by a check
+        assert_eq!(head(false, true, 4, None, now - 60, now), Head::Ready(4));
+        assert_eq!(head(false, true, 4, Some("offline".into()), now - 60, now), Head::Ready(4), "the last list is still true; the failure is on the line below");
+        // the check failed and nothing is known to wait: never "up to date"
+        assert_eq!(head(false, true, 0, Some("no network".into()), now - 60, now), Head::Failed("no network".into()));
+        assert_eq!(head(false, false, 0, Some("PackageKit is busy".into()), 0, now), Head::Failed("PackageKit is busy".into()));
+        // never checked (no state at all, or a state without a check time)
+        assert_eq!(head(false, false, 0, None, 0, now), Head::NeverChecked);
+        assert_eq!(head(false, true, 0, None, 0, now), Head::NeverChecked);
+        // the last good check is older than a week
+        assert_eq!(head(false, true, 0, None, now - 8 * day, now), Head::Stale(8 * day));
+        assert_eq!(head(false, true, 0, None, now - 7 * day, now), Head::UpToDate, "exactly a week is still fresh");
+        // a group is empty "as far as we know" only after a good, recent check
+        assert!(fresh(true, &None, now - 60, now));
+        assert!(!fresh(true, &Some("offline".into()), now - 60, now), "the check after it failed");
+        assert!(!fresh(false, &None, 0, now), "no check yet");
+        assert!(!fresh(true, &None, now - 8 * day, now), "older than a week");
+        // checking again while a state exists keeps the known headline
+        assert_eq!(head(true, true, 0, None, now - 60, now), Head::UpToDate);
+    }
+
     /// UPD шаг 7: не чаще раза в сутки, только когда есть новое или защита
     #[test]
     fn one_note_a_day_and_only_for_something_new() {
@@ -212,6 +241,49 @@ pub fn waiting(st: &State) -> usize {
     st.ups.state.as_ref().map(|s| s.summary.total).unwrap_or(0) + group_line(st, Group::Desktop).0
 }
 
+/// что стоит в заголовке страницы обновлений (K-10): «всё обновлено» — только после успешной недавней проверки
+#[derive(Debug, PartialEq)]
+pub enum Head {
+    Checking,
+    Ready(usize),
+    /// проверка не вышла, и ничего не ждёт по прошлой: причина
+    Failed(String),
+    NeverChecked,
+    /// последняя удачная проверка старше недели (секунд назад)
+    Stale(u64),
+    UpToDate,
+}
+
+/// неделя: старше — «всё обновлено» уже не утверждается
+const STALE_S: u64 = 7 * 24 * 3600;
+
+/// знаем ли мы по последней проверке, что в группе пусто: проверка была удачной (после неё нет ошибки) и не старше недели
+pub fn fresh(has_state: bool, err: &Option<String>, checked: u64, now: u64) -> bool {
+    has_state && err.is_none() && checked > 0 && now.saturating_sub(checked) <= STALE_S
+}
+
+/// заголовок по тому, что известно: идёт ли проверка, есть ли состояние, сколько ждёт, чем кончилась последняя проверка и когда была удачная.
+/// Ждущие обновления по прошлой проверке остаются правдой («готово N»); «всё обновлено» без удачной свежей проверки — нет
+pub fn head(checking: bool, has_state: bool, total: usize, err: Option<String>, checked: u64, now: u64) -> Head {
+    if checking && !has_state {
+        return Head::Checking;
+    }
+    if total > 0 {
+        return Head::Ready(total);
+    }
+    if let Some(e) = err {
+        return Head::Failed(e);
+    }
+    if !has_state || checked == 0 {
+        return Head::NeverChecked;
+    }
+    let age = now.saturating_sub(checked);
+    if age > STALE_S {
+        return Head::Stale(age);
+    }
+    Head::UpToDate
+}
+
 pub fn tab(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let u = &st.ups;
@@ -220,14 +292,19 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     // ── вверху: медуза, одна фраза и что за ней стоит ─────────────────────
     jelly(ui, b.x, b.y + 2, 4);
     let tx0 = b.x + 64;
-    let head = if u.checking && u.state.is_none() {
-        crate::i18n::tr("проверяю…").to_string()
-    } else if total == 0 {
-        crate::i18n::tr("всё обновлено").to_string()
-    } else {
-        crate::tf!("готово обновлений: {}", "{} updates are ready", "{} atualizações prontas", total)
+    let err = u.err.clone().or_else(|| u.state.as_ref().and_then(|s| s.error.clone()));
+    let (checked_at, now_s) = (u.state.as_ref().map_or(0, |s| s.checked), neri_px::time::unix_now());
+    let known = fresh(u.state.is_some(), &err, checked_at, now_s);
+    let h = head(u.checking, u.state.is_some(), total, err, checked_at, now_s);
+    let (head, head_col) = match &h {
+        Head::Checking => (crate::i18n::tr("проверяю…").to_string(), t.text_hi),
+        Head::Ready(n) => (crate::tf!("готово обновлений: {}", "{} updates are ready", "{} atualizações prontas", n), t.text_hi),
+        Head::Failed(_) => (crate::i18n::tr("не вышло проверить обновления").to_string(), t.warn),
+        Head::NeverChecked => (crate::i18n::tr("обновления ещё не проверялись").to_string(), t.text_hi),
+        Head::Stale(_) => (crate::i18n::tr("давно не проверялось").to_string(), t.warn),
+        Head::UpToDate => (crate::i18n::tr("всё обновлено").to_string(), t.text_hi),
     };
-    ui.cv.text_in(ui.f, font::px(24), R::new(tx0, b.y, b.w - 64, 30), &head, t.text_hi);
+    ui.cv.text_in(ui.f, font::px(24), R::new(tx0, b.y, b.w - 64, 30), &head, head_col);
     let mut parts: Vec<String> = vec![];
     if let Some(s) = &u.state {
         if s.summary.security > 0 {
@@ -240,7 +317,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
             parts.push(crate::tf!("проверено {}", "checked {}", "verificado {}", crate::updtab::ago(s.checked)));
         }
     }
-    let (sub, sc) = match u.err.clone().or_else(|| u.state.as_ref().and_then(|s| s.error.clone())) {
+    let (sub, sc) = match match &h { Head::Failed(e) => Some(e.clone()), _ => u.err.clone().or_else(|| u.state.as_ref().and_then(|s| s.error.clone())) } {
         Some(e) => (crate::tf!("не вышло проверить: {}", "check failed: {}", "falha na verificação: {}", e), t.warn),
         None => (parts.join("  ·  "), t.text_dim),
     };
@@ -305,7 +382,8 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         }
         ui.cv.icon(icon, r.x + 6, r.y + 8, 2, if n > 0 { t.red } else { t.text_faint });
         ui.text_in(PX, R::new(r.x + 30, r.y, 120, r.h), name, if n > 0 { t.text } else { t.text_dim });
-        let what = if n == 0 { crate::i18n::tr("свежее").to_string() } else { line };
+        // «свежее» — только когда есть удачная свежая проверка; иначе это неизвестно (K-10)
+        let what = if n == 0 { crate::i18n::tr(if known { "свежее" } else { "неизвестно" }).to_string() } else { line };
         let what = ui.f.elide(PX, &what, r.w - 210);
         ui.cv.text_in(ui.f, PX, R::new(r.x + 160, r.y, r.w - 210, r.h), &what, if n > 0 { t.text_dim } else { t.text_faint });
         if n > 0 {
