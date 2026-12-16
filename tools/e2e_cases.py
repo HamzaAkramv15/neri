@@ -945,6 +945,33 @@ def case_heal(e):
     os.remove(os.path.join(e.HOME, ".local/state/neri/shell-exits.log"))
 
 
+def case_wallfail(e):
+    print("wallpaper honesty (K-11): a file that is empty, fake or unreadable cannot become the wallpaper, and one that stops loading is replaced and reported")
+    from PIL import Image
+    pics = os.path.join(e.HOME, "Pictures")
+    os.makedirs(pics, exist_ok=True)
+    good, zero, fake = (os.path.join(pics, n) for n in ("good.png", "zero.png", "fake.png"))
+    Image.new("RGB", (640, 360), (40, 160, 90)).save(good)
+    open(zero, "w").close()
+    open(fake, "w").write("this is not a picture")
+    e.send("wallpaper " + good, 1.0)
+    e.check(str(e.cfg().get("wallpaper", "")).endswith("good.png"), f"a real picture is accepted ({e.cfg().get('wallpaper')})")
+    e.send("t:clearnotifs", 0.3)
+    e.send("wallpaper " + zero, 1.0)
+    e.check(str(e.cfg().get("wallpaper", "")).endswith("good.png"), f"an empty file is refused, the wallpaper stays ({e.cfg().get('wallpaper')})")
+    e.check(_notice_in_history(e, "обои не изменены", "wallpaper was not changed"), "and a card says so")
+    e.send("t:clearnotifs", 0.3)
+    e.send("wallpaper " + fake, 1.0)
+    e.check(str(e.cfg().get("wallpaper", "")).endswith("good.png"), "a text file named .png is refused too")
+    e.check(_notice_in_history(e, "обои не изменены", "wallpaper was not changed"), "and a card says so")
+    # a hand edit points the setting at a file that cannot be read: the desktop falls back and the person is told, once
+    e.send("t:clearnotifs", 0.3)
+    c = dict(e.cfg())
+    c["wallpaper"] = fake
+    json.dump(c, open(os.path.join(e.HOME, ".config/neri/shell.json"), "w"))
+    e.check(_notice_in_history(e, "обои не открылись", "wallpaper did not open"), "a chosen file that will not load is reported")
+
+
 def case_why(e):
     print("why: the launcher lists what is unusual now, or says all is as usual")
     e.send("t:close", 0.5)
@@ -1083,7 +1110,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which

@@ -1,6 +1,8 @@
 // Brazilian Portuguese. Keys are the English reference labels.
 #[rustfmt::skip]
 const PT_BR: &[(&str, &str)] = &[
+    ("the wallpaper was not changed", "o papel de parede não foi alterado"),
+    ("the wallpaper did not open: the default one is shown", "o papel de parede não abriu: o padrão é exibido"),
     ("not known", "desconhecido"),
     ("could not check for updates", "não foi possível verificar atualizações"),
     ("updates have not been checked yet", "as atualizações ainda não foram verificadas"),

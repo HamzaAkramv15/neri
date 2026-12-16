@@ -251,7 +251,13 @@ impl App {
                 }
             }
             Msg::Wall(n, img, accent) => self.wall_ready(n, img, accent),
-            Msg::WallsListed(gen, dir, files, more) => self.walls_listed(gen, dir, files, more),
+            Msg::WallFailed(path, why) => {
+                if self.st.wall_failed.as_deref() != Some(path.as_str()) {
+                    self.st.wall_failed = Some(path);
+                    self.toast_alert("обои не открылись: показаны обычные", &why);
+                }
+            }
+            Msg::WallsListed(gen, dir, files, more, skipped) => self.walls_listed(gen, dir, files, more, skipped),
             Msg::WallThumb(gen, i, img) => self.walls_thumb(gen, i, img),
             Msg::WallsAsked(folder, got, back) => self.walls_asked(folder, got, back),
             Msg::WallDir(got) => self.wall_dir_picked(got),

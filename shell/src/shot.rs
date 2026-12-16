@@ -165,6 +165,7 @@ const TARGETS: &[&str] = &[
     "walls",
     "wall-transition",
     "walls-accent",
+    "walls-skipped",
     "walls-1080",
     "menu:widget",
     "widget:clock",
@@ -1130,12 +1131,17 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.set.wall_kanji = false;
             (w, h)
         }
-        "walls" | "walls-accent" | "walls-1080" => {
+        "walls" | "walls-accent" | "walls-1080" | "walls-skipped" => {
             st.modal = Some(Modal::Walls);
             if kind == "walls-accent" || kind == "walls-1080" {
                 st.set.wall_accent = true;
             }
             crate::walls::mock(st);
+            // K-11: a folder of 620 pictures with 7 in formats the shell does not read: the header says what is not in the deck and why
+            if kind == "walls-skipped" {
+                st.walls.more = 120;
+                st.walls.skipped = 7;
+            }
             if kind == "walls-1080" {
                 (1920, 1080)
             } else {
@@ -1624,7 +1630,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "reply" => crate::reply::draw(&mut ui, st, w, h),
             "power" | "power-armed" => crate::power::draw(&mut ui, st, w, h),
             "displays" => crate::displaymode::draw(&mut ui, st, w, h),
-            "walls" | "walls-accent" | "walls-1080" => {
+            "walls" | "walls-accent" | "walls-1080" | "walls-skipped" => {
                 // показ на своих обоях: сначала слой обоев (передняя карта), потом колода поверх
                 if std::env::var_os("NERI_SHOT_WALLDIR").is_some() {
                     crate::wall::draw(&mut ui, st, w, h);

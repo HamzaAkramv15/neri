@@ -92,6 +92,8 @@ pub struct Walls {
     pub back: bool,
     /// сколько картинок не поместилось в MAX
     pub more: usize,
+    /// сколько файлов в форматах, которые шелл не читает (avif, heic, gif…): их нет в колоде, и это сказано в шапке
+    pub skipped: usize,
     /// есть neri-files: «папка…» и «другой файл…» спрашивают его окно выбора
     pub pick: bool,
     worker: Option<Worker>,
@@ -123,8 +125,11 @@ fn file_name(p: &Path) -> String {
 }
 
 /// картинки папки, которые шелл декодирует сам (без скрытых), по имени «естественно»; сколько
-/// отброшено сверх MAX
-fn list(dir: &Path, sort: &str) -> (Vec<PathBuf>, usize) {
+/// отброшено сверх MAX и сколько файлов в форматах, которые шелл не читает (K-11, W-3: раньше они молча не показывались)
+fn list(dir: &Path, sort: &str) -> (Vec<PathBuf>, usize, usize) {
+    let skipped = std::fs::read_dir(dir)
+        .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| !file_name(p).starts_with('.') && p.is_file() && p.extension().is_some_and(|e| crate::wall::OTHER_IMAGES.contains(&e.to_string_lossy().to_ascii_lowercase().as_str()))).count())
+        .unwrap_or(0);
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
         .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| !file_name(p).starts_with('.') && crate::wall::decodable(p) && p.is_file()).collect())
         .unwrap_or_default();
@@ -136,7 +141,7 @@ fn list(dir: &Path, sort: &str) -> (Vec<PathBuf>, usize) {
     }
     let more = v.len().saturating_sub(MAX);
     v.truncate(MAX);
-    (v, more)
+    (v, more, skipped)
 }
 
 /// клетки строк top.. (видимых) и по spare строк сверху и снизу
@@ -408,6 +413,18 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let sub = format!("{count}  ·  {}", neri_px::paths::pretty(&wl.dir));
     let sub = ui.f.elide(PX, &sub, 360);
     ui.cv.text_in(ui.f, PX, R::new(64, 44, 380, 18), &sub, t.text_dim);
+    // K-11 (W-3, W-6): what is not in the deck is said, with the reason: «+120» alone explained nothing
+    let mut notes: Vec<String> = vec![];
+    if wl.more > 0 {
+        notes.push(crate::tf!("+{} не поместились (первые {})", "+{} not shown (first {} only)", "+{} não exibidos (só as primeiras {})", wl.more, MAX));
+    }
+    if wl.skipped > 0 {
+        notes.push(crate::tf!("{} в формате, который не читается", "{} in a format that cannot be read", "{} em formato não lido", wl.skipped));
+    }
+    if !notes.is_empty() {
+        let line = ui.f.elide(PX, &notes.join("  ·  "), 640);
+        ui.cv.text_in(ui.f, PX, R::new(64, 61, 660, 14), &line, t.warn);
+    }
     // справа: кому, порядок, цвета, папка, файл, закрыть — одной плашкой
     let sort = if st.set.wall_sort == "new" { "новые первыми" } else { "по имени" };
     let chips = [("стол", "target_desktop", Target::Desktop), ("логин", "target_login", Target::Login), ("оба", "target_both", Target::Both)];
@@ -636,8 +653,8 @@ impl App {
         let (wd, cur, tx, sort) = (self.st.set.wall_dir.clone(), crate::wall::own(&self.st.set), self.tx.clone(), self.st.set.wall_sort.clone());
         let _ = std::thread::Builder::new().name("walls-list".into()).spawn(move || {
             let d = dir(&wd, cur.as_deref());
-            let (files, more) = list(&d, &sort);
-            let _ = tx.send(Msg::WallsListed(gen, d, files, more));
+            let (files, more, skipped) = list(&d, &sort);
+            let _ = tx.send(Msg::WallsListed(gen, d, files, more, skipped));
             // кеш миниатюр общий с neri-files: убрать старое (раз в сутки), уже после списка
             crate::icons::thumbs_tidy();
         });
@@ -645,7 +662,7 @@ impl App {
     }
 
     /// папка прочитана: клетки, текущие обои под клавиатурой и видны, нить миниатюр — с их строк
-    pub fn walls_listed(&mut self, gen: u64, dir: PathBuf, files: Vec<PathBuf>, more: usize) {
+    pub fn walls_listed(&mut self, gen: u64, dir: PathBuf, files: Vec<PathBuf>, more: usize, skipped: usize) {
         if gen != self.st.walls.gen || self.st.modal != Some(Modal::Walls) {
             return;
         }
@@ -657,7 +674,7 @@ impl App {
         let tx = self.tx.clone();
         spawn(tiles.clone(), q.clone(), move |i, img| tx.send(Msg::WallThumb(gen, i, img)).is_ok());
         let back = self.st.walls.back;
-        self.st.walls = Walls { gen, dir, tiles, cur, top, back, more, worker: Some(Worker(q)), opened: Some(std::time::Instant::now()), ..Default::default() };
+        self.st.walls = Walls { gen, dir, tiles, cur, top, back, more, skipped, worker: Some(Worker(q)), opened: Some(std::time::Instant::now()), ..Default::default() };
         self.dirty(&SKind::Modal);
     }
 
@@ -1006,7 +1023,7 @@ pub fn mock(st: &mut State) {
     // показ на своих обоях (offscreen, не снимок экрана): NERI_SHOT_WALLDIR — папка с картинками
     if let Some(d) = std::env::var_os("NERI_SHOT_WALLDIR") {
         let d = PathBuf::from(d);
-        let (files, _) = list(&d, "");
+        let (files, _, _) = list(&d, "");
         let tiles: Arc<[PathBuf]> = std::iter::once(PathBuf::from("/shot/wallpaper.png")).chain(files).collect();
         let cur = 4.min(tiles.len().saturating_sub(1));
         let mut thumbs = HashMap::new();
@@ -1083,7 +1100,12 @@ mod tests {
         std::fs::write(d.join(".hidden.png"), b"x").unwrap();
         std::fs::write(d.join("notes.txt"), b"x").unwrap();
         std::fs::write(d.join("broken.png"), b"not a png").unwrap();
-        let (v, more) = list(&d, "");
+        // formats the shell does not read: not in the deck, but counted (and said in the header), a hidden one and a text are not
+        std::fs::write(d.join("photo.avif"), b"x").unwrap();
+        std::fs::write(d.join("scan.TIFF"), b"x").unwrap();
+        std::fs::write(d.join(".hidden.heic"), b"x").unwrap();
+        let (v, more, skipped) = list(&d, "");
+        assert_eq!(skipped, 2, "the avif and the tiff (any case); not the hidden one, not the text");
         let names: Vec<String> = v.iter().map(|p| file_name(p)).collect();
         assert_eq!(names, ["A1.png", "b2.jpg", "b10.png", "broken.png"]);
         assert_eq!(more, 0);

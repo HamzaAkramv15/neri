@@ -29,6 +29,32 @@ pub fn decodable(p: &Path) -> bool {
     p.extension().is_some_and(|e| IMAGES.contains(&e.to_string_lossy().to_ascii_lowercase().as_str()))
 }
 
+/// форматы, которые шелл не читает, но по которым видно «это картинка»: их считает выбор обоев, чтобы сказать, сколько пропущено
+pub const OTHER_IMAGES: &[&str] = &["gif", "bmp", "tif", "tiff", "avif", "heic", "heif", "jxl", "svg", "ico"];
+
+/// K-11 (W-1): годится ли файл в обои. Проверка до того, как путь попадёт в настройки: пустой, подделанный (текст под именем .png),
+/// удалённый или в формате, который шелл не читает, не становятся обоями (раньше стол чернел без единого слова).
+/// Ответ — размер картинки или причина, как её сказать человеку
+pub fn probe(p: &Path) -> Result<(u32, u32), String> {
+    let shown = p.display();
+    let meta = std::fs::metadata(p).map_err(|e| crate::tf!("файл недоступен: {} ({})", "the file cannot be reached: {} ({})", "o arquivo não pode ser acessado: {} ({})", e, shown))?;
+    if !meta.is_file() {
+        return Err(crate::tf!("это не файл: {}", "this is not a file: {}", "isto não é um arquivo: {}", shown));
+    }
+    if meta.len() == 0 {
+        return Err(crate::tf!("файл пустой: {}", "the file is empty: {}", "o arquivo está vazio: {}", shown));
+    }
+    if !decodable(p) {
+        let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        return Err(crate::tf!("формат .{} не поддерживается (png, jpg, webp): {}", "the .{} format is not supported (png, jpg, webp): {}", "o formato .{} não é suportado (png, jpg, webp): {}", ext, shown));
+    }
+    image::ImageReader::open(p)
+        .and_then(|r| r.with_guessed_format())
+        .map_err(|e| e.to_string())
+        .and_then(|r| r.into_dimensions().map_err(|e| e.to_string()))
+        .map_err(|e| crate::tf!("не читается как картинка: {} ({})", "it cannot be read as a picture: {} ({})", "não pode ser lido como imagem: {} ({})", shown, e))
+}
+
 /// «как обложка»: наибольший кусок из середины картинки sw×sh с пропорциями tw×th — x, y, ширина, высота
 pub fn cover_rect(sw: u32, sh: u32, tw: u32, th: u32) -> (u32, u32, u32, u32) {
     let (cw, ch) = if sw as u64 * th as u64 > sh as u64 * tw as u64 { ((sh as u64 * tw as u64 / th as u64) as u32, sh) } else { (sw, (sw as u64 * th as u64 / tw as u64) as u32) };
@@ -598,8 +624,19 @@ impl App {
             "image" => Some(Job::new(&self.st.set, &self.st.t, w, h, crate::login::own_file(&self.st.set))),
             _ => None,
         };
+        let fallback = Job::new(&self.st.set, &self.st.t, w, h, None);
+        let failed_path = job.own.then(|| job.path.to_string_lossy().to_string());
         std::thread::spawn(move || {
-            let (img, accent) = prepare(&job);
+            let (mut img, mut accent) = prepare(&job);
+            // K-11 (W-1, W-10): the chosen file did not load (damaged, deleted, too big): the desktop shows the palette wallpaper, not a black
+            // screen, and the person is told which file and why (once per file)
+            if img.is_none() {
+                if let Some(path) = failed_path {
+                    let why = probe(Path::new(&path)).err().unwrap_or_else(|| crate::tf!("картинка не открылась", "the picture could not be opened", "a imagem não pôde ser aberta"));
+                    let _ = tx.send(Msg::WallFailed(path, why));
+                    (img, accent) = prepare(&fallback);
+                }
+            }
             // экрану входа — та же картинка (или своя: greetWall); PNG пишется уже после отправки
             // картинки шеллу
             let login = if lmode == "desktop" && crate::login::wanted(&key) { img.clone() } else { None };
@@ -703,6 +740,13 @@ impl App {
     pub fn set_wall(&mut self, p: &str) {
         let p = p.trim();
         let p = if p.is_empty() { String::new() } else { neri_px::paths::expand(p).to_string_lossy().to_string() };
+        // K-11 (W-1): a file that cannot be a wallpaper is not accepted and the desktop keeps what it had; the person is told why
+        if !p.is_empty() {
+            if let Err(why) = probe(Path::new(&p)) {
+                self.toast_alert("обои не изменены", &why);
+                return;
+            }
+        }
         self.st.set.wallpaper = p.clone();
         self.st.wall_field.set(&p);
         self.st.field_focus = None;
@@ -864,5 +908,29 @@ mod tests {
             let show = |s: &str| super::dominant(&small, s).map(|c| format!("#{c:06x}")).unwrap_or_else(|| "none".into());
             println!("{p}: tonal {} vibrant {} content {} muted {}", show("tonal"), show("vibrant"), show("content"), show("muted"));
         }
+    }
+}
+
+#[cfg(test)]
+mod probe_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_real_readable_picture_may_become_the_wallpaper() {
+        let d = neri_px::paths::private_tmp("wall-probe").unwrap();
+        image::RgbaImage::from_pixel(40, 30, image::Rgba([1, 2, 3, 255])).save(d.join("ok.png")).unwrap();
+        assert_eq!(probe(&d.join("ok.png")), Ok((40, 30)));
+        // the extension says png, the content is a text: it cannot be read
+        std::fs::write(d.join("fake.png"), "this is not a picture").unwrap();
+        assert!(probe(&d.join("fake.png")).is_err());
+        // zero bytes
+        std::fs::write(d.join("zero.jpg"), "").unwrap();
+        assert!(probe(&d.join("zero.jpg")).is_err());
+        // missing, a folder, a format the shell does not read
+        assert!(probe(&d.join("gone.png")).is_err());
+        assert!(probe(&d).is_err());
+        std::fs::write(d.join("pic.avif"), "x").unwrap();
+        assert!(probe(&d.join("pic.avif")).is_err());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Wallpaper: no more silent black desktop.** A file that is empty, not really a picture, missing or in a format Neri cannot read can no longer be set as the wallpaper (the desktop keeps what it had and a card says why); a chosen file that later stops loading is replaced by the default wallpaper with a card naming the file and the reason. The picker now says what is not in the deck: «+120 not shown (first 500 only)» and how many files are in formats Neri cannot read (avif, heic, gif…).
 - **Updates and rollbacks stop instead of failing silently:** if the copy of your settings (kept for going back to an older version), the install record, or the record of an install against a failed signature cannot be written, Neri now says so and does not go on, instead of carrying on without the safety net.
 - **«Move modules on the bar» ends when you close things:** closing everything (a shortcut, the lock, another panel) or switching the bar back to the default placement now also ends the arrange mode and removes its «done» panel; before it stayed on.
 - **A message is never lost behind the notch:** with the island switched on and the notch inside the bar (floating, pills, hug or panel), a new message used to remove the clock and show nothing. The notch row is now always drawn and the message shows in it.

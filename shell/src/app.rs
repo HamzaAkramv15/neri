@@ -223,8 +223,10 @@ pub enum Msg {
     Curtain(u64, HashMap<String, crate::gfx::Img>),
     /// обои готовы (wall.rs): номер задания, картинка, акцент из неё
     Wall(u64, Option<crate::gfx::Img>, Option<u32>),
+    /// the chosen wallpaper file did not load: path, why (the desktop shows the palette wallpaper instead)
+    WallFailed(String, String),
     /// папка выбора обоев прочитана (walls.rs): номер открытия, папка, картинки, сколько сверх MAX
-    WallsListed(u64, std::path::PathBuf, Vec<std::path::PathBuf>, usize),
+    WallsListed(u64, std::path::PathBuf, Vec<std::path::PathBuf>, usize, usize),
     /// миниатюра для выбора обоев (walls.rs): номер открытия, клетка, картинка
     WallThumb(u64, usize, Option<crate::gfx::Img>),
     /// ответ окна выбора neri-files из выбора обоев: папка ли, что выбрано, вернуться ли в настройки
@@ -279,6 +281,8 @@ pub struct State {
     pub disp: crate::displays::Disp,
     /// что шелл должен сказать человеку, когда появятся экраны (при запуске карточке негде встать): заголовок, текст, когда можно
     pub notices: Vec<(String, String, std::time::Instant)>,
+    /// the wallpaper file that was last reported as not loading (not told again)
+    pub wall_failed: Option<String>,
     pub bar_ed: crate::settings::BarEd,
     pub sel_widget: u32,
     /// id раскладки, применённой последней (подсказка в настройках виджетов)
@@ -624,6 +628,7 @@ impl State {
             prof: Default::default(),
             disp: Default::default(),
             notices: Vec::new(),
+            wall_failed: None,
             bar_ed: Default::default(),
             sel_widget: 0,
             layout_note: None,
