@@ -124,6 +124,8 @@ pub struct BatteryColors {
 pub const CARD_PAD: i32 = 8;
 pub const CARD_FEATHER: i32 = 16;
 pub const CARD_GAP: i32 = 30;
+/// the margin of the frame that stays at the chosen opacity when one plate covers the whole surface
+pub const CARD_FRAME: i32 = 6;
 
 /// groups rectangles that lie within `gap` of each other (directly or through others) into their bounding boxes
 pub fn cluster(rects: &[R], gap: i32) -> Vec<R> {
@@ -1287,8 +1289,16 @@ impl<'a> Canvas<'a> {
         let rects = self.collect.take().unwrap_or_default();
         let (ox, oy) = (self.ox, self.oy);
         (self.ox, self.oy) = (0, 0);
-        for r in cluster(&rects, CARD_GAP) {
-            self.fill_soft(R::new(r.x - CARD_PAD, r.y - CARD_PAD, r.w + 2 * CARD_PAD, r.h + 2 * CARD_PAD), c, CARD_FEATHER);
+        let blocks = cluster(&rects, CARD_GAP);
+        let area: i64 = blocks.iter().map(|r| (r.w as i64) * (r.h as i64)).sum();
+        if area * 2 > (self.w as i64) * (self.h as i64) {
+            // the content covers most of the surface (a settings page): blocks of arbitrary shape would look like a ragged window inside the
+            // window, so one even plate lies under all of it, a little inside the frame
+            self.fill_soft(R::new(CARD_FRAME, CARD_FRAME, self.w - 2 * CARD_FRAME, self.h - 2 * CARD_FRAME), c, CARD_FRAME);
+        } else {
+            for r in blocks {
+                self.fill_soft(R::new(r.x - CARD_PAD, r.y - CARD_PAD, r.w + 2 * CARD_PAD, r.h + 2 * CARD_PAD), c, CARD_FEATHER);
+            }
         }
         (self.ox, self.oy) = (ox, oy);
     }
