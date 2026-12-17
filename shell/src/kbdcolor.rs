@@ -111,6 +111,8 @@ fn static_colour(c: [u8; 3]) -> Value<'static> {
 enum Job {
     /// colour for the keyboard now (None: back to what the person had)
     Colour(Option<[u8; 3]>),
+    /// look at the screen now (the focus moved, the setting changed): do not wait for the timer
+    Poke,
 }
 
 /// what the sampler thread is told: whether to look at the screen, which one, and how often (the shell fills it in; the thread keeps its own time,
@@ -122,147 +124,14 @@ struct Params {
     battery: bool,
     /// the focused window's place on the screen and how much the rest counts (1: once, 0: not at all)
     focus: Option<(Region, f32)>,
+    /// how a colour is turned into what the keyboard shows (accurate, natural, vivid, cinematic, subtle)
+    profile: Profile,
 }
 
-static PARAMS: std::sync::Mutex<Params> = std::sync::Mutex::new(Params { screen: false, output: String::new(), battery: false, focus: None });
+static PARAMS: std::sync::Mutex<Params> = std::sync::Mutex::new(Params { screen: false, output: String::new(), battery: false, focus: None, profile: Profile::Natural });
 
-fn hsv(c: [u8; 3]) -> (f32, f32, f32) {
-    let (r, g, b) = (c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0);
-    let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
-    let d = mx - mn;
-    let h = if d == 0.0 {
-        0.0
-    } else if mx == r {
-        ((g - b) / d).rem_euclid(6.0)
-    } else if mx == g {
-        (b - r) / d + 2.0
-    } else {
-        (r - g) / d + 4.0
-    };
-    (h * 60.0, if mx == 0.0 { 0.0 } else { d / mx }, mx)
-}
-
-fn from_hsv(h: f32, s: f32, v: f32) -> [u8; 3] {
-    let c = v * s;
-    let x = c * (1.0 - ((h / 60.0).rem_euclid(2.0) - 1.0).abs());
-    let m = v - c;
-    let (r, g, b) = match (h.rem_euclid(360.0) / 60.0) as u32 {
-        0 => (c, x, 0.0),
-        1 => (x, c, 0.0),
-        2 => (0.0, c, x),
-        3 => (0.0, x, c),
-        4 => (x, 0.0, c),
-        _ => (c, 0.0, x),
-    };
-    [((r + m) * 255.0).round() as u8, ((g + m) * 255.0).round() as u8, ((b + m) * 255.0).round() as u8]
-}
-
-/// where the focused window lies on the screen, as fractions of it (x, y, width, height, each 0..1): the colours inside it count more (a tiling
-/// desktop shows several windows of different colours: the one you are working in leads, its neighbours still tint it)
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Region {
-    pub x: f32,
-    pub y: f32,
-    pub w: f32,
-    pub h: f32,
-}
-
-/// how much a pixel counts: inside the focused window `lead` times (a "window only" mode gives the outside 0), elsewhere once
-const LEAD: f32 = 3.0;
-
-/// the colour that stands for a picture (`rgb`: tightly packed red, green, blue bytes) and the hue it chose: the dominant HUE, weighted by how
-/// colourful the pixels are (and a little by how bright), made vivid enough for LEDs. `prev` is the hue chosen last time: it is kept unless a
-/// clearly stronger hue has taken over (a video's noise does not flicker the keyboard). A grey, black or white picture gives grey, black or
-/// white (never below a faint glow, so the keys can be found). The brightness of the glow does not follow the picture's overall brightness: a
-/// dark window with a green accent is a vivid green, not a dim one
-pub fn dominant_with(rgb: &[u8], width: usize, region: Option<(Region, f32)>, prev: Option<f32>) -> ([u8; 3], Option<f32>) {
-    const BUCKETS: usize = 24;
-    const WIDTH: f32 = 360.0 / BUCKETS as f32;
-    let n = rgb.len() / 3;
-    if n == 0 {
-        return ([24, 24, 24], None);
-    }
-    let mut weight = [0f32; BUCKETS];
-    let (mut sum_v, mut sum_m) = (0f32, 0f32);
-    let mut colourful = 0f32;
-    let mut px = Vec::with_capacity(n);
-    let height = (n / width.max(1)).max(1);
-    for (i, p) in rgb.as_chunks::<3>().0.iter().enumerate() {
-        // how much this pixel counts: where it lies against the focused window
-        let m = match region {
-            None => 1.0,
-            Some((r, outside)) => {
-                let (fx, fy) = ((i % width.max(1)) as f32 / width.max(1) as f32, (i / width.max(1)) as f32 / height as f32);
-                if fx >= r.x && fx < r.x + r.w && fy >= r.y && fy < r.y + r.h { LEAD } else { outside }
-            }
-        };
-        if m == 0.0 {
-            continue;
-        }
-        let (h, s, v) = hsv([p[0], p[1], p[2]]);
-        sum_v += v * m;
-        sum_m += m;
-        // a pixel votes for its hue by how colourful it is (squared: a vivid area beats a washed-out one) and how bright; greys and darks barely vote
-        let w = if s < 0.22 || v < 0.15 { 0.0 } else { s * s * (0.4 + 0.6 * v) * m };
-        colourful += w;
-        weight[((h / WIDTH) as usize).min(BUCKETS - 1)] += w;
-        px.push((h, s, v, w));
-    }
-    if sum_m == 0.0 {
-        return ([24, 24, 24], None);
-    }
-    let mean_v = sum_v / sum_m;
-    const FLOOR: f32 = 0.1;
-    if colourful / sum_m < 0.015 {
-        // grey, black or white: the brightness is the colour
-        let g = (mean_v.max(FLOOR) * 255.0).round() as u8;
-        return ([g, g, g], None);
-    }
-    // a bucket's strength counts its two neighbours too, so a hue on a bucket edge is not split
-    let strength = |i: usize| weight[i] + 0.6 * (weight[(i + 1) % BUCKETS] + weight[(i + BUCKETS - 1) % BUCKETS]);
-    let mut best = (0..BUCKETS).max_by(|a, b| strength(*a).total_cmp(&strength(*b))).unwrap_or(0);
-    if let Some(ph) = prev {
-        // stay with the last hue unless the new one is a third stronger
-        // the hue may sit on the edge between two buckets: the strongest of the bucket it falls in and its two neighbours is "its" bucket
-        let pb0 = ((ph / WIDTH) as usize).min(BUCKETS - 1);
-        let pb = [(pb0 + BUCKETS - 1) % BUCKETS, pb0, (pb0 + 1) % BUCKETS].into_iter().max_by(|a, b| strength(*a).total_cmp(&strength(*b))).unwrap_or(pb0);
-        if strength(best) < 1.33 * strength(pb) {
-            best = pb;
-        }
-    }
-    let centre = (best as f32 + 0.5) * WIDTH;
-    let near = |h: f32| {
-        let d = (h - centre).abs();
-        d.min(360.0 - d) <= WIDTH * 1.5
-    };
-    // the circular mean hue of the pixels in that hue band, their mean saturation and brightness
-    let (mut x, mut y, mut ws, mut wv, mut wsum) = (0f32, 0f32, 0f32, 0f32, 0f32);
-    for (h, s, v, w) in px.iter().filter(|p| p.3 > 0.0 && near(p.0)) {
-        x += w * h.to_radians().cos();
-        y += w * h.to_radians().sin();
-        ws += w * s;
-        wv += w * v;
-        wsum += w;
-    }
-    if wsum == 0.0 {
-        return ([24, 24, 24], None);
-    }
-    let hue = y.atan2(x).to_degrees().rem_euclid(360.0);
-    // LEDs wash out: more saturation than the picture has, and a brightness that is always strong (0.65 to 1) for a colour that is really there
-    let sat = (ws / wsum * 1.2 + 0.12).min(1.0);
-    let val = (0.65 + 0.35 * (wv / wsum)).clamp(0.65, 1.0);
-    // a colour that covers only a sliver of the screen (a logo on black) glows less than one that fills it
-    let val = val * (0.3 + 0.7 * (colourful / sum_m * 6.0).min(1.0));
-    // only a nearly black screen with a trace of colour dims the glow
-    let val = if mean_v < 0.06 { val * (0.45 + 0.55 * (mean_v / 0.06)) } else { val };
-    (from_hsv(hue, sat, val), Some(hue))
-}
-
-/// `dominant_with` without a past or a focused window
-#[cfg(test)]
-pub fn dominant(rgb: &[u8]) -> [u8; 3] {
-    dominant_with(rgb, rgb.len() / 3, None, None).0
-}
+pub use crate::kbdlab::Region;
+use crate::kbdlab::{self as lab, Lab, Profile};
 
 /// the pixels of a binary PPM (`P6`), as `rgb` for `dominant`
 fn ppm_pixels(data: &[u8]) -> Option<(usize, &[u8])> {
@@ -285,8 +154,8 @@ fn ppm_pixels(data: &[u8]) -> Option<(usize, &[u8])> {
     data.get(pos..pos + w * h * 3).map(|d| (w, d))
 }
 
-/// look at the screen once: a small copy of the output (5 % of its size: ~60 ms), reduced to one colour; `prev` is the hue chosen last time
-fn sample_screen(output: &str, region: Option<(Region, f32)>, prev: Option<f32>) -> Option<([u8; 3], Option<f32>)> {
+/// look at the screen once: a small copy of the output (5 % of its size; the cost is the compositor's copy, ~65 ms whatever the size), analysed
+fn sample_screen(output: &str, region: Option<(Region, f32)>, prev_hue: Option<f32>) -> Option<lab::Analysis> {
     let mut cmd = std::process::Command::new("grim");
     cmd.args(["-s", "0.05", "-t", "ppm"]);
     if !output.is_empty() {
@@ -294,11 +163,7 @@ fn sample_screen(output: &str, region: Option<(Region, f32)>, prev: Option<f32>)
     }
     let out = cmd.arg("-").stderr(std::process::Stdio::null()).output().ok().filter(|o| o.status.success())?;
     let (w, px) = ppm_pixels(&out.stdout)?;
-    Some(dominant_with(px, w, region, prev))
-}
-
-fn near_enough(a: [u8; 3], b: [u8; 3]) -> bool {
-    a.iter().zip(b).map(|(x, y)| (*x as i32 - y as i32).abs()).sum::<i32>() < 14
+    Some(lab::analyse(px, w, region, prev_hue))
 }
 
 /// where the Aura object lives (the child of /xyz/ljones/aura that has the interface): found once per connection
@@ -328,8 +193,11 @@ fn worker(rx: std::sync::mpsc::Receiver<Job>) {
         eprintln!("neri: the keyboard colour could not be set: asusd (the ASUS keyboard service) was not found on the system bus");
         return;
     };
-    // the colour the keyboard shows now (None: not ours yet): changes glide there in a few steps instead of jumping
-    let mut cur: Option<[u8; 3]> = None;
+    // what the keyboard shows now (None: not ours yet); the filtered target before the profile; the hue chosen last; how many looks in a row saw nothing change
+    let mut shown: Option<Lab> = None;
+    let mut smooth: Option<Lab> = None;
+    let mut hue: Option<f32> = None;
+    let mut quiet = 0u32;
     let keep_original = |c: &zbus::blocking::Connection, path: &str| {
         // keep what the person had, once: the first time only (a file left from before a crash counts)
         if !saved_path().exists() {
@@ -338,52 +206,56 @@ fn worker(rx: std::sync::mpsc::Receiver<Job>) {
             }
         }
     };
-    let glide = |c: &zbus::blocking::Connection, path: &str, cur: &mut Option<[u8; 3]>, to: [u8; 3]| {
-        let from = cur.unwrap_or(to);
-        let steps = if cur.is_some() && !near_enough(from, to) { 4 } else { 1 };
+    // a glide in OKLab (no muddy middle between two hues), as many steps as the size of the change deserves
+    let glide = |c: &zbus::blocking::Connection, path: &str, shown: &mut Option<Lab>, to: Lab| {
+        let from = shown.unwrap_or(to);
+        let (steps, pause) = if shown.is_some() { lab::glide_plan(from, to) } else { (1, 0) };
         for i in 1..=steps {
-            let t = i as f32 / steps as f32;
-            let mix = |k: usize| (from[k] as f32 + (to[k] as f32 - from[k] as f32) * t).round() as u8;
-            if let Err(e) = set(c, path, static_colour([mix(0), mix(1), mix(2)])) {
+            let rgb = lab::to_srgb(lab::mix(from, to, i as f32 / steps as f32));
+            if let Err(e) = set(c, path, static_colour(rgb)) {
                 eprintln!("neri: the keyboard colour was not set: {e}");
                 return;
             }
             if i < steps {
-                std::thread::sleep(std::time::Duration::from_millis(45));
+                std::thread::sleep(std::time::Duration::from_millis(pause));
             }
         }
-        *cur = Some(to);
+        *shown = Some(to);
     };
-    let mut hue: Option<f32> = None;
+    let mut poke = false;
     loop {
         let p = PARAMS.lock().map(|p| p.clone()).unwrap_or_default();
-        // while the screen is followed the thread wakes by itself: twice a second on the charger, every 1.5 s on battery
-        let wait = if p.screen { std::time::Duration::from_millis(if p.battery { 1500 } else { 500 }) } else { std::time::Duration::from_secs(3600) };
-        let job = match rx.recv_timeout(wait) {
-            Ok(j) => Some(j),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
-            Err(_) => return,
-        };
-        let Some(job) = job else {
-            if p.screen {
-                if let Some((col, h)) = sample_screen(&p.output, p.focus, hue) {
-                    hue = h;
-                    // the same colour again, or a hair's difference: nothing is sent (the daemon writes its settings at every change)
-                    if !cur.is_some_and(|c0| near_enough(c0, col)) {
-                        keep_original(&c, &path);
-                        glide(&c, &path, &mut cur, col);
-                    }
-                }
+        // while the screen is followed the thread wakes by itself: twice a second on the charger, every 1.5 s on battery; a screen that has not changed
+        // for a while is looked at less and less (up to three times as rarely), and a focus change brings it back at once
+        let base = if p.battery { 1500 } else { 500 };
+        let wait = if p.screen { std::time::Duration::from_millis(base * (1 + (quiet / 4).min(2)) as u64) } else { std::time::Duration::from_secs(3600) };
+        let mut job = if poke {
+            poke = false;
+            None
+        } else {
+            match rx.recv_timeout(wait) {
+                Ok(j) => Some(j),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
+                Err(_) => return,
             }
-            continue;
         };
+        // only the newest instruction counts: what piled up while a glide ran is read through, the last one acted on (a restore is never skipped)
+        while let Ok(next) = rx.try_recv() {
+            job = match (job, next) {
+                (_, Job::Poke) => Some(Job::Poke),
+                (_, n) => Some(n),
+            };
+        }
         match job {
-            Job::Colour(Some(col)) => {
+            Some(Job::Colour(Some(col))) => {
                 keep_original(&c, &path);
-                glide(&c, &path, &mut cur, col);
+                smooth = None;
+                glide(&c, &path, &mut shown, lab::from_srgb(col));
             }
-            Job::Colour(None) => {
-                cur = None;
+            Some(Job::Colour(None)) => {
+                shown = None;
+                smooth = None;
+                hue = None;
                 if let Some(v) = std::fs::read_to_string(saved_path()).ok().and_then(|l| decode(l.trim())) {
                     match set(&c, &path, v) {
                         Ok(()) => {
@@ -391,6 +263,28 @@ fn worker(rx: std::sync::mpsc::Receiver<Job>) {
                         }
                         Err(e) => eprintln!("neri: the keyboard colour you had before could not be put back: {e}"),
                     }
+                }
+            }
+            Some(Job::Poke) | None => {
+                if !p.screen {
+                    continue;
+                }
+                let Some(a) = sample_screen(&p.output, p.focus, hue) else { continue };
+                hue = a.hue;
+                let tgt = lab::target(&a);
+                // filter: a small change is taken in part (noise, a blinking cursor), a big one at once (a scene change)
+                let was = smooth;
+                let next = match was {
+                    Some(s) => lab::mix(s, tgt, lab::follow_gain(s, tgt)),
+                    None => tgt,
+                };
+                quiet = if was.is_some_and(|s| lab::delta_e(s, tgt) < 0.015) { quiet.saturating_add(1) } else { 0 };
+                smooth = Some(next);
+                let out = lab::treat(next, p.profile);
+                // a difference nobody can see is not sent (the daemon writes its settings at every change)
+                if shown.is_none_or(|s| lab::delta_e(s, out) >= 0.02) {
+                    keep_original(&c, &path);
+                    glide(&c, &path, &mut shown, out);
                 }
             }
         }
@@ -441,6 +335,8 @@ pub struct Ctx<'a> {
     pub battery: bool,
     /// the focused window's place on the screen (fractions), if it is on the screen now
     pub focus: Option<Region>,
+    /// `kbdAdaptProfile`: accurate, natural, vivid, cinematic or subtle
+    pub profile: &'a str,
 }
 
 /// what the shell remembers between calls: the colour last sent, so the same one is not sent again
@@ -459,12 +355,13 @@ impl State {
         let screen = c.on && c.mode != "program" && screen_ok() && !c.paused;
         // "window": only the focused window counts; "screen": all of it, the focused window three times as much
         let focus = c.focus.map(|r| (r, if c.mode == "window" { 0.0 } else { 1.0 }));
+        let profile = Profile::from_name(c.profile);
         if let Ok(mut p) = PARAMS.lock() {
-            if p.screen != screen || p.output != c.output || p.battery != c.battery || p.focus != focus {
-                *p = Params { screen, output: c.output.to_string(), battery: c.battery, focus };
-                // the thread may be asleep with the old pace: wake it
+            if p.screen != screen || p.output != c.output || p.battery != c.battery || p.focus != focus || p.profile != profile {
+                *p = Params { screen, output: c.output.to_string(), battery: c.battery, focus, profile };
+                // the thread may be asleep with the old pace (or long between looks): wake it, so a new window, screen or profile shows at once
                 if screen {
-                    let _ = sender().send(Job::Colour(Some(colour_hint(&self.last, c))));
+                    let _ = sender().send(Job::Poke);
                 }
             }
         }
@@ -486,9 +383,61 @@ impl State {
     }
 }
 
-/// the colour to show at the moment the screen mode starts (until the first look): the accent
-fn colour_hint(_last: &Option<Option<[u8; 3]>>, c: &Ctx) -> [u8; 3] {
-    [(c.accent >> 16) as u8, (c.accent >> 8) as u8, c.accent as u8]
+/// `neri-shell kbd-probe [FILE.ppm | --live [OUTPUT]]`: what the colour engine makes of one picture, as text: the palette with shares, the target,
+/// and what each profile would show. With a file it never touches the screen; `--live` takes ONE sample of the screen (the person asked for it by
+/// typing it), prints the numbers and keeps no image. Nothing is written to the keyboard
+pub fn probe(args: &[&str]) -> i32 {
+    let (data, label) = match args.first().copied() {
+        Some("--live") => {
+            let output = args.get(1).copied().unwrap_or("");
+            let mut cmd = std::process::Command::new("grim");
+            cmd.args(["-s", "0.05", "-t", "ppm"]);
+            if !output.is_empty() {
+                cmd.args(["-o", output]);
+            }
+            match cmd.arg("-").output() {
+                Ok(o) if o.status.success() => (o.stdout, "one sample of the screen".to_string()),
+                _ => {
+                    eprintln!("kbd-probe: grim could not capture the screen (is it installed? is this a Wayland session?)");
+                    return 1;
+                }
+            }
+        }
+        Some(f) if !f.starts_with('-') => match std::fs::read(f) {
+            Ok(d) => (d, f.to_string()),
+            Err(e) => {
+                eprintln!("kbd-probe: {f}: {e}");
+                return 1;
+            }
+        },
+        _ => {
+            eprintln!("usage: neri-shell kbd-probe FILE.ppm | --live [OUTPUT]   (a P6 PPM: grim -s 0.05 -t ppm FILE)");
+            return 2;
+        }
+    };
+    let Some((w, px)) = ppm_pixels(&data) else {
+        eprintln!("kbd-probe: not a binary PPM (P6, 8 bits)");
+        return 1;
+    };
+    let hex = |c: [u8; 3]| format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
+    let t0 = std::time::Instant::now();
+    let a = lab::analyse(px, w, None, None);
+    let took = t0.elapsed();
+    println!("{label}: {w}x{} pixels, analysed in {:.2} ms", px.len() / 3 / w.max(1), took.as_secs_f64() * 1000.0);
+    println!("coloured part of the picture: {:.0} %", a.coverage * 100.0);
+    println!("neutral tone: lightness {:.2} ({})", a.neutral.l, hex(lab::to_srgb(a.neutral)));
+    for (i, s) in a.palette.iter().enumerate() {
+        println!("colour {}: {}  hue {:.0}°  chroma {:.2}  lightness {:.2}  {:.0} % of the colour", i + 1, hex(lab::to_srgb(s.lab)), s.lab.hue(), s.lab.chroma(), s.lab.l, s.share * 100.0);
+    }
+    if a.palette.is_empty() {
+        println!("no colour worth naming: the picture is grey (the keyboard follows its lightness)");
+    }
+    let t = lab::target(&a);
+    println!("target: {}  (the dominant colour, mixed towards the neutral tone by how much of the picture is coloured)", hex(lab::to_srgb(t)));
+    for (n, p) in [("accurate", Profile::Accurate), ("natural", Profile::Natural), ("vivid", Profile::Vivid), ("cinematic", Profile::Cinematic), ("subtle", Profile::Subtle)] {
+        println!("  {n:<10} {}", hex(lab::to_srgb(lab::treat(t, p))));
+    }
+    0
 }
 
 #[cfg(test)]
@@ -534,86 +483,13 @@ mod tests {
     fn no_keyboard_means_nothing_is_sent() {
         // NERI_NO_KBD (set by the test runner's environment in the gate) or no asusd: update() must not panic or spawn work
         let mut s = State::default();
-        let c = |on| Ctx { on, mode: "screen", app_id: "kitty", accent: 0xa78bfa, output: "", paused: false, battery: false, focus: None };
+        let c = |on| Ctx { on, mode: "screen", app_id: "kitty", accent: 0xa78bfa, output: "", paused: false, battery: false, focus: None, profile: "natural" };
         s.update(&c(true));
         s.update(&c(false));
     }
 
     fn flat(rgb: [u8; 3], n: usize) -> Vec<u8> {
         rgb.iter().copied().cycle().take(n * 3).collect()
-    }
-
-    #[test]
-    fn a_green_screen_makes_green_a_red_one_red_a_black_one_dark() {
-        let g = dominant(&flat([20, 200, 40], 400));
-        assert!(g[1] > 150 && g[0] < 90 && g[2] < 90, "green: {g:?}");
-        let r = dominant(&flat([210, 30, 30], 400));
-        assert!(r[0] > 150 && r[1] < 90 && r[2] < 90, "red: {r:?}");
-        let k = dominant(&flat([0, 0, 0], 400));
-        assert!(k.iter().all(|c| *c <= 30), "black stays dark: {k:?}");
-        let w = dominant(&flat([250, 250, 250], 400));
-        assert!(w.iter().all(|c| *c > 200), "white stays bright: {w:?}");
-    }
-
-    #[test]
-    fn red_and_green_do_not_average_to_brown() {
-        let mut px = flat([200, 20, 20], 300);
-        px.extend(flat([20, 200, 20], 100));
-        let c = dominant(&px);
-        // the bigger area wins, and the result is a clear colour, not a muddy mix
-        assert!(c[0] > 150 && c[1] < 100, "red should win: {c:?}");
-        let low = *c.iter().min().unwrap_or(&0) as f32;
-        let high = *c.iter().max().unwrap_or(&1) as f32;
-        assert!(low < 0.5 * high, "muddy: {c:?}");
-    }
-
-    #[test]
-    fn a_dim_picture_gives_a_dimmer_keyboard_than_a_bright_one() {
-        let dim = dominant(&flat([10, 60, 10], 400));
-        let bright = dominant(&flat([40, 255, 40], 400));
-        assert!(dim[1] < bright[1], "{dim:?} vs {bright:?}");
-        assert!(dim[1] >= 60, "the glow keeps a floor so the keys can be found: {dim:?}");
-    }
-
-    #[test]
-    fn a_small_logo_on_black_does_not_light_the_keyboard_like_a_red_wall() {
-        let mut px = flat([0, 0, 0], 970);
-        px.extend(flat([255, 0, 0], 30));
-        let c = dominant(&px);
-        assert!(c.iter().all(|x| *x < 120), "mostly black stays dim: {c:?}");
-    }
-
-    #[test]
-    fn the_focused_window_leads_on_a_tiling_screen() {
-        // a 10x2 picture: the left half green, the right half red; the focused window is the left half
-        let mut px = vec![];
-        for _ in 0..2 {
-            for x in 0..10 {
-                px.extend(if x < 5 { [20u8, 200, 40] } else { [210, 30, 30] });
-            }
-        }
-        let left = Region { x: 0.0, y: 0.0, w: 0.5, h: 1.0 };
-        let right = Region { x: 0.5, y: 0.0, w: 0.5, h: 1.0 };
-        let lead = |r| dominant_with(&px, 10, Some((r, 1.0)), None).0;
-        let g = lead(left);
-        assert!(g[1] > g[0], "the focused green window leads: {g:?}");
-        let r = lead(right);
-        assert!(r[0] > r[1], "the focused red window leads: {r:?}");
-        // "window only": the neighbour does not count at all
-        let only = dominant_with(&px, 10, Some((left, 0.0)), None).0;
-        assert!(only[1] > 150 && only[0] < 90, "{only:?}");
-    }
-
-    #[test]
-    fn a_hue_is_kept_until_a_clearly_stronger_one_takes_over() {
-        // 55 % red, 45 % green: green was chosen last time, and the difference is not enough to switch
-        let mut px = flat([200, 20, 20], 55);
-        px.extend(flat([20, 200, 20], 45));
-        let (_, green_hue) = dominant_with(&flat([20, 200, 20], 100), 100, None, None);
-        let (c, _) = dominant_with(&px, 100, None, green_hue);
-        assert!(c[1] > c[0], "stays green: {c:?} (past hue {green_hue:?})");
-        let (c, _) = dominant_with(&px, 100, None, None);
-        assert!(c[0] > c[1], "without a past the bigger area wins: {c:?}");
     }
 
     #[test]

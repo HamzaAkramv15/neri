@@ -664,6 +664,10 @@ impl App {
                     s.kbd_light = cycle(&[("idle_battery", ""), ("idle", ""), ("keep", "")], &s.kbd_light).into();
                     self.settings_changed();
                 }
+                "kbd_adapt_profile" => {
+                    s.kbd_adapt_profile = cycle(&[("natural", ""), ("accurate", ""), ("vivid", ""), ("cinematic", ""), ("subtle", "")], &s.kbd_adapt_profile).into();
+                    self.settings_changed();
+                }
                 "kbd_adapt_mode" => {
                     s.kbd_adapt_mode = cycle(&[("screen", ""), ("window", ""), ("program", "")], &s.kbd_adapt_mode).into();
                     self.settings_changed();

@@ -572,6 +572,8 @@ pub fn run(args: &[String], me: &str) -> i32 {
             0
         }
         Some("version") => version(&y),
+        // the adaptive keyboard's diagnostics (kbdcolor.rs): what the colour engine sees in one picture; prints text only, saves nothing
+        Some("kbd-probe") => crate::kbdcolor::probe(&a[1..]),
         Some("msg") => {
             let cmd = a[1..].join(" ");
             if cmd.is_empty() {

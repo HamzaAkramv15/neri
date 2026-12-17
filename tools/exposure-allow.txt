@@ -89,3 +89,5 @@ bar.rs CARD allow height of the open dynamic notch's card (the pixel rhythm of o
 wall.rs MAX_WALL_MPIX allow a limit, a protocol or a measurement constant, not a look
 wall.rs MAX_WALL_SIDE allow a limit, a protocol or a measurement constant, not a look
 kbdcolor.rs LEAD allow a measurement constant for the hardware keyboard colour, not a look
+kbdlab.rs LEAD allow a measurement constant for the hardware keyboard colour, not a look
+kbdlab.rs BUCKETS allow a measurement constant for the hardware keyboard colour, not a look

@@ -335,6 +335,8 @@ pub struct Settings {
     pub kbd_adaptive: bool,
     /// what the adaptive keyboard follows: "screen" (the colours on the screen, the focused window leading), "window" (only the focused window) or "program" (the kind of program in front of you)
     pub kbd_adapt_mode: String,
+    /// how the colour is turned into keyboard light: "accurate", "natural" (default), "vivid", "cinematic" or "subtle"
+    pub kbd_adapt_profile: String,
     /// с какого дня начинается неделя в календаре: mon | sun | sat
     pub week_start: String,
     /// выходные в календаре: satsun — суббота и воскресенье, frisat — пятница и суббота (Египет, Ближний Восток)
@@ -1003,6 +1005,7 @@ impl Default for Settings {
             saver_calm: true,
             kbd_adaptive: false,
             kbd_adapt_mode: "screen".into(),
+            kbd_adapt_profile: "natural".into(),
             island: false,
             profile_battery: String::new(),
             profile_ac: String::new(),
@@ -1317,6 +1320,9 @@ impl Settings {
         self.kbd_idle_secs = self.kbd_idle_secs.clamp(5, 600);
         if !["screen", "window", "program"].contains(&self.kbd_adapt_mode.as_str()) {
             self.kbd_adapt_mode = "screen".into();
+        }
+        if !["accurate", "natural", "vivid", "cinematic", "subtle"].contains(&self.kbd_adapt_profile.as_str()) {
+            self.kbd_adapt_profile = "natural".into();
         }
         self.widget_radius = self.widget_radius.clamp(-1, 24);
         self.widget_border = self.widget_border.clamp(-1, 4);

@@ -86,6 +86,7 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "bar", label: "просвет между плашками", kw: "" },
     Entry { tab: "power", label: "подсветка клавиатуры", kw: "" },
     Entry { tab: "power", label: "гаснет через, с", kw: "" },
+    Entry { tab: "power", label: "стиль света", kw: "keyboard rgb colour color light style profile accurate natural vivid cinematic subtle" },
     Entry { tab: "power", label: "клавиатура следует", kw: "keyboard rgb colour color screen program adaptive" },
     Entry { tab: "bar", label: "раздельный", kw: "" },
     Entry { tab: "widgets", label: "прозрачность подложки", kw: "" },

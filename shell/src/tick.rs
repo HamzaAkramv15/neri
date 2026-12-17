@@ -223,6 +223,7 @@ impl App {
             paused,
             battery: self.st.sys.bat.is_some_and(|b| !b.charging && !b.plugged),
             focus: self.focus_region(&output),
+            profile: &self.st.set.kbd_adapt_profile,
         };
         self.kbd_color.update(&c);
     }

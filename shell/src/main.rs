@@ -103,6 +103,7 @@ mod widgetlib;
 mod layouts;
 mod widgetpanel;
 mod kbdcolor;
+mod kbdlab;
 mod kbdlight;
 mod testdrive;
 mod distro_logo;

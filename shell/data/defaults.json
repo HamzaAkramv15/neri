@@ -5,6 +5,7 @@
   "caffeineAuto": false,
   "kbdAdaptive": false,
   "kbdAdaptMode": "screen",
+  "kbdAdaptProfile": "natural",
   "saverCalm": true,
   "notifMuted": "",
   "island": false,

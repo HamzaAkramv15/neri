@@ -538,6 +538,17 @@ pub(crate) fn tab_power(ui: &mut Ui, st: &State, b: R) {
         if s.kbd_adaptive {
             let follows = if s.kbd_adapt_mode == "program" || !crate::kbdcolor::screen_ok() { "программе" } else if s.kbd_adapt_mode == "window" { "окну" } else { "экрану" };
             opt_btn(ui, R::new(lx, y, half, 26), "клавиатура следует", follows, Act::SCycle("kbd_adapt_mode"));
+            // how the colour becomes light: only for the screen modes (the fixed colours of "program" have no profile)
+            if s.kbd_adapt_mode != "program" {
+                let style = match s.kbd_adapt_profile.as_str() {
+                    "accurate" => "точный",
+                    "vivid" => "насыщенный",
+                    "cinematic" => "кино",
+                    "subtle" => "мягкий",
+                    _ => "естественный",
+                };
+                opt_btn(ui, R::new(rx, y, half, 26), "стиль света", style, Act::SCycle("kbd_adapt_profile"));
+            }
             y += 34;
         }
     }
