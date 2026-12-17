@@ -1639,6 +1639,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         let st = &*st;
         // как в render.rs: интерфейс зеркалится в языках с письмом справа налево
         ui.cv.mirror = neri_px::i18n::rtl() && !matches!(kind, "widget" | "wall" | "curtain" | "curtain-badge");
+        let card;
         {
             use crate::bar::PlateClass::{Glass, Panel, Window};
             let class = match kind {
@@ -1647,8 +1648,20 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 "settings" | "welcome" | "reply" | "displays" => Some(Glass),
                 _ => None,
             };
-            ui.cv.scrim = class.and_then(|c| crate::bar::scrim_for_class(st, &st.t, c));
+            card = class.and_then(|c| crate::bar::scrim_for_class(st, &st.t, c));
         }
+        // the readability guard: two passes (find the text, then draw one soft card behind each block of it), as render.rs does
+        for pass in 0..if card.is_some() { 2 } else { 1 } {
+            if let Some(c) = card {
+                if pass == 0 {
+                    ui.cv.collect = Some(vec![]);
+                } else {
+                    ui.cv.clear(if CLEAR.load(std::sync::atomic::Ordering::Relaxed) { C(0) } else if st.t.light { C::hex(0xc4bdb8) } else { C::hex(0x2a2626) });
+                    ui.cv.paint_cards(c);
+                    ui.zones.clear();
+                    let _ = Ui::take_tips();
+                }
+            }
         match kind {
             "bar" => {
                 // боковой — столбец уже обоев: под ним просто стол, без кандзи обоев
@@ -1712,6 +1725,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "icons" => icons_grid(&mut ui, st),
             "gallery" => crate::gallery::draw(&mut ui, st, arg, w, h),
             _ => {}
+        }
         }
     }
     save_png(&buf, pw, ph, path);

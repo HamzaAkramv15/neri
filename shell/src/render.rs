@@ -131,7 +131,20 @@ impl App {
             ui.cv.oy = if moves { rise - ((1.0 - k) * rise as f32).round() as i32 } else { rise };
             let (w, h) = (s.w, s.h - rise);
             // the readability guard (K-12): text on a see-through panel gets a backing, so the density behind it is what the guard promises
-            ui.cv.scrim = crate::bar::scrim_for_surface(st, &s.kind, &ui.t);
+            // two passes when the guard has something to do: the first finds the text, the second draws one soft card behind each block of it
+            let card = crate::bar::scrim_for_surface(st, &s.kind, &ui.t);
+            for pass in 0..if card.is_some() { 2 } else { 1 } {
+                if let Some(c) = card {
+                    if pass == 0 {
+                        ui.cv.collect = Some(vec![]);
+                    } else {
+                        ui.cv.clear(CLEAR);
+                        ui.cv.paint_cards(c);
+                        ui.zones.clear();
+                        ui.cv.blur.clear();
+                        let _ = Ui::take_tips();
+                    }
+                }
             match &s.kind {
                 SKind::Wall => crate::wall::draw(&mut ui, st, w, h),
                 SKind::Bar => crate::bar::draw(&mut ui, st, &s.output, w, h),
@@ -180,6 +193,7 @@ impl App {
                 SKind::DockEdge => {}
                 SKind::Curtain => crate::curtain::draw(&mut ui, st, &s.output, w, h),
                 SKind::CurtainBadge => crate::curtain::draw_badge(&mut ui, w, h),
+            }
             }
             // развёртка — только панели: не обои, не оверлей скриншота, не шторка; виджеты кладут её сами на подложку (widgets::panel_box), чтобы строки не резали цифры
             if st.set.scanlines && !matches!(s.kind, SKind::Dim | SKind::Catcher | SKind::Wall | SKind::EditGrid | SKind::Curtain | SKind::CurtainBadge | SKind::DockEdge | SKind::Dock | SKind::Title(_) | SKind::Grip(_) | SKind::Widget(_)) {

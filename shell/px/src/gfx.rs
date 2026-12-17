@@ -119,6 +119,33 @@ pub struct BatteryColors {
     pub empty: C,
 }
 
+/// the soft card behind a block of text: how far it reaches past the letters (solid), how far it then fades, and how close two texts
+/// must be to share one card
+pub const CARD_PAD: i32 = 8;
+pub const CARD_FEATHER: i32 = 16;
+pub const CARD_GAP: i32 = 30;
+
+/// groups rectangles that lie within `gap` of each other (directly or through others) into their bounding boxes
+pub fn cluster(rects: &[R], gap: i32) -> Vec<R> {
+    let mut out: Vec<R> = vec![];
+    for r in rects {
+        let mut cur = *r;
+        // merge with every block it touches, repeatedly (a new bigger block may touch another)
+        loop {
+            let hit = out.iter().position(|b| {
+                cur.x < b.x + b.w + gap && b.x < cur.x + cur.w + gap && cur.y < b.y + b.h + gap && b.y < cur.y + cur.h + gap
+            });
+            let Some(i) = hit else { break };
+            let b = out.swap_remove(i);
+            let (x0, y0) = (cur.x.min(b.x), cur.y.min(b.y));
+            let (x1, y1) = ((cur.x + cur.w).max(b.x + b.w), (cur.y + cur.h).max(b.y + b.h));
+            cur = R::new(x0, y0, x1 - x0, y1 - y0);
+        }
+        out.push(cur);
+    }
+    out
+}
+
 pub struct Canvas<'a> {
     pub buf: &'a mut [u32],
     /// ширина и высота раскладки: всё, что зовёт приложение, считается в них
@@ -145,9 +172,8 @@ pub struct Canvas<'a> {
     /// тень у букв (виджеты прямо на обоях): каждая буква сначала этим цветом на «пиксель
     /// шрифта» ниже и правее
     pub text_shade: Option<C>,
-    /// the readability guard's backing: every text run gets a rectangle of this colour behind it (theme.rs `scrim_for`: on a see-through panel it
-    /// makes the density behind the text what the guard promises, while the panel itself keeps the opacity the person chose)
-    pub scrim: Option<C>,
+    /// the readability guard's first pass: where the text of the surface lies (absolute rectangles); `paint_cards` turns them into soft cards
+    pub collect: Option<Vec<R>>,
     /// углы, тени, значки (style.rs)
     pub style: Style,
     /// зеркало слева направо (языки с письмом справа налево): раскладка считается как обычно, а на буфер ложится отражённой по ширине;
@@ -307,7 +333,7 @@ fn hash(x: i32, y: i32) -> u32 {
 
 impl<'a> Canvas<'a> {
     pub fn new(buf: &'a mut [u32], w: i32, h: i32) -> Canvas<'a> {
-        Canvas { buf, w, h, s: 1.0, pw: w, ph: h, ox: 0, oy: 0, clip: R::new(0, 0, w, h), clips: vec![], opacity: 1.0, blur: vec![], reach: 0, shade: C(SHADE.load(std::sync::atomic::Ordering::Relaxed)), text_shade: None, scrim: None, style: crate::style::current(), mirror: false }
+        Canvas { buf, w, h, s: 1.0, pw: w, ph: h, ox: 0, oy: 0, clip: R::new(0, 0, w, h), clips: vec![], opacity: 1.0, blur: vec![], reach: 0, shade: C(SHADE.load(std::sync::atomic::Ordering::Relaxed)), text_shade: None, collect: None, style: crate::style::current(), mirror: false }
     }
 
     /// холст на буфере в физических пикселях: приложение по-прежнему раскладывает в w×h, а
@@ -1237,6 +1263,36 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// a fill whose edge fades out over `feather` pixels (rings of falling alpha around a solid core): no visible box edge
+    pub fn fill_soft(&mut self, r: R, c: C, feather: i32) {
+        let a = c.a() as f32;
+        for k in 0..feather {
+            // ring k lies (feather - k) pixels outside the core; the alpha rises smoothly from the outer edge to the core
+            let (o, i) = (feather - k, feather - k - 1);
+            let t = (k as f32 + 1.0) / (feather as f32 + 1.0);
+            let ring = C((c.0 & 0x00ff_ffff) | (((a * t * t * (3.0 - 2.0 * t)) as u32) << 24));
+            let (ox, oy, ow, oh) = (r.x - o, r.y - o, r.w + 2 * o, r.h + 2 * o);
+            let (ix, iy, iw, ih) = (r.x - i, r.y - i, r.w + 2 * i, r.h + 2 * i);
+            self.fill(R::new(ox, oy, ow, iy - oy), ring);
+            self.fill(R::new(ox, iy + ih, ow, oy + oh - (iy + ih)), ring);
+            self.fill(R::new(ox, iy, ix - ox, ih), ring);
+            self.fill(R::new(ix + iw, iy, ox + ow - (ix + iw), ih), ring);
+        }
+        self.fill(r, c);
+    }
+
+    /// the readability guard's second pass: the text found by the first pass (`collect`) is grouped into blocks (texts closer than `CARD_GAP`
+    /// belong together) and each block gets one soft card of colour `c` behind it. The panel keeps the opacity chosen; the content sits on a card
+    pub fn paint_cards(&mut self, c: C) {
+        let rects = self.collect.take().unwrap_or_default();
+        let (ox, oy) = (self.ox, self.oy);
+        (self.ox, self.oy) = (0, 0);
+        for r in cluster(&rects, CARD_GAP) {
+            self.fill_soft(R::new(r.x - CARD_PAD, r.y - CARD_PAD, r.w + 2 * CARD_PAD, r.h + 2 * CARD_PAD), c, CARD_FEATHER);
+        }
+        (self.ox, self.oy) = (ox, oy);
+    }
+
     // ── текст ───────────────────────────────────────────────────────────────
     /// строка от левого края; y — верх строки высотой face.line(). Возвращает ширину.
     pub fn text(&mut self, fonts: &mut Fonts, face: Face, x: i32, y: i32, s: &str, c: C) -> i32 {
@@ -1245,11 +1301,14 @@ impl<'a> Canvas<'a> {
             let w = fonts.width(face, s);
             return self.unmirrored(x, w, |cv, px| cv.text(fonts, face, px - cv.ox, y, s, c));
         }
-        if let Some(sc) = self.scrim {
-            // drawn also with `NO_TEXT`: it belongs to the surface, and the readability lab must see it as part of what lies behind the text
+        if self.collect.is_some() {
+            // the readability guard's first pass: remember where this text lies (also with `NO_TEXT`, which the readability lab uses)
             let (w, h) = (fonts.width(face, s), fonts.line(face));
+            let r = R::new(x + self.ox, y + self.oy, w, h);
             if w > 0 {
-                self.fill(R::new(x - 3, y - 1, w + 6, h + 2), sc);
+                if let Some(v) = self.collect.as_mut() {
+                    v.push(r);
+                }
             }
         }
         if let Some(sh) = self.text_shade {
