@@ -847,7 +847,11 @@ mod tests {
     fn live_wallpaper() {
         let Ok(path) = std::env::var("NERI_TEST_WALL") else { return };
         for p in path.split(':') {
-            let src = image::open(p).expect("image").to_rgba8();
+            let Ok(src) = image::open(p) else {
+                println!("{p}: unreadable");
+                continue;
+            };
+            let src = src.to_rgba8();
             let small = image::imageops::thumbnail(&src, 64, 64);
             let show = |s: &str| super::dominant(&small, s).map(|c| format!("#{c:06x}")).unwrap_or_else(|| "none".into());
             println!("{p}: tonal {} vibrant {} content {} muted {}", show("tonal"), show("vibrant"), show("content"), show("muted"));

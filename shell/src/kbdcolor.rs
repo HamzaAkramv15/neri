@@ -362,6 +362,9 @@ fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
     let mut seen = POKES.load(Ordering::Relaxed);
     // how many times longer than the update speed the next look waits: a frame that carried next to nothing (a clock ticking) doubles it, up to 4
     let mut stretch = 1u64;
+    // a second look a moment after a forced one (a new focus, a new workspace): niri scrolls and fades for a few hundred ms, and the first look may
+    // have caught the screen half way
+    let mut settle: Option<std::time::Instant> = None;
     loop {
         let p = PARAMS.lock().map(|p| p.clone()).unwrap_or_default();
         if !p.screen {
@@ -376,7 +379,7 @@ fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
             continue;
         }
         // not more often than the update speed says; a poke cuts the wait short
-        let due = last_look + std::time::Duration::from_millis(p.interval_ms * stretch);
+        let due = settle.unwrap_or(last_look + std::time::Duration::from_millis(p.interval_ms * stretch));
         let now = std::time::Instant::now();
         let mut forced = POKES.load(Ordering::Relaxed) != seen;
         if !forced && now < due {
@@ -388,6 +391,12 @@ fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
         }
         while wake.try_recv().is_ok() {
             forced = true;
+        }
+        // the settle look is due: a look at once, whatever the damage says
+        let settling = settle.is_some_and(|t| std::time::Instant::now() >= t);
+        if settling {
+            forced = true;
+            settle = None;
         }
         let p = PARAMS.lock().map(|p| p.clone()).unwrap_or_default();
         if !p.screen {
@@ -434,6 +443,9 @@ fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
             grim_look(&p.output).map(|(w, px)| (w, px, 1.0))
         };
         last_look = std::time::Instant::now();
+        if forced && !settling {
+            settle = Some(last_look + std::time::Duration::from_millis(350));
+        }
         let Some((cols, rgb, damage)) = frame else {
             std::thread::sleep(std::time::Duration::from_secs(2));
             continue;
@@ -542,6 +554,8 @@ pub struct Ctx<'a> {
 #[derive(Default)]
 pub struct State {
     last: Option<Option<[u8; 3]>>,
+    /// the focused program last time: a different one is a new thing to look at even when nothing else about the request changed
+    app: String,
 }
 
 impl State {
@@ -565,8 +579,11 @@ impl State {
             }
             differs
         });
-        // a new window, screen or look shows at once: the sampler is woken
-        if changed.unwrap_or(false) && screen {
+        // a new window, screen or look shows at once: the sampler is woken; so is a change of the focused program on its own (two windows of the same
+        // size lie where each other did, and the request would look unchanged)
+        let new_app = self.app != c.app_id;
+        self.app = c.app_id.to_string();
+        if (changed.unwrap_or(false) || new_app) && screen {
             poke();
         }
         if c.on && c.mode != "program" && screen_ok() {

@@ -108,9 +108,6 @@ pub struct Region {
     pub h: f32,
 }
 
-/// how much a pixel inside the focused window counts (outside: 1, or 0 in the "window only" mode)
-const LEAD: f32 = 3.0;
-
 /// one colour of the picture and how much of the coloured part of it is this colour (0..1)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Swatch {
@@ -131,6 +128,9 @@ pub struct Analysis {
     pub hue: Option<f32>,
     /// the mean lightness of the whole picture (the focused window weighted): the brightness of the scene
     pub scene_l: f32,
+    /// the colour cast of the whole picture: the mean of its pixels' a and b (OKLab), the near-black left out. A moonlit forest in grey-blues has a
+    /// small chroma in every pixel and no "coloured area", yet a clear cast: this is what the keyboard shows for it
+    pub cast: (f32, f32),
 }
 
 const BUCKETS: usize = 24;
@@ -157,6 +157,7 @@ pub fn analyse_n(rgb: &[u8], width: usize, region: Option<(Region, f32)>, prev_h
     let mut vote = [0f32; BUCKETS];
     let mut sums = [[0f32; 3]; BUCKETS];
     let (mut total, mut coloured, mut neutral_l, mut neutral_m, mut scene_l) = (0f32, 0f32, 0f32, 0f32, 0f32);
+    let (mut cast_a, mut cast_b, mut cast_m) = (0f32, 0f32, 0f32);
     // pass 1: every pixel's colour, its vote, and whether it lies inside the focused window
     let mut pixels: Vec<(Lab, f32, bool)> = Vec::with_capacity(n);
     for (i, p) in rgb.as_chunks::<3>().0.iter().enumerate() {
@@ -174,25 +175,34 @@ pub fn analyse_n(rgb: &[u8], width: usize, region: Option<(Region, f32)>, prev_h
         let w_dark = 0.6 * smoothstep(0.03, 0.10, tint) * smoothstep(0.06, 0.14, lab.l) * (1.0 - smoothstep(0.30, 0.50, lab.l));
         pixels.push((lab, w_abs.max(w_dark), inside));
     }
-    // the focused window leads in proportion to how much colour IT has: a colourful window counts three times as much as its neighbours, a
-    // grey one (a terminal's text on a dark pane) not at all, so the wallpaper and the windows around it are not drowned by it
-    let lead = match region {
+    // the focused window decides when it has colour of its own: then the rest of the screen counts for next to nothing (the keyboard follows the
+    // window you are in, not the bright picture beside it). When the window is colourless (a terminal's text on a dark pane) the whole screen
+    // counts as it is, so the wallpaper and the windows around it are not drowned by it. In the "window only" mode the rest is dropped outright
+    let outside_w = match region {
         Some((_, outside)) if outside > 0.0 => {
             let (cov, cnt) = pixels.iter().filter(|p| p.2).fold((0f32, 0f32), |(c, n), p| (c + p.1, n + 1.0));
-            1.0 + (LEAD - 1.0) * smoothstep(0.03, 0.20, if cnt > 0.0 { cov / cnt } else { 0.0 })
+            let own = if cnt > 0.0 { cov / cnt } else { 0.0 };
+            1.0 - 0.95 * smoothstep(0.01, 0.04, own)
         }
-        _ => LEAD,
+        Some((_, outside)) => outside,
+        None => 1.0,
     };
     // pass 2: the votes, weighted
     for (lab, w, inside) in pixels {
         let m = match region {
             None => 1.0,
-            Some((_, outside)) => if inside { lead } else { outside },
+            Some(_) => if inside { 1.0 } else { outside_w },
         };
         if m == 0.0 {
             continue;
         }
         let w = w * m;
+        // the cast: every pixel that is not near-black counts, by its place in the picture
+        if lab.l > 0.08 {
+            cast_a += lab.a * m;
+            cast_b += lab.b * m;
+            cast_m += m;
+        }
         scene_l += lab.l * m;
         total += m;
         coloured += w;
@@ -209,7 +219,7 @@ pub fn analyse_n(rgb: &[u8], width: usize, region: Option<(Region, f32)>, prev_h
     if total == 0.0 {
         return Analysis { neutral: Lab { l: 0.1, a: 0.0, b: 0.0 }, ..Default::default() };
     }
-    let mut out = Analysis { coverage: coloured / total, neutral: Lab { l: if neutral_m > 0.0 { neutral_l / neutral_m } else { 0.1 }, a: 0.0, b: 0.0 }, scene_l: scene_l / total, ..Default::default() };
+    let mut out = Analysis { coverage: coloured / total, neutral: Lab { l: if neutral_m > 0.0 { neutral_l / neutral_m } else { 0.1 }, a: 0.0, b: 0.0 }, scene_l: scene_l / total, cast: if cast_m > 0.0 { (cast_a / cast_m, cast_b / cast_m) } else { (0.0, 0.0) }, ..Default::default() };
     if out.coverage < 0.004 {
         return out;
     }
@@ -268,14 +278,19 @@ pub fn analyse_n(rgb: &[u8], width: usize, region: Option<(Region, f32)>, prev_h
 /// little of the picture (a small logo on black gives almost black, a colourful chart on a white page gives a white with a hint of it, a green
 /// landscape gives green, a grey screen gives grey)
 pub fn target(a: &Analysis) -> Lab {
-    let Some(first) = a.palette.first() else { return a.neutral };
+    // the neutral tone carries the picture's colour cast (a grey-blue forest is a blue-grey, not a grey): the cast is small in every pixel, so it is
+    // shown stronger, up to a clear but soft colour; a really neutral picture has no cast to show
+    let cc = a.cast.0.hypot(a.cast.1);
+    let tint = if cc > 0.006 { (2.2 * smoothstep(0.006, 0.02, cc)).min(0.12 / cc.max(1e-6)) } else { 0.0 };
+    let neutral = Lab { a: a.cast.0 * tint, b: a.cast.1 * tint, ..a.neutral };
+    let Some(first) = a.palette.first() else { return neutral };
     // colour takes over from the neutral tone as coverage grows: next to nothing under 4 %, all of it from 40 % (a chart on a white page gives a
     // hint, a landscape or a yellow page gives the colour itself)
     let k = smoothstep(0.04, 0.40, a.coverage);
     // the colour's own lightness, drawn a little towards the brightness of the whole scene (a vivid accent on a dark window glows less than the same
     // colour filling the screen: the keyboard follows the atmosphere, not only the accent)
     let colour = Lab { l: 0.7 * first.lab.l + 0.3 * a.scene_l, ..first.lab };
-    mix(a.neutral, colour, k)
+    mix(neutral, colour, k)
 }
 
 /// the accent colour a wallpaper suggests for the desktop (`rgb`: a small copy of it, packed red, green, blue; `scheme`: tonal, vibrant, content,
@@ -318,12 +333,14 @@ pub fn wallpaper_accent_with(rgb: &[u8], width: usize, scheme: &str, t: AccentTu
         return None;
     }
     let (l, c, h) = (best.lab.l, best.lab.chroma(), best.lab.hue());
+    // an accent must read as a colour on a dark panel: a muted picture (tinted greys) still gives a clear hue, not a grey-blue. The floors follow
+    // the old picker's saturation floors (0.3 for the picture's own look, 0.5 for the tonal one)
     let (l, c) = match scheme {
-        "vibrant" => (l.clamp(0.74, 0.86), (c * 1.5).clamp(0.16, 0.30)),
-        "content" => (l.clamp(0.55, 0.90), c.clamp(0.04, 0.22)),
-        "muted" => (l.clamp(0.70, 0.82), (c * 0.7).clamp(0.04, 0.075)),
+        "vibrant" => (l.clamp(0.74, 0.86), (c * 1.5).clamp(0.17, 0.30)),
+        "content" => (l.clamp(0.58, 0.90), (c * 1.15).clamp(0.09, 0.22)),
+        "muted" => (l.clamp(0.70, 0.82), (c * 0.7).clamp(0.05, 0.08)),
         "mono" => (l.clamp(0.72, 0.86), 0.01),
-        _ => (l.clamp(0.70, 0.86), (c * 1.1).clamp(0.09, 0.16)),
+        _ => (l.clamp(0.70, 0.86), (c * 1.2).clamp(0.12, 0.19)),
     };
     Some(to_srgb(Lab::lch(l, c, h)))
 }
@@ -677,6 +694,37 @@ mod tests {
         }
         let c = colour_of_picture(&px2, 20, Some((left, 1.0)), None, Profile::Accurate).0;
         assert!((hue_of(c) - hue_of([220, 40, 40])).abs() < 15.0, "the red focused window leads: {c:?}");
+    }
+
+    #[test]
+    fn a_picture_in_tinted_greys_gives_that_tint_not_a_grey_keyboard() {
+        // a moonlit forest: every pixel a dark grey-blue, no coloured area at all
+        let mut px = vec![];
+        for i in 0..400 {
+            let v = 40 + (i % 5) as u8 * 6;
+            px.extend([v, v + 5, v + 18]);
+        }
+        let c = colour_of_picture(&px, 20, None, None, Profile::Natural).0;
+        assert!((hue_of(c) - hue_of([40, 45, 58])).abs() < 25.0, "blue-ish: {c:?}");
+        assert!(chroma_of(c) > 0.04, "a visible tint, not a grey: {c:?}");
+        // while a truly neutral picture still gives a neutral keyboard
+        let g: Vec<u8> = (0..400).flat_map(|i| { let v = 40 + (i % 5) as u8 * 6; [v, v, v] }).collect();
+        assert!(chroma_of(colour_of_picture(&g, 20, None, None, Profile::Natural).0) < 0.02);
+    }
+
+    #[test]
+    fn the_focused_window_decides_when_it_has_colour_and_defers_when_it_has_none() {
+        let left = Region { x: 0.0, y: 0.0, w: 0.5, h: 1.0 };
+        // left: a dark file manager with a purple accent in ~8 % of it; right: a big bright green picture
+        let mut px = vec![];
+        for y in 0..10 {
+            for x in 0..20 {
+                px.extend(if x >= 10 { [40u8, 190, 80] } else if (x + y * 3) % 12 == 0 { [140, 90, 220] } else { [24, 22, 30] });
+            }
+        }
+        let c = colour_of_picture(&px, 20, Some((left, 1.0)), None, Profile::Accurate).0;
+        assert!(hue_of(c) > 250.0 && hue_of(c) < 330.0 || chroma_of(c) < 0.05, "the focused window's own colour (or its dim neutral), not the green picture beside it: {c:?}");
+        assert!(!((hue_of(c) - hue_of([40, 190, 80])).abs() < 30.0 && chroma_of(c) > 0.1), "the neighbour's green must not take over: {c:?}");
     }
 
     /// how long the analysis of a 96 x 54 picture takes (run by hand: prints it)
