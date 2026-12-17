@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Adaptive keyboard colour (ASUS RGB keyboards):** settings → devices → power → «keyboard colour by program» (off by default). On, the keyboard takes the colour of the kind of program you are in: terminal green, browser blue, editor purple, game red, media pink, files amber, chat cyan, documents white, anything else your accent colour. Whatever the keyboard showed before is kept and put back when you switch it off, also after a restart. Needs `asusd` (the ASUS keyboard service); the option is hidden where it cannot work.
 - **Fewer silent failures:** when a write that matters fails, it now says so: the niri-config rollback (it says if even the old file could not be put back), kitty's colour include, the support-report files and several small marks; and a hand-edited colour file is no longer overwritten when its backup copy could not be made.
 - **Russian twins of the architecture records (ADR 0001–0011 and the index)**, checked for parity like the other documents.
 - **A wallpaper that is too big says so:** a picture over 80 megapixels or 32768 px on a side is refused when you choose it, with its size and the limit, instead of failing halfway (8K is 33 megapixels, so every normal wallpaper and panorama still works).

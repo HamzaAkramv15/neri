@@ -550,6 +550,8 @@ pub struct App {
     pub(crate) idle: Option<ext_idle_notifier_v1::ExtIdleNotifierV1>,
     pub(crate) idle_notes: Vec<ext_idle_notification_v1::ExtIdleNotificationV1>,
     pub(crate) idle_cfg: (u32, u32, u32),
+    /// the keyboard colour last sent (kbdcolor.rs)
+    pub(crate) kbd_color: crate::kbdcolor::State,
     pub(crate) pointer: Option<wl_pointer::WlPointer>,
     pub(crate) keyboard: Option<wl_keyboard::WlKeyboard>,
     pub(crate) enter_serial: u32,
@@ -869,6 +871,7 @@ pub fn run() {
         idle,
         idle_notes: vec![],
         idle_cfg: (0, 0, 0),
+        kbd_color: Default::default(),
         pointer: None,
         keyboard: None,
         enter_serial: 0,

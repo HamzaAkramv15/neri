@@ -102,6 +102,7 @@ mod widgetkind;
 mod widgetlib;
 mod layouts;
 mod widgetpanel;
+mod kbdcolor;
 mod kbdlight;
 mod testdrive;
 mod distro_logo;

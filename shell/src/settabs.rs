@@ -531,6 +531,11 @@ pub(crate) fn tab_power(ui: &mut Ui, st: &State, b: R) {
         opt_btn(ui, R::new(rx, y, half, 26), "гаснет через, с", &s.kbd_idle_secs.to_string(), Act::SCycle("kbd_idle"));
         y += 34;
     }
+    // цвет клавиатуры по программе (kbdcolor.rs): только там, где цветом можно управлять
+    if crate::kbdcolor::present() {
+        crate::schema::toggle(ui, st, R::new(lx, y, b.w, 40), "kbd_adaptive", None);
+        y += 46;
+    }
     if !st.prof.present {
         ui.text_in(PX, R::new(lx, y, b.w, 20), "нужен power-profiles-daemon (или tuned-ppd)", ui.t.text_faint);
         y += 26;

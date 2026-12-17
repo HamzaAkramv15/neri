@@ -122,6 +122,7 @@ bar and widget scripts left out, the file untouched.
 | `profileBattery`, `profileAc` | `""` | power profile to set on battery and on AC: `power-saver`, `balanced`, `performance`; empty leaves it alone |
 | `weekNumbers` | `false` | week numbers (ISO 8601) in the calendar |
 | `caffeineAuto` | `false` | turn the coffee on while a window is fullscreen, off when it leaves |
+| `kbdAdaptive` | `false` | the RGB keyboard takes the colour of the kind of program in front of you (terminal green, browser blue, editor purple, game red, media pink, files amber, chat cyan, documents white, anything else the accent). ASUS laptops with `asusd` only; shown in settings → devices → power only where it works. What the keyboard showed before is kept and put back when the option is switched off (settings → devices → power) |
 | `saverCalm` | `true` | animations stand still while the power profile is power-saver (settings → devices → power) |
 | `notifMuted` | `""` | apps whose notifications skip the popup and go to history (comma separated) |
 | `island` | `false` | notifications and volume popups as pills at the top centre under the bar |

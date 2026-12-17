@@ -39,6 +39,7 @@ impl App {
                     self.st.niri.set_stacking(on);
                 }
                 self.game_sync();
+                self.kbd_adapt();
                 self.sync_titles();
                 if !layout_only {
                     self.sync_dock();

@@ -46,6 +46,7 @@ impl App {
     }
 
     pub(crate) fn tick(&mut self) {
+        self.kbd_adapt();
         self.walls_set_tick();
         // переход обоев закончился: прежняя картинка больше не нужна (до 33 МБ на 4K)
         if self.st.wall_prev.is_some() && self.st.wall_changed.elapsed() > crate::wall::TRANSITION {
@@ -195,6 +196,13 @@ impl App {
     pub(crate) fn uses(&self, src: &str) -> bool {
         let s = &self.st.set;
         s.widgets.iter().any(|w| w.on && w.kind == "graph" && w.source == src) || (src == "gpu" && (self.st.popup_is("sys") || s.on_bar("gpu")))
+    }
+
+    /// the keyboard takes the colour of the focused program (kbdcolor.rs); called on every focus change and by the tick (the setting may have changed)
+    pub(crate) fn kbd_adapt(&mut self) {
+        let app = self.st.niri.focused_win().map(|w| w.app_id.clone()).unwrap_or_default();
+        let (on, accent) = (self.st.set.kbd_adaptive, self.st.set.accent_rgb());
+        self.kbd_color.update(on, &app, accent);
     }
 
     // ── простой: замок и гашение экрана ─────────────────────────────────────

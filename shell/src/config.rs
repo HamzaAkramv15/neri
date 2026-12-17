@@ -330,6 +330,9 @@ pub struct Settings {
     pub profile_ac: String,
     /// animations stand still while the power profile is power-saver (animated widgets, transitions): the battery lasts longer
     pub saver_calm: bool,
+    /// the RGB keyboard takes the colour of the kind of program in front of you (kbdcolor.rs; ASUS laptops with asusd); off: not touched, and the
+    /// colours you had are put back
+    pub kbd_adaptive: bool,
     /// с какого дня начинается неделя в календаре: mon | sun | sat
     pub week_start: String,
     /// выходные в календаре: satsun — суббота и воскресенье, frisat — пятница и суббота (Египет, Ближний Восток)
@@ -996,6 +999,7 @@ impl Default for Settings {
             personality: "quiet".into(),
             caffeine_auto: false,
             saver_calm: true,
+            kbd_adaptive: false,
             island: false,
             profile_battery: String::new(),
             profile_ac: String::new(),

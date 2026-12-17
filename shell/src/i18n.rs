@@ -354,6 +354,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("Видеокарту NVIDIA держит открытый драйвер nouveau, хотя проприетарный установлен: игры пойдут медленно. Отключи nouveau (blacklist) и перезагрузись.", "The NVIDIA card is held by the open nouveau driver although the proprietary one is installed: games will be slow. Blacklist nouveau and reboot."),
     ("Версии драйвера NVIDIA не совпадают: модуль {module}, библиотеки {userspace}. Перезагрузись; если не помогло, переустанови драйвер.", "The NVIDIA driver versions differ: module {module}, libraries {userspace}. Reboot; if that does not help, reinstall the driver."),
     ("тише в режиме экономии", "calmer in power saver"),
+    ("цвет клавиатуры по программе", "keyboard colour by program"),
     ("программы, которые запускаются при входе, появятся здесь", "programs that start at login will appear here"),
     ("пока пусто", "nothing here yet"),
     ("сохрани текущий вид кнопкой ниже", "save the current look with the button below"),
