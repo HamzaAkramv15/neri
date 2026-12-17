@@ -8,7 +8,7 @@ use crate::kbdlab::{from_srgb, to_srgb, Lab};
 type Pick = Option<[u8; 3]>;
 
 /// the scheme mapping of the shipped engine (tonal), so the candidates differ only in WHICH colour they choose
-fn tonal(lab: Lab) -> [u8; 3] {
+pub(crate) fn tonal(lab: Lab) -> [u8; 3] {
     to_srgb(Lab::lch(lab.l.clamp(0.70, 0.86), (lab.chroma() * 1.1).clamp(0.09, 0.16), lab.hue()))
 }
 
@@ -18,7 +18,7 @@ fn a_shipped(rgb: &[u8], w: usize) -> Pick {
 
 /// Material You's Score, as published (material-color-utilities): hues are smoothed over +-14 degrees, a colour scores its hue's proportion
 /// (x 0.7) plus a chroma bonus above the target chroma; HCT chroma is approximated as 300 x OKLab chroma
-fn b_material(rgb: &[u8], _w: usize) -> Pick {
+pub(crate) fn b_material(rgb: &[u8], _w: usize) -> Pick {
     let mut bins: std::collections::HashMap<u16, (u32, [u32; 3])> = Default::default();
     for p in rgb.chunks_exact(3) {
         let key = ((p[0] >> 3) as u16) << 10 | ((p[1] >> 3) as u16) << 5 | (p[2] >> 3) as u16;

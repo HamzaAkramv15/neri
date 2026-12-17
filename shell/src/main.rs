@@ -108,6 +108,12 @@ mod kbdgeo;
 mod kbdlab;
 #[cfg(test)]
 mod wallstudy;
+#[cfg(test)]
+mod kbdlab_v1;
+#[cfg(test)]
+mod wallpicker_old;
+#[cfg(test)]
+mod abstudy;
 mod kbdlight;
 mod testdrive;
 mod distro_logo;

@@ -133,6 +133,21 @@ pub struct Analysis {
     pub cast: (f32, f32),
 }
 
+/// ablation switches for the A/B study (test builds only; always off in the shell): 1 = no dark-tint votes, 2 = no colour cast, 4 = no scene-brightness
+/// coupling, 8 = no hue hysteresis
+#[cfg(test)]
+pub static ABL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+#[cfg(test)]
+fn abl(bit: u32) -> bool {
+    ABL.load(std::sync::atomic::Ordering::Relaxed) & bit != 0
+}
+
+#[cfg(not(test))]
+fn abl(_bit: u32) -> bool {
+    false
+}
+
 const BUCKETS: usize = 24;
 const WIDTH: f32 = 360.0 / BUCKETS as f32;
 
@@ -169,21 +184,12 @@ pub fn analyse_n(rgb: &[u8], width: usize, region: Option<(Region, f32)>, prev_h
         // a pixel's vote for its colour grows smoothly with its chroma (a pale yellow votes, a grey does not) and fades in the very dark and very
         // bright, where chroma is unreliable; text edges and anti-aliasing are mostly grey mixes and so barely vote
         let w_abs = smoothstep(0.02, 0.10, lab.chroma()) * smoothstep(0.12, 0.30, lab.l) * (1.0 - 0.5 * smoothstep(0.96, 1.0, lab.l));
-        // a DARK pixel has little chroma in absolute terms even when it is clearly tinted (a dark purple wallpaper, a blurred wallpaper behind a
-        // translucent terminal): there the tint is judged against the lightness it sits on, and counts a little less than a bright colour would
-        let tint = lab.chroma() / (lab.l + 0.15);
-        let w_dark = 0.6 * smoothstep(0.03, 0.10, tint) * smoothstep(0.06, 0.14, lab.l) * (1.0 - smoothstep(0.30, 0.50, lab.l));
-        pixels.push((lab, w_abs.max(w_dark), inside));
+        // (a dark tinted picture is carried by the colour cast below, not by votes: dark-tint votes cost 7 points of stability in the A/B study)
+        pixels.push((lab, w_abs, inside));
     }
-    // the focused window decides when it has colour of its own: then the rest of the screen counts for next to nothing (the keyboard follows the
-    // window you are in, not the bright picture beside it). When the window is colourless (a terminal's text on a dark pane) the whole screen
-    // counts as it is, so the wallpaper and the windows around it are not drowned by it. In the "window only" mode the rest is dropped outright
+    // the rest of the screen counts as given (1: the whole composited screen, equally; 0: the "window only" mode). There is NO automatic lead for the
+    // focused window: in the A/B study it doubled the hue error beside a dark app, because it locked onto the app's own dark tint
     let outside_w = match region {
-        Some((_, outside)) if outside > 0.0 => {
-            let (cov, cnt) = pixels.iter().filter(|p| p.2).fold((0f32, 0f32), |(c, n), p| (c + p.1, n + 1.0));
-            let own = if cnt > 0.0 { cov / cnt } else { 0.0 };
-            1.0 - 0.95 * smoothstep(0.01, 0.04, own)
-        }
         Some((_, outside)) => outside,
         None => 1.0,
     };
@@ -219,7 +225,7 @@ pub fn analyse_n(rgb: &[u8], width: usize, region: Option<(Region, f32)>, prev_h
     if total == 0.0 {
         return Analysis { neutral: Lab { l: 0.1, a: 0.0, b: 0.0 }, ..Default::default() };
     }
-    let mut out = Analysis { coverage: coloured / total, neutral: Lab { l: if neutral_m > 0.0 { neutral_l / neutral_m } else { 0.1 }, a: 0.0, b: 0.0 }, scene_l: scene_l / total, cast: if cast_m > 0.0 { (cast_a / cast_m, cast_b / cast_m) } else { (0.0, 0.0) }, ..Default::default() };
+    let mut out = Analysis { coverage: coloured / total, neutral: Lab { l: if neutral_m > 0.0 { neutral_l / neutral_m } else { 0.1 }, a: 0.0, b: 0.0 }, scene_l: scene_l / total, cast: if cast_m > 0.0 && !abl(2) { (cast_a / cast_m, cast_b / cast_m) } else { (0.0, 0.0) }, ..Default::default() };
     if out.coverage < 0.004 {
         return out;
     }
@@ -277,6 +283,26 @@ pub fn analyse_n(rgb: &[u8], width: usize, region: Option<(Region, f32)>, prev_h
 /// the one colour the picture stands for, before any profile: the dominant colour, mixed towards the neutral tone when colour covers only a
 /// little of the picture (a small logo on black gives almost black, a colourful chart on a white page gives a white with a hint of it, a green
 /// landscape gives green, a grey screen gives grey)
+/// where colour starts and finishes taking over from the neutral tone, as a share of the picture that is coloured
+fn k_range() -> (f32, f32) {
+    #[cfg(test)]
+    {
+        let v = ABL.load(std::sync::atomic::Ordering::Relaxed);
+        if v & 16 != 0 {
+            return (0.04, 0.40);
+        }
+        if v & 32 != 0 {
+            return (0.03, 0.15);
+        }
+        if v & 64 != 0 {
+            return (0.01, 0.10);
+        }
+    }
+    // chosen by the A/B study: grey-outs on colourful pictures 4.9 % -> 1.8 % at the same hue accuracy, while a chart on a white page or a logo on
+    // black still gives only a hint (0.01..0.10 would remove the grey-outs entirely but lets a 10 % chart colour the whole keyboard)
+    (0.02, 0.25)
+}
+
 pub fn target(a: &Analysis) -> Lab {
     // the neutral tone carries the picture's colour cast (a grey-blue forest is a blue-grey, not a grey): the cast is small in every pixel, so it is
     // shown stronger, up to a clear but soft colour; a really neutral picture has no cast to show
@@ -286,10 +312,11 @@ pub fn target(a: &Analysis) -> Lab {
     let Some(first) = a.palette.first() else { return neutral };
     // colour takes over from the neutral tone as coverage grows: next to nothing under 4 %, all of it from 40 % (a chart on a white page gives a
     // hint, a landscape or a yellow page gives the colour itself)
-    let k = smoothstep(0.04, 0.40, a.coverage);
+    let (k_lo, k_hi) = k_range();
+    let k = smoothstep(k_lo, k_hi, a.coverage);
     // the colour's own lightness, drawn a little towards the brightness of the whole scene (a vivid accent on a dark window glows less than the same
     // colour filling the screen: the keyboard follows the atmosphere, not only the accent)
-    let colour = Lab { l: 0.7 * first.lab.l + 0.3 * a.scene_l, ..first.lab };
+    let colour = Lab { l: if abl(4) { first.lab.l } else { 0.7 * first.lab.l + 0.3 * a.scene_l }, ..first.lab };
     mix(neutral, colour, k)
 }
 
@@ -586,24 +613,6 @@ mod tests {
     }
 
     #[test]
-    fn the_focused_window_leads_on_a_tiling_screen() {
-        let mut px = vec![];
-        for _ in 0..2 {
-            for x in 0..10 {
-                px.extend(if x < 5 { [20u8, 200, 40] } else { [210, 30, 30] });
-            }
-        }
-        let left = Region { x: 0.0, y: 0.0, w: 0.5, h: 1.0 };
-        let right = Region { x: 0.5, y: 0.0, w: 0.5, h: 1.0 };
-        let lead = |r, outside| colour_of_picture(&px, 10, Some((r, outside)), None, Profile::Accurate).0;
-        assert!((hue_of(lead(left, 1.0)) - hue_of([20, 200, 40])).abs() < 15.0);
-        assert!((hue_of(lead(right, 1.0)) - hue_of([210, 30, 30])).abs() < 15.0);
-        // "window only": the neighbour does not count at all
-        let only = lead(left, 0.0);
-        assert!((hue_of(only) - hue_of([20, 200, 40])).abs() < 10.0 && chroma_of(only) > 0.1);
-    }
-
-    #[test]
     fn the_five_profiles_differ_in_the_way_they_are_named() {
         let t = from_srgb([200, 120, 40]);
         let out = |p| treat(t, p);
@@ -674,29 +683,6 @@ mod tests {
     }
 
     #[test]
-    fn a_grey_focused_terminal_does_not_drown_the_colour_around_it() {
-        // the left half is a terminal: dark grey with light grey text; the right half a green wallpaper. The terminal is focused
-        let mut px = vec![];
-        for y in 0..10 {
-            for x in 0..20 {
-                px.extend(if x < 10 { if (x + y) % 5 == 0 { [200u8, 200, 200] } else { [30, 30, 32] } } else { [40, 170, 80] });
-            }
-        }
-        let left = Region { x: 0.0, y: 0.0, w: 0.5, h: 1.0 };
-        let c = colour_of_picture(&px, 20, Some((left, 1.0)), None, Profile::Accurate).0;
-        assert!((hue_of(c) - hue_of([40, 170, 80])).abs() < 15.0 && chroma_of(c) > 0.08, "the green around the grey terminal shows: {c:?}");
-        // and a COLOURFUL focused window still leads over its neighbour
-        let mut px2 = vec![];
-        for _ in 0..10 {
-            for x in 0..20 {
-                px2.extend(if x < 10 { [220u8, 40, 40] } else { [40, 170, 80] });
-            }
-        }
-        let c = colour_of_picture(&px2, 20, Some((left, 1.0)), None, Profile::Accurate).0;
-        assert!((hue_of(c) - hue_of([220, 40, 40])).abs() < 15.0, "the red focused window leads: {c:?}");
-    }
-
-    #[test]
     fn a_picture_in_tinted_greys_gives_that_tint_not_a_grey_keyboard() {
         // a moonlit forest: every pixel a dark grey-blue, no coloured area at all
         let mut px = vec![];
@@ -713,18 +699,44 @@ mod tests {
     }
 
     #[test]
-    fn the_focused_window_decides_when_it_has_colour_and_defers_when_it_has_none() {
-        let left = Region { x: 0.0, y: 0.0, w: 0.5, h: 1.0 };
-        // left: a dark file manager with a purple accent in ~8 % of it; right: a big bright green picture
+    fn the_whole_visible_screen_decides_each_window_counting_for_its_area() {
+        // left: a dark app with a purple accent in ~8 % of it; right: a big bright green picture. Nothing is "focused" as far as the colours go: what is
+        // visible is what counts, and the picture is most of the colour on the screen
         let mut px = vec![];
         for y in 0..10 {
             for x in 0..20 {
                 px.extend(if x >= 10 { [40u8, 190, 80] } else if (x + y * 3) % 12 == 0 { [140, 90, 220] } else { [24, 22, 30] });
             }
         }
-        let c = colour_of_picture(&px, 20, Some((left, 1.0)), None, Profile::Accurate).0;
-        assert!(hue_of(c) > 250.0 && hue_of(c) < 330.0 || chroma_of(c) < 0.05, "the focused window's own colour (or its dim neutral), not the green picture beside it: {c:?}");
-        assert!(!((hue_of(c) - hue_of([40, 190, 80])).abs() < 30.0 && chroma_of(c) > 0.1), "the neighbour's green must not take over: {c:?}");
+        let c = colour_of_picture(&px, 20, None, None, Profile::Accurate).0;
+        assert!((hue_of(c) - hue_of([40, 190, 80])).abs() < 20.0 && chroma_of(c) > 0.1, "the green picture is the visible colour: {c:?}");
+    }
+
+    #[test]
+    fn a_grey_terminal_beside_a_wallpaper_shows_the_wallpaper() {
+        let mut px = vec![];
+        for y in 0..10 {
+            for x in 0..20 {
+                px.extend(if x < 10 { if (x + y) % 5 == 0 { [200u8, 200, 200] } else { [30, 30, 32] } } else { [40, 170, 80] });
+            }
+        }
+        let c = colour_of_picture(&px, 20, None, None, Profile::Accurate).0;
+        assert!((hue_of(c) - hue_of([40, 170, 80])).abs() < 15.0 && chroma_of(c) > 0.06, "the green around the grey terminal shows: {c:?}");
+    }
+
+    #[test]
+    fn the_window_only_mode_looks_at_the_focused_window_alone() {
+        let mut px = vec![];
+        for _ in 0..10 {
+            for x in 0..20 {
+                px.extend(if x < 10 { [220u8, 40, 40] } else { [40, 170, 80] });
+            }
+        }
+        let left = Region { x: 0.0, y: 0.0, w: 0.5, h: 1.0 };
+        let right = Region { x: 0.5, y: 0.0, w: 0.5, h: 1.0 };
+        let only = |r| colour_of_picture(&px, 20, Some((r, 0.0)), None, Profile::Accurate).0;
+        assert!((hue_of(only(left)) - hue_of([220, 40, 40])).abs() < 12.0);
+        assert!((hue_of(only(right)) - hue_of([40, 170, 80])).abs() < 12.0);
     }
 
     /// how long the analysis of a 96 x 54 picture takes (run by hand: prints it)

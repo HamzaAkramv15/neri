@@ -569,7 +569,9 @@ impl State {
         let interval = interval_ms(c.rate, c.battery, c.battery_policy, c.battery_pct);
         let screen = c.on && c.mode != "program" && screen_ok() && !c.paused && interval.is_some();
         // "window": only the focused window counts; "screen": all of it, the focused window leading
-        let focus = c.focus.map(|r| (r, if c.mode == "window" { 0.0 } else { 1.0 }));
+        // only the explicit "window only" mode looks at a region (an estimate from the column layout); the screen mode analyses the whole composited
+        // screen, every window counting for its area
+        let focus = if c.mode == "window" { c.focus.map(|r| (r, 0.0)) } else { None };
         let profile = Profile::from_name(c.profile);
         let next = Params { screen, output: c.output.to_string(), interval_ms: interval.unwrap_or(500), focus, profile, out_size: c.out_size };
         let changed = PARAMS.lock().map(|mut p| {

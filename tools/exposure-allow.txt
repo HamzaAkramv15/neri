@@ -92,3 +92,7 @@ kbdcolor.rs LEAD allow a measurement constant for the hardware keyboard colour, 
 kbdlab.rs LEAD allow a measurement constant for the hardware keyboard colour, not a look
 kbdlab.rs BUCKETS allow a measurement constant for the hardware keyboard colour, not a look
 kbdgeo.rs GAP allow a measurement of the layout (niri's gaps), not a look
+kbdlab_v1.rs BUCKETS allow a test-only copy of an earlier engine kept for A/B comparison, not a look
+abstudy.rs W allow a test-only study constant, not a look
+abstudy.rs H allow a test-only study constant, not a look
+kbdlab_v1.rs LEAD allow a test-only copy of an earlier engine kept for A/B comparison, not a look
