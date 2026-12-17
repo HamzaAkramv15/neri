@@ -181,6 +181,20 @@ impl Dispatch<ZwlrScreencopyFrameV1, ()> for St {
     }
 }
 
+/// what to look at and how
+#[derive(Clone, Copy)]
+pub struct Look<'a> {
+    /// the output's name ("" or an unknown name: the first one)
+    pub output: &'a str,
+    /// the grid is this many columns wide
+    pub cols: usize,
+    /// answer only when the screen has changed (up to `wait_ms`); without it, at once
+    pub damage: bool,
+    pub wait_ms: u32,
+    /// only this part of the output, in its logical pixels (x, y, width, height): the compositor has less to copy
+    pub region: Option<(i32, i32, i32, i32)>,
+}
+
 pub struct Capturer {
     conn: Connection,
     queue: EventQueue<St>,
@@ -228,9 +242,9 @@ impl Capturer {
         Ok(())
     }
 
-    /// one look at `output` ("" or an unknown name: the first one) as a grid of `cols` columns. With `damage` the answer comes only when the screen
-    /// has changed (up to `wait_ms`, in slices so `stop` is seen within a quarter of a second); without it, at once
-    pub fn grab(&mut self, output: &str, cols: usize, damage: bool, wait_ms: u32, stop: &dyn Fn() -> bool) -> Result<Got, String> {
+    /// one look as described by `look`; `stop` is asked while waiting, so a wait for a change is cut short within a quarter of a second
+    pub fn grab(&mut self, look: &Look, stop: &dyn Fn() -> bool) -> Result<Got, String> {
+        let Look { output, cols, damage, wait_ms, region } = *look;
         let out = self.st.outputs.iter().find(|(_, n)| n == output).or_else(|| self.st.outputs.first()).map(|(o, _)| o.clone()).ok_or("no output")?;
         self.st.buf = None;
         self.st.buffer_done = false;
@@ -238,7 +252,10 @@ impl Capturer {
         self.st.failed = false;
         self.st.y_invert = false;
         self.st.damage.clear();
-        let frame = self.manager.capture_output(0, &out, &self.qh, ());
+        let frame = match region {
+            Some((x, y, w, h)) => self.manager.capture_output_region(0, &out, x, y, w, h, &self.qh, ()),
+            None => self.manager.capture_output(0, &out, &self.qh, ()),
+        };
         let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
         while !self.st.buffer_done && !self.st.failed {
             if std::time::Instant::now() > end {
@@ -402,5 +419,38 @@ mod tests {
     fn a_short_buffer_does_not_panic() {
         let g = downsample(&[1, 2, 3, 4], Shape { stride: 4, w: 12, h: 6, fmt: Fmt::Bgr, y_invert: false }, 4, 2);
         assert_eq!(g.len(), 4 * 2 * 3);
+    }
+
+    /// the compositor's cost of a look, for the full output and for a small region (run by hand against a nested niri; the caller measures niri's
+    /// CPU around it): NERI_BENCH=full|region NERI_BENCH_N=200
+    #[test]
+    #[ignore]
+    fn bench_looks() {
+        let mut c = Capturer::new().expect("capturer");
+        let n: usize = std::env::var("NERI_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(200);
+        let region = match std::env::var("NERI_BENCH").as_deref() {
+            Ok("region") => Some((100, 100, 96, 54)),
+            Ok("strip") => Some((0, 300, 1280, 60)),
+            _ => None,
+        };
+        // "wait": N seconds of looks that wait for damage (what the sampler does on a screen that stays the same)
+        if std::env::var("NERI_BENCH").as_deref() == Ok("wait") {
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(n as u64);
+            let (mut frames, mut quiet) = (0, 0);
+            while std::time::Instant::now() < end {
+                match c.grab(&Look { output: "", cols: 96, damage: true, wait_ms: 1500, region: None }, &|| false) {
+                    Ok(Got::Frame(_)) => frames += 1,
+                    _ => quiet += 1,
+                }
+            }
+            eprintln!("BENCH wait: {frames} frames, {quiet} quiet in {n} s");
+            return;
+        }
+        let t = std::time::Instant::now();
+        for _ in 0..n {
+            let look = Look { output: "", cols: 96, damage: false, wait_ms: 1500, region };
+            assert!(matches!(c.grab(&look, &|| false), Ok(Got::Frame(_))));
+        }
+        eprintln!("BENCH {:?}: {n} looks in {:.0} ms ({:.1} ms each)", std::env::var("NERI_BENCH"), t.elapsed().as_secs_f64() * 1000.0, t.elapsed().as_secs_f64() * 1000.0 / n as f64);
     }
 }

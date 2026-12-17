@@ -127,9 +127,11 @@ struct Params {
     focus: Option<(Region, f32)>,
     /// how a colour is turned into what the keyboard shows (accurate, natural, vivid, cinematic, subtle)
     profile: Profile,
+    /// the output's size in logical pixels, to turn the focused window's fractions into a region to capture (the "window" mode copies only that)
+    out_size: (i32, i32),
 }
 
-static PARAMS: std::sync::Mutex<Params> = std::sync::Mutex::new(Params { screen: false, output: String::new(), interval_ms: 500, focus: None, profile: Profile::Natural });
+static PARAMS: std::sync::Mutex<Params> = std::sync::Mutex::new(Params { screen: false, output: String::new(), interval_ms: 500, focus: None, profile: Profile::Natural, out_size: (0, 0) });
 
 /// counts every time the shell wants the sampler to look at once (a new focus, a new screen, a new look): the sampler compares it with the one it
 /// has seen, so a wait for a change is cut short within a quarter of a second
@@ -345,6 +347,8 @@ fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
     let mut hue: Option<f32> = None;
     let mut last_look = std::time::Instant::now() - std::time::Duration::from_secs(3600);
     let mut seen = POKES.load(Ordering::Relaxed);
+    // how many times longer than the update speed the next look waits: a frame that carried next to nothing (a clock ticking) doubles it, up to 4
+    let mut stretch = 1u64;
     loop {
         let p = PARAMS.lock().map(|p| p.clone()).unwrap_or_default();
         if !p.screen {
@@ -359,7 +363,7 @@ fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
             continue;
         }
         // not more often than the update speed says; a poke cuts the wait short
-        let due = last_look + std::time::Duration::from_millis(p.interval_ms);
+        let due = last_look + std::time::Duration::from_millis(p.interval_ms * stretch);
         let now = std::time::Instant::now();
         let mut forced = POKES.load(Ordering::Relaxed) != seen;
         if !forced && now < due {
@@ -385,9 +389,18 @@ fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
                 Err(e) => eprintln!("neri: the keyboard looks at the screen with grim ({e})"),
             }
         }
+        let mut region_used = false;
         let frame: Option<(usize, Vec<u8>, f32)> = if let Some(c) = cap.as_mut() {
             let stop = || POKES.load(Ordering::Relaxed) != seen;
-            match c.grab(&p.output, 96, !forced, 1500, &stop) {
+            // "window only": the compositor copies just the focused window (a fraction of the pixels, a fraction of the work)
+            let region = p.focus.filter(|(_, outside)| *outside == 0.0 && p.out_size.0 > 0).map(|(r, _)| {
+                let (ow, oh) = (p.out_size.0 as f32, p.out_size.1 as f32);
+                // inside the output, whatever the layout estimate said: a region outside it would fail the copy
+                let (x, y) = (((r.x * ow) as i32).clamp(0, (ow as i32 - 16).max(0)), ((r.y * oh) as i32).clamp(0, (oh as i32 - 16).max(0)));
+                (x, y, ((r.w * ow) as i32).clamp(16, ow as i32 - x), ((r.h * oh) as i32).clamp(16, oh as i32 - y))
+            });
+            region_used = region.is_some();
+            match c.grab(&crate::kbdcap::Look { output: &p.output, cols: 96, damage: !forced, wait_ms: 1500, region }, &stop) {
                 Ok(crate::kbdcap::Got::Frame(f)) => {
                     errors = 0;
                     Some((f.cols, f.rgb, f.damage))
@@ -412,11 +425,16 @@ fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
             std::thread::sleep(std::time::Duration::from_secs(2));
             continue;
         };
-        // a change of a few pixels (the clock, a blinking cursor) is not worth working out
+        // a change of a few pixels (the clock, a blinking cursor) is not worth working out, and the next look can wait longer; a real change, or a
+        // poke from the shell (a new focus), brings the pace back
         if damage < 0.003 && !forced {
+            stretch = (stretch * 2).min(4);
             continue;
         }
-        let a = lab::analyse(&rgb, cols, p.focus, hue);
+        stretch = 1;
+        // a region look is the window itself: everything in it counts; otherwise the focused window's place leads within the whole screen
+        let focus = if region_used { None } else { p.focus };
+        let a = lab::analyse(&rgb, cols, focus, hue);
         hue = a.hue;
         let tgt = lab::target(&a);
         // filter: a small change is taken in part (noise, a blinking cursor), a big one at once (a scene change)
@@ -497,6 +515,8 @@ pub struct Ctx<'a> {
     pub focus: Option<Region>,
     /// `kbdAdaptProfile`: accurate, natural, vivid, cinematic or subtle
     pub profile: &'a str,
+    /// the focused output's size in logical pixels
+    pub out_size: (i32, i32),
     /// `kbdAdaptRate`: eco, balanced or fast
     pub rate: &'a str,
     /// `kbdAdaptBattery`: what the screen mode does on battery: slower, same or off
@@ -521,9 +541,9 @@ impl State {
         // "window": only the focused window counts; "screen": all of it, the focused window leading
         let focus = c.focus.map(|r| (r, if c.mode == "window" { 0.0 } else { 1.0 }));
         let profile = Profile::from_name(c.profile);
-        let next = Params { screen, output: c.output.to_string(), interval_ms: interval.unwrap_or(500), focus, profile };
+        let next = Params { screen, output: c.output.to_string(), interval_ms: interval.unwrap_or(500), focus, profile, out_size: c.out_size };
         let changed = PARAMS.lock().map(|mut p| {
-            let differs = p.screen != next.screen || p.output != next.output || p.interval_ms != next.interval_ms || p.focus != next.focus || p.profile != next.profile;
+            let differs = p.screen != next.screen || p.output != next.output || p.interval_ms != next.interval_ms || p.focus != next.focus || p.profile != next.profile || p.out_size != next.out_size;
             if differs {
                 *p = next;
             }
@@ -559,7 +579,7 @@ pub fn probe(args: &[&str]) -> i32 {
         Some("--live") => {
             let output = args.get(1).copied().unwrap_or("");
             // one look in-process (the same code the keyboard uses), made into a PPM here so the rest of the probe is one path
-            let look = crate::kbdcap::Capturer::new().ok().and_then(|mut c| match c.grab(output, 96, false, 1500, &|| false) {
+            let look = crate::kbdcap::Capturer::new().ok().and_then(|mut c| match c.grab(&crate::kbdcap::Look { output, cols: 96, damage: false, wait_ms: 1500, region: None }, &|| false) {
                 Ok(crate::kbdcap::Got::Frame(f)) => Some((f.cols, f.rgb)),
                 _ => None,
             });
@@ -671,7 +691,7 @@ mod tests {
     fn no_keyboard_means_nothing_is_sent() {
         // NERI_NO_KBD (set by the test runner's environment in the gate) or no asusd: update() must not panic or spawn work
         let mut s = State::default();
-        let c = |on| Ctx { on, mode: "screen", app_id: "kitty", accent: 0xa78bfa, output: "", paused: false, battery: false, focus: None, profile: "natural", battery_pct: None, rate: "balanced", battery_policy: "slower" };
+        let c = |on| Ctx { on, mode: "screen", app_id: "kitty", accent: 0xa78bfa, output: "", paused: false, battery: false, focus: None, profile: "natural", out_size: (1920, 1080), battery_pct: None, rate: "balanced", battery_policy: "slower" };
         s.update(&c(true));
         s.update(&c(false));
     }
