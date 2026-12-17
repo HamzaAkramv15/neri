@@ -91,3 +91,4 @@ wall.rs MAX_WALL_SIDE allow a limit, a protocol or a measurement constant, not a
 kbdcolor.rs LEAD allow a measurement constant for the hardware keyboard colour, not a look
 kbdlab.rs LEAD allow a measurement constant for the hardware keyboard colour, not a look
 kbdlab.rs BUCKETS allow a measurement constant for the hardware keyboard colour, not a look
+kbdgeo.rs GAP allow a measurement of the layout (niri's gaps), not a look

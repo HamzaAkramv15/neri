@@ -550,6 +550,22 @@ pub(crate) fn tab_power(ui: &mut Ui, st: &State, b: R) {
                 opt_btn(ui, R::new(rx, y, half, 26), "стиль света", style, Act::SCycle("kbd_adapt_profile"));
             }
             y += 34;
+            // how much it costs: how often the screen is looked at, and what to do on battery (screen modes only)
+            if s.kbd_adapt_mode != "program" {
+                let rate = match s.kbd_adapt_rate.as_str() {
+                    "eco" => "экономно",
+                    "fast" => "быстро",
+                    _ => "обычно",
+                };
+                let bat = match s.kbd_adapt_battery.as_str() {
+                    "same" => "так же",
+                    "off" => "стоп",
+                    _ => "реже",
+                };
+                opt_btn(ui, R::new(lx, y, half, 26), "частота обновления", rate, Act::SCycle("kbd_adapt_rate"));
+                opt_btn(ui, R::new(rx, y, half, 26), "от батареи", bat, Act::SCycle("kbd_adapt_battery"));
+                y += 34;
+            }
         }
     }
     if !st.prof.present {

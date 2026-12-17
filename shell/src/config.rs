@@ -337,6 +337,10 @@ pub struct Settings {
     pub kbd_adapt_mode: String,
     /// how the colour is turned into keyboard light: "accurate", "natural" (default), "vivid", "cinematic" or "subtle"
     pub kbd_adapt_profile: String,
+    /// how often the screen is looked at: "eco" (once a second at most), "balanced" (twice a second, default) or "fast" (four times a second)
+    pub kbd_adapt_rate: String,
+    /// what the screen mode does on battery: "slower" (looks half as often, and stops below 20 %: default), "same" or "off"
+    pub kbd_adapt_battery: String,
     /// с какого дня начинается неделя в календаре: mon | sun | sat
     pub week_start: String,
     /// выходные в календаре: satsun — суббота и воскресенье, frisat — пятница и суббота (Египет, Ближний Восток)
@@ -1006,6 +1010,8 @@ impl Default for Settings {
             kbd_adaptive: false,
             kbd_adapt_mode: "screen".into(),
             kbd_adapt_profile: "natural".into(),
+            kbd_adapt_rate: "balanced".into(),
+            kbd_adapt_battery: "slower".into(),
             island: false,
             profile_battery: String::new(),
             profile_ac: String::new(),
@@ -1323,6 +1329,12 @@ impl Settings {
         }
         if !["accurate", "natural", "vivid", "cinematic", "subtle"].contains(&self.kbd_adapt_profile.as_str()) {
             self.kbd_adapt_profile = "natural".into();
+        }
+        if !["eco", "balanced", "fast"].contains(&self.kbd_adapt_rate.as_str()) {
+            self.kbd_adapt_rate = "balanced".into();
+        }
+        if !["slower", "same", "off"].contains(&self.kbd_adapt_battery.as_str()) {
+            self.kbd_adapt_battery = "slower".into();
         }
         self.widget_radius = self.widget_radius.clamp(-1, 24);
         self.widget_border = self.widget_border.clamp(-1, 4);

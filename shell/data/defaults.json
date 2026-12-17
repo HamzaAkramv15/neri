@@ -6,6 +6,8 @@
   "kbdAdaptive": false,
   "kbdAdaptMode": "screen",
   "kbdAdaptProfile": "natural",
+  "kbdAdaptRate": "balanced",
+  "kbdAdaptBattery": "slower",
   "saverCalm": true,
   "notifMuted": "",
   "island": false,

@@ -199,14 +199,30 @@ impl App {
     }
 
     /// the keyboard takes the colour of the focused program (kbdcolor.rs); called on every focus change and by the tick (the setting may have changed)
-    /// where the focused window lies on `output`, as fractions of it (None: no focused window on the screen, or it is not placed yet)
-    fn focus_region(&self, output: &str) -> Option<crate::kbdcolor::Region> {
-        let w = self.st.niri.focused_win()?;
-        let (x, y) = w.layout.pos?;
+    /// where the focused window lies on `output`, as fractions of it (None: no focused window on the screen, or it cannot be placed). A floating
+    /// window has its position from niri; a tiled one is placed from the column layout (kbdgeo.rs: niri does not report tiled positions)
+    fn focus_region(&mut self, output: &str) -> Option<crate::kbdcolor::Region> {
+        let w = self.st.niri.focused_win()?.clone();
         let (ow, oh) = self.output_size(output);
         let (ow, oh) = (ow.max(1) as f32, oh.max(1) as f32);
-        let (fw, fh) = (w.layout.size.0 as f32, w.layout.size.1 as f32);
-        (fw > 0.0 && fh > 0.0).then(|| crate::kbdcolor::Region { x: (x as f32 / ow).clamp(0.0, 1.0), y: (y as f32 / oh).clamp(0.0, 1.0), w: (fw / ow).min(1.0), h: (fh / oh).min(1.0) })
+        if let Some((x, y)) = w.layout.pos {
+            let (fw, fh) = (w.layout.size.0 as f32, w.layout.size.1 as f32);
+            return (fw > 0.0 && fh > 0.0).then(|| crate::kbdcolor::Region { x: (x as f32 / ow).clamp(0.0, 1.0), y: (y as f32 / oh).clamp(0.0, 1.0), w: (fw / ow).min(1.0), h: (fh / oh).min(1.0) });
+        }
+        let focused = w.layout.col?;
+        let ws = w.ws?;
+        let tiles: Vec<crate::kbdgeo::Tile> = self
+            .st
+            .niri
+            .wins
+            .iter()
+            .filter(|x| x.ws == Some(ws) && !x.floating)
+            .filter_map(|x| x.layout.col.map(|(c, r)| crate::kbdgeo::Tile { col: c, row: r, w: x.layout.size.0 as f32, h: x.layout.size.1 as f32 }))
+            .collect();
+        let prev = self.kbd_view.filter(|(id, _)| *id == ws).map(|(_, o)| o);
+        let (r, off) = crate::kbdgeo::focused_region(&tiles, focused, (ow, oh), prev)?;
+        self.kbd_view = Some((ws, off));
+        Some(r)
     }
 
     pub(crate) fn kbd_adapt(&mut self) {
@@ -214,6 +230,7 @@ impl App {
         let output = self.st.niri.focused_output();
         // the lock screen is up, or the keyboard light was put out for idleness (kbd_saved is its level): nobody sees the colour
         let paused = self.st.locked || self.st.kbd_saved.is_some();
+        let focus = self.focus_region(&output);
         let c = crate::kbdcolor::Ctx {
             on: self.st.set.kbd_adaptive,
             mode: &self.st.set.kbd_adapt_mode,
@@ -222,8 +239,11 @@ impl App {
             output: &output,
             paused,
             battery: self.st.sys.bat.is_some_and(|b| !b.charging && !b.plugged),
-            focus: self.focus_region(&output),
+            focus,
             profile: &self.st.set.kbd_adapt_profile,
+            rate: &self.st.set.kbd_adapt_rate,
+            battery_policy: &self.st.set.kbd_adapt_battery,
+            battery_pct: self.st.sys.bat.map(|b| b.pct as u32),
         };
         self.kbd_color.update(&c);
     }

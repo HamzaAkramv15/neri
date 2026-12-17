@@ -129,6 +129,8 @@ pub struct Analysis {
     pub coverage: f32,
     /// the hue of the strongest colour, to be given back next time (see `analyse`)
     pub hue: Option<f32>,
+    /// the mean lightness of the whole picture (the focused window weighted): the brightness of the scene
+    pub scene_l: f32,
 }
 
 const BUCKETS: usize = 24;
@@ -142,33 +144,60 @@ fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
 /// the palette of a picture (`rgb`: tightly packed red, green, blue bytes, `width` pixels per row). `region` is the focused window and how much the
 /// rest counts; `prev_hue` is the hue chosen last time: it is kept unless a clearly stronger one takes over (a video's noise does not flicker)
 pub fn analyse(rgb: &[u8], width: usize, region: Option<(Region, f32)>, prev_hue: Option<f32>) -> Analysis {
+    analyse_n(rgb, width, region, prev_hue, 3, 0.12)
+}
+
+/// `analyse` with the number of colours to name and the smallest share one may have (the wallpaper accent names up to five, down to 4 %: a small
+/// vivid cloud matters there)
+pub fn analyse_n(rgb: &[u8], width: usize, region: Option<(Region, f32)>, prev_hue: Option<f32>, max: usize, min_share: f32) -> Analysis {
     let n = rgb.len() / 3;
     let width = width.max(1);
     let height = (n / width).max(1);
     // per hue bucket: the vote, and the votes of lightness, a and b (to take the mean colour of a band)
     let mut vote = [0f32; BUCKETS];
     let mut sums = [[0f32; 3]; BUCKETS];
-    let (mut total, mut coloured, mut neutral_l, mut neutral_m) = (0f32, 0f32, 0f32, 0f32);
+    let (mut total, mut coloured, mut neutral_l, mut neutral_m, mut scene_l) = (0f32, 0f32, 0f32, 0f32, 0f32);
+    // pass 1: every pixel's colour, its vote, and whether it lies inside the focused window
+    let mut pixels: Vec<(Lab, f32, bool)> = Vec::with_capacity(n);
     for (i, p) in rgb.as_chunks::<3>().0.iter().enumerate() {
-        // how much this pixel counts: where it lies against the focused window
+        let inside = region.is_some_and(|(r, _)| {
+            let (fx, fy) = ((i % width) as f32 / width as f32, (i / width) as f32 / height as f32);
+            fx >= r.x && fx < r.x + r.w && fy >= r.y && fy < r.y + r.h
+        });
+        let lab = from_srgb([p[0], p[1], p[2]]);
+        // a pixel's vote for its colour grows smoothly with its chroma (a pale yellow votes, a grey does not) and fades in the very dark and very
+        // bright, where chroma is unreliable; text edges and anti-aliasing are mostly grey mixes and so barely vote
+        let w_abs = smoothstep(0.02, 0.10, lab.chroma()) * smoothstep(0.12, 0.30, lab.l) * (1.0 - 0.5 * smoothstep(0.96, 1.0, lab.l));
+        // a DARK pixel has little chroma in absolute terms even when it is clearly tinted (a dark purple wallpaper, a blurred wallpaper behind a
+        // translucent terminal): there the tint is judged against the lightness it sits on, and counts a little less than a bright colour would
+        let tint = lab.chroma() / (lab.l + 0.15);
+        let w_dark = 0.6 * smoothstep(0.03, 0.10, tint) * smoothstep(0.06, 0.14, lab.l) * (1.0 - smoothstep(0.30, 0.50, lab.l));
+        pixels.push((lab, w_abs.max(w_dark), inside));
+    }
+    // the focused window leads in proportion to how much colour IT has: a colourful window counts three times as much as its neighbours, a
+    // grey one (a terminal's text on a dark pane) not at all, so the wallpaper and the windows around it are not drowned by it
+    let lead = match region {
+        Some((_, outside)) if outside > 0.0 => {
+            let (cov, cnt) = pixels.iter().filter(|p| p.2).fold((0f32, 0f32), |(c, n), p| (c + p.1, n + 1.0));
+            1.0 + (LEAD - 1.0) * smoothstep(0.03, 0.20, if cnt > 0.0 { cov / cnt } else { 0.0 })
+        }
+        _ => LEAD,
+    };
+    // pass 2: the votes, weighted
+    for (lab, w, inside) in pixels {
         let m = match region {
             None => 1.0,
-            Some((r, outside)) => {
-                let (fx, fy) = ((i % width) as f32 / width as f32, (i / width) as f32 / height as f32);
-                if fx >= r.x && fx < r.x + r.w && fy >= r.y && fy < r.y + r.h { LEAD } else { outside }
-            }
+            Some((_, outside)) => if inside { lead } else { outside },
         };
         if m == 0.0 {
             continue;
         }
-        let lab = from_srgb([p[0], p[1], p[2]]);
-        // a pixel's vote for its colour grows smoothly with its chroma (a pale yellow votes, a grey does not) and fades in the very dark and very
-        // bright, where chroma is unreliable; text edges and anti-aliasing are mostly grey mixes and so barely vote
-        let w = smoothstep(0.02, 0.10, lab.chroma()) * smoothstep(0.12, 0.30, lab.l) * (1.0 - 0.5 * smoothstep(0.96, 1.0, lab.l)) * m;
+        let w = w * m;
+        scene_l += lab.l * m;
         total += m;
         coloured += w;
-        neutral_l += (1.0 - w) * lab.l * m;
-        neutral_m += (1.0 - w) * m;
+        neutral_l += (1.0 - w / m) * lab.l * m;
+        neutral_m += (1.0 - w / m) * m;
         if w > 0.0 {
             let b = ((lab.hue() / WIDTH) as usize).min(BUCKETS - 1);
             vote[b] += w;
@@ -180,7 +209,7 @@ pub fn analyse(rgb: &[u8], width: usize, region: Option<(Region, f32)>, prev_hue
     if total == 0.0 {
         return Analysis { neutral: Lab { l: 0.1, a: 0.0, b: 0.0 }, ..Default::default() };
     }
-    let mut out = Analysis { coverage: coloured / total, neutral: Lab { l: if neutral_m > 0.0 { neutral_l / neutral_m } else { 0.1 }, a: 0.0, b: 0.0 }, ..Default::default() };
+    let mut out = Analysis { coverage: coloured / total, neutral: Lab { l: if neutral_m > 0.0 { neutral_l / neutral_m } else { 0.1 }, a: 0.0, b: 0.0 }, scene_l: scene_l / total, ..Default::default() };
     if out.coverage < 0.004 {
         return out;
     }
@@ -188,7 +217,7 @@ pub fn analyse(rgb: &[u8], width: usize, region: Option<(Region, f32)>, prev_hue
     let strength = |v: &[f32; BUCKETS], i: usize| v[i] + 0.6 * (v[(i + 1) % BUCKETS] + v[(i + BUCKETS - 1) % BUCKETS]);
     let mut left = vote;
     let mut taken_total = 0f32;
-    for k in 0..3 {
+    for k in 0..max {
         let mut best = (0..BUCKETS).max_by(|a, b| strength(&left, *a).total_cmp(&strength(&left, *b))).unwrap_or(0);
         if k == 0 {
             if let Some(ph) = prev_hue {
@@ -231,7 +260,7 @@ pub fn analyse(rgb: &[u8], width: usize, region: Option<(Region, f32)>, prev_hue
     for s in out.palette.iter_mut() {
         s.share /= taken_total.max(f32::MIN_POSITIVE);
     }
-    out.palette.retain(|s| s.share >= 0.12);
+    out.palette.retain(|s| s.share >= min_share);
     out
 }
 
@@ -243,9 +272,39 @@ pub fn target(a: &Analysis) -> Lab {
     // colour takes over from the neutral tone as coverage grows: next to nothing under 4 %, all of it from 40 % (a chart on a white page gives a
     // hint, a landscape or a yellow page gives the colour itself)
     let k = smoothstep(0.04, 0.40, a.coverage);
-    // a lightness that belongs to the colour itself (the mean of its pixels) once it leads, the neutral one while it does not
-    let colour = Lab { l: first.lab.l, ..first.lab };
+    // the colour's own lightness, drawn a little towards the brightness of the whole scene (a vivid accent on a dark window glows less than the same
+    // colour filling the screen: the keyboard follows the atmosphere, not only the accent)
+    let colour = Lab { l: 0.7 * first.lab.l + 0.3 * a.scene_l, ..first.lab };
     mix(a.neutral, colour, k)
+}
+
+/// the accent colour a wallpaper suggests for the desktop (`rgb`: a small copy of it, packed red, green, blue; `scheme`: tonal, vibrant, content,
+/// muted or mono), or None when the picture has no colour worth taking (grey, black). The picture's colours are found by chroma-weighted hue in
+/// OKLab, each scored by how much of the picture it covers (to the power 0.65: a small vivid cloud is not outvoted by a wide dull sky), how
+/// colourful and how bright it is; the best one is then brought to the lightness and chroma where an accent reads on a dark panel, the scheme
+/// deciding how strong it should be. Lightness and chroma are set in OKLCH, so the hue of the picture is the hue of the accent
+pub fn wallpaper_accent(rgb: &[u8], width: usize, scheme: &str) -> Option<[u8; 3]> {
+    let a = analyse_n(rgb, width, None, None, 5, 0.04);
+    let e = if scheme == "vibrant" { 2.0 } else { 1.2 };
+    let score = |s: &Swatch| {
+        let c = s.lab.chroma();
+        let vivid = if c > 0.15 && s.lab.l > 0.65 { 1.15 } else { 1.0 };
+        s.share.powf(0.65) * (c / 0.12).powf(e) * (0.35 + 0.65 * s.lab.l) * vivid
+    };
+    let best = a.palette.iter().max_by(|x, y| score(x).total_cmp(&score(y)))?;
+    // a picture whose colour is a trace (a nearly grey one) gives no accent
+    if a.coverage < 0.004 || best.lab.chroma() < 0.012 {
+        return None;
+    }
+    let (l, c, h) = (best.lab.l, best.lab.chroma(), best.lab.hue());
+    let (l, c) = match scheme {
+        "vibrant" => (l.clamp(0.74, 0.86), (c * 1.5).clamp(0.16, 0.30)),
+        "content" => (l.clamp(0.55, 0.90), c.clamp(0.04, 0.22)),
+        "muted" => (l.clamp(0.70, 0.82), (c * 0.7).clamp(0.04, 0.075)),
+        "mono" => (l.clamp(0.72, 0.86), 0.01),
+        _ => (l.clamp(0.70, 0.86), (c * 1.1).clamp(0.09, 0.16)),
+    };
+    Some(to_srgb(Lab::lch(l, c, h)))
 }
 
 /// the look of the lighting: how a target is turned into what the keyboard shows
@@ -292,7 +351,10 @@ impl Profile {
 pub fn treat(t: Lab, p: Profile) -> Lab {
     let (gain, floor, ceil, scale) = p.params();
     let l = (t.l * scale).clamp(floor, ceil);
-    let c = t.chroma() * gain;
+    // lifting a dark colour to a visible glow lifts its tint in proportion (the same colourfulness at a higher lightness), so a dark purple scene
+    // makes a dim purple keyboard, not a grey one; capped so noise cannot become a colour
+    let lift = if l > t.l { ((l + 0.15) / (t.l + 0.15)).min(3.0) } else { 1.0 };
+    let c = t.chroma() * gain * lift;
     Lab::lch(l, c, t.hue())
 }
 
@@ -303,18 +365,17 @@ pub fn colour_of_picture(rgb: &[u8], width: usize, region: Option<(Region, f32)>
     (to_srgb(treat(target(&a), p)), a.hue)
 }
 
-/// how a change from `from` to `to` is shown: (steps, pause between steps in ms). A change nobody could see is one step; a small one glides
-/// slowly and softly; a scene change is fast so the keyboard does not lag behind the screen. Every step takes a few ms on the device, so the whole
-/// glide stays under a third of a second
-pub fn glide_plan(from: Lab, to: Lab) -> (u32, u64) {
-    let d = delta_e(from, to);
-    if d < 0.02 {
-        (1, 0)
-    } else if d < 0.10 {
-        (6, 40)
-    } else {
-        (3, 30)
-    }
+/// how long a fade from one colour to another takes, in ms: a small change is slow and soft (it should not be noticed as a change), a scene
+/// change is quick (the keyboard must not lag behind the screen). Each step on the device takes a few ms, so even the longest fade is smooth
+pub fn anim_duration_ms(delta: f32) -> u64 {
+    (380.0 - 700.0 * delta).clamp(160.0, 380.0) as u64
+}
+
+/// the colour `t` (0..1) of the way through a fade, eased at both ends (the keyboard accelerates out of the old colour and settles into the new)
+pub fn anim_at(from: Lab, to: Lab, t: f32) -> Lab {
+    let t = t.clamp(0.0, 1.0);
+    // smootherstep: zero speed at both ends
+    mix(from, to, t * t * t * (t * (t * 6.0 - 15.0) + 10.0))
 }
 
 /// how much of a new target is taken: a small change is filtered (noise, a blinking cursor), a big one passes at once (a scene change)
@@ -528,18 +589,71 @@ mod tests {
     }
 
     #[test]
-    fn a_change_nobody_can_see_is_one_step_and_a_scene_change_is_fast() {
-        let a = from_srgb([100, 120, 140]);
-        assert_eq!(glide_plan(a, a).0, 1);
-        let b = from_srgb([104, 122, 142]);
-        assert_eq!(glide_plan(a, b).0, 1);
-        let small = from_srgb([140, 130, 120]);
-        let (steps, pause) = glide_plan(a, small);
-        assert!(steps >= 4 && steps as u64 * pause <= 300, "a small change glides softly: {steps} x {pause}");
-        let scene = from_srgb([255, 20, 20]);
-        let (steps, pause) = glide_plan(a, scene);
-        assert!(steps as u64 * pause <= 120, "a scene change does not lag: {steps} x {pause}");
-        assert!(follow_gain(a, b) < follow_gain(a, scene), "small changes are filtered, big ones pass");
+    fn a_small_change_fades_softly_and_a_scene_change_is_quick() {
+        assert!(anim_duration_ms(0.03) > anim_duration_ms(0.3), "the bigger the change, the quicker");
+        assert!(anim_duration_ms(0.0) <= 400 && anim_duration_ms(1.0) >= 150, "always between 150 and 400 ms");
+        let (a, b) = (from_srgb([100, 120, 140]), from_srgb([255, 20, 20]));
+        // eased: slow at the ends, and it arrives exactly
+        let quarter = delta_e(a, anim_at(a, b, 0.25));
+        let half = delta_e(a, anim_at(a, b, 0.5));
+        let full = delta_e(a, b);
+        assert!(quarter < 0.2 * full, "starts slowly: {quarter} of {full}");
+        assert!((half - 0.5 * full).abs() < 0.02, "the middle is the middle");
+        assert!(delta_e(anim_at(a, b, 1.0), b) < 1e-6 && delta_e(anim_at(a, b, 0.0), a) < 1e-6);
+        // the way there is a straight blend in OKLab: no detour through another colour
+        assert!(follow_gain(a, from_srgb([104, 122, 142])) < follow_gain(a, b), "small changes are filtered, big ones pass");
+    }
+
+    #[test]
+    fn a_dark_tinted_wallpaper_gives_a_tinted_keyboard_not_a_grey_one() {
+        // the nested fixture's kind of wallpaper: very dark, a purple cast
+        let c = colour_of_picture(&flat([22, 16, 34], 400), 20, None, None, Profile::Natural).0;
+        assert!((hue_of(c) - hue_of([22, 16, 34])).abs() < 20.0, "purple: {c:?}");
+        assert!(chroma_of(c) > 0.03, "visibly tinted: {c:?}");
+        assert!(c.iter().any(|v| *v > 50), "and bright enough to see: {c:?}");
+    }
+
+    #[test]
+    fn near_black_noise_does_not_become_a_colour() {
+        // a screen of 0..6 values in all channels (dither, compression noise): stays neutral
+        let px: Vec<u8> = (0..400 * 3).map(|i| ((i * 7) % 7) as u8).collect();
+        let c = colour_of_picture(&px, 20, None, None, Profile::Vivid).0;
+        assert!(chroma_of(c) < 0.03, "noise made a colour: {c:?}");
+        let k = colour_of_picture(&flat([0, 0, 0], 400), 20, None, None, Profile::Vivid).0;
+        assert!(chroma_of(k) < 0.01, "{k:?}");
+    }
+
+    #[test]
+    fn a_vivid_accent_on_a_dark_window_glows_less_than_the_same_colour_filling_the_screen() {
+        let mut dark_window = flat([16, 18, 22], 800);
+        dark_window.extend(flat([40, 200, 70], 200));
+        let accent = colour_of_picture(&dark_window, 100, None, None, Profile::Accurate).0;
+        let full = colour_of_picture(&flat([40, 200, 70], 1000), 100, None, None, Profile::Accurate).0;
+        assert!(from_srgb(accent).l < from_srgb(full).l, "the scene's darkness shows: {accent:?} vs {full:?}");
+        assert!((hue_of(accent) - hue_of([40, 200, 70])).abs() < 15.0, "but it is still the accent's hue: {accent:?}");
+    }
+
+    #[test]
+    fn a_grey_focused_terminal_does_not_drown_the_colour_around_it() {
+        // the left half is a terminal: dark grey with light grey text; the right half a green wallpaper. The terminal is focused
+        let mut px = vec![];
+        for y in 0..10 {
+            for x in 0..20 {
+                px.extend(if x < 10 { if (x + y) % 5 == 0 { [200u8, 200, 200] } else { [30, 30, 32] } } else { [40, 170, 80] });
+            }
+        }
+        let left = Region { x: 0.0, y: 0.0, w: 0.5, h: 1.0 };
+        let c = colour_of_picture(&px, 20, Some((left, 1.0)), None, Profile::Accurate).0;
+        assert!((hue_of(c) - hue_of([40, 170, 80])).abs() < 15.0 && chroma_of(c) > 0.08, "the green around the grey terminal shows: {c:?}");
+        // and a COLOURFUL focused window still leads over its neighbour
+        let mut px2 = vec![];
+        for _ in 0..10 {
+            for x in 0..20 {
+                px2.extend(if x < 10 { [220u8, 40, 40] } else { [40, 170, 80] });
+            }
+        }
+        let c = colour_of_picture(&px2, 20, Some((left, 1.0)), None, Profile::Accurate).0;
+        assert!((hue_of(c) - hue_of([220, 40, 40])).abs() < 15.0, "the red focused window leads: {c:?}");
     }
 
     /// how long the analysis of a 96 x 54 picture takes (run by hand: prints it)

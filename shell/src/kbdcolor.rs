@@ -109,10 +109,10 @@ fn static_colour(c: [u8; 3]) -> Value<'static> {
 }
 
 enum Job {
-    /// colour for the keyboard now (None: back to what the person had)
+    /// a fixed colour for the keyboard now (the program mode); None: back to what the person had
     Colour(Option<[u8; 3]>),
-    /// look at the screen now (the focus moved, the setting changed): do not wait for the timer
-    Poke,
+    /// where the screen mode wants the keyboard to be now (already filtered and treated by the sampler): the animator fades there
+    Target(Lab),
 }
 
 /// what the sampler thread is told: whether to look at the screen, which one, and how often (the shell fills it in; the thread keeps its own time,
@@ -121,14 +121,38 @@ enum Job {
 struct Params {
     screen: bool,
     output: String,
-    battery: bool,
+    /// milliseconds between looks at the most
+    interval_ms: u64,
     /// the focused window's place on the screen and how much the rest counts (1: once, 0: not at all)
     focus: Option<(Region, f32)>,
     /// how a colour is turned into what the keyboard shows (accurate, natural, vivid, cinematic, subtle)
     profile: Profile,
 }
 
-static PARAMS: std::sync::Mutex<Params> = std::sync::Mutex::new(Params { screen: false, output: String::new(), battery: false, focus: None, profile: Profile::Natural });
+static PARAMS: std::sync::Mutex<Params> = std::sync::Mutex::new(Params { screen: false, output: String::new(), interval_ms: 500, focus: None, profile: Profile::Natural });
+
+/// counts every time the shell wants the sampler to look at once (a new focus, a new screen, a new look): the sampler compares it with the one it
+/// has seen, so a wait for a change is cut short within a quarter of a second
+static POKES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// milliseconds between looks for the chosen update speed, on the charger or on battery, or None: do not look (the battery policy says so, or it
+/// is low). `rate`: "eco", "balanced" or "fast"; `policy`: what to do on battery, "slower" (twice as seldom, the default), "same" or "off"
+pub fn interval_ms(rate: &str, on_battery: bool, policy: &str, pct: Option<u32>) -> Option<u64> {
+    let base = match rate {
+        "eco" => 1000,
+        "fast" => 250,
+        _ => 500,
+    };
+    if !on_battery {
+        return Some(base);
+    }
+    match policy {
+        "off" => None,
+        "same" => Some(base),
+        // slower, and not at all when the battery is nearly empty
+        _ => (!pct.is_some_and(|p| p < 20)).then_some(base * 2),
+    }
+}
 
 pub use crate::kbdlab::Region;
 use crate::kbdlab::{self as lab, Lab, Profile};
@@ -154,8 +178,9 @@ fn ppm_pixels(data: &[u8]) -> Option<(usize, &[u8])> {
     data.get(pos..pos + w * h * 3).map(|d| (w, d))
 }
 
-/// look at the screen once: a small copy of the output (5 % of its size; the cost is the compositor's copy, ~65 ms whatever the size), analysed
-fn sample_screen(output: &str, region: Option<(Region, f32)>, prev_hue: Option<f32>) -> Option<lab::Analysis> {
+/// the fallback when the compositor has no wlr-screencopy: one look with `grim` (a process a time, ~55 ms of CPU: the in-process capture of
+/// kbdcap.rs is preferred)
+fn grim_look(output: &str) -> Option<(usize, Vec<u8>)> {
     let mut cmd = std::process::Command::new("grim");
     cmd.args(["-s", "0.05", "-t", "ppm"]);
     if !output.is_empty() {
@@ -163,7 +188,7 @@ fn sample_screen(output: &str, region: Option<(Region, f32)>, prev_hue: Option<f
     }
     let out = cmd.arg("-").stderr(std::process::Stdio::null()).output().ok().filter(|o| o.status.success())?;
     let (w, px) = ppm_pixels(&out.stdout)?;
-    Some(lab::analyse(px, w, region, prev_hue))
+    Some((w, px.to_vec()))
 }
 
 /// where the Aura object lives (the child of /xyz/ljones/aura that has the interface): found once per connection
@@ -187,106 +212,224 @@ fn set(c: &zbus::blocking::Connection, path: &str, v: Value<'_>) -> Result<(), S
     c.call_method(Some(DEST), path, Some("org.freedesktop.DBus.Properties"), "Set", &(IFACE, PROP, v)).map(|_| ()).map_err(|e| e.to_string())
 }
 
-fn worker(rx: std::sync::mpsc::Receiver<Job>) {
+/// the keyboard's own thread: the only one that talks to asusd. It fades the keyboard to whatever the newest target is, 25 times a second while a
+/// fade runs and not at all otherwise; a target that arrives mid-fade starts the next fade from where the colour is now (no queue, no jump)
+fn animator(rx: std::sync::mpsc::Receiver<Job>) {
     let Ok(c) = zbus::blocking::Connection::system() else { return };
     let Some(path) = find_path(&c) else {
         eprintln!("neri: the keyboard colour could not be set: asusd (the ASUS keyboard service) was not found on the system bus");
         return;
     };
-    // what the keyboard shows now (None: not ours yet); the filtered target before the profile; the hue chosen last; how many looks in a row saw nothing change
+    struct Fade {
+        from: Lab,
+        to: Lab,
+        t0: std::time::Instant,
+        ms: u64,
+    }
+    impl Fade {
+        fn at(&self, now: std::time::Instant) -> (Lab, bool) {
+            let t = (now.saturating_duration_since(self.t0).as_secs_f32() * 1000.0 / self.ms.max(1) as f32).min(1.0);
+            (lab::anim_at(self.from, self.to, t), t >= 1.0)
+        }
+    }
     let mut shown: Option<Lab> = None;
-    let mut smooth: Option<Lab> = None;
-    let mut hue: Option<f32> = None;
-    let mut quiet = 0u32;
-    let keep_original = |c: &zbus::blocking::Connection, path: &str| {
-        // keep what the person had, once: the first time only (a file left from before a crash counts)
-        if !saved_path().exists() {
-            if let Some(line) = get(c, path) {
-                let _ = crate::config::write_state(&saved_path(), &line, "the keyboard colour you had before");
+    let mut fade: Option<Fade> = None;
+    let mut last_rgb: Option<[u8; 3]> = None;
+    let kept = std::cell::Cell::new(false);
+    let write = |c: &zbus::blocking::Connection, l: Lab, last: &mut Option<[u8; 3]>| -> bool {
+        let rgb = lab::to_srgb(l);
+        // the same bytes as before: nothing to send (the daemon writes its settings file at every change)
+        if *last == Some(rgb) {
+            return true;
+        }
+        if !kept.get() {
+            // keep what the person had, once: the first time only (a file left from before a crash counts)
+            kept.set(true);
+            if !saved_path().exists() {
+                if let Some(line) = get(c, &path) {
+                    let _ = crate::config::write_state(&saved_path(), &line, "the keyboard colour you had before");
+                }
             }
         }
-    };
-    // a glide in OKLab (no muddy middle between two hues), as many steps as the size of the change deserves
-    let glide = |c: &zbus::blocking::Connection, path: &str, shown: &mut Option<Lab>, to: Lab| {
-        let from = shown.unwrap_or(to);
-        let (steps, pause) = if shown.is_some() { lab::glide_plan(from, to) } else { (1, 0) };
-        for i in 1..=steps {
-            let rgb = lab::to_srgb(lab::mix(from, to, i as f32 / steps as f32));
-            if let Err(e) = set(c, path, static_colour(rgb)) {
+        match set(c, &path, static_colour(rgb)) {
+            Ok(()) => {
+                *last = Some(rgb);
+                true
+            }
+            Err(e) => {
                 eprintln!("neri: the keyboard colour was not set: {e}");
-                return;
-            }
-            if i < steps {
-                std::thread::sleep(std::time::Duration::from_millis(pause));
+                false
             }
         }
-        *shown = Some(to);
     };
-    let mut poke = false;
     loop {
-        let p = PARAMS.lock().map(|p| p.clone()).unwrap_or_default();
-        // while the screen is followed the thread wakes by itself: twice a second on the charger, every 1.5 s on battery; a screen that has not changed
-        // for a while is looked at less and less (up to three times as rarely), and a focus change brings it back at once
-        let base = if p.battery { 1500 } else { 500 };
-        let wait = if p.screen { std::time::Duration::from_millis(base * (1 + (quiet / 4).min(2)) as u64) } else { std::time::Duration::from_secs(3600) };
-        let mut job = if poke {
-            poke = false;
-            None
-        } else {
-            match rx.recv_timeout(wait) {
-                Ok(j) => Some(j),
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
-                Err(_) => return,
-            }
+        let wait = if fade.is_some() { std::time::Duration::from_millis(40) } else { std::time::Duration::from_secs(3600) };
+        let mut job = match rx.recv_timeout(wait) {
+            Ok(j) => Some(j),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
+            Err(_) => return,
         };
-        // only the newest instruction counts: what piled up while a glide ran is read through, the last one acted on (a restore is never skipped)
+        // only the newest instruction counts (a restore is the newest too: it is never skipped for an older target)
         while let Ok(next) = rx.try_recv() {
-            job = match (job, next) {
-                (_, Job::Poke) => Some(Job::Poke),
-                (_, n) => Some(n),
-            };
+            job = Some(next);
         }
+        let now = std::time::Instant::now();
+        // a target from the screen mode, or a fixed colour of the program mode: both are somewhere to fade to
+        let aim = match &job {
+            Some(Job::Target(l)) => Some(*l),
+            Some(Job::Colour(Some(rgb))) => Some(lab::from_srgb(*rgb)),
+            _ => None,
+        };
         match job {
-            Some(Job::Colour(Some(col))) => {
-                keep_original(&c, &path);
-                smooth = None;
-                glide(&c, &path, &mut shown, lab::from_srgb(col));
+            _ if aim.is_some() => {
+                let to = aim.unwrap_or_default();
+                // the colour as it is right now, mid-fade or not
+                let live = fade.as_ref().map(|f| f.at(now).0).or(shown);
+                match live {
+                    None => {
+                        if write(&c, to, &mut last_rgb) {
+                            shown = Some(to);
+                        }
+                        fade = None;
+                    }
+                    Some(from) => {
+                        let d = lab::delta_e(from, to);
+                        // a change nobody could see is not a fade, unless one is running: then it only aims at the new end
+                        if d >= 0.02 || fade.is_some() {
+                            fade = Some(Fade { from, to, t0: now, ms: lab::anim_duration_ms(d) });
+                        }
+                    }
+                }
             }
             Some(Job::Colour(None)) => {
                 shown = None;
-                smooth = None;
-                hue = None;
+                fade = None;
+                last_rgb = None;
                 if let Some(v) = std::fs::read_to_string(saved_path()).ok().and_then(|l| decode(l.trim())) {
                     match set(&c, &path, v) {
                         Ok(()) => {
                             let _ = std::fs::remove_file(saved_path());
+                            kept.set(false);
                         }
                         Err(e) => eprintln!("neri: the keyboard colour you had before could not be put back: {e}"),
                     }
                 }
             }
-            Some(Job::Poke) | None => {
-                if !p.screen {
+            _ => {}
+        }
+        if let Some(f) = &fade {
+            let (l, done) = f.at(now);
+            if write(&c, l, &mut last_rgb) {
+                shown = Some(l);
+            } else {
+                fade = None;
+                continue;
+            }
+            if done {
+                shown = Some(f.to);
+                fade = None;
+            }
+        }
+    }
+}
+
+/// the screen mode's thread: it looks at the screen, works out the colour and hands the animator a target. In-process and damage-driven when the
+/// compositor allows (a screen that does not change costs nothing); `grim` otherwise
+fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
+    use std::sync::atomic::Ordering;
+    let mut cap: Option<crate::kbdcap::Capturer> = None;
+    let mut cap_tried = false;
+    let mut errors = 0u32;
+    let mut smooth: Option<Lab> = None;
+    let mut sent: Option<Lab> = None;
+    let mut hue: Option<f32> = None;
+    let mut last_look = std::time::Instant::now() - std::time::Duration::from_secs(3600);
+    let mut seen = POKES.load(Ordering::Relaxed);
+    loop {
+        let p = PARAMS.lock().map(|p| p.clone()).unwrap_or_default();
+        if !p.screen {
+            // nothing to look at: asleep until told
+            smooth = None;
+            sent = None;
+            hue = None;
+            if let Err(std::sync::mpsc::RecvTimeoutError::Disconnected) = wake.recv_timeout(std::time::Duration::from_secs(3600)) {
+                return;
+            }
+            seen = POKES.load(Ordering::Relaxed);
+            continue;
+        }
+        // not more often than the update speed says; a poke cuts the wait short
+        let due = last_look + std::time::Duration::from_millis(p.interval_ms);
+        let now = std::time::Instant::now();
+        let mut forced = POKES.load(Ordering::Relaxed) != seen;
+        if !forced && now < due {
+            match wake.recv_timeout(due - now) {
+                Ok(()) => forced = true,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(_) => return,
+            }
+        }
+        while wake.try_recv().is_ok() {
+            forced = true;
+        }
+        let p = PARAMS.lock().map(|p| p.clone()).unwrap_or_default();
+        if !p.screen {
+            continue;
+        }
+        seen = POKES.load(Ordering::Relaxed);
+        // the look: in this process when the compositor has wlr-screencopy
+        if cap.is_none() && !cap_tried {
+            cap_tried = true;
+            match crate::kbdcap::Capturer::new() {
+                Ok(c) => cap = Some(c),
+                Err(e) => eprintln!("neri: the keyboard looks at the screen with grim ({e})"),
+            }
+        }
+        let frame: Option<(usize, Vec<u8>, f32)> = if let Some(c) = cap.as_mut() {
+            let stop = || POKES.load(Ordering::Relaxed) != seen;
+            match c.grab(&p.output, 96, !forced, 1500, &stop) {
+                Ok(crate::kbdcap::Got::Frame(f)) => {
+                    errors = 0;
+                    Some((f.cols, f.rgb, f.damage))
+                }
+                // the screen stayed as it was for the whole wait, or the shell asked to look now: go round (the wait costs nothing)
+                Ok(crate::kbdcap::Got::Quiet) | Ok(crate::kbdcap::Got::Stopped) => continue,
+                Err(e) => {
+                    errors += 1;
+                    eprintln!("neri: the keyboard could not look at the screen: {e}");
+                    if errors >= 3 {
+                        cap = None;
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(2));
                     continue;
                 }
-                let Some(a) = sample_screen(&p.output, p.focus, hue) else { continue };
-                hue = a.hue;
-                let tgt = lab::target(&a);
-                // filter: a small change is taken in part (noise, a blinking cursor), a big one at once (a scene change)
-                let was = smooth;
-                let next = match was {
-                    Some(s) => lab::mix(s, tgt, lab::follow_gain(s, tgt)),
-                    None => tgt,
-                };
-                quiet = if was.is_some_and(|s| lab::delta_e(s, tgt) < 0.015) { quiet.saturating_add(1) } else { 0 };
-                smooth = Some(next);
-                let out = lab::treat(next, p.profile);
-                // a difference nobody can see is not sent (the daemon writes its settings at every change)
-                if shown.is_none_or(|s| lab::delta_e(s, out) >= 0.02) {
-                    keep_original(&c, &path);
-                    glide(&c, &path, &mut shown, out);
-                }
             }
+        } else {
+            grim_look(&p.output).map(|(w, px)| (w, px, 1.0))
+        };
+        last_look = std::time::Instant::now();
+        let Some((cols, rgb, damage)) = frame else {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            continue;
+        };
+        // a change of a few pixels (the clock, a blinking cursor) is not worth working out
+        if damage < 0.003 && !forced {
+            continue;
+        }
+        let a = lab::analyse(&rgb, cols, p.focus, hue);
+        hue = a.hue;
+        let tgt = lab::target(&a);
+        // filter: a small change is taken in part (noise, a blinking cursor), a big one at once (a scene change)
+        let next = match smooth {
+            Some(s) => lab::mix(s, tgt, lab::follow_gain(s, tgt)),
+            None => tgt,
+        };
+        smooth = Some(next);
+        let out = lab::treat(next, p.profile);
+        // a difference nobody can see is not sent
+        if sent.is_none_or(|s| lab::delta_e(s, out) >= 0.02) {
+            sent = Some(out);
+            let _ = tx.send(Job::Target(out));
         }
     }
 }
@@ -295,9 +438,24 @@ fn sender() -> &'static Sender<Job> {
     static S: OnceLock<Sender<Job>> = OnceLock::new();
     S.get_or_init(|| {
         let (tx, rx) = channel();
-        std::thread::spawn(move || worker(rx));
+        let tx2 = tx.clone();
+        std::thread::spawn(move || animator(rx));
+        let (wtx, wrx) = channel();
+        let _ = WAKE.set(std::sync::Mutex::new(wtx));
+        std::thread::spawn(move || sampler(tx2, wrx));
         tx
     })
+}
+
+static WAKE: OnceLock<std::sync::Mutex<Sender<()>>> = OnceLock::new();
+
+/// ask the sampler to look now
+fn poke() {
+    POKES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let _ = sender();
+    if let Some(w) = WAKE.get().and_then(|w| w.lock().ok()) {
+        let _ = w.send(());
+    }
 }
 
 /// is there a keyboard whose colour can be set this way (asusd running)? Asked once, from a thread, so a slow bus never stalls the shell
@@ -311,17 +469,17 @@ pub fn present() -> bool {
     })
 }
 
-/// is `grim` here (screen mode needs it)? Asked once
+/// can the screen be looked at: a Wayland session (in-process capture) or `grim`? Asked once
 pub fn screen_ok() -> bool {
     static P: OnceLock<bool> = OnceLock::new();
-    *P.get_or_init(|| neri_px::paths::find_exe("grim").is_some())
+    *P.get_or_init(|| std::env::var_os("WAYLAND_DISPLAY").is_some() || neri_px::paths::find_exe("grim").is_some())
 }
 
 /// what `State::update` needs to know
 pub struct Ctx<'a> {
     /// the setting `kbdAdaptive`
     pub on: bool,
-    /// `kbdAdaptMode`: "screen" (what is on the screen) or "program" (the kind of program in front of you)
+    /// `kbdAdaptMode`: "screen" (what is on the screen), "window" (only the focused window) or "program" (the kind of program in front of you)
     pub mode: &'a str,
     /// the focused program's app id
     pub app_id: &'a str,
@@ -331,12 +489,18 @@ pub struct Ctx<'a> {
     pub output: &'a str,
     /// the lock screen is up or the keyboard light is off for idleness: nobody sees it, so nothing is sampled
     pub paused: bool,
-    /// on battery: the screen is looked at less often
+    /// on battery
     pub battery: bool,
+    /// the battery's charge, percent, if known
+    pub battery_pct: Option<u32>,
     /// the focused window's place on the screen (fractions), if it is on the screen now
     pub focus: Option<Region>,
     /// `kbdAdaptProfile`: accurate, natural, vivid, cinematic or subtle
     pub profile: &'a str,
+    /// `kbdAdaptRate`: eco, balanced or fast
+    pub rate: &'a str,
+    /// `kbdAdaptBattery`: what the screen mode does on battery: slower, same or off
+    pub battery_policy: &'a str,
 }
 
 /// what the shell remembers between calls: the colour last sent, so the same one is not sent again
@@ -352,18 +516,22 @@ impl State {
         if !present() {
             return;
         }
-        let screen = c.on && c.mode != "program" && screen_ok() && !c.paused;
-        // "window": only the focused window counts; "screen": all of it, the focused window three times as much
+        let interval = interval_ms(c.rate, c.battery, c.battery_policy, c.battery_pct);
+        let screen = c.on && c.mode != "program" && screen_ok() && !c.paused && interval.is_some();
+        // "window": only the focused window counts; "screen": all of it, the focused window leading
         let focus = c.focus.map(|r| (r, if c.mode == "window" { 0.0 } else { 1.0 }));
         let profile = Profile::from_name(c.profile);
-        if let Ok(mut p) = PARAMS.lock() {
-            if p.screen != screen || p.output != c.output || p.battery != c.battery || p.focus != focus || p.profile != profile {
-                *p = Params { screen, output: c.output.to_string(), battery: c.battery, focus, profile };
-                // the thread may be asleep with the old pace (or long between looks): wake it, so a new window, screen or profile shows at once
-                if screen {
-                    let _ = sender().send(Job::Poke);
-                }
+        let next = Params { screen, output: c.output.to_string(), interval_ms: interval.unwrap_or(500), focus, profile };
+        let changed = PARAMS.lock().map(|mut p| {
+            let differs = p.screen != next.screen || p.output != next.output || p.interval_ms != next.interval_ms || p.focus != next.focus || p.profile != next.profile;
+            if differs {
+                *p = next;
             }
+            differs
+        });
+        // a new window, screen or look shows at once: the sampler is woken
+        if changed.unwrap_or(false) && screen {
+            poke();
         }
         if c.on && c.mode != "program" && screen_ok() {
             self.last = Some(Some([0, 0, 0]));
@@ -390,15 +558,19 @@ pub fn probe(args: &[&str]) -> i32 {
     let (data, label) = match args.first().copied() {
         Some("--live") => {
             let output = args.get(1).copied().unwrap_or("");
-            let mut cmd = std::process::Command::new("grim");
-            cmd.args(["-s", "0.05", "-t", "ppm"]);
-            if !output.is_empty() {
-                cmd.args(["-o", output]);
-            }
-            match cmd.arg("-").output() {
-                Ok(o) if o.status.success() => (o.stdout, "one sample of the screen".to_string()),
-                _ => {
-                    eprintln!("kbd-probe: grim could not capture the screen (is it installed? is this a Wayland session?)");
+            // one look in-process (the same code the keyboard uses), made into a PPM here so the rest of the probe is one path
+            let look = crate::kbdcap::Capturer::new().ok().and_then(|mut c| match c.grab(output, 96, false, 1500, &|| false) {
+                Ok(crate::kbdcap::Got::Frame(f)) => Some((f.cols, f.rgb)),
+                _ => None,
+            });
+            match look.or_else(|| grim_look(output)) {
+                Some((w, px)) => {
+                    let mut d = format!("P6\n{w} {}\n255\n", px.len() / 3 / w.max(1)).into_bytes();
+                    d.extend(px);
+                    (d, "one look at the screen".to_string())
+                }
+                None => {
+                    eprintln!("kbd-probe: the screen could not be captured (is this a Wayland session? is grim installed?)");
                     return 1;
                 }
             }
@@ -445,6 +617,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_update_speed_and_the_battery_policy_decide_how_often_it_looks() {
+        // on the charger: the speed alone
+        assert_eq!(interval_ms("eco", false, "slower", None), Some(1000));
+        assert_eq!(interval_ms("balanced", false, "slower", None), Some(500));
+        assert_eq!(interval_ms("fast", false, "slower", None), Some(250));
+        assert_eq!(interval_ms("nonsense", false, "slower", None), Some(500));
+        // on battery: slower (twice as seldom), the same, or not at all
+        assert_eq!(interval_ms("balanced", true, "slower", Some(80)), Some(1000));
+        assert_eq!(interval_ms("balanced", true, "same", Some(80)), Some(500));
+        assert_eq!(interval_ms("balanced", true, "off", Some(80)), None);
+        // nearly empty: slower stops looking altogether, "same" is the person's word
+        assert_eq!(interval_ms("balanced", true, "slower", Some(15)), None);
+        assert_eq!(interval_ms("balanced", true, "same", Some(15)), Some(500));
+    }
+
+    #[test]
     fn programs_land_in_their_places() {
         assert_eq!(place_of("kitty"), Place::Terminal);
         assert_eq!(place_of("org.mozilla.firefox"), Place::Browser);
@@ -483,7 +671,7 @@ mod tests {
     fn no_keyboard_means_nothing_is_sent() {
         // NERI_NO_KBD (set by the test runner's environment in the gate) or no asusd: update() must not panic or spawn work
         let mut s = State::default();
-        let c = |on| Ctx { on, mode: "screen", app_id: "kitty", accent: 0xa78bfa, output: "", paused: false, battery: false, focus: None, profile: "natural" };
+        let c = |on| Ctx { on, mode: "screen", app_id: "kitty", accent: 0xa78bfa, output: "", paused: false, battery: false, focus: None, profile: "natural", battery_pct: None, rate: "balanced", battery_policy: "slower" };
         s.update(&c(true));
         s.update(&c(false));
     }

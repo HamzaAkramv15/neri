@@ -552,6 +552,8 @@ pub struct App {
     pub(crate) idle_cfg: (u32, u32, u32),
     /// the keyboard colour last sent (kbdcolor.rs)
     pub(crate) kbd_color: crate::kbdcolor::State,
+    /// the scroll offset of the active workspace's view, carried between calls (kbdgeo.rs): (workspace id, offset)
+    pub(crate) kbd_view: Option<(u64, f32)>,
     pub(crate) pointer: Option<wl_pointer::WlPointer>,
     pub(crate) keyboard: Option<wl_keyboard::WlKeyboard>,
     pub(crate) enter_serial: u32,
@@ -872,6 +874,7 @@ pub fn run() {
         idle_notes: vec![],
         idle_cfg: (0, 0, 0),
         kbd_color: Default::default(),
+        kbd_view: None,
         pointer: None,
         keyboard: None,
         enter_serial: 0,

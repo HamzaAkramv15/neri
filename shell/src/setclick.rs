@@ -664,6 +664,14 @@ impl App {
                     s.kbd_light = cycle(&[("idle_battery", ""), ("idle", ""), ("keep", "")], &s.kbd_light).into();
                     self.settings_changed();
                 }
+                "kbd_adapt_rate" => {
+                    s.kbd_adapt_rate = cycle(&[("balanced", ""), ("eco", ""), ("fast", "")], &s.kbd_adapt_rate).into();
+                    self.settings_changed();
+                }
+                "kbd_adapt_battery" => {
+                    s.kbd_adapt_battery = cycle(&[("slower", ""), ("same", ""), ("off", "")], &s.kbd_adapt_battery).into();
+                    self.settings_changed();
+                }
                 "kbd_adapt_profile" => {
                     s.kbd_adapt_profile = cycle(&[("natural", ""), ("accurate", ""), ("vivid", ""), ("cinematic", ""), ("subtle", "")], &s.kbd_adapt_profile).into();
                     self.settings_changed();
