@@ -281,6 +281,9 @@ pub struct Settings {
     pub wall_dim: f32,
     /// акцент (а с ним вся палитра) берётся из своих обоев
     pub wall_accent: bool,
+    /// the second colour of a wallpaper palette (the theme's `bright` role: focus, on-states), set together with the accent when the colours follow the
+    /// wallpaper; "" means derived from the accent as always. Only used while `wallAccent` is on
+    pub accent2: String,
     /// схема палитры из обоев (wall.rs SCHEMES)
     pub wall_scheme: String,
     /// свои шаблоны, которые выключены (имена файлов в ~/.config/neri/templates)
@@ -955,6 +958,7 @@ impl Default for Settings {
             wall_tone: String::new(),
             wall_dim: 0.0,
             wall_accent: false,
+            accent2: String::new(),
             wall_scheme: "tonal".into(),
             templates_off: vec![],
             theme_gtk4: true,
@@ -1659,8 +1663,13 @@ impl Settings {
         if self.radius >= 0 {
             o.insert("radius".into(), self.radius.into());
         }
-        if !self.colors.is_empty() {
-            o.insert("colors".into(), serde_json::to_value(&self.colors).unwrap_or_default());
+        let mut colors = self.colors.clone();
+        // the wallpaper's second colour becomes the theme's `bright` role, unless the person set that role by hand
+        if self.wall_accent && neri_px::theme::parse_hex(&self.accent2).is_some() {
+            colors.entry("bright".to_string()).or_insert_with(|| self.accent2.clone());
+        }
+        if !colors.is_empty() {
+            o.insert("colors".into(), serde_json::to_value(&colors).unwrap_or_default());
         }
         serde_json::Value::Object(o)
     }

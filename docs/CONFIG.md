@@ -166,6 +166,7 @@ bar and widget scripts left out, the file untouched.
 | `wallTone` | `""` | colouring of your image: `""` as is, `tint` the accent's shades, `palette` palette tones with Bayer dithering |
 | `wallDim` | `0.0` | darken the wallpaper towards the background colour, 0…0.8 |
 | `wallAccent` | `false` | take the accent from your image, again with every new one; the whole palette follows it (background, panels, borders, the 16 terminal colours, every recoloured program and template). Settings → color → «palette from the wallpaper» or `neri palette wallpaper`; picking a colour by hand (also `neri config set accent`) turns it off |
+| `accent2` | `""` | the second colour of a wallpaper palette (hex), set together with `accent` when the colours follow the wallpaper (`wallAccent`): it becomes the theme's `bright` role (focus rings, on-states), so a palette can show more than one colour. Empty: the role is derived from the accent as always. Ignored while `wallAccent` is off; a `bright` colour you set yourself in `colors` wins |
 | `wallScheme` | `tonal` | how the wallpaper's colour becomes the accent: `tonal`, `vibrant` (the most saturated hue), `content` (as in the picture), `muted`, `mono` |
 | `templatesOff` | `[]` | your templates that are switched off (file names in `~/.config/neri/templates`) |
 | `themeGtk4` | `true` | GTK 4 / libadwaita apps (Nautilus, GNOME apps) in the palette too; off: their own look, the rest of GTK still recoloured |

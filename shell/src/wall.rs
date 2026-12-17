@@ -139,6 +139,11 @@ fn name_of(list: &[(&str, &'static str)], id: &str) -> &'static str {
     list.iter().find(|x| x.0 == id).map(|x| x.1).unwrap_or(list[0].1)
 }
 
+/// the scheme after `id` in the order of the settings button
+pub fn next_scheme(id: &str) -> &'static str {
+    next_of(&SCHEMES, id)
+}
+
 fn next_of(list: &[(&'static str, &str)], id: &str) -> &'static str {
     let i = list.iter().position(|x| x.0 == id).unwrap_or(0);
     list[(i + 1) % list.len()].0
@@ -188,7 +193,7 @@ impl Job {
 }
 
 /// готовая картинка и (если просили) акцент из неё
-pub fn prepare(j: &Job) -> (Option<Img>, Option<u32>) {
+pub fn prepare(j: &Job) -> (Option<Img>, Option<crate::wallpal::Colours>) {
     // свой JPEG — сразу не меньше экрана (4K-обои на экране 1080p декодируются вдвое меньшими: вчетверо дешевле)
     // K-11 (W-2): photos from a phone are stored sideways with a tag; the wallpaper is turned the way the camera meant. A turn that swaps
     // width and height skips the scaled JPEG shortcut (its target size assumes the stored orientation)
@@ -204,8 +209,9 @@ pub fn prepare(j: &Job) -> (Option<Img>, Option<u32>) {
         dim(&mut i, bg, j.dim);
         return (Some(crate::icons::from_rgba(&i)), None);
     }
+    // the colours of the wallpaper itself (decoded here at full size, shrunk to 384 px by the engine), not of a thumbnail
+    let accent = if j.accent { crate::wallpal::colours_of(&src, &j.scheme) } else { None };
     let src = src.to_rgba8();
-    let accent = if j.accent { dominant(&image::imageops::thumbnail(&src, 64, 64), &j.scheme) } else { None };
     let (sw, sh) = src.dimensions();
     let (tw, th) = ((j.w / j.cell).max(1), (j.h / j.cell).max(1));
     let filt = image::imageops::FilterType::Triangle;
@@ -306,24 +312,12 @@ pub const SCHEMES: [(&str, &str); 5] = [("tonal", "тональная"), ("vibra
 /// Почти серая картинка цвета не даёт (None): акцент остаётся прежним
 /// акцент, который дала бы эта картинка (выбор обоев показывает его на карточке до выбора, DH1): тот же расчёт, что при
 /// смене обоев, по уже уменьшенной миниатюре; None — картинка почти серая (акцент тогда не меняется)
-/// every accent a picture offers (the picker's choice first), see `kbdlab::wallpaper_accents`
-pub fn accents_of_thumb(img: &Img, scheme: &str) -> Vec<u32> {
-    let step = ((img.w.max(img.h) + 63) / 64).max(1);
-    let (w, h) = ((img.w + step - 1) / step, (img.h + step - 1) / step);
-    let mut rgb = Vec::with_capacity((w * h * 3).max(0) as usize);
-    for y in 0..h {
-        for x in 0..w {
-            let p = img.px[((y * step).min(img.h - 1) * img.w + (x * step).min(img.w - 1)) as usize];
-            rgb.extend([(p >> 16) as u8, (p >> 8) as u8, p as u8]);
-        }
-    }
-    crate::kbdlab::wallpaper_accents(&rgb, w.max(1) as usize, scheme).into_iter().map(|c| (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32).collect()
-}
-
+/// the accent a picture gives in a scheme, through the wallpaper palette engine (wallpal.rs): what the wallpaper tests below check
+#[cfg(test)]
 fn dominant(i: &RgbaImage, scheme: &str) -> Option<u32> {
-    // the colour science is shared with the keyboard (kbdlab.rs): OKLab palette, scored, brought to where an accent reads on a dark panel
     let rgb: Vec<u8> = i.pixels().flat_map(|p| [p.0[0], p.0[1], p.0[2]]).collect();
-    crate::kbdlab::wallpaper_accent(&rgb, i.width() as usize, scheme).map(|c| (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32)
+    let ex = crate::wallpal::extract(&rgb, i.width() as usize, i.height() as usize);
+    crate::wallpal::palette(&ex, crate::wallpal::Mode::of(scheme)).accent.map(crate::wallpal::pack_rgb)
 }
 
 #[cfg(test)]
@@ -594,7 +588,7 @@ impl App {
         });
     }
 
-    pub fn wall_ready(&mut self, n: u64, img: Option<Img>, accent: Option<u32>) {
+    pub fn wall_ready(&mut self, n: u64, img: Option<Img>, accent: Option<crate::wallpal::Colours>) {
         if n != self.wall_job {
             return;
         }
@@ -626,10 +620,12 @@ impl App {
             self.preview_accent(accent);
         }
         let s = &mut self.st.set;
-        if let (Some(a), true, false) = (accent, accent_from_image(s), previewing) {
+        if let (Some((a, a2)), true, false) = (accent, accent_from_image(s), previewing) {
             let hex = format!("#{a:06x}");
-            if hex != s.accent {
+            let hex2 = a2.map(|c| format!("#{c:06x}")).unwrap_or_default();
+            if hex != s.accent || hex2 != s.accent2 {
                 s.accent = hex.clone();
+                s.accent2 = hex2;
                 self.st.hex.set(&hex);
                 self.settings_changed();
             }
@@ -638,14 +634,15 @@ impl App {
 
     /// примерить акцент на весь стол (бар, виджеты, док) без записи куда-либо: тема в памяти и перерисовка. None — вернуть
     /// акцент из настроек. Палитры других программ (write_palette) не трогаются: они меняются только при выборе
-    pub fn preview_accent(&mut self, a: Option<u32>) {
+    pub fn preview_accent(&mut self, a: Option<crate::wallpal::Colours>) {
         if self.st.accent_preview == a {
             return;
         }
         self.st.accent_preview = a;
         let mut s = self.st.set.clone();
-        if let Some(a) = a {
+        if let Some((a, a2)) = a {
             s.accent = format!("#{a:06x}");
+            s.accent2 = a2.map(|c| format!("#{c:06x}")).unwrap_or_default();
         }
         self.st.t = neri_px::look::Look::from_json(&s.style_value(), Some(s.light)).theme;
         self.res.icons.set_style(self.st.t.icon_ramp(), s.icon_pixel, s.icon_tint);

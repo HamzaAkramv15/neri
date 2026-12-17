@@ -49,6 +49,7 @@
   "wallTone": "",
   "wallDim": 0.0,
   "wallAccent": false,
+  "accent2": "",
   "wallScheme": "tonal",
   "templatesOff": [],
   "themeGtk4": true,

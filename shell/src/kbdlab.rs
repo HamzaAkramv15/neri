@@ -325,11 +325,13 @@ pub fn target(a: &Analysis) -> Lab {
 /// OKLab, each scored by how much of the picture it covers (to the power 0.65: a small vivid cloud is not outvoted by a wide dull sky), how
 /// colourful and how bright it is; the best one is then brought to the lightness and chroma where an accent reads on a dark panel, the scheme
 /// deciding how strong it should be. Lightness and chroma are set in OKLCH, so the hue of the picture is the hue of the accent
+#[cfg(test)]
 pub fn wallpaper_accent(rgb: &[u8], width: usize, scheme: &str) -> Option<[u8; 3]> {
     wallpaper_accent_with(rgb, width, scheme, AccentTuning::default())
 }
 
 /// the knobs of the accent score (they were chosen by a robustness study on 316 real wallpapers, see wallstudy.rs)
+#[cfg(test)]
 #[derive(Clone, Copy, Debug)]
 pub struct AccentTuning {
     /// the exponent of a colour's share of the picture (below 1: a small vivid area is not outvoted by a big dull one)
@@ -340,12 +342,14 @@ pub struct AccentTuning {
     pub light_pref: f32,
 }
 
+#[cfg(test)]
 impl Default for AccentTuning {
     fn default() -> Self {
         AccentTuning { share_exp: 0.8, chroma_exp: 1.2, light_pref: 0.0 }
     }
 }
 
+#[cfg(test)]
 pub fn wallpaper_accent_with(rgb: &[u8], width: usize, scheme: &str, t: AccentTuning) -> Option<[u8; 3]> {
     wallpaper_accents_with(rgb, width, scheme, t).into_iter().next()
 }
@@ -353,10 +357,12 @@ pub fn wallpaper_accent_with(rgb: &[u8], width: usize, scheme: &str, t: AccentTu
 /// up to five accents a wallpaper suggests, best first (the first is `wallpaper_accent`): the strongest colours of the picture that are clearly
 /// different hues (at least 25 degrees apart), each brought to where an accent reads on a dark panel by the scheme. This is what the wallpaper picker
 /// offers when you want a different colour from the picture than the automatic one
+#[cfg(test)]
 pub fn wallpaper_accents(rgb: &[u8], width: usize, scheme: &str) -> Vec<[u8; 3]> {
     wallpaper_accents_with(rgb, width, scheme, AccentTuning::default())
 }
 
+#[cfg(test)]
 pub fn wallpaper_accents_with(rgb: &[u8], width: usize, scheme: &str, t: AccentTuning) -> Vec<[u8; 3]> {
     // up to eight colour areas are named (down to 1.5 % of the coloured part), the best five distinct hues are offered
     let a = analyse_n(rgb, width, None, None, 8, 0.015);

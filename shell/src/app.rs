@@ -222,7 +222,7 @@ pub enum Msg {
     /// кадры шторки готовы: номер включения, картинки по мониторам
     Curtain(u64, HashMap<String, crate::gfx::Img>),
     /// обои готовы (wall.rs): номер задания, картинка, акцент из неё
-    Wall(u64, Option<crate::gfx::Img>, Option<u32>),
+    Wall(u64, Option<crate::gfx::Img>, Option<crate::wallpal::Colours>),
     /// the chosen wallpaper file did not load: path, why (the desktop shows the palette wallpaper instead)
     WallFailed(String, String),
     /// папка выбора обоев прочитана (walls.rs): номер открытия, папка, картинки, сколько сверх MAX
@@ -409,7 +409,7 @@ pub struct State {
     /// следующая смена обоев — сразу, без таяния (колода: и примерка, и выбор — мгновенно, как просил человек)
     pub wall_instant: bool,
     /// акцент примеряемых обоев (колода, «цвета по обоям»): тема стола уже в нём, но в настройки он ещё не записан
-    pub accent_preview: Option<u32>,
+    pub accent_preview: Option<crate::wallpal::Colours>,
     /// когда сменились обои (начало перехода)
     pub wall_changed: std::time::Instant,
     /// в wall лежит уменьшенная копия (wall_park): полная уже у niri

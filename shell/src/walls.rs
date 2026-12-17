@@ -57,11 +57,14 @@ pub enum Target {
     Both,
 }
 
-/// the accent shown and committed for card `i`: the colour picked by hand among the picture's candidates, else the automatic one
-pub fn chosen_accent(wl: &Walls, i: usize) -> Option<u32> {
-    match wl.cands.get(&i) {
-        Some(c) if !c.is_empty() => c.get(wl.choice.get(&i).copied().unwrap_or(0)).or(c.first()).copied(),
-        _ => wl.accents.get(&i).copied().flatten(),
+/// the colours shown and committed for card `i`: the swatch picked by hand among the picture's palette, else the palette's own accent; with the
+/// palette's second colour
+pub fn chosen(wl: &Walls, i: usize) -> Option<crate::wallpal::Colours> {
+    let p = wl.pals.get(&i)?;
+    let second = p.secondary.map(crate::wallpal::pack_rgb);
+    match wl.swatch_pick.get(&i).and_then(|k| p.swatches.get(*k)) {
+        Some(sw) => Some((crate::wallpal::accent_from_swatch(*sw), second)),
+        None => p.accent.map(|a| (crate::wallpal::pack_rgb(a), second)),
     }
 }
 
@@ -77,10 +80,9 @@ pub struct Walls {
     pub tiles: Arc<[PathBuf]>,
     pub thumbs: HashMap<usize, Option<Rc<Img>>>,
     /// акцент, который дала бы картинка (DH1): считается по миниатюре, пока выбор открыт; None — серая, акцент не сменится
-    pub accents: HashMap<usize, Option<u32>>,
-    /// все акценты, которые предлагает картинка (первый — автоматический выбор), и какой выбран вручную: ряд цветов под «поставить обои»
-    pub cands: HashMap<usize, Vec<u32>>,
-    pub choice: HashMap<usize, usize>,
+    pub pals: HashMap<usize, crate::wallpal::Palette>,
+    /// the swatch of the palette picked by hand for a card (its number in the row under «поставить обои»); none: the palette's own accent
+    pub swatch_pick: HashMap<usize, usize>,
     /// какая карточка сейчас показана на столе
     pub previewing: Option<usize>,
     /// пробел: колода отходит в сторону, видны только обои (ещё пробел или Esc — назад)
@@ -237,9 +239,16 @@ fn spawn(tiles: Arc<[PathBuf]>, q: Arc<(Mutex<Q>, Condvar)>, send: impl Fn(usize
 }
 
 /// тема, которую дала бы картинка (её акцент), или нынешняя, если акцента нет
-fn card_theme(st: &State, acc: Option<u32>) -> neri_px::theme::Theme {
+fn card_theme(st: &State, acc: Option<crate::wallpal::Colours>) -> neri_px::theme::Theme {
     match acc {
-        Some(a) => neri_px::theme::Theme::new(a, st.set.tint, st.set.glass, st.set.lift, st.set.inner, st.set.light),
+        Some((a, a2)) => {
+            let mut t = neri_px::theme::Theme::new(a, st.set.tint, st.set.glass, st.set.lift, st.set.inner, st.set.light);
+            // the palette's second colour is the theme's `bright` role (ember), as when the wallpaper is set
+            if let Some(b) = a2 {
+                t.ember = crate::gfx::C::hex(b & 0xff_ffff);
+            }
+            t
+        }
         None => st.t,
     }
 }
@@ -473,8 +482,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         ui.cv.fill(rb, t.bg.alpha(0.7));
         for i in 0..n {
             let (x0, x1) = (rb.x + (rb.w as i64 * i as i64 / n as i64) as i32, rb.x + (rb.w as i64 * (i + 1) as i64 / n as i64) as i32);
-            let c = match wl.accents.get(&i) {
-                Some(Some(a)) => crate::gfx::C(0xff00_0000 | a),
+            let c = match chosen(wl, i) {
+                Some((a, _)) => crate::gfx::C(0xff00_0000 | a),
                 _ => t.border,
             };
             ui.cv.fill(R::new(x0, rb.y, (x1 - x0).max(1), rb.h), c);
@@ -513,7 +522,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         ui.cv.fill(R::new(pr.x - 4, pr.y - 4, pr.w + 8, pr.h + 8), t.bg.alpha(0.7));
         crate::wall::cover_in(ui, img, pr);
         if !live {
-            let acc = if st.set.wall_accent { chosen_accent(wl, wl.cur) } else { None };
+            let acc = if st.set.wall_accent { chosen(wl, wl.cur) } else { None };
             desk_preview(ui, st, &card_theme(st, acc), pr, w, h);
         }
         ui.cv.outline(R::new(pr.x - 1, pr.y - 1, pr.w + 2, pr.h + 2), t.red, 1);
@@ -521,22 +530,35 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let label = if done { "✓ поставлено" } else { "поставить обои" };
         let lw = ui.w(PX, label) + 50;
         ui.button(R::new((w - lw) / 2, pr.bottom() + 12, lw, 32), label, if done { "" } else { "check" }, Tone::Primary, done, !done, Act::WallPick(wl.cur));
-        // the other colours this picture offers (the first is the automatic pick): click one to see the desktop in it and to set it with the wallpaper
+        // the palette this wallpaper gives in the chosen mode, as it was extracted: click a colour to make it the accent (the desktop above follows), the
+        // button under it changes the mode; the hex is the colour that will lead the desktop
         if !live && !done && st.set.wall_accent {
-            if let Some(cs) = wl.cands.get(&wl.cur).filter(|c| c.len() > 1) {
-                let chosen = wl.choice.get(&wl.cur).copied().unwrap_or(0).min(cs.len() - 1);
-                let (sw, gap) = (26, 10);
-                let total = cs.len() as i32 * sw + (cs.len() as i32 - 1) * gap;
-                let y0 = pr.bottom() + 12 + 32 + 12;
-                for (k, c) in cs.iter().enumerate() {
+            let y0 = pr.bottom() + 12 + 32 + 12;
+            let sw = ((h as f32 / 36.0) as i32).clamp(22, 30);
+            if let Some(p) = wl.pals.get(&wl.cur) {
+                let n = p.swatches.len().min(8) as i32;
+                let picked = wl.swatch_pick.get(&wl.cur).copied();
+                let gap = 8;
+                let total = n * sw + (n - 1).max(0) * gap;
+                for (k, c) in p.swatches.iter().take(8).enumerate() {
                     let r = R::new((w - total) / 2 + k as i32 * (sw + gap), y0, sw, sw);
-                    ui.cv.fill(r, crate::gfx::C::hex(*c & 0xff_ffff));
-                    if k == chosen {
-                        ui.cv.outline(R::new(r.x - 3, r.y - 3, r.w + 6, r.h + 6), t.text, 2);
+                    ui.cv.fill(r, crate::gfx::C::hex(crate::wallpal::pack_rgb(*c)));
+                    ui.cv.outline(R::new(r.x - 1, r.y - 1, r.w + 2, r.h + 2), t.border, 1);
+                    if picked == Some(k) {
+                        ui.cv.outline(R::new(r.x - 4, r.y - 4, r.w + 8, r.h + 8), t.text, 2);
                     }
                     ui.zone(r, Act::WallColour(k), Cur::Pointer);
                 }
             }
+            // one row under the strip: the colour that will lead the desktop (hex), and the button that changes the mode
+            let mode = crate::wall::SCHEMES.iter().find(|x| x.0 == st.set.wall_scheme).map(|x| x.1).unwrap_or("тональная");
+            let label = crate::tf!("режим: {}", "mode: {}", "modo: {}", crate::i18n::tr(mode));
+            let (bw, hex) = (ui.w(PX, &label) + 40, chosen(wl, wl.cur).map(|(a, _)| format!("#{a:06x}")).unwrap_or_default());
+            let hw = ui.w(PX, &hex).max(60);
+            let total = hw + 16 + bw;
+            let ry = y0 + sw + 8;
+            ui.text_in(PX, R::new((w - total) / 2, ry + 5, hw, 20), &hex, t.text_dim);
+            ui.button(R::new((w - total) / 2 + hw + 16, ry, bw, 26), &label, "drop", Tone::Ghost, false, true, Act::WallMode);
         }
     }
     ui.cv.oy = 0;
@@ -583,7 +605,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         }
         let (mut r, s) = card_at(df, w, h);
         r.y += rise;
-        let acc = chosen_accent(wl, i);
+        let acc = chosen(wl, i);
         let th = card_theme(st, acc);
         let front = d == 0;
         // тело карты — «поверхность» той темы; передняя — в рамке её акцента
@@ -757,9 +779,7 @@ impl App {
         // выбрасывала карты слева от передней, и нить делала их снова и снова (≈100 мс процессора на каждую карту)
         if ring(wl.top, wl.tiles.len(), HAND + SPARE).contains(&i) {
             if let Some(im) = &img {
-                let c = crate::wall::accents_of_thumb(im, &self.st.set.wall_scheme);
-                wl.accents.insert(i, c.first().copied());
-                wl.cands.insert(i, c);
+                wl.pals.insert(i, crate::wallpal::palette_of_img(im, &self.st.set.wall_scheme));
             }
             wl.thumbs.insert(i, img.map(Rc::new));
             // запасные карты не видны: перерисовывать нечего
@@ -836,12 +856,35 @@ impl App {
 
     /// выбрать: передняя карта растёт в обои (если анимации есть), потом обои ставятся
     /// выбрать: сразу поставить, без анимации; карта говорит «поставлено», колода остаётся открытой (Esc — закрыть)
-    /// the colour number `k` of the front card's candidates becomes the accent of the preview (and, with "set wallpaper", of the desktop)
+    /// swatch `k` of the front card's palette becomes the accent of the preview (and, with "set wallpaper", of the desktop)
     pub fn walls_colour(&mut self, k: usize) {
         let i = self.st.walls.cur;
-        let Some(c) = self.st.walls.cands.get(&i).and_then(|v| v.get(k)).copied() else { return };
-        self.st.walls.choice.insert(i, k);
-        self.preview_accent(Some(c));
+        if self.st.walls.pals.get(&i).and_then(|p| p.swatches.get(k)).is_none() {
+            return;
+        }
+        self.st.walls.swatch_pick.insert(i, k);
+        let c = chosen(&self.st.walls, i);
+        self.preview_accent(c);
+        self.dirty(&SKind::Modal);
+    }
+
+    /// the next palette mode (tonal, as in picture, vivid, muted, mono): every card's palette is made again in it, and the desktop preview follows
+    pub fn walls_mode(&mut self) {
+        let next = crate::wall::next_scheme(&self.st.set.wall_scheme);
+        self.st.set.wall_scheme = next.into();
+        let scheme = self.st.set.wall_scheme.clone();
+        let wl = &mut self.st.walls;
+        wl.swatch_pick.clear();
+        let loaded: Vec<usize> = wl.pals.keys().copied().collect();
+        for i in loaded {
+            if let Some(Some(im)) = wl.thumbs.get(&i) {
+                let p = crate::wallpal::palette_of_img(im, &scheme);
+                wl.pals.insert(i, p);
+            }
+        }
+        let c = chosen(&self.st.walls, self.st.walls.cur);
+        self.preview_accent(c);
+        self.settings_changed();
         self.dirty(&SKind::Modal);
     }
 
@@ -854,8 +897,9 @@ impl App {
         self.st.wall_instant = true;
         // сначала обои (иначе пересчёт настроек на миг вернул бы прежние), потом примеренный акцент становится настоящим
         self.walls_set(&if i == 0 { String::new() } else { p.to_string_lossy().to_string() });
-        if let Some(a) = self.st.accent_preview.take() {
+        if let Some((a, a2)) = self.st.accent_preview.take() {
             let hex = format!("#{a:06x}");
+            self.st.set.accent2 = a2.map(|c| format!("#{c:06x}")).unwrap_or_default();
             self.st.set.accent = hex.clone();
             self.st.hex.set(&hex);
             self.settings_changed();
@@ -1069,14 +1113,11 @@ pub fn mock(st: &mut State) {
         let tiles: Arc<[PathBuf]> = std::iter::once(PathBuf::from("/shot/wallpaper.png")).chain(files).collect();
         let cur = 4.min(tiles.len().saturating_sub(1));
         let mut thumbs = HashMap::new();
-        let mut accents = HashMap::new();
-        let mut cands = HashMap::new();
+        let mut pals = HashMap::new();
         for i in 1..tiles.len().min(cur + HAND + 1) {
             let img = make(&tiles[i]);
             if let Some(im) = &img {
-                let c = crate::wall::accents_of_thumb(im, &st.set.wall_scheme);
-                accents.insert(i, c.first().copied());
-                cands.insert(i, c);
+                pals.insert(i, crate::wallpal::palette_of_img(im, &st.set.wall_scheme));
             }
             thumbs.insert(i, img.map(Rc::new));
         }
@@ -1086,7 +1127,7 @@ pub fn mock(st: &mut State) {
             let px = f.pixels().map(|p| 0xff00_0000 | (p.0[0] as u32) << 16 | (p.0[1] as u32) << 8 | p.0[2] as u32).collect();
             st.wall = Some(Rc::new(Img { w: f.width() as i32, h: f.height() as i32, px }));
         }
-        st.walls = Walls { gen: 1, dir: d, tiles, thumbs, accents, cands, cur, top: cur.saturating_sub(HAND), back: true, pick: true, previewing: Some(cur), ..Default::default() };
+        st.walls = Walls { gen: 1, dir: d, tiles, thumbs, pals, cur, top: cur.saturating_sub(HAND), back: true, pick: true, previewing: Some(cur), ..Default::default() };
         return;
     }
     // walls-accent: солнца разных цветов и акцент из обоев — на карточках видны разные полосы палитры (DH1)
@@ -1098,8 +1139,7 @@ pub fn mock(st: &mut State) {
     let (w, h) = (TW - 6, TH - 6);
     let tones = [t.bg, t.panel, t.surface_hi, t.dim, t.red, t.ember, t.text_dim];
     let mut thumbs = HashMap::new();
-    let mut accents = HashMap::new();
-    let mut cands = HashMap::new();
+    let mut pals = HashMap::new();
     for i in 0..tiles.len() {
         // полосы горизонта и «солнце»: у каждой своя высота и тон, чтобы клетки различались
         let mut px = vec![0u32; (w * h) as usize];
@@ -1115,13 +1155,11 @@ pub fn mock(st: &mut State) {
         }
         let img = Img { w, h, px };
         if colorful && i != 7 {
-            let c = crate::wall::accents_of_thumb(&img, &st.set.wall_scheme);
-            accents.insert(i, c.first().copied());
-            cands.insert(i, c);
+            pals.insert(i, crate::wallpal::palette_of_img(&img, &st.set.wall_scheme));
         }
         thumbs.insert(i, if i == 7 { None } else { Some(Rc::new(img)) });
     }
-    st.walls = Walls { gen: 1, dir, tiles, thumbs, cur: 2, back: true, pick: true, accents, cands, ..Default::default() };
+    st.walls = Walls { gen: 1, dir, tiles, thumbs, cur: 2, back: true, pick: true, pals, ..Default::default() };
 }
 
 #[cfg(test)]

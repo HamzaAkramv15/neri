@@ -106,6 +106,7 @@ mod kbdcap;
 mod kbdcolor;
 mod kbdgeo;
 mod kbdlab;
+mod wallpal;
 #[cfg(test)]
 mod wallstudy;
 #[cfg(test)]

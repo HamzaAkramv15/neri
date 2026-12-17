@@ -438,3 +438,265 @@ fn ab_wallpaper_pickers() {
     }
 }
 
+/// the wallpaper palette engines on the same decoded pictures (stage inputs identical: every engine is handed the same 384 px picture)
+mod wallengines {
+    use super::*;
+    use crate::kbdlab::Lab;
+
+    pub struct Out {
+        pub swatches: Vec<Lab>,
+        pub accent: Option<Lab>,
+    }
+
+    fn lab_of(c: [u8; 3]) -> Lab {
+        now::from_srgb(c)
+    }
+
+    pub fn kmeans(px: &[Lab], k: usize, iters: usize) -> Vec<(Lab, f32)> {
+        let mut order: Vec<usize> = (0..px.len()).collect();
+        order.sort_by(|a, b| px[*a].l.total_cmp(&px[*b].l));
+        let mut cen: Vec<Lab> = (0..k).map(|i| px[order[(i * 2 + 1) * px.len() / (k * 2)]]).collect();
+        let mut mass = vec![0usize; k];
+        for _ in 0..iters {
+            let mut sum = vec![(0f32, 0f32, 0f32); k];
+            mass = vec![0; k];
+            for p in px {
+                let j = (0..k).min_by(|a, b| now::delta_e(*p, cen[*a]).total_cmp(&now::delta_e(*p, cen[*b]))).unwrap_or(0);
+                mass[j] += 1;
+                sum[j].0 += p.l;
+                sum[j].1 += p.a;
+                sum[j].2 += p.b;
+            }
+            for j in 0..k {
+                if mass[j] > 0 {
+                    let m = mass[j] as f32;
+                    cen[j] = Lab { l: sum[j].0 / m, a: sum[j].1 / m, b: sum[j].2 / m };
+                }
+            }
+        }
+        (0..k).filter(|j| mass[*j] > 0).map(|j| (cen[j], mass[j] as f32 / px.len() as f32)).collect()
+    }
+
+    fn readable(l: Lab) -> Lab {
+        Lab::lch(l.l.clamp(0.62, 0.9), l.chroma(), l.hue())
+    }
+
+    /// the old picker: ONE accent (k-means in sRGB, HSV scoring) from a 64 x 64 thumbnail
+    pub fn old(rgb: &[u8], w: usize, h: usize) -> Out {
+        let img = RgbImage::from_raw(w as u32, h as u32, rgb.to_vec()).unwrap();
+        let small = imageops::thumbnail(&img, 64, 64);
+        let rgba = image::DynamicImage::ImageRgb8(small).to_rgba8();
+        let a = crate::wallpicker_old::dominant(&rgba, "tonal").map(|c| lab_of([(c >> 16) as u8, (c >> 8) as u8, c as u8]));
+        Out { swatches: a.into_iter().collect(), accent: a }
+    }
+
+    /// the OKLab histogram accent as shipped until now: up to five distinct accents from a 64 x 64 thumbnail
+    pub fn shipped(rgb: &[u8], w: usize, h: usize) -> Out {
+        let img = RgbImage::from_raw(w as u32, h as u32, rgb.to_vec()).unwrap();
+        let small = imageops::thumbnail(&img, 64, 64);
+        let v: Vec<Lab> = now::wallpaper_accents(small.as_raw(), 64, "tonal").into_iter().map(lab_of).collect();
+        Out { accent: v.first().copied(), swatches: v }
+    }
+
+    /// Material You: quantised colours, scored, hue-diverse picks (difference_degrees 90 down to 15)
+    pub fn material(rgb: &[u8], _w: usize, _h: usize) -> Out {
+        let mut bins: std::collections::HashMap<u16, (u32, [u32; 3])> = Default::default();
+        for p in rgb.as_chunks::<3>().0 {
+            let key = ((p[0] >> 3) as u16) << 10 | ((p[1] >> 3) as u16) << 5 | (p[2] >> 3) as u16;
+            let e = bins.entry(key).or_insert((0, [0; 3]));
+            e.0 += 1;
+            for c in 0..3 {
+                e.1[c] += p[c] as u32;
+            }
+        }
+        let mut cols: Vec<(u32, Lab)> = bins.values().map(|(n, s)| (*n, lab_of([(s[0] / n) as u8, (s[1] / n) as u8, (s[2] / n) as u8]))).collect();
+        cols.sort_by_key(|c| std::cmp::Reverse(c.0));
+        cols.truncate(128);
+        let total: f32 = cols.iter().map(|c| c.0 as f32).sum();
+        let mut hue_pop = [0f32; 360];
+        for (n, l) in &cols {
+            hue_pop[(l.hue() as usize).min(359)] += *n as f32;
+        }
+        let mut scored: Vec<(f32, Lab)> = vec![];
+        for (_, l) in &cols {
+            let chroma = l.chroma() * 300.0;
+            let hh = l.hue() as i32;
+            let excited: f32 = (-14..=14).map(|d| hue_pop[((hh + d).rem_euclid(360)) as usize]).sum::<f32>() / total;
+            if chroma < 5.0 || excited <= 0.01 {
+                continue;
+            }
+            scored.push((excited * 100.0 * 0.7 + (chroma - 48.0) * if chroma < 48.0 { 0.1 } else { 0.3 }, *l));
+        }
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut picked: Vec<Lab> = vec![];
+        for diff in (15..=90).rev() {
+            picked.clear();
+            for (_, l) in &scored {
+                if picked.iter().all(|p| { let d = (p.hue() - l.hue()).abs(); d.min(360.0 - d) >= diff as f32 }) {
+                    picked.push(*l);
+                }
+                if picked.len() >= 5 {
+                    break;
+                }
+            }
+            if picked.len() >= 5 {
+                break;
+            }
+        }
+        Out { accent: picked.first().map(|l| readable(*l)), swatches: picked }
+    }
+
+    /// Colorice's method: k-means in OKLab with 4 x n clusters, then farthest-first n = 8 from the most populous; the accent is its most chromatic colour
+    pub fn colorice(rgb: &[u8], _w: usize, _h: usize) -> Out {
+        let px: Vec<Lab> = rgb.as_chunks::<3>().0.iter().map(|p| lab_of([p[0], p[1], p[2]])).collect();
+        let cl = kmeans(&px, 32, 8);
+        let mut chosen: Vec<Lab> = vec![cl.iter().max_by(|a, b| a.1.total_cmp(&b.1)).map(|c| c.0).unwrap_or_default()];
+        while chosen.len() < 8.min(cl.len()) {
+            let next = cl.iter().map(|c| (chosen.iter().map(|x| now::delta_e(*x, c.0)).fold(f32::MAX, f32::min), c.0)).max_by(|a, b| a.0.total_cmp(&b.0));
+            match next {
+                Some((_, l)) => chosen.push(l),
+                None => break,
+            }
+        }
+        let accent = chosen.iter().copied().max_by(|a, b| a.chroma().total_cmp(&b.chroma())).map(readable);
+        Out { swatches: chosen, accent }
+    }
+
+    /// Wallrust's method (as its code does it): k-means (8 colours, in sRGB, as ImageMagick's) over the picture, sorted by population; the accent is the most saturated of the top four
+    pub fn wallrust(rgb: &[u8], _w: usize, _h: usize) -> Out {
+        // k-means in sRGB bytes, which is what ImageMagick's -kmeans does
+        let px: Vec<[f32; 3]> = rgb.as_chunks::<3>().0.iter().map(|p| [p[0] as f32, p[1] as f32, p[2] as f32]).collect();
+        let k = 8usize;
+        let mut order: Vec<usize> = (0..px.len()).collect();
+        order.sort_by(|a, b| (px[*a][0] + px[*a][1] + px[*a][2]).total_cmp(&(px[*b][0] + px[*b][1] + px[*b][2])));
+        let mut cen: Vec<[f32; 3]> = (0..k).map(|i| px[order[(i * 2 + 1) * px.len() / (k * 2)]]).collect();
+        let mut mass = vec![0usize; k];
+        for _ in 0..10 {
+            let mut sum = vec![[0f32; 3]; k];
+            mass = vec![0; k];
+            for p in &px {
+                let j = (0..k).min_by(|a, b| d2(p, &cen[*a]).total_cmp(&d2(p, &cen[*b]))).unwrap_or(0);
+                mass[j] += 1;
+                for c in 0..3 {
+                    sum[j][c] += p[c];
+                }
+            }
+            for j in 0..k {
+                if mass[j] > 0 {
+                    for c in 0..3 {
+                        cen[j][c] = sum[j][c] / mass[j] as f32;
+                    }
+                }
+            }
+        }
+        let mut cl: Vec<(usize, Lab)> = (0..k).filter(|j| mass[*j] > 0).map(|j| (mass[j], lab_of([cen[j][0] as u8, cen[j][1] as u8, cen[j][2] as u8]))).collect();
+        cl.sort_by_key(|c| std::cmp::Reverse(c.0));
+        let sw: Vec<Lab> = cl.iter().map(|c| c.1).collect();
+        let accent = sw.iter().take(4).copied().max_by(|a, b| a.chroma().total_cmp(&b.chroma())).map(readable);
+        Out { swatches: sw, accent }
+    }
+
+    fn d2(a: &[f32; 3], b: &[f32; 3]) -> f32 {
+        (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
+    }
+
+    /// the new engine, one mode, optionally on a smaller picture (to separate the effect of resolution from that of the algorithm)
+    pub fn new(rgb: &[u8], w: usize, h: usize, mode: crate::wallpal::Mode) -> Out {
+        let ex = crate::wallpal::extract(rgb, w, h);
+        let p = crate::wallpal::palette(&ex, mode);
+        Out { swatches: p.swatches.iter().map(|c| lab_of(*c)).collect(), accent: p.accent.map(lab_of) }
+    }
+}
+
+#[test]
+#[ignore]
+fn ab_wall_engines() {
+    use crate::wallpal::Mode;
+    let Ok(list) = std::env::var("NERI_STUDY_LIST") else { return };
+    let paths: Vec<String> = std::fs::read_to_string(list).unwrap_or_default().lines().map(str::to_string).collect();
+    // every engine gets the SAME decode: upright, aspect kept, 384 px on the long side
+    let pics: Vec<(Vec<u8>, usize, usize)> = paths.iter().filter_map(|p| image::open(p).ok()).map(|i| crate::wallpal::from_image(&i)).collect();
+    println!("WE pictures: {}", pics.len());
+    type Eng<'a> = Box<dyn Fn(&[u8], usize, usize) -> wallengines::Out + 'a>;
+    let engines: Vec<(&str, Eng)> = vec![
+        ("old picker (1 accent, 64px)", Box::new(wallengines::old)),
+        ("shipped OKLab histogram (64px)", Box::new(wallengines::shipped)),
+        ("Material scoring", Box::new(wallengines::material)),
+        ("Colorice-style k-means+farthest", Box::new(wallengines::colorice)),
+        ("Wallrust-style k-means by pop", Box::new(wallengines::wallrust)),
+        ("NEW as in picture", Box::new(|r, w, h| wallengines::new(r, w, h, Mode::Picture))),
+        ("NEW tonal", Box::new(|r, w, h| wallengines::new(r, w, h, Mode::Tonal))),
+        ("NEW vivid", Box::new(|r, w, h| wallengines::new(r, w, h, Mode::Vivid))),
+        ("NEW muted", Box::new(|r, w, h| wallengines::new(r, w, h, Mode::Muted))),
+    ];
+    let panel = now::from_srgb([27, 26, 31]);
+    let lum = |c: [u8; 3]| {
+        let f = |v: u8| { let x = v as f32 / 255.0; if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) } };
+        0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+    };
+    println!("WE {:34} {:>5} {:>8} {:>8} {:>9} {:>9} {:>9} {:>8} {:>7} {:>7}", "engine", "n", "coverage", "diverse", "invented%", "hueErr", "chromaFid", "usable%", "stable%", "ms");
+    for (name, eng) in &engines {
+        let (mut n, mut cov, mut div, mut inv, mut nsw, mut herr, mut nh, mut cf, mut ncf, mut usable, mut nacc, mut stable, mut ms) = (0usize, 0f32, 0f32, 0usize, 0usize, 0f32, 0usize, 0f32, 0usize, 0usize, 0usize, 0usize, 0f64);
+        for (rgb, w, h) in &pics {
+            let t0 = std::time::Instant::now();
+            let o = eng(rgb, *w, *h);
+            ms += t0.elapsed().as_secs_f64() * 1000.0;
+            n += 1;
+            let px: Vec<Lab> = rgb.as_chunks::<3>().0.iter().step_by(4).map(|p| now::from_srgb([p[0], p[1], p[2]])).collect();
+            use crate::kbdlab::Lab;
+            if !o.swatches.is_empty() {
+                // coverage: pixels within 0.10 of some swatch
+                cov += px.iter().filter(|p| o.swatches.iter().any(|s| now::delta_e(**p, *s) < 0.10)).count() as f32 / px.len() as f32;
+                // diversity: mean pairwise distance
+                if o.swatches.len() > 1 {
+                    let mut s = 0.0;
+                    let mut c = 0;
+                    for i in 0..o.swatches.len() {
+                        for j in i + 1..o.swatches.len() {
+                            s += now::delta_e(o.swatches[i], o.swatches[j]);
+                            c += 1;
+                        }
+                    }
+                    div += s / c as f32;
+                }
+                for s in &o.swatches {
+                    nsw += 1;
+                    if !px.iter().any(|p| now::delta_e(*p, *s) < 0.10) {
+                        inv += 1;
+                    }
+                }
+                // chroma fidelity: swatch chroma against the chroma of the picture's own colourful pixels
+                let colourful: Vec<f32> = px.iter().map(|p| p.chroma()).filter(|c| *c > 0.04).collect();
+                if !colourful.is_empty() {
+                    cf += (o.swatches.iter().map(|s| s.chroma()).sum::<f32>() / o.swatches.len() as f32) / (colourful.iter().sum::<f32>() / colourful.len() as f32);
+                    ncf += 1;
+                }
+            }
+            if let (Some(a), Some((oh, _, _))) = (o.accent, oracle(&RgbImage::from_raw(*w as u32, *h as u32, rgb.clone()).unwrap())) {
+                herr += hue_err(a.hue(), oh);
+                nh += 1;
+            }
+            if let Some(a) = o.accent {
+                nacc += 1;
+                let c = now::to_srgb(a);
+                let ratio = { let (x, y) = (lum(c) + 0.05, lum(now::to_srgb(panel)) + 0.05); x.max(y) / x.min(y) };
+                if ratio >= 4.5 && a.chroma() >= 0.06 && a.chroma() <= 0.26 {
+                    usable += 1;
+                }
+                // stability of the accent under noise and dimming
+                let mut noisy = rgb.clone();
+                for (i, v) in noisy.iter_mut().enumerate() {
+                    *v = (*v as i32 + ((i * 31) % 13) as i32 - 6).clamp(0, 255) as u8;
+                }
+                let dim: Vec<u8> = rgb.iter().map(|v| (*v as f32 * 0.88) as u8).collect();
+                let ok = [noisy, dim].iter().all(|v| eng(v, *w, *h).accent.is_some_and(|b| hue_err(a.hue(), b.hue()) <= 20.0));
+                if ok {
+                    stable += 1;
+                }
+            }
+        }
+        let nf = n.max(1) as f32;
+        println!("WE {name:34} {n:5} {:8.2} {:8.3} {:8.1}% {:8.1}d {:9.2} {:7.1}% {:6.1}% {:6.1}", cov / nf, div / nf, inv as f32 * 100.0 / nsw.max(1) as f32, herr / nh.max(1) as f32, cf / ncf.max(1) as f32, usable as f32 * 100.0 / nacc.max(1) as f32, stable as f32 * 100.0 / nacc.max(1) as f32, ms / n.max(1) as f64);
+    }
+}
+

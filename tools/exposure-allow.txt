@@ -96,3 +96,7 @@ kbdlab_v1.rs BUCKETS allow a test-only copy of an earlier engine kept for A/B co
 abstudy.rs W allow a test-only study constant, not a look
 abstudy.rs H allow a test-only study constant, not a look
 kbdlab_v1.rs LEAD allow a test-only copy of an earlier engine kept for A/B comparison, not a look
+wallpal.rs GX allow a measurement grid of the picture (how widespread a colour is), not a look
+wallpal.rs GY allow a measurement grid of the picture (how widespread a colour is), not a look
+wallpal.rs K allow the number of clusters of the extraction, not a look
+wallpal.rs LONG_SIDE allow the size the wallpaper is analysed at, not a look
