@@ -7,7 +7,7 @@
   "kbdAdaptMode": "screen",
   "kbdAdaptProfile": "natural",
   "kbdAdaptRate": "balanced",
-  "kbdAdaptGamma": 1.0,
+  "kbdAdaptGamma": 2.2,
   "kbdAdaptBattery": "slower",
   "saverCalm": true,
   "notifMuted": "",

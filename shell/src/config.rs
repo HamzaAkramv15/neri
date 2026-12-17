@@ -1013,7 +1013,7 @@ impl Default for Settings {
             kbd_adapt_mode: "screen".into(),
             kbd_adapt_profile: "natural".into(),
             kbd_adapt_rate: "balanced".into(),
-            kbd_adapt_gamma: 1.0,
+            kbd_adapt_gamma: 2.2,
             kbd_adapt_battery: "slower".into(),
             island: false,
             profile_battery: String::new(),
@@ -1333,7 +1333,7 @@ impl Settings {
         if !["accurate", "natural", "vivid", "cinematic", "subtle"].contains(&self.kbd_adapt_profile.as_str()) {
             self.kbd_adapt_profile = "natural".into();
         }
-        self.kbd_adapt_gamma = if self.kbd_adapt_gamma.is_finite() { self.kbd_adapt_gamma.clamp(1.0, 3.0) } else { 1.0 };
+        self.kbd_adapt_gamma = if self.kbd_adapt_gamma.is_finite() { self.kbd_adapt_gamma.clamp(1.0, 3.0) } else { 2.2 };
         if !["eco", "balanced", "fast"].contains(&self.kbd_adapt_rate.as_str()) {
             self.kbd_adapt_rate = "balanced".into();
         }

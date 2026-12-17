@@ -590,7 +590,7 @@ impl State {
 /// `neri-shell kbd-probe --ramp`: two ramps of white on the keyboard to find how its LEDs respond (run it with the adaptive option off). Each ramp
 /// has seven steps meant to look EVENLY spaced in brightness. Ramp A sends the bytes a screen would use for those steps; ramp B sends the light itself
 /// (linear: what a linearly driven LED needs). The one that looks even tells the right `kbdAdaptGamma`: B even -> 2.2, A even -> 1.0
-fn ramp() -> i32 {
+fn ramp(which: Option<&str>) -> i32 {
     let Ok(c) = zbus::blocking::Connection::system() else {
         eprintln!("kbd-probe: no system bus");
         return 1;
@@ -607,15 +607,22 @@ fn ramp() -> i32 {
         println!("  {label}  (byte {rgb})");
         std::thread::sleep(std::time::Duration::from_millis(1400));
     };
-    println!("Ramp A: 7 steps, bytes as a screen would use them");
-    for (i, y) in ys.iter().enumerate() {
-        step(&format!("A{}", i + 1), lab::to_srgb(Lab { l: y.cbrt(), a: 0.0, b: 0.0 })[0]);
+    let (do_a, do_b) = (which != Some("B"), which != Some("A"));
+    if do_a {
+        println!("Ramp A: 7 steps, bytes as a screen would use them");
+        for (i, y) in ys.iter().enumerate() {
+            step(&format!("A{}", i + 1), lab::to_srgb(Lab { l: y.cbrt(), a: 0.0, b: 0.0 })[0]);
+        }
     }
-    let _ = set(&c, &path, static_colour([0, 0, 0]));
-    std::thread::sleep(std::time::Duration::from_millis(2200));
-    println!("Ramp B: the same 7 steps, as linear light");
-    for (i, y) in ys.iter().enumerate() {
-        step(&format!("B{}", i + 1), (y * 255.0).round() as u8);
+    if do_a && do_b {
+        let _ = set(&c, &path, static_colour([0, 0, 0]));
+        std::thread::sleep(std::time::Duration::from_millis(2200));
+    }
+    if do_b {
+        println!("Ramp B: the same 7 steps, as linear light");
+        for (i, y) in ys.iter().enumerate() {
+            step(&format!("B{}", i + 1), (y * 255.0).round() as u8);
+        }
     }
     // put back what was there
     if let Some(v) = before.and_then(|l| decode(&l)) {
@@ -630,7 +637,8 @@ fn ramp() -> i32 {
 /// typing it), prints the numbers and keeps no image. Nothing is written to the keyboard
 pub fn probe(args: &[&str]) -> i32 {
     if args.first().copied() == Some("--ramp") {
-        return ramp();
+        // "--ramp A" or "--ramp B": one ramp at a time (so the person can be told when each starts); no letter: both
+        return ramp(args.get(1).copied());
     }
     let (data, label) = match args.first().copied() {
         Some("--live") => {
@@ -765,7 +773,7 @@ mod tests {
     fn no_keyboard_means_nothing_is_sent() {
         // NERI_NO_KBD (set by the test runner's environment in the gate) or no asusd: update() must not panic or spawn work
         let mut s = State::default();
-        let c = |on| Ctx { on, mode: "screen", app_id: "kitty", accent: 0xa78bfa, output: "", paused: false, battery: false, focus: None, profile: "natural", out_size: (1920, 1080), gamma: 1.0, battery_pct: None, rate: "balanced", battery_policy: "slower" };
+        let c = |on| Ctx { on, mode: "screen", app_id: "kitty", accent: 0xa78bfa, output: "", paused: false, battery: false, focus: None, profile: "natural", out_size: (1920, 1080), gamma: 2.2, battery_pct: None, rate: "balanced", battery_policy: "slower" };
         s.update(&c(true));
         s.update(&c(false));
     }
