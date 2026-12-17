@@ -201,8 +201,19 @@ impl App {
     /// the keyboard takes the colour of the focused program (kbdcolor.rs); called on every focus change and by the tick (the setting may have changed)
     pub(crate) fn kbd_adapt(&mut self) {
         let app = self.st.niri.focused_win().map(|w| w.app_id.clone()).unwrap_or_default();
-        let (on, accent) = (self.st.set.kbd_adaptive, self.st.set.accent_rgb());
-        self.kbd_color.update(on, &app, accent);
+        let output = self.st.niri.focused_output();
+        // the lock screen is up, or the keyboard light was put out for idleness (kbd_saved is its level): nobody sees the colour
+        let paused = self.st.locked || self.st.kbd_saved.is_some();
+        let c = crate::kbdcolor::Ctx {
+            on: self.st.set.kbd_adaptive,
+            mode: &self.st.set.kbd_adapt_mode,
+            app_id: &app,
+            accent: self.st.set.accent_rgb(),
+            output: &output,
+            paused,
+            battery: self.st.sys.bat.is_some_and(|b| !b.charging && !b.plugged),
+        };
+        self.kbd_color.update(&c);
     }
 
     // ── простой: замок и гашение экрана ─────────────────────────────────────

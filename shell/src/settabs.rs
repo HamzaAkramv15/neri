@@ -535,6 +535,11 @@ pub(crate) fn tab_power(ui: &mut Ui, st: &State, b: R) {
     if crate::kbdcolor::present() {
         crate::schema::toggle(ui, st, R::new(lx, y, b.w, 40), "kbd_adaptive", None);
         y += 46;
+        if s.kbd_adaptive {
+            let follows = if s.kbd_adapt_mode == "program" || !crate::kbdcolor::screen_ok() { "программе" } else { "экрану" };
+            opt_btn(ui, R::new(lx, y, half, 26), "клавиатура следует", follows, Act::SCycle("kbd_adapt_mode"));
+            y += 34;
+        }
     }
     if !st.prof.present {
         ui.text_in(PX, R::new(lx, y, b.w, 20), "нужен power-profiles-daemon (или tuned-ppd)", ui.t.text_faint);

@@ -4,6 +4,7 @@
   "weekNumbers": false,
   "caffeineAuto": false,
   "kbdAdaptive": false,
+  "kbdAdaptMode": "screen",
   "saverCalm": true,
   "notifMuted": "",
   "island": false,

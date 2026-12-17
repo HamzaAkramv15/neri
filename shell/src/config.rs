@@ -333,6 +333,8 @@ pub struct Settings {
     /// the RGB keyboard takes the colour of the kind of program in front of you (kbdcolor.rs; ASUS laptops with asusd); off: not touched, and the
     /// colours you had are put back
     pub kbd_adaptive: bool,
+    /// what the adaptive keyboard follows: "screen" (the colours on the screen) or "program" (the kind of program in front of you)
+    pub kbd_adapt_mode: String,
     /// с какого дня начинается неделя в календаре: mon | sun | sat
     pub week_start: String,
     /// выходные в календаре: satsun — суббота и воскресенье, frisat — пятница и суббота (Египет, Ближний Восток)
@@ -1000,6 +1002,7 @@ impl Default for Settings {
             caffeine_auto: false,
             saver_calm: true,
             kbd_adaptive: false,
+            kbd_adapt_mode: "screen".into(),
             island: false,
             profile_battery: String::new(),
             profile_ac: String::new(),
@@ -1312,6 +1315,9 @@ impl Settings {
             self.kbd_light = "idle_battery".into();
         }
         self.kbd_idle_secs = self.kbd_idle_secs.clamp(5, 600);
+        if !["screen", "program"].contains(&self.kbd_adapt_mode.as_str()) {
+            self.kbd_adapt_mode = "screen".into();
+        }
         self.widget_radius = self.widget_radius.clamp(-1, 24);
         self.widget_border = self.widget_border.clamp(-1, 4);
         self.widget_shadow = self.widget_shadow.clamp(-1, 100);

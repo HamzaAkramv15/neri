@@ -664,6 +664,10 @@ impl App {
                     s.kbd_light = cycle(&[("idle_battery", ""), ("idle", ""), ("keep", "")], &s.kbd_light).into();
                     self.settings_changed();
                 }
+                "kbd_adapt_mode" => {
+                    s.kbd_adapt_mode = cycle(&[("screen", ""), ("program", "")], &s.kbd_adapt_mode).into();
+                    self.settings_changed();
+                }
                 "kbd_idle" => {
                     s.kbd_idle_secs = crate::settings::step_in(&[10, 20, 30, 60, 120], s.kbd_idle_secs as i32) as u32;
                     self.settings_changed();
