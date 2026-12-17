@@ -284,12 +284,33 @@ pub fn target(a: &Analysis) -> Lab {
 /// colourful and how bright it is; the best one is then brought to the lightness and chroma where an accent reads on a dark panel, the scheme
 /// deciding how strong it should be. Lightness and chroma are set in OKLCH, so the hue of the picture is the hue of the accent
 pub fn wallpaper_accent(rgb: &[u8], width: usize, scheme: &str) -> Option<[u8; 3]> {
+    wallpaper_accent_with(rgb, width, scheme, AccentTuning::default())
+}
+
+/// the knobs of the accent score (they were chosen by a robustness study on 316 real wallpapers, see wallstudy.rs)
+#[derive(Clone, Copy, Debug)]
+pub struct AccentTuning {
+    /// the exponent of a colour's share of the picture (below 1: a small vivid area is not outvoted by a big dull one)
+    pub share_exp: f32,
+    /// the exponent of its chroma, relative to 0.12 ("vibrant" adds 0.8)
+    pub chroma_exp: f32,
+    /// how much brighter colours are preferred (0: not at all)
+    pub light_pref: f32,
+}
+
+impl Default for AccentTuning {
+    fn default() -> Self {
+        AccentTuning { share_exp: 0.8, chroma_exp: 1.2, light_pref: 0.0 }
+    }
+}
+
+pub fn wallpaper_accent_with(rgb: &[u8], width: usize, scheme: &str, t: AccentTuning) -> Option<[u8; 3]> {
     let a = analyse_n(rgb, width, None, None, 5, 0.04);
-    let e = if scheme == "vibrant" { 2.0 } else { 1.2 };
+    let e = if scheme == "vibrant" { t.chroma_exp + 0.8 } else { t.chroma_exp };
     let score = |s: &Swatch| {
         let c = s.lab.chroma();
         let vivid = if c > 0.15 && s.lab.l > 0.65 { 1.15 } else { 1.0 };
-        s.share.powf(0.65) * (c / 0.12).powf(e) * (0.35 + 0.65 * s.lab.l) * vivid
+        s.share.powf(t.share_exp) * (c / 0.12).powf(e) * (1.0 - t.light_pref + t.light_pref * s.lab.l) * vivid
     };
     let best = a.palette.iter().max_by(|x, y| score(x).total_cmp(&score(y)))?;
     // a picture whose colour is a trace (a nearly grey one) gives no accent
@@ -334,23 +355,25 @@ impl Profile {
         }
     }
 
-    /// (chroma gain, lightness floor, lightness ceiling, lightness scale)
-    fn params(self) -> (f32, f32, f32, f32) {
+    /// (chroma gain, lightness floor, lightness ceiling, lightness scale, lightness curve). The lightness of the target goes through a smooth curve
+    /// into the band [floor, ceiling]: it keeps its ORDER everywhere (a dark scene is dimmer than a mid-dark one, a bright one brighter) while the
+    /// glow is never lost and never glaring. A curve below 1 lifts the dark part of the range (for the looks that want to be seen)
+    fn params(self) -> (f32, f32, f32, f32, f32) {
         match self {
-            Profile::Accurate => (1.0, 0.18, 0.97, 1.0),
-            Profile::Natural => (1.15, 0.36, 0.93, 1.0),
-            Profile::Vivid => (1.55, 0.62, 0.90, 1.0),
-            Profile::Cinematic => (1.3, 0.26, 0.80, 0.85),
-            Profile::Subtle => (0.75, 0.22, 0.66, 0.8),
+            Profile::Accurate => (1.0, 0.12, 0.97, 1.0, 1.0),
+            Profile::Natural => (1.15, 0.30, 0.92, 1.0, 0.85),
+            Profile::Vivid => (1.55, 0.55, 0.92, 1.0, 0.7),
+            Profile::Cinematic => (1.3, 0.20, 0.80, 0.9, 1.0),
+            Profile::Subtle => (0.75, 0.18, 0.62, 0.85, 1.0),
         }
     }
 }
 
-/// a target made into what the keyboard shows: chroma scaled (never a grey made colourful: a grey has no chroma to scale), lightness kept inside
-/// the profile's band so the glow is never lost or glaring, then fitted into the gamut
+/// a target made into what the keyboard shows: chroma scaled (never a grey made colourful: a grey has no chroma to scale), lightness curved into the
+/// profile's band so the glow is never lost or glaring and still follows the scene, then fitted into the gamut
 pub fn treat(t: Lab, p: Profile) -> Lab {
-    let (gain, floor, ceil, scale) = p.params();
-    let l = (t.l * scale).clamp(floor, ceil);
+    let (gain, floor, ceil, scale, curve) = p.params();
+    let l = floor + (ceil - floor) * (t.l * scale).clamp(0.0, 1.0).powf(curve);
     // lifting a dark colour to a visible glow lifts its tint in proportion (the same colourfulness at a higher lightness), so a dark purple scene
     // makes a dim purple keyboard, not a grey one; capped so noise cannot become a colour
     let lift = if l > t.l { ((l + 0.15) / (t.l + 0.15)).min(3.0) } else { 1.0 };

@@ -106,6 +106,8 @@ mod kbdcap;
 mod kbdcolor;
 mod kbdgeo;
 mod kbdlab;
+#[cfg(test)]
+mod wallstudy;
 mod kbdlight;
 mod testdrive;
 mod distro_logo;

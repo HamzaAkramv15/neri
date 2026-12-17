@@ -339,6 +339,8 @@ pub struct Settings {
     pub kbd_adapt_profile: String,
     /// how often the screen is looked at: "eco" (once a second at most), "balanced" (twice a second, default) or "fast" (four times a second)
     pub kbd_adapt_rate: String,
+    /// the keyboard's response correction, 1.0 to 3.0 (1.0: none): colour bytes are raised to this power before they are sent; `neri-shell kbd-probe --ramp` shows which value suits the LEDs
+    pub kbd_adapt_gamma: f32,
     /// what the screen mode does on battery: "slower" (looks half as often, and stops below 20 %: default), "same" or "off"
     pub kbd_adapt_battery: String,
     /// с какого дня начинается неделя в календаре: mon | sun | sat
@@ -1011,6 +1013,7 @@ impl Default for Settings {
             kbd_adapt_mode: "screen".into(),
             kbd_adapt_profile: "natural".into(),
             kbd_adapt_rate: "balanced".into(),
+            kbd_adapt_gamma: 1.0,
             kbd_adapt_battery: "slower".into(),
             island: false,
             profile_battery: String::new(),
@@ -1330,6 +1333,7 @@ impl Settings {
         if !["accurate", "natural", "vivid", "cinematic", "subtle"].contains(&self.kbd_adapt_profile.as_str()) {
             self.kbd_adapt_profile = "natural".into();
         }
+        self.kbd_adapt_gamma = if self.kbd_adapt_gamma.is_finite() { self.kbd_adapt_gamma.clamp(1.0, 3.0) } else { 1.0 };
         if !["eco", "balanced", "fast"].contains(&self.kbd_adapt_rate.as_str()) {
             self.kbd_adapt_rate = "balanced".into();
         }

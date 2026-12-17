@@ -133,6 +133,19 @@ struct Params {
 
 static PARAMS: std::sync::Mutex<Params> = std::sync::Mutex::new(Params { screen: false, output: String::new(), interval_ms: 500, focus: None, profile: Profile::Natural, out_size: (0, 0) });
 
+/// the keyboard's response correction (`kbdAdaptGamma`, f32 bits): colour bytes are raised to this power before they are sent, so a keyboard whose
+/// LEDs are driven linearly (most are: half the byte is half the light, where a screen gives a fifth) shows a mid-tone as dark as the screen would.
+/// 1.0 sends the colour as a screen would show it
+static GAMMA: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+/// bytes for the device: the screen-referred colour, corrected for the keyboard's response
+pub fn device_bytes(rgb: [u8; 3], gamma: f32) -> [u8; 3] {
+    if (gamma - 1.0).abs() < 0.01 {
+        return rgb;
+    }
+    rgb.map(|b| ((b as f32 / 255.0).powf(gamma) * 255.0).round() as u8)
+}
+
 /// counts every time the shell wants the sampler to look at once (a new focus, a new screen, a new look): the sampler compares it with the one it
 /// has seen, so a wait for a change is cut short within a quarter of a second
 static POKES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -239,7 +252,7 @@ fn animator(rx: std::sync::mpsc::Receiver<Job>) {
     let mut last_rgb: Option<[u8; 3]> = None;
     let kept = std::cell::Cell::new(false);
     let write = |c: &zbus::blocking::Connection, l: Lab, last: &mut Option<[u8; 3]>| -> bool {
-        let rgb = lab::to_srgb(l);
+        let rgb = device_bytes(lab::to_srgb(l), f32::from_bits(GAMMA.load(std::sync::atomic::Ordering::Relaxed)));
         // the same bytes as before: nothing to send (the daemon writes its settings file at every change)
         if *last == Some(rgb) {
             return true;
@@ -517,6 +530,8 @@ pub struct Ctx<'a> {
     pub profile: &'a str,
     /// the focused output's size in logical pixels
     pub out_size: (i32, i32),
+    /// `kbdAdaptGamma`: the keyboard's response correction (1.0: none)
+    pub gamma: f32,
     /// `kbdAdaptRate`: eco, balanced or fast
     pub rate: &'a str,
     /// `kbdAdaptBattery`: what the screen mode does on battery: slower, same or off
@@ -536,6 +551,7 @@ impl State {
         if !present() {
             return;
         }
+        GAMMA.store(c.gamma.clamp(1.0, 3.0).to_bits(), std::sync::atomic::Ordering::Relaxed);
         let interval = interval_ms(c.rate, c.battery, c.battery_policy, c.battery_pct);
         let screen = c.on && c.mode != "program" && screen_ok() && !c.paused && interval.is_some();
         // "window": only the focused window counts; "screen": all of it, the focused window leading
@@ -571,10 +587,51 @@ impl State {
     }
 }
 
+/// `neri-shell kbd-probe --ramp`: two ramps of white on the keyboard to find how its LEDs respond (run it with the adaptive option off). Each ramp
+/// has seven steps meant to look EVENLY spaced in brightness. Ramp A sends the bytes a screen would use for those steps; ramp B sends the light itself
+/// (linear: what a linearly driven LED needs). The one that looks even tells the right `kbdAdaptGamma`: B even -> 2.2, A even -> 1.0
+fn ramp() -> i32 {
+    let Ok(c) = zbus::blocking::Connection::system() else {
+        eprintln!("kbd-probe: no system bus");
+        return 1;
+    };
+    let Some(path) = find_path(&c) else {
+        eprintln!("kbd-probe: asusd was not found: no keyboard to calibrate");
+        return 1;
+    };
+    let before = get(&c, &path);
+    // steps of equal lightness L* = 15 .. 100: their relative luminance Y
+    let ys: Vec<f32> = [15.0f32, 30.0, 45.0, 60.0, 75.0, 90.0, 100.0].iter().map(|l| ((l + 16.0) / 116.0).powi(3)).collect();
+    let step = |label: &str, rgb: u8| {
+        let _ = set(&c, &path, static_colour([rgb, rgb, rgb]));
+        println!("  {label}  (byte {rgb})");
+        std::thread::sleep(std::time::Duration::from_millis(1400));
+    };
+    println!("Ramp A: 7 steps, bytes as a screen would use them");
+    for (i, y) in ys.iter().enumerate() {
+        step(&format!("A{}", i + 1), lab::to_srgb(Lab { l: y.cbrt(), a: 0.0, b: 0.0 })[0]);
+    }
+    let _ = set(&c, &path, static_colour([0, 0, 0]));
+    std::thread::sleep(std::time::Duration::from_millis(2200));
+    println!("Ramp B: the same 7 steps, as linear light");
+    for (i, y) in ys.iter().enumerate() {
+        step(&format!("B{}", i + 1), (y * 255.0).round() as u8);
+    }
+    // put back what was there
+    if let Some(v) = before.and_then(|l| decode(&l)) {
+        let _ = set(&c, &path, v);
+    }
+    println!("Which ramp looked like seven EVEN steps of brightness, A or B? (A: gamma 1.0, B: gamma 2.2; in between: 1.6)");
+    0
+}
+
 /// `neri-shell kbd-probe [FILE.ppm | --live [OUTPUT]]`: what the colour engine makes of one picture, as text: the palette with shares, the target,
 /// and what each profile would show. With a file it never touches the screen; `--live` takes ONE sample of the screen (the person asked for it by
 /// typing it), prints the numbers and keeps no image. Nothing is written to the keyboard
 pub fn probe(args: &[&str]) -> i32 {
+    if args.first().copied() == Some("--ramp") {
+        return ramp();
+    }
     let (data, label) = match args.first().copied() {
         Some("--live") => {
             let output = args.get(1).copied().unwrap_or("");
@@ -653,6 +710,23 @@ mod tests {
     }
 
     #[test]
+    fn the_response_correction_darkens_mid_tones_and_keeps_the_ends() {
+        let mid = [128u8, 128, 128];
+        assert_eq!(device_bytes(mid, 1.0), mid, "1.0 sends the colour as it is");
+        let g = device_bytes(mid, 2.2);
+        assert!(g[0] < 70 && g[0] > 40, "a mid grey becomes about a fifth of the light: {g:?}");
+        assert_eq!(device_bytes([0, 0, 0], 2.2), [0, 0, 0]);
+        assert_eq!(device_bytes([255, 255, 255], 2.2), [255, 255, 255]);
+        // monotonic: a brighter colour is never sent darker
+        let mut last = 0;
+        for v in 0..=255u8 {
+            let b = device_bytes([v, v, v], 1.8)[0];
+            assert!(b >= last);
+            last = b;
+        }
+    }
+
+    #[test]
     fn programs_land_in_their_places() {
         assert_eq!(place_of("kitty"), Place::Terminal);
         assert_eq!(place_of("org.mozilla.firefox"), Place::Browser);
@@ -691,7 +765,7 @@ mod tests {
     fn no_keyboard_means_nothing_is_sent() {
         // NERI_NO_KBD (set by the test runner's environment in the gate) or no asusd: update() must not panic or spawn work
         let mut s = State::default();
-        let c = |on| Ctx { on, mode: "screen", app_id: "kitty", accent: 0xa78bfa, output: "", paused: false, battery: false, focus: None, profile: "natural", out_size: (1920, 1080), battery_pct: None, rate: "balanced", battery_policy: "slower" };
+        let c = |on| Ctx { on, mode: "screen", app_id: "kitty", accent: 0xa78bfa, output: "", paused: false, battery: false, focus: None, profile: "natural", out_size: (1920, 1080), gamma: 1.0, battery_pct: None, rate: "balanced", battery_policy: "slower" };
         s.update(&c(true));
         s.update(&c(false));
     }

@@ -242,6 +242,7 @@ impl App {
             focus,
             profile: &self.st.set.kbd_adapt_profile,
             out_size: self.output_size(&output),
+            gamma: self.st.set.kbd_adapt_gamma,
             rate: &self.st.set.kbd_adapt_rate,
             battery_policy: &self.st.set.kbd_adapt_battery,
             battery_pct: self.st.sys.bat.map(|b| b.pct as u32),
