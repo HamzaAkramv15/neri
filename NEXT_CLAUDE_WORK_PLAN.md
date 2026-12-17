@@ -463,3 +463,27 @@ Dependencies are built with `opt-level = "s"` (`shell/Cargo.toml`, ADR 0001 adde
 - K-06 done: clippy 12 -> 0 (small structs; baseline file 0). K-11: `wall::size_ok` refuses > 80 Mpx / > 32768 px with its size (unit-tested; picture not looked at). Still open in K-11: per-tile broken marks, notification after a successful set.
 - K-05 slice 2: meaningful writes now report (niricfg rollback, kitty include, report files, marks); recolor_tpl no longer overwrites a hand-edited file when its backup failed (NOT unit-tested). About 150 other `let _ =` are cleanup deletes or test cleanup and stay.
 - K-30: Russian twins of ADR 0001-0011 + index, in the docs parity check (19 pairs). The other EN-only docs (handbook, GLOSSARY, QUALITY, GAMES, VALIDATION, HEALTH-JSON, INSPIRATION) are still open.
+
+### 1.25 The screen-following keyboard: audit, engine, limits (2026-12-17, the owner away; commit `82f8c89`)
+**Hardware and platform (measured here):** ASUS TUF F15 FX507VV, `asus::kbd_backlight`, ONE colour zone; colour goes through asusd (`xyz.ljones.Aura.LedModeData`, readable and writable, 0-14 ms per write, no root). niri on Wayland; capture is `grim` (wlr-screencopy): 61-72 ms per capture whatever the size (the compositor's copy dominates), not reported by niri as a screencast, so the privacy indicator does not flicker. Analysis of a 96x54 picture: 0.26 ms. So the cost of the feature is the capture, and the way to be light is to look less often when nothing changes.
+
+**Audit of the first version (found in my own code, not guessed):**
+1. Pale colours were thrown away: a hard HSV cut-off (saturation < 0.22) made a cream or pale-yellow page count as grey/white. Fixed: chroma-weighted votes in OKLab (smooth), regression test `a_pale_yellow_stays_a_pale_yellow`.
+2. Hue-only analysis ignored lightness and used HSV, which is not perceptual. Fixed: OKLab/OKLCH throughout.
+3. The glide mixed RGB channels (red to green passes through brown). Fixed: glides in OKLab, step count by the size of the change.
+4. Sampling was driven by the shell's 1 s tick (really ~2 s). Fixed: its own thread, 0.5 s on AC / 1.5 s on battery, up to 3x slower while the screen is static, a focus change pokes it at once.
+5. Brightness followed the screen's mean brightness (swings). Fixed: lightness comes from the colour itself inside a per-profile band; coverage decides how far the colour takes over from the neutral tone (a logo on black stays dark, a chart on white gives a hint).
+6. Thresholds were fixed. Fixed: perceptual (delta-E 0.02 = just noticeable); small changes are filtered (gain 0.35-0.6), scene changes pass at once; hue hysteresis (a new hue must be a third stronger).
+7. Stale work: one worker thread, instructions read through and only the newest acted on (a restore is never skipped); no queue can grow.
+8. The bar and widgets are part of what grim captures (Neri's own purple); the focused-window weighting (x3, or "window only" mode) keeps them from leading. NOT fixed: a "selected region" or "selected window" mode.
+9. Pixel format: grim's PPM is RGB, no BGR/stride issue (checked in `ppm_pixels`, with a test).
+
+**Done:** OKLab engine (`kbdlab.rs`, 17 unit tests incl. the Firefox-yellow regression, pale yellow, grey stays grey, tiny red cursor on blue, white page with chart, dark interface, palette with shares, focused window leads, gamut fit keeps hue and lightness); five profiles (accurate/natural/vivid/cinematic/subtle) with a test that they differ as named; settings: one extra button ("light style"); `neri-shell kbd-probe FILE.ppm | --live` prints palette, shares, target and each profile as text (nothing saved); docs (CONFIG rows en/ru, changelog).
+
+**NOT done / not applicable (honest):**
+- Per-zone and per-key lighting, a keyboard layout preview, spatial mapping: this keyboard has ONE zone. Needs different hardware to build or test.
+- Windows/macOS capture, HDR, display-change handling, capture-permission portal (XDG portal/PipeWire): this is niri + grim; HDR is not in play. A portal-based capture would show a screen-share indicator every second: rejected on purpose.
+- LED calibration (white point, gamma, per-channel correction): needs a colourimeter or eyes on the real keys; not guessed.
+- Selected-window / selected-region modes, per-application preferences, saveable profiles, per-monitor profiles, a graphical diagnostics page: not built (the owner asked for light settings; they can come if wanted).
+- Latency end-to-end and CPU use of the sampler on the live desktop: NOT measured (that needs the owner's screen); analysis (0.26 ms) and device writes (0-14 ms) were measured.
+- The static back-off and the focus poke are unit-covered only in their pure parts (delta-E, glide plan, follow gain); the thread loop itself was not exercised against the real screen.
