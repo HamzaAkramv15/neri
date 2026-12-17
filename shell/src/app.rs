@@ -190,7 +190,7 @@ pub enum Msg {
     CastWho(u64, String),
     /// прицел niri: app-id выбранного окна (пусто — отменили)
     CastPicked(String),
-    Pam(bool),
+    Pam(crate::pam::Verdict),
     Prof(crate::profile::Prof),
     Clip(Vec<String>),
     /// миниатюра картинки из буфера (launcher.rs thumbs_start)

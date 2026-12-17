@@ -294,6 +294,7 @@ const TARGETS: &[&str] = &[
     "grid",
     "osd",
     "lock",
+    "lock:broken",
     "curtain",
     "curtain:badge",
     "osd:curtain",
@@ -1595,6 +1596,13 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         }
         "lock" => {
             st.locked = true;
+            // the password check itself could not run (pam.rs): the screen says why, in the colour of a warning
+            if arg == "broken" {
+                st.lock_status = match crate::pam::Verdict::Broken(crate::tf!("PAM не запустился", "PAM could not start", "o PAM não pôde iniciar")) {
+                    crate::pam::Verdict::Broken(m) => format!("{m}\n{}", crate::pam::console_hint()),
+                    _ => String::new(),
+                };
+            }
             (1280, 720)
         }
         // значки программ во всех видах и размерах: как есть, пиксельные, в тонах палитры

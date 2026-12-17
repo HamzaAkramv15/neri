@@ -69,32 +69,110 @@ fn system_service() -> Option<&'static str> {
     ["system-local-login", "login"].into_iter().find(|s| ["/etc/pam.d", "/usr/lib/pam.d", "/usr/etc/pam.d"].iter().any(|d| std::path::Path::new(d).join(s).exists()))
 }
 
-pub fn check(password: &str) -> bool {
+/// the answer of the password check (K-18: "the check could not run" is not "the password is wrong")
+#[derive(Debug, PartialEq, Clone)]
+pub enum Verdict {
+    Ok,
+    /// PAM ran and said no
+    Wrong,
+    /// the check itself could not run (no user, no service file, PAM failed inside): the screen stays locked, says why, and does not count it as a
+    /// wrong password
+    Broken(String),
+}
+
+// PAM return codes that mean "the machinery failed", not "the password is wrong" (PAM_SERVICE_ERR, PAM_SYSTEM_ERR, PAM_BUF_ERR, PAM_CONV_ERR, PAM_ABORT)
+const BROKEN: [c_int; 5] = [3, 4, 5, 19, 26];
+
+/// what an `pam_authenticate` return code means
+fn verdict_of(rc: c_int) -> Verdict {
+    if rc == PAM_SUCCESS {
+        Verdict::Ok
+    } else if BROKEN.contains(&rc) {
+        Verdict::Broken(crate::tf!("PAM ответил ошибкой {}", "PAM failed with error {}", "o PAM falhou com o erro {}", rc))
+    } else {
+        Verdict::Wrong
+    }
+}
+
+pub fn console_hint() -> String {
+    crate::tf!("исправьте на консоли: Ctrl+Alt+F3", "fix it on a text console: Ctrl+Alt+F3", "corrija no console: Ctrl+Alt+F3")
+}
+
+/// our service file, written if it is missing or different; an error says what could not be done
+fn ensure_service(dir: &std::path::Path) -> Result<(), String> {
+    let f = dir.join("neri-lock");
+    if std::fs::read_to_string(&f).map(|t| t == SERVICE).unwrap_or(false) {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&f, SERVICE)).map_err(|e| format!("{}: {e}", f.display()))
+}
+
+pub fn check(password: &str) -> Verdict {
     let dir = crate::config::state_dir().join("pam");
     // SAFETY: getuid has no arguments and cannot fail
-    let Some(user) = neri_px::paths::user_name_of(unsafe { libc::getuid() }) else { return false };
+    let Some(user) = neri_px::paths::user_name_of(unsafe { libc::getuid() }) else {
+        return Verdict::Broken(format!("{}\n{}", crate::tf!("не найден пользователь сеанса", "the session's user was not found", "o usuário da sessão não foi encontrado"), console_hint()));
+    };
     let sys = if local_user(user.to_bytes()) { None } else { system_service() };
     if sys.is_none() {
-        let _ = std::fs::create_dir_all(&dir);
-        let f = dir.join("neri-lock");
-        if std::fs::read_to_string(&f).map(|t| t != SERVICE).unwrap_or(true) {
-            let _ = std::fs::write(&f, SERVICE);
+        if let Err(e) = ensure_service(&dir) {
+            eprintln!("neri: the lock's PAM service file could not be written: {e}");
+            return Verdict::Broken(format!("{}\n{}", crate::tf!("не удалось записать файл службы PAM", "the PAM service file could not be written", "não foi possível gravar o arquivo de serviço do PAM"), console_hint()));
         }
     }
-    let (Ok(svc), Ok(pass), Ok(cdir)) = (CString::new(sys.unwrap_or("neri-lock")), CString::new(password), CString::new(dir.to_string_lossy().as_bytes())) else { return false };
+    // a password with a NUL byte cannot be one (PAM takes C strings): it is simply wrong
+    let Ok(pass) = CString::new(password) else { return Verdict::Wrong };
+    let (Ok(svc), Ok(cdir)) = (CString::new(sys.unwrap_or("neri-lock")), CString::new(dir.to_string_lossy().as_bytes())) else {
+        return Verdict::Broken(console_hint());
+    };
     let c = PamConv { conv, appdata_ptr: pass.as_ptr() as *mut c_void };
     let mut h: *mut c_void = std::ptr::null_mut();
     // SAFETY: `svc`, `user`, `cdir` and the password behind `c.appdata_ptr` are CStrings that live to the end of this block; `h` is the handle PAM fills in and `pam_end` is called on it exactly once on every path after a successful start.
     unsafe {
         let started = if sys.is_some() { pam_start(svc.as_ptr(), user.as_ptr(), &c, &mut h) } else { pam_start_confdir(svc.as_ptr(), user.as_ptr(), &c, cdir.as_ptr(), &mut h) };
         if started != PAM_SUCCESS {
-            return false;
+            eprintln!("neri: pam_start failed with {started}");
+            return Verdict::Broken(format!("{}\n{}", crate::tf!("PAM не запустился", "PAM could not start", "o PAM não pôde iniciar"), console_hint()));
         }
         let r = pam_authenticate(h, 0);
         pam_end(h, r);
         // копия пароля для PAM — затереть
         let mut b = pass.into_bytes();
         std::ptr::write_bytes(b.as_mut_ptr(), 0, b.len());
-        r == PAM_SUCCESS
+        match verdict_of(r) {
+            Verdict::Broken(m) => Verdict::Broken(format!("{m}\n{}", console_hint())),
+            v => v,
+        }
+    }
+}
+
+#[cfg(test)]
+mod verdict_tests {
+    use super::*;
+
+    #[test]
+    fn a_failing_machinery_is_not_a_wrong_password() {
+        assert_eq!(verdict_of(0), Verdict::Ok);
+        // PAM_AUTH_ERR (7), PAM_USER_UNKNOWN (10), PAM_MAXTRIES (11): the password is wrong
+        for rc in [7, 10, 11, 9] {
+            assert_eq!(verdict_of(rc), Verdict::Wrong, "code {rc}");
+        }
+        // PAM_SERVICE_ERR (3), PAM_SYSTEM_ERR (4), PAM_BUF_ERR (5), PAM_CONV_ERR (19), PAM_ABORT (26): the check broke
+        for rc in [3, 4, 5, 19, 26] {
+            assert!(matches!(verdict_of(rc), Verdict::Broken(_)), "code {rc}");
+        }
+    }
+
+    #[test]
+    fn an_unwritable_service_folder_is_reported_with_its_path() {
+        let d = neri_px::paths::private_tmp("pam-service").unwrap();
+        // a FILE where the folder should be: creating the folder fails
+        let blocker = d.join("pam");
+        std::fs::write(&blocker, "x").unwrap();
+        let e = ensure_service(&blocker).unwrap_err();
+        assert!(e.contains("neri-lock"), "{e}");
+        assert!(ensure_service(&d.join("ok")).is_ok());
+        assert!(ensure_service(&d.join("ok")).is_ok(), "the second time it is already right");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

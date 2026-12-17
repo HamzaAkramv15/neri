@@ -54,8 +54,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     } else {
         "enter — войти".to_string()
     };
-    let sc = if st.lock_fails > 0 && st.lock_status.is_empty() { t.ember } else { t.text_faint };
-    ui.text_center(PX, R::new(fx, fy + 48, fw, 20), &status, sc);
+    let sc = if (st.lock_fails > 0 && st.lock_status.is_empty()) || (!st.lock_status.is_empty() && st.lock_status != "проверяю…") { t.ember } else { t.text_faint };
+    // a message of two lines (the reason, then what to do: pam.rs) takes two rows
+    for (i, line) in status.lines().enumerate() {
+        ui.text_center(PX, R::new(fx, fy + 48 + 20 * i as i32, fw, 20), line, sc);
+    }
     ui.zone(R::new(0, 0, w, h), Act::Block, Cur::Default);
     ui.zone(fr, Act::LockField, Cur::Text);
 }
@@ -100,6 +103,8 @@ impl App {
         if self.st.lock_status == "проверяю…" {
             return;
         }
+        // a message about a broken check (pam.rs) stays until the next key
+        self.st.lock_status.clear();
         match e.keysym {
             Keysym::Return | Keysym::KP_Enter => {
                 let mut pass = self.st.lock_field.text.clone();
@@ -116,9 +121,9 @@ impl App {
                 self.st.lock_status = "проверяю…".into();
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
-                    let ok = crate::pam::check(&pass);
+                    let v = crate::pam::check(&pass);
                     neri_px::ui::wipe(&mut pass);
-                    let _ = tx.send(crate::app::Msg::Pam(ok));
+                    let _ = tx.send(crate::app::Msg::Pam(v));
                 });
             }
             Keysym::Escape => self.st.lock_field.clear(),
@@ -133,9 +138,18 @@ impl App {
         }
     }
 
-    pub fn on_pam(&mut self, ok: bool) {
+    pub fn on_pam(&mut self, v: crate::pam::Verdict) {
         self.st.lock_status.clear();
-        if ok {
+        if let crate::pam::Verdict::Broken(why) = &v {
+            // the check could not run: the screen stays locked, says why, and the attempt is not counted as a wrong password (no delay, no shake);
+            // the text stays until the next key
+            self.st.lock_status = why.clone();
+            for l in self.lock_surfs.iter_mut() {
+                l.dirty = true;
+            }
+            return;
+        }
+        if v == crate::pam::Verdict::Ok {
             self.st.lock_fails = 0;
             self.st.lock_wait = None;
             self.unlock();

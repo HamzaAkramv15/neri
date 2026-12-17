@@ -183,7 +183,7 @@ impl App {
                 }
             }
             Msg::PrepareSleep => self.prepare_sleep(),
-            Msg::Pam(ok) => self.on_pam(ok),
+            Msg::Pam(v) => self.on_pam(v),
             Msg::Prof(p) => self.on_prof(p),
             Msg::A11y(i, click) => self.a11y_request(i, click),
             Msg::Hw(r) => {
