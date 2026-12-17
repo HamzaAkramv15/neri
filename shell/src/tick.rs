@@ -199,6 +199,16 @@ impl App {
     }
 
     /// the keyboard takes the colour of the focused program (kbdcolor.rs); called on every focus change and by the tick (the setting may have changed)
+    /// where the focused window lies on `output`, as fractions of it (None: no focused window on the screen, or it is not placed yet)
+    fn focus_region(&self, output: &str) -> Option<crate::kbdcolor::Region> {
+        let w = self.st.niri.focused_win()?;
+        let (x, y) = w.layout.pos?;
+        let (ow, oh) = self.output_size(output);
+        let (ow, oh) = (ow.max(1) as f32, oh.max(1) as f32);
+        let (fw, fh) = (w.layout.size.0 as f32, w.layout.size.1 as f32);
+        (fw > 0.0 && fh > 0.0).then(|| crate::kbdcolor::Region { x: (x as f32 / ow).clamp(0.0, 1.0), y: (y as f32 / oh).clamp(0.0, 1.0), w: (fw / ow).min(1.0), h: (fh / oh).min(1.0) })
+    }
+
     pub(crate) fn kbd_adapt(&mut self) {
         let app = self.st.niri.focused_win().map(|w| w.app_id.clone()).unwrap_or_default();
         let output = self.st.niri.focused_output();
@@ -212,6 +222,7 @@ impl App {
             output: &output,
             paused,
             battery: self.st.sys.bat.is_some_and(|b| !b.charging && !b.plugged),
+            focus: self.focus_region(&output),
         };
         self.kbd_color.update(&c);
     }

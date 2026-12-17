@@ -31,6 +31,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("keyboard follows", "o teclado segue"),
     ("the program", "o programa"),
     ("the screen", "a tela"),
+    ("the window", "a janela"),
     ("Instant replay: save the last seconds", "Replay instantâneo: salvar os últimos segundos"),
     ("Instant replay: start / stop", "Replay instantâneo: ligar / desligar"),
     ("your games:", "seus jogos:"),

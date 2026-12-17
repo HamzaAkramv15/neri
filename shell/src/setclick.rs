@@ -665,7 +665,7 @@ impl App {
                     self.settings_changed();
                 }
                 "kbd_adapt_mode" => {
-                    s.kbd_adapt_mode = cycle(&[("screen", ""), ("program", "")], &s.kbd_adapt_mode).into();
+                    s.kbd_adapt_mode = cycle(&[("screen", ""), ("window", ""), ("program", "")], &s.kbd_adapt_mode).into();
                     self.settings_changed();
                 }
                 "kbd_idle" => {

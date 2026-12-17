@@ -536,7 +536,7 @@ pub(crate) fn tab_power(ui: &mut Ui, st: &State, b: R) {
         crate::schema::toggle(ui, st, R::new(lx, y, b.w, 40), "kbd_adaptive", None);
         y += 46;
         if s.kbd_adaptive {
-            let follows = if s.kbd_adapt_mode == "program" || !crate::kbdcolor::screen_ok() { "программе" } else { "экрану" };
+            let follows = if s.kbd_adapt_mode == "program" || !crate::kbdcolor::screen_ok() { "программе" } else if s.kbd_adapt_mode == "window" { "окну" } else { "экрану" };
             opt_btn(ui, R::new(lx, y, half, 26), "клавиатура следует", follows, Act::SCycle("kbd_adapt_mode"));
             y += 34;
         }

@@ -358,6 +358,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("клавиатура следует", "keyboard follows"),
     ("программе", "the program"),
     ("экрану", "the screen"),
+    ("окну", "the window"),
     ("программы, которые запускаются при входе, появятся здесь", "programs that start at login will appear here"),
     ("пока пусто", "nothing here yet"),
     ("сохрани текущий вид кнопкой ниже", "save the current look with the button below"),

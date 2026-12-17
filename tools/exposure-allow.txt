@@ -88,3 +88,4 @@ bar.rs EAR allow height of the flared ears of the hug and notch shapes (the pixe
 bar.rs CARD allow height of the open dynamic notch's card (the pixel rhythm of one surface); moves with the density token when CU4 lands
 wall.rs MAX_WALL_MPIX allow a limit, a protocol or a measurement constant, not a look
 wall.rs MAX_WALL_SIDE allow a limit, a protocol or a measurement constant, not a look
+kbdcolor.rs LEAD allow a measurement constant for the hardware keyboard colour, not a look
