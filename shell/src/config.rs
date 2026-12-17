@@ -1010,7 +1010,7 @@ impl Default for Settings {
             caffeine_auto: false,
             saver_calm: true,
             kbd_adaptive: false,
-            kbd_adapt_mode: "screen".into(),
+            kbd_adapt_mode: "window".into(),
             kbd_adapt_profile: "natural".into(),
             kbd_adapt_rate: "balanced".into(),
             kbd_adapt_gamma: 2.2,
@@ -1328,7 +1328,7 @@ impl Settings {
         }
         self.kbd_idle_secs = self.kbd_idle_secs.clamp(5, 600);
         if !["screen", "window", "program"].contains(&self.kbd_adapt_mode.as_str()) {
-            self.kbd_adapt_mode = "screen".into();
+            self.kbd_adapt_mode = "window".into();
         }
         if !["accurate", "natural", "vivid", "cinematic", "subtle"].contains(&self.kbd_adapt_profile.as_str()) {
             self.kbd_adapt_profile = "natural".into();

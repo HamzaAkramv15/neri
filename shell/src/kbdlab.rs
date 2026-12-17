@@ -347,29 +347,58 @@ impl Default for AccentTuning {
 }
 
 pub fn wallpaper_accent_with(rgb: &[u8], width: usize, scheme: &str, t: AccentTuning) -> Option<[u8; 3]> {
-    let a = analyse_n(rgb, width, None, None, 5, 0.04);
+    wallpaper_accents_with(rgb, width, scheme, t).into_iter().next()
+}
+
+/// up to five accents a wallpaper suggests, best first (the first is `wallpaper_accent`): the strongest colours of the picture that are clearly
+/// different hues (at least 25 degrees apart), each brought to where an accent reads on a dark panel by the scheme. This is what the wallpaper picker
+/// offers when you want a different colour from the picture than the automatic one
+pub fn wallpaper_accents(rgb: &[u8], width: usize, scheme: &str) -> Vec<[u8; 3]> {
+    wallpaper_accents_with(rgb, width, scheme, AccentTuning::default())
+}
+
+pub fn wallpaper_accents_with(rgb: &[u8], width: usize, scheme: &str, t: AccentTuning) -> Vec<[u8; 3]> {
+    // up to eight colour areas are named (down to 1.5 % of the coloured part), the best five distinct hues are offered
+    let a = analyse_n(rgb, width, None, None, 8, 0.015);
     let e = if scheme == "vibrant" { t.chroma_exp + 0.8 } else { t.chroma_exp };
     let score = |s: &Swatch| {
         let c = s.lab.chroma();
         let vivid = if c > 0.15 && s.lab.l > 0.65 { 1.15 } else { 1.0 };
         s.share.powf(t.share_exp) * (c / 0.12).powf(e) * (1.0 - t.light_pref + t.light_pref * s.lab.l) * vivid
     };
-    let best = a.palette.iter().max_by(|x, y| score(x).total_cmp(&score(y)))?;
     // a picture whose colour is a trace (a nearly grey one) gives no accent
-    if a.coverage < 0.004 || best.lab.chroma() < 0.012 {
-        return None;
+    if a.coverage < 0.004 {
+        return vec![];
     }
-    let (l, c, h) = (best.lab.l, best.lab.chroma(), best.lab.hue());
+    let mut ranked: Vec<&Swatch> = a.palette.iter().filter(|s| s.lab.chroma() >= 0.012).collect();
+    ranked.sort_by(|x, y| score(y).total_cmp(&score(x)));
+    let mut chosen: Vec<&Swatch> = vec![];
+    for s in ranked {
+        let far = chosen.iter().all(|c| {
+            let d = (c.lab.hue() - s.lab.hue()).abs();
+            d.min(360.0 - d) >= 25.0
+        });
+        if far {
+            chosen.push(s);
+        }
+    }
     // an accent must read as a colour on a dark panel: a muted picture (tinted greys) still gives a clear hue, not a grey-blue. The floors follow
     // the old picker's saturation floors (0.3 for the picture's own look, 0.5 for the tonal one)
-    let (l, c) = match scheme {
-        "vibrant" => (l.clamp(0.74, 0.86), (c * 1.5).clamp(0.17, 0.30)),
-        "content" => (l.clamp(0.58, 0.90), (c * 1.15).clamp(0.09, 0.22)),
-        "muted" => (l.clamp(0.70, 0.82), (c * 0.7).clamp(0.05, 0.08)),
-        "mono" => (l.clamp(0.72, 0.86), 0.01),
-        _ => (l.clamp(0.70, 0.86), (c * 1.2).clamp(0.12, 0.19)),
-    };
-    Some(to_srgb(Lab::lch(l, c, h)))
+    chosen
+        .into_iter()
+        .take(5)
+        .map(|s| {
+            let (l, c, h) = (s.lab.l, s.lab.chroma(), s.lab.hue());
+            let (l, c) = match scheme {
+                "vibrant" => (l.clamp(0.74, 0.86), (c * 1.5).clamp(0.17, 0.30)),
+                "content" => (l.clamp(0.58, 0.90), (c * 1.15).clamp(0.09, 0.22)),
+                "muted" => (l.clamp(0.70, 0.82), (c * 0.7).clamp(0.05, 0.08)),
+                "mono" => (l.clamp(0.72, 0.86), 0.01),
+                _ => (l.clamp(0.70, 0.86), (c * 1.2).clamp(0.12, 0.19)),
+            };
+            to_srgb(Lab::lch(l, c, h))
+        })
+        .collect()
 }
 
 /// the look of the lighting: how a target is turned into what the keyboard shows
@@ -432,10 +461,11 @@ pub fn colour_of_picture(rgb: &[u8], width: usize, region: Option<(Region, f32)>
     (to_srgb(treat(target(&a), p)), a.hue)
 }
 
-/// how long a fade from one colour to another takes, in ms: a small change is slow and soft (it should not be noticed as a change), a scene
-/// change is quick (the keyboard must not lag behind the screen). Each step on the device takes a few ms, so even the longest fade is smooth
+/// how long the crossfade from one colour to another takes, in ms: a visible, eased animation (about half a second), a little longer for a bigger
+/// change so that the distance between the colours is travelled, not jumped. Changes while the picture moves (a video) do not fade at all: they arrive
+/// as often as the looks do
 pub fn anim_duration_ms(delta: f32) -> u64 {
-    (380.0 - 700.0 * delta).clamp(160.0, 380.0) as u64
+    (420.0 + 500.0 * delta).clamp(420.0, 640.0) as u64
 }
 
 /// the colour `t` (0..1) of the way through a fade, eased at both ends (the keyboard accelerates out of the old colour and settles into the new)
@@ -447,13 +477,13 @@ pub fn anim_at(from: Lab, to: Lab, t: f32) -> Lab {
 
 /// how much of a new target is taken: a small change is filtered (noise, a blinking cursor), a big one passes at once (a scene change)
 pub fn follow_gain(shown: Lab, new: Lab) -> f32 {
+    // only a tiny change is filtered (noise, a blinking cursor); anything a person could see as a different colour passes at once, so the keyboard
+    // does not need several looks to arrive
     let d = delta_e(shown, new);
-    if d > 0.12 {
+    if d > 0.05 {
         1.0
-    } else if d > 0.04 {
-        0.6
     } else {
-        0.35
+        0.5
     }
 }
 
@@ -638,9 +668,9 @@ mod tests {
     }
 
     #[test]
-    fn a_small_change_fades_softly_and_a_scene_change_is_quick() {
-        assert!(anim_duration_ms(0.03) > anim_duration_ms(0.3), "the bigger the change, the quicker");
-        assert!(anim_duration_ms(0.0) <= 400 && anim_duration_ms(1.0) >= 150, "always between 150 and 400 ms");
+    fn a_colour_change_is_an_eased_crossfade_of_about_half_a_second() {
+        assert!(anim_duration_ms(0.03) >= 400 && anim_duration_ms(1.0) <= 700, "between 0.4 and 0.7 s");
+        assert!(anim_duration_ms(0.3) > anim_duration_ms(0.03), "a bigger change travels a little longer");
         let (a, b) = (from_srgb([100, 120, 140]), from_srgb([255, 20, 20]));
         // eased: slow at the ends, and it arrives exactly
         let quarter = delta_e(a, anim_at(a, b, 0.25));
@@ -649,7 +679,6 @@ mod tests {
         assert!(quarter < 0.2 * full, "starts slowly: {quarter} of {full}");
         assert!((half - 0.5 * full).abs() < 0.02, "the middle is the middle");
         assert!(delta_e(anim_at(a, b, 1.0), b) < 1e-6 && delta_e(anim_at(a, b, 0.0), a) < 1e-6);
-        // the way there is a straight blend in OKLab: no detour through another colour
         assert!(follow_gain(a, from_srgb([104, 122, 142])) < follow_gain(a, b), "small changes are filtered, big ones pass");
     }
 
@@ -737,6 +766,25 @@ mod tests {
         let only = |r| colour_of_picture(&px, 20, Some((r, 0.0)), None, Profile::Accurate).0;
         assert!((hue_of(only(left)) - hue_of([220, 40, 40])).abs() < 12.0);
         assert!((hue_of(only(right)) - hue_of([40, 170, 80])).abs() < 12.0);
+    }
+
+    #[test]
+    fn the_wallpaper_offers_distinct_candidates_and_the_first_is_the_automatic_pick() {
+        // blue sky, orange rocks, a green patch
+        let mut px = flat([40, 90, 200], 500);
+        px.extend(flat([230, 120, 40], 350));
+        px.extend(flat([50, 170, 80], 150));
+        let all = wallpaper_accents(&px, 100, "tonal");
+        assert!(all.len() >= 3, "three colours, three candidates: {all:?}");
+        assert_eq!(Some(all[0]), wallpaper_accent(&px, 100, "tonal"), "the first is what the picker chooses by itself");
+        for (i, a) in all.iter().enumerate() {
+            for b in all.iter().skip(i + 1) {
+                let d = (from_srgb(*a).hue() - from_srgb(*b).hue()).abs();
+                assert!(d.min(360.0 - d) >= 24.0, "candidates are different hues: {a:?} {b:?}");
+            }
+        }
+        // a grey picture offers nothing
+        assert!(wallpaper_accents(&flat([120, 120, 120], 400), 20, "tonal").is_empty());
     }
 
     /// how long the analysis of a 96 x 54 picture takes (run by hand: prints it)

@@ -306,17 +306,18 @@ pub const SCHEMES: [(&str, &str); 5] = [("tonal", "тональная"), ("vibra
 /// Почти серая картинка цвета не даёт (None): акцент остаётся прежним
 /// акцент, который дала бы эта картинка (выбор обоев показывает его на карточке до выбора, DH1): тот же расчёт, что при
 /// смене обоев, по уже уменьшенной миниатюре; None — картинка почти серая (акцент тогда не меняется)
-pub fn accent_of_thumb(img: &Img, scheme: &str) -> Option<u32> {
+/// every accent a picture offers (the picker's choice first), see `kbdlab::wallpaper_accents`
+pub fn accents_of_thumb(img: &Img, scheme: &str) -> Vec<u32> {
     let step = ((img.w.max(img.h) + 63) / 64).max(1);
     let (w, h) = ((img.w + step - 1) / step, (img.h + step - 1) / step);
-    let mut out = RgbaImage::new(w.max(1) as u32, h.max(1) as u32);
+    let mut rgb = Vec::with_capacity((w * h * 3).max(0) as usize);
     for y in 0..h {
         for x in 0..w {
             let p = img.px[((y * step).min(img.h - 1) * img.w + (x * step).min(img.w - 1)) as usize];
-            out.put_pixel(x as u32, y as u32, image::Rgba([(p >> 16) as u8, (p >> 8) as u8, p as u8, 255]));
+            rgb.extend([(p >> 16) as u8, (p >> 8) as u8, p as u8]);
         }
     }
-    dominant(&out, scheme)
+    crate::kbdlab::wallpaper_accents(&rgb, w.max(1) as usize, scheme).into_iter().map(|c| (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32).collect()
 }
 
 fn dominant(i: &RgbaImage, scheme: &str) -> Option<u32> {

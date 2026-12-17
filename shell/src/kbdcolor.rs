@@ -111,8 +111,9 @@ fn static_colour(c: [u8; 3]) -> Value<'static> {
 enum Job {
     /// a fixed colour for the keyboard now (the program mode); None: back to what the person had
     Colour(Option<[u8; 3]>),
-    /// where the screen mode wants the keyboard to be now (already filtered and treated by the sampler): the animator fades there
-    Target(Lab),
+    /// where the screen mode wants the keyboard to be now (already filtered and treated by the sampler): the animator fades there; `true`: the picture
+    /// is moving (a video, a scroll) and the fade is quick, so the keyboard keeps up
+    Target(Lab, bool),
 }
 
 /// what the sampler thread is told: whether to look at the screen, which one, and how often (the shell fills it in; the thread keeps its own time,
@@ -155,8 +156,8 @@ static POKES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0
 pub fn interval_ms(rate: &str, on_battery: bool, policy: &str, pct: Option<u32>) -> Option<u64> {
     let base = match rate {
         "eco" => 1000,
-        "fast" => 250,
-        _ => 500,
+        "fast" => 200,
+        _ => 400,
     };
     if !on_battery {
         return Some(base);
@@ -290,10 +291,10 @@ fn animator(rx: std::sync::mpsc::Receiver<Job>) {
         }
         let now = std::time::Instant::now();
         // a target from the screen mode, or a fixed colour of the program mode: both are somewhere to fade to
-        let aim = match &job {
-            Some(Job::Target(l)) => Some(*l),
-            Some(Job::Colour(Some(rgb))) => Some(lab::from_srgb(*rgb)),
-            _ => None,
+        let (aim, quick) = match &job {
+            Some(Job::Target(l, q)) => (Some(*l), *q),
+            Some(Job::Colour(Some(rgb))) => (Some(lab::from_srgb(*rgb)), false),
+            _ => (None, false),
         };
         match job {
             _ if aim.is_some() => {
@@ -301,6 +302,14 @@ fn animator(rx: std::sync::mpsc::Receiver<Job>) {
                 // the colour as it is right now, mid-fade or not
                 let live = fade.as_ref().map(|f| f.at(now).0).or(shown);
                 match live {
+                    // the picture is moving: no fade, one write per look (each write costs the keyboard daemon about 0.2 ms of CPU: a video must not
+                    // turn into 25 writes a second)
+                    Some(_) if quick => {
+                        fade = None;
+                        if write(&c, to, &mut last_rgb) {
+                            shown = Some(to);
+                        }
+                    }
                     None => {
                         if write(&c, to, &mut last_rgb) {
                             shown = Some(to);
@@ -365,6 +374,14 @@ fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
     // a second look a moment after a forced one (a new focus, a new workspace): niri scrolls and fades for a few hundred ms, and the first look may
     // have caught the screen half way
     let mut settle: Option<std::time::Instant> = None;
+    // while the colours are changing (a page scrolls, a video plays, a window was just switched) the screen is looked at every 200 ms for a few
+    // seconds, so the keyboard keeps up; it then relaxes to the update speed. A screen that holds still is not looked at in a burst at all
+    let mut burst_until: Option<std::time::Instant> = None;
+    // the picture keeps changing (a video, a scroll): looks every ~100 ms at three thin strips, and quick fades. Entered after two moving looks in a
+    // row, left after four still ones
+    let mut motion = false;
+    let (mut moving_in_a_row, mut still_in_a_row) = (0u32, 0u32);
+    let mut prev_out: Option<Lab> = None;
     loop {
         let p = PARAMS.lock().map(|p| p.clone()).unwrap_or_default();
         if !p.screen {
@@ -379,7 +396,9 @@ fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
             continue;
         }
         // not more often than the update speed says; a poke cuts the wait short
-        let due = settle.unwrap_or(last_look + std::time::Duration::from_millis(p.interval_ms * stretch));
+        let bursting = burst_until.is_some_and(|t| std::time::Instant::now() < t);
+        let gap = if motion { (p.interval_ms / 4).max(100) } else if bursting { p.interval_ms.min(200) } else { p.interval_ms * stretch };
+        let due = settle.unwrap_or(last_look + std::time::Duration::from_millis(gap));
         let now = std::time::Instant::now();
         let mut forced = POKES.load(Ordering::Relaxed) != seen;
         if !forced && now < due {
@@ -422,7 +441,29 @@ fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
                 (x, y, ((r.w * ow) as i32).clamp(16, ow as i32 - x), ((r.h * oh) as i32).clamp(16, oh as i32 - y))
             });
             region_used = region.is_some();
-            match c.grab(&crate::kbdcap::Look { output: &p.output, cols: 96, damage: !forced, wait_ms: 1500, region }, &stop) {
+            // while the picture moves: three thin strips across the window (or the screen), each a fraction of the compositor's work of a whole look
+            let strips = motion && !forced;
+            let looked = if strips {
+                let (rx, ry, rw, rh) = region.unwrap_or((0, 0, p.out_size.0.max(32), p.out_size.1.max(32)));
+                let sh = 28.min(rh / 3).max(8);
+                let mut rgb = vec![];
+                let mut ok = true;
+                for f in [0.2f32, 0.5, 0.8] {
+                    let y = ((ry as f32 + rh as f32 * f) as i32 - sh / 2).clamp(ry, (ry + rh - sh).max(ry));
+                    match c.grab(&crate::kbdcap::Look { output: &p.output, cols: 96, damage: false, wait_ms: 400, region: Some((rx, y, rw, sh)) }, &stop) {
+                        Ok(crate::kbdcap::Got::Frame(fr)) => rgb.extend(fr.rgb),
+                        _ => {
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+                region_used = true;
+                if ok { Ok(crate::kbdcap::Got::Frame(crate::kbdcap::Frame { cols: 96, rgb, damage: 1.0 })) } else { Ok(crate::kbdcap::Got::Quiet) }
+            } else {
+                c.grab(&crate::kbdcap::Look { output: &p.output, cols: 96, damage: !forced, wait_ms: 1500, region }, &stop)
+            };
+            match looked {
                 Ok(crate::kbdcap::Got::Frame(f)) => {
                     errors = 0;
                     Some((f.cols, f.rgb, f.damage))
@@ -459,6 +500,11 @@ fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
         stretch = 1;
         // a region look is the window itself: everything in it counts; otherwise the focused window's place leads within the whole screen
         let focus = if region_used { None } else { p.focus };
+        // a look that was asked for (a new focus, a new workspace) starts from nothing: no hue is held from the old scene, nothing is averaged with it
+        if forced {
+            smooth = None;
+            hue = None;
+        }
         let a = lab::analyse(&rgb, cols, focus, hue);
         hue = a.hue;
         let tgt = lab::target(&a);
@@ -469,10 +515,39 @@ fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
         };
         smooth = Some(next);
         let out = lab::treat(next, p.profile);
+        // is the picture moving (a video, a scroll)? two moving looks in a row turn the quick mode on, four still ones turn it off. A look that was asked
+        // for (a new focus) says nothing about motion
+        let d = prev_out.map(|q| lab::delta_e(q, out)).unwrap_or(0.0);
+        prev_out = Some(out);
+        if !forced {
+            if motion {
+                if d < 0.01 {
+                    still_in_a_row += 1;
+                    if still_in_a_row >= 4 {
+                        motion = false;
+                        moving_in_a_row = 0;
+                    }
+                } else {
+                    still_in_a_row = 0;
+                }
+            } else if damage > 0.2 && d > 0.025 {
+                moving_in_a_row += 1;
+                if moving_in_a_row >= 2 {
+                    motion = true;
+                    still_in_a_row = 0;
+                }
+            } else {
+                moving_in_a_row = 0;
+            }
+        }
+        // the colours are moving: look often for a while
+        if sent.is_some_and(|s| lab::delta_e(s, out) >= 0.03) {
+            burst_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
+        }
         // a difference nobody can see is not sent
         if sent.is_none_or(|s| lab::delta_e(s, out) >= 0.02) {
             sent = Some(out);
-            let _ = tx.send(Job::Target(out));
+            let _ = tx.send(Job::Target(out, motion));
         }
     }
 }
@@ -724,16 +799,16 @@ mod tests {
     fn the_update_speed_and_the_battery_policy_decide_how_often_it_looks() {
         // on the charger: the speed alone
         assert_eq!(interval_ms("eco", false, "slower", None), Some(1000));
-        assert_eq!(interval_ms("balanced", false, "slower", None), Some(500));
-        assert_eq!(interval_ms("fast", false, "slower", None), Some(250));
-        assert_eq!(interval_ms("nonsense", false, "slower", None), Some(500));
+        assert_eq!(interval_ms("balanced", false, "slower", None), Some(400));
+        assert_eq!(interval_ms("fast", false, "slower", None), Some(200));
+        assert_eq!(interval_ms("nonsense", false, "slower", None), Some(400));
         // on battery: slower (twice as seldom), the same, or not at all
-        assert_eq!(interval_ms("balanced", true, "slower", Some(80)), Some(1000));
-        assert_eq!(interval_ms("balanced", true, "same", Some(80)), Some(500));
+        assert_eq!(interval_ms("balanced", true, "slower", Some(80)), Some(800));
+        assert_eq!(interval_ms("balanced", true, "same", Some(80)), Some(400));
         assert_eq!(interval_ms("balanced", true, "off", Some(80)), None);
         // nearly empty: slower stops looking altogether, "same" is the person's word
         assert_eq!(interval_ms("balanced", true, "slower", Some(15)), None);
-        assert_eq!(interval_ms("balanced", true, "same", Some(15)), Some(500));
+        assert_eq!(interval_ms("balanced", true, "same", Some(15)), Some(400));
     }
 
     #[test]
@@ -840,5 +915,49 @@ mod tests {
         }
         set(&c, &path, decode(&before).expect("decodes")).expect("put back");
         eprintln!("SET TIMES ms: {t:?}");
+    }
+
+    /// the sampler against a compositor playing a clip (run by hand inside a nested niri, see the study notes): prints when each target arrives
+    #[test]
+    #[ignore]
+    fn sampler_trace() {
+        use std::sync::atomic::Ordering;
+        let (tx, rx) = channel::<Job>();
+        let (wtx, wrx) = channel::<()>();
+        let _ = WAKE.set(std::sync::Mutex::new(wtx));
+        if let Ok(mut p) = PARAMS.lock() {
+            *p = Params { screen: true, output: String::new(), interval_ms: 400, focus: None, profile: Profile::Natural, out_size: (944, 1022) };
+        }
+        POKES.fetch_add(1, Ordering::Relaxed);
+        std::thread::spawn(move || sampler(tx, wrx));
+        let t0 = std::time::Instant::now();
+        let secs: u64 = std::env::var("NERI_TRACE_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(20);
+        let mut n = 0;
+        while t0.elapsed() < std::time::Duration::from_secs(secs) {
+            if let Ok(Job::Target(l, q)) = rx.recv_timeout(std::time::Duration::from_millis(200)) {
+                n += 1;
+                let c = lab::to_srgb(l);
+                println!("TRACE {:6.2}s  #{:02x}{:02x}{:02x}  hue {:5.0}  {}", t0.elapsed().as_secs_f32(), c[0], c[1], c[2], l.hue(), if q { "quick (motion)" } else { "" });
+            }
+        }
+        println!("TRACE {n} targets in {secs} s");
+    }
+
+    /// asusd's cost of a stream of colour writes (run by hand: the caller measures asusd's CPU around it): NERI_RATE writes a second for NERI_SECS
+    #[test]
+    #[ignore]
+    fn kbd_hardware_write_rate() {
+        let c = zbus::blocking::Connection::system().expect("system bus");
+        let path = find_path(&c).expect("asusd aura object");
+        let before = get(&c, &path).expect("read the effect");
+        let rate: u64 = std::env::var("NERI_RATE").ok().and_then(|v| v.parse().ok()).unwrap_or(20);
+        let secs: u64 = std::env::var("NERI_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(10);
+        let n = rate * secs;
+        for i in 0..n {
+            let h = (i as f32 * 7.0) % 360.0;
+            set(&c, &path, static_colour(lab::to_srgb(Lab::lch(0.7, 0.15, h)))).expect("set");
+            std::thread::sleep(std::time::Duration::from_millis(1000 / rate));
+        }
+        set(&c, &path, decode(&before).expect("decodes")).expect("put back");
     }
 }

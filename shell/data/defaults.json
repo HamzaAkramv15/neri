@@ -4,7 +4,7 @@
   "weekNumbers": false,
   "caffeineAuto": false,
   "kbdAdaptive": false,
-  "kbdAdaptMode": "screen",
+  "kbdAdaptMode": "window",
   "kbdAdaptProfile": "natural",
   "kbdAdaptRate": "balanced",
   "kbdAdaptGamma": 2.2,

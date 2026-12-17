@@ -222,7 +222,7 @@ impl App {
         let prev = self.kbd_view.filter(|(id, _)| *id == ws).map(|(_, o)| o);
         let (r, off) = crate::kbdgeo::focused_region(&tiles, focused, (ow, oh), prev)?;
         self.kbd_view = Some((ws, off));
-        Some(r)
+        Some(inset(r, (ow, oh)))
     }
 
     pub(crate) fn kbd_adapt(&mut self) {
@@ -272,4 +272,15 @@ impl App {
             self.idle_notes.push(idle.get_idle_notification(cfg.2 * 1000, &seat, &self.qh, 2));
         }
     }
+}
+
+/// the focused window's rectangle, pulled in by a margin: the layout estimate is good to about 16 px (checked against a real niri), and the border and
+/// the gap to the next window must not be looked at
+fn inset(r: crate::kbdcolor::Region, (ow, oh): (f32, f32)) -> crate::kbdcolor::Region {
+    const MARGIN: f32 = 14.0;
+    let (dx, dy) = (MARGIN / ow, MARGIN / oh);
+    if r.w <= 2.0 * dx + 0.05 || r.h <= 2.0 * dy + 0.05 {
+        return r;
+    }
+    crate::kbdcolor::Region { x: r.x + dx, y: r.y + dy, w: r.w - 2.0 * dx, h: r.h - 2.0 * dy }
 }
