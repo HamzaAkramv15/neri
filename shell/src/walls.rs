@@ -1122,7 +1122,7 @@ pub fn mock(st: &mut State) {
             thumbs.insert(i, img.map(Rc::new));
         }
         // за колодой — передняя карта во весь экран, как её показывает слой обоев (примерка)
-        if let Ok(full) = image::open(&tiles[cur]) {
+        if let Ok(full) = crate::wall::open_any(&tiles[cur]) {
             let f = crate::wall::upright(full, crate::wall::orientation_of(&tiles[cur])).thumbnail(1920, 1920).to_rgba8();
             let px = f.pixels().map(|p| 0xff00_0000 | (p.0[0] as u32) << 16 | (p.0[1] as u32) << 8 | p.0[2] as u32).collect();
             st.wall = Some(Rc::new(Img { w: f.width() as i32, h: f.height() as i32, px }));

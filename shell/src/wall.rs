@@ -57,6 +57,12 @@ pub fn probe(p: &Path) -> Result<(u32, u32), String> {
     Ok((w, h))
 }
 
+/// PW-1: opens a picture by what is inside the file, not by its name. A PNG saved as `.jpg` (common with browsers) used to pass the check
+/// and then fail to decode, leaving no wallpaper and no message. One loader for the shell, the picker and the `wall-palette` tool
+pub fn open_any(p: &Path) -> image::ImageResult<image::DynamicImage> {
+    image::ImageReader::open(p)?.with_guessed_format()?.decode()
+}
+
 /// K-11 (W-3): the biggest wallpaper picture: 80 megapixels (8K is 33; a 16K panorama is 133) and 32768 px on a side. The decoder needs
 /// 4 bytes a pixel, so a bigger one would take hundreds of megabytes of the shell's memory or fail halfway; saying so up front is kinder
 pub const MAX_WALL_MPIX: u64 = 80;
@@ -199,7 +205,7 @@ pub fn prepare(j: &Job) -> (Option<Img>, Option<crate::wallpal::Colours>) {
     // width and height skips the scaled JPEG shortcut (its target size assumes the stored orientation)
     let orient = if j.own { orientation_of(&j.path) } else { image::metadata::Orientation::NoTransforms };
     let scaled = if j.own && !swaps_axes(orient) { neri_px::icons::jpeg_scaled(&j.path, (j.w / j.cell).max(1), (j.h / j.cell).max(1)).map(image::DynamicImage::ImageRgba8) } else { None };
-    let Some(src) = scaled.or_else(|| image::open(&j.path).ok()) else { return (None, None) };
+    let Some(src) = scaled.or_else(|| open_any(&j.path).ok()) else { return (None, None) };
     let src = upright(src, orient);
     let bg = C(j.ramp[0]);
     if !j.own {
@@ -845,7 +851,7 @@ mod tests {
     fn live_wallpaper() {
         let Ok(path) = std::env::var("NERI_TEST_WALL") else { return };
         for p in path.split(':') {
-            let Ok(src) = image::open(p) else {
+            let Ok(src) = super::open_any(std::path::Path::new(p)) else {
                 println!("{p}: unreadable");
                 continue;
             };
@@ -867,6 +873,12 @@ mod probe_tests {
         image::RgbaImage::from_pixel(40, 30, image::Rgba([1, 2, 3, 255])).save(d.join("ok.png")).unwrap();
         assert_eq!(probe(&d.join("ok.png")), Ok((40, 30)));
         // the extension says png, the content is a text: it cannot be read
+        // PW-1: the name says jpg, the content is a png: it is a good picture, and it must load (it used to pass the check and then fail to decode)
+        let png = d.join("png-named.jpg");
+        image::RgbaImage::from_pixel(40, 30, image::Rgba([9, 8, 7, 255])).save_with_format(&png, image::ImageFormat::Png).unwrap();
+        assert_eq!(probe(&png), Ok((40, 30)));
+        let got = open_any(&png).expect("a PNG saved as .jpg loads by its content");
+        assert_eq!((got.width(), got.height()), (40, 30));
         std::fs::write(d.join("fake.png"), "this is not a picture").unwrap();
         assert!(probe(&d.join("fake.png")).is_err());
         // zero bytes

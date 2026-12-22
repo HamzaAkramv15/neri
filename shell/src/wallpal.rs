@@ -414,7 +414,7 @@ pub fn probe(args: &[&str]) -> i32 {
     let json = args.contains(&"--json");
     let aspect = args.iter().position(|a| *a == "--aspect").and_then(|i| args.get(i + 1)).and_then(|v| v.parse::<f32>().ok());
     let path = std::path::Path::new(file);
-    let img = match image::open(path) {
+    let img = match crate::wall::open_any(path) {
         Ok(i) => crate::wall::upright(i, crate::wall::orientation_of(path)),
         Err(e) => {
             eprintln!("wall-palette: {file}: {e}");

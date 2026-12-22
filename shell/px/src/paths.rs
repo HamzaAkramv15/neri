@@ -334,9 +334,25 @@ pub fn user_name_of(uid: u32) -> Option<std::ffi::CString> {
 /// (после сбоя питания остаётся старое или новое целиком, не пустой файл); имя временного файла своё у каждой
 /// записи (шелл и `neri config set` не затирают друг у друга общий); при ошибке временный файл не остаётся
 pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    write_atomic_mode(path, text, None)
+}
+
+/// SE-3: the same write for a file only its owner should read (settings, the last good copy, pending reverts): created with mode 0600, and an
+/// existing one that is wider is tightened even when the text did not change
+pub fn write_atomic_private(path: &Path, text: &str) -> std::io::Result<()> {
+    write_atomic_mode(path, text, Some(0o600))
+}
+
+fn write_atomic_mode(path: &Path, text: &str, mode: Option<u32>) -> std::io::Result<()> {
     use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     use std::sync::atomic::{AtomicU32, Ordering};
     if std::fs::read_to_string(path).map(|t| t == text).unwrap_or(false) {
+        if let (Some(m), Ok(meta)) = (mode, std::fs::metadata(path)) {
+            if meta.permissions().mode() & 0o777 & !m != 0 {
+                std::fs::set_permissions(path, std::fs::Permissions::from_mode(m))?;
+            }
+        }
         return Ok(());
     }
     let dir = match path.parent() {
@@ -348,7 +364,12 @@ pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = dir.join(format!(".{name}.{}.{}.tmp~", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     let put = || -> std::io::Result<()> {
-        let mut f = std::fs::File::create(&tmp)?;
+        let mut o = std::fs::OpenOptions::new();
+        o.write(true).create(true).truncate(true);
+        if let Some(m) = mode {
+            o.mode(m);
+        }
+        let mut f = o.open(&tmp)?;
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
         drop(f);

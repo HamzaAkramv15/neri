@@ -16,6 +16,15 @@ pub fn may_write(path: &std::path::Path, settings: &std::path::Path, safe: bool)
 }
 
 pub fn write_atomic(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    write_checked(path, text, false)
+}
+
+/// SE-3: the same for a file only its owner should read (mode 0600)
+fn write_atomic_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    write_checked(path, text, true)
+}
+
+fn write_checked(path: &std::path::Path, text: &str, private: bool) -> std::io::Result<()> {
     if !may_write(path, &settings_path(), crate::crashlog::safe()) {
         eprintln!("neri: safe mode: {} is not written (your settings are kept as they are)", path.display());
         return Ok(());
@@ -23,14 +32,18 @@ pub fn write_atomic(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     if path == settings_path() {
         crate::cfgsnap::before_write();
     }
-    neri_px::paths::write_atomic(path, text)
+    if private {
+        neri_px::paths::write_atomic_private(path, text)
+    } else {
+        neri_px::paths::write_atomic(path, text)
+    }
 }
 
 /// K-05: a write of state the person depends on (settings, the last good copy, a pending display revert). The error is not dropped:
 /// it says what was being saved, why it failed and where, in words a person can act on (disk full, no permission, read-only), and goes
 /// to stderr too. Safe mode still refuses silently-by-design to write the settings file (write_atomic says so itself).
 pub fn write_state(path: &std::path::Path, text: &str, what: &str) -> Result<(), String> {
-    write_atomic(path, text).map_err(|e| {
+    write_atomic_private(path, text).map_err(|e| {
         let why = match e.raw_os_error() {
             Some(28) => "the disk is full".to_string(),
             Some(30) => "the folder is read-only".to_string(),
@@ -1164,7 +1177,7 @@ impl Default for Settings {
             notif_images: true,
             notif_cast: false,
             media_art_net: true,
-            lyrics_net: true,
+            lyrics_net: false,
             bt_reconnect: true,
             media_viz: "bars".into(),
             media_view: "cover".into(),
@@ -2119,6 +2132,12 @@ mod schema_tests {
         let ok = d.join("ok.json");
         assert!(write_state(&ok, "{}", "settings").is_ok());
         assert_eq!(std::fs::read_to_string(&ok).unwrap(), "{}");
+        // SE-3: only the owner may read it; a wider file that already exists is tightened even when the text is the same
+        let mode = |p: &std::path::Path| std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(p).unwrap().permissions()) & 0o777;
+        assert_eq!(mode(&ok), 0o600);
+        std::fs::set_permissions(&ok, std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
+        assert!(write_state(&ok, "{}", "settings").is_ok());
+        assert_eq!(mode(&ok), 0o600);
         // the parent "folder" is a file: the write cannot happen, and the message names the thing, the cause and the place
         let blocker = d.join("blocker");
         std::fs::write(&blocker, "x").unwrap();

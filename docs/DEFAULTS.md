@@ -10,7 +10,7 @@ without a reason the person can read, nothing interrupts without need, and every
 | Default | What is sent, to whom | Why it is on | Where to change it |
 |---|---|---|---|
 | `updateCheck` on, every 6 hours | a request for the release tags of the project's GitHub repository; nothing about the machine | updates are the main safety feature; off in package-managed builds | settings → updates |
-| `lyricsNet` on | the artist and title of the playing track, to lrclib.net | song texts are a visible feature; **asked in the first-run setup** with the switch next to the sentence | settings → apps (agents), first-run setup |
+| `lyricsNet` off | (when turned on) the artist and title of the playing track, to lrclib.net | nothing leaves the machine until you say so; **asked in the first-run setup** with the switch next to the sentence; the player's own text and `.lrc` files still show | settings → apps (agents), first-run setup |
 | `mediaArtNet` on | nothing of ours: the cover address that the player itself published is fetched (http/https only, size-limited) | covers would be empty otherwise | settings → apps (agents) |
 | `weatherCity` auto | no address lookup: the city comes from the system time zone; the weather request carries that city's coordinates only | the weather widget works at once | settings → desktop → widgets |
 | install counter | one anonymous request when installing (no identifier) | the maintainer's only count of installs | `./install.sh --no-count` |

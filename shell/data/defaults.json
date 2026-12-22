@@ -240,7 +240,7 @@
   "notifCast": false,
   "audioNames": {},
   "mediaArtNet": true,
-  "lyricsNet": true,
+  "lyricsNet": false,
   "btReconnect": true,
   "weatherCity": "auto",
   "weatherUnits": "c",
