@@ -159,6 +159,7 @@ fn help_update(y: &Sty) {
     y.row("update apply [-y]", &crate::tf!("проверить подпись, собрать из исходников, поставить", "check the signature, build from source, install", "verificar a assinatura, compilar e instalar"));
     y.row("update apply --force", &crate::tf!("то же, даже если подпись не проходит правило (ты уверен)", "the same, even if the signature fails the rule (you are sure)", "o mesmo, mesmo que a assinatura não passe na regra (você tem certeza)"));
     y.row("update rollback", &crate::tf!("вернуть программы и конфиги, что стояли до последнего обновления (сразу)", "bring back the programs and configs from before the last update (instant)", "traz de volta os programas e configurações anteriores à última atualização (instantâneo)"));
+    y.row("sandbox check|run NAME", &crate::tf!("скрипт в песочнице: что он просит и что ему разрешено", "a script in the sandbox: what it asks for and what it may do", "um script no sandbox: o que ele pede e o que pode fazer"));
     y.row("history", &crate::tf!("что делали меню питания и другие действия (журнал изменений)", "what the power menu and other actions did (the journal of changes)", "o que o menu de energia e outras ações fizeram (o diário de mudanças)"));
     y.row("update snapshots", &crate::tf!("точки отката: хранятся три последние", "the rollback points: the last three are kept", "os pontos de restauração: os três últimos são mantidos"));
     y.row("update list", &crate::tf!("выпуски, на которые можно перейти, и их подписи", "releases you can switch to and their signatures", "versões disponíveis para troca e suas assinaturas"));
@@ -626,6 +627,7 @@ pub fn run(args: &[String], me: &str) -> i32 {
         Some("health") => crate::health::cli(&a[1..]),
         Some("resilience") => crate::resilience::cli(&a[1..]),
         Some("history") => crate::txlog::cli(&y),
+        Some("sandbox") => crate::sandbox::cli(&y, &a[1..]),
         Some("doctor") if a.get(1) == Some(&"games") => crate::gameboost::doctor(&y),
         Some("doctor") if a.contains(&"--json") => crate::doctor::run_json(&y),
         Some("doctor") => crate::doctor::run(&y),

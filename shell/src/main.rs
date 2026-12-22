@@ -59,6 +59,7 @@ mod fonttab;
 mod gameboost;
 mod cfgguard;
 mod cfgsnap;
+mod sandbox;
 mod txlog;
 mod resilience;
 mod crashlog;
