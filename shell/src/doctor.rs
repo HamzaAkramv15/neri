@@ -142,6 +142,39 @@ fn plain(s: &str) -> String {
     out
 }
 
+/// K-36: sleep is switched off on this system (the targets are masked) while the lid or the suspend key still ask for it: logind then retries
+/// the refused suspend hundreds of thousands of times, burning the CPU, until the battery is empty (found in the journal of 2026-12-20: 269,268
+/// lines in 8 minutes, then a forced power-off)
+pub(crate) fn sleep_trap(masked: bool, lid: &str, suspend_key: &str) -> bool {
+    masked && (lid == "suspend" || lid == "hibernate" || suspend_key == "suspend")
+}
+
+fn logind_prop(name: &str) -> String {
+    let o = std::process::Command::new("busctl").args(["get-property", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", name]).output();
+    o.ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().trim_start_matches("s ").trim_matches('"').to_string()).unwrap_or_default()
+}
+
+fn sleep_check(y: &Sty, problems: &mut u32) {
+    // pictures (NERI_FROZEN_NOW) do not depend on the machine they are made on
+    if std::env::var_os("NERI_FROZEN_NOW").is_some() || !which("systemctl") {
+        return;
+    }
+    let state = std::process::Command::new("systemctl").args(["is-enabled", "suspend.target"]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    let masked = state == "masked";
+    let (lid, key) = (logind_prop("HandleLidSwitch"), logind_prop("HandleSuspendKey"));
+    sec(y, &crate::tf!("сон и крышка", "sleep and the lid", "suspensão e tampa"));
+    if sleep_trap(masked, &lid, &key) {
+        *problems += 1;
+        line(y, &y.bad("✕"), "suspend.target", &crate::tf!("сон выключен (masked), а крышка просит сон: система без конца повторяет отказ и разряжает батарею", "sleep is switched off (masked) but the lid asks for it: the system retries the refusal endlessly and drains the battery", "a suspensão está desligada (masked), mas a tampa a pede: o sistema repete a recusa sem parar e esgota a bateria"));
+        fix(y, &crate::tf!("включить сон: sudo systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target", "allow sleep: sudo systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target", "permitir suspensão: sudo systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target"));
+        fix(y, &crate::tf!("или крышка только блокирует: printf '[Login]\\nHandleLidSwitch=lock\\nHandleSuspendKey=ignore\\n' | sudo tee /etc/systemd/logind.conf.d/neri-no-sleep.conf; sudo systemctl kill -s HUP systemd-logind", "or the lid only locks: printf '[Login]\\nHandleLidSwitch=lock\\nHandleSuspendKey=ignore\\n' | sudo tee /etc/systemd/logind.conf.d/neri-no-sleep.conf; sudo systemctl kill -s HUP systemd-logind", "ou a tampa só bloqueia: printf '[Login]\\nHandleLidSwitch=lock\\nHandleSuspendKey=ignore\\n' | sudo tee /etc/systemd/logind.conf.d/neri-no-sleep.conf; sudo systemctl kill -s HUP systemd-logind"));
+    } else if masked {
+        line(y, &y.warn("·"), "suspend.target", &crate::tf!("сон выключен (masked); крышка не просит сон", "sleep is switched off (masked); the lid does not ask for it", "a suspensão está desligada (masked); a tampa não a pede"));
+    } else {
+        line(y, &y.ok("✓"), "suspend.target", &crate::tf!("сон разрешён", "sleep is allowed", "a suspensão é permitida"));
+    }
+}
+
 fn sec(y: &Sty, name: &str) {
     if collecting() {
         COLLECT.with(|c| c.borrow_mut().as_mut().unwrap().push(Sec { title: name.to_string(), rows: vec![] }));
@@ -527,6 +560,7 @@ fn gather(y: &Sty, problems: &mut u32) {
         }
     }
     login(y);
+    sleep_check(y, problems);
     // слабая или виртуальная машина: эффекты съедают её, лёгкий режим их снимает
     if let Some(why) = crate::lite::reason() {
         let set = crate::config::Settings::load();
@@ -676,5 +710,19 @@ mod handler_tests {
     fn an_old_greeter_is_told_from_a_new_one_by_the_wrapper_name() {
         assert!(!greeter_knows_wrapper(b"\x7fELF ... neri-greet 3.4.2 /usr/local/bin ..."));
         assert!(greeter_knows_wrapper(b"\x7fELF ... /usr/local/lib/neri/neri-session ..."));
+    }
+}
+
+#[cfg(test)]
+mod sleep_tests {
+    use super::sleep_trap;
+
+    // K-36: the trap is sleep masked while the lid or the suspend key still ask for it
+    #[test]
+    fn a_masked_sleep_with_a_lid_that_suspends_is_the_trap() {
+        assert!(sleep_trap(true, "suspend", "ignore"));
+        assert!(sleep_trap(true, "ignore", "suspend"));
+        assert!(!sleep_trap(true, "lock", "ignore"), "the lid only locks: no retry loop");
+        assert!(!sleep_trap(false, "suspend", "suspend"), "sleep is allowed: the lid works");
     }
 }
