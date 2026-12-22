@@ -82,6 +82,9 @@ if "$ROOT/tools/widget-audit.sh" >"$TMP/widgets.log" 2>&1; then ok "$(head -1 "$
 # K-12: the text of every surface is read against what lies behind it, over bright, dark, busy and two-tone wallpapers (a ratchet: it may only get better)
 python3 "$ROOT/tools/readability.py" >"$TMP/readability.log" 2>&1; rc=$?
 if ((rc == 0)); then ok "$(head -1 "$TMP/readability.log")"; elif ((rc == 3)); then echo "$(head -1 "$TMP/readability.log")"; else cat "$TMP/readability.log" | head -14; bad "readability (tools/readability.py; after improving a surface: tools/readability.py --update)"; fi
+# the same with every panel at 30 % opacity: what the guard keeps readable when the owner makes the glass see-through (RG-5; also a ratchet)
+python3 "$ROOT/tools/readability.py" --low >"$TMP/readability-low.log" 2>&1; rc=$?
+if ((rc == 0)); then ok "$(head -1 "$TMP/readability-low.log") (30 % opacity)"; elif ((rc == 3)); then echo "$(head -1 "$TMP/readability-low.log")"; else cat "$TMP/readability-low.log" | head -14; bad "readability at 30 % (tools/readability.py --low; after improving a surface: --low --update)"; fi
 if "$ROOT/tools/golden.sh" >"$TMP/golden.log" 2>&1; then ok "$(head -1 "$TMP/golden.log")"; else cat "$TMP/golden.log" | head -14; bad "visual regression (tools/golden.sh; after looking: tools/golden.sh --update)"; fi
 step "lint and budget"
 tools/lint.sh && ok "clippy ratchet and cargo-deny" || bad "lint (tools/lint.sh)"

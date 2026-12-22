@@ -1289,16 +1289,10 @@ impl<'a> Canvas<'a> {
         let rects = self.collect.take().unwrap_or_default();
         let (ox, oy) = (self.ox, self.oy);
         (self.ox, self.oy) = (0, 0);
-        let blocks = cluster(&rects, CARD_GAP);
-        let area: i64 = blocks.iter().map(|r| (r.w as i64) * (r.h as i64)).sum();
-        if area * 2 > (self.w as i64) * (self.h as i64) {
-            // the content covers most of the surface (a settings page): blocks of arbitrary shape would look like a ragged window inside the
-            // window, so one even plate lies under all of it, a little inside the frame
+        // RG-1: ONE even plate under the whole surface, a little inside the frame, never a patch per block of text: patches made a see-through
+        // panel look stained and ragged (owner 2026-12-22). A surface with no text gets no plate.
+        if !rects.is_empty() {
             self.fill_soft(R::new(CARD_FRAME, CARD_FRAME, self.w - 2 * CARD_FRAME, self.h - 2 * CARD_FRAME), c, CARD_FRAME);
-        } else {
-            for r in blocks {
-                self.fill_soft(R::new(r.x - CARD_PAD, r.y - CARD_PAD, r.w + 2 * CARD_PAD, r.h + 2 * CARD_PAD), c, CARD_FEATHER);
-            }
         }
         (self.ox, self.oy) = (ox, oy);
     }

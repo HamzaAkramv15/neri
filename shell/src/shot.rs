@@ -1657,6 +1657,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 _ => None,
             };
             card = class.and_then(|c| crate::bar::scrim_for_class(st, &st.t, c));
+            if let Some(c) = card {
+                crate::bar::lift_ink(&mut ui.t, c);
+            }
         }
         // the readability guard: two passes (find the text, then draw one soft card behind each block of it), as render.rs does
         for pass in 0..if card.is_some() { 2 } else { 1 } {

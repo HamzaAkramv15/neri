@@ -7,7 +7,15 @@
   "failing": 0,
   "worst": 5.67
  },
+ "bar:float@low": {
+  "failing": 0,
+  "worst": 5.67
+ },
  "bar:hug": {
+  "failing": 0,
+  "worst": 7.09
+ },
+ "bar:hug@low": {
   "failing": 0,
   "worst": 7.09
  },
@@ -15,11 +23,27 @@
   "failing": 1,
   "worst": 2.34
  },
+ "bar:notch@low": {
+  "failing": 1,
+  "worst": 2.34
+ },
  "bar:pills": {
   "failing": 0,
   "worst": 5.51
  },
+ "bar:pills@low": {
+  "failing": 0,
+  "worst": 5.67
+ },
  "bar:split": {
+  "failing": 0,
+  "worst": 5.67
+ },
+ "bar:split@low": {
+  "failing": 0,
+  "worst": 5.67
+ },
+ "bar@low": {
   "failing": 0,
   "worst": 5.67
  },
@@ -27,11 +51,23 @@
   "failing": 1,
   "worst": 3.84
  },
+ "cheat@low": {
+  "failing": 1,
+  "worst": 4.39
+ },
  "clipboard": {
   "failing": 4,
   "worst": 3.3
  },
+ "clipboard@low": {
+  "failing": 4,
+  "worst": 3.3
+ },
  "dock": {
+  "failing": 0,
+  "worst": null
+ },
+ "dock@low": {
   "failing": 0,
   "worst": null
  },
@@ -43,13 +79,29 @@
   "failing": 1,
   "worst": 3.53
  },
+ "launcher:calc@low": {
+  "failing": 1,
+  "worst": 3.53
+ },
+ "launcher@low": {
+  "failing": 1,
+  "worst": 3.53
+ },
  "lock": {
+  "failing": 0,
+  "worst": 6.51
+ },
+ "lock@low": {
   "failing": 0,
   "worst": 6.51
  },
  "menu:widget": {
   "failing": 0,
   "worst": 5.68
+ },
+ "menu:widget@low": {
+  "failing": 1,
+  "worst": 2.45
  },
  "notif": {
   "failing": 0,
@@ -59,43 +111,91 @@
   "failing": 1,
   "worst": 4.29
  },
+ "notif:actions@low": {
+  "failing": 1,
+  "worst": 2.83
+ },
  "notif:island": {
   "failing": 1,
   "worst": 4.29
+ },
+ "notif:island@low": {
+  "failing": 1,
+  "worst": 3.35
+ },
+ "notif@low": {
+  "failing": 1,
+  "worst": 3.71
  },
  "osd": {
   "failing": 0,
   "worst": 6.76
  },
+ "osd@low": {
+  "failing": 0,
+  "worst": 6.02
+ },
  "popup:cal": {
   "failing": 2,
   "worst": 4.46
+ },
+ "popup:cal@low": {
+  "failing": 3,
+  "worst": 3.56
  },
  "popup:control": {
   "failing": 1,
   "worst": 3.99
  },
+ "popup:control@low": {
+  "failing": 1,
+  "worst": 4.35
+ },
  "popup:media": {
   "failing": 0,
   "worst": 4.68
+ },
+ "popup:media@low": {
+  "failing": 0,
+  "worst": 5.22
  },
  "popup:net": {
   "failing": 1,
   "worst": 3.89
  },
+ "popup:net@low": {
+  "failing": 2,
+  "worst": 3.67
+ },
  "popup:sound": {
   "failing": 1,
   "worst": 4.46
+ },
+ "popup:sound@low": {
+  "failing": 3,
+  "worst": 3.5
  },
  "popup:sys": {
   "failing": 0,
   "worst": 4.51
  },
+ "popup:sys@low": {
+  "failing": 1,
+  "worst": 4.45
+ },
  "popup:weather": {
   "failing": 2,
   "worst": 3.84
  },
+ "popup:weather@low": {
+  "failing": 1,
+  "worst": 4.24
+ },
  "power": {
+  "failing": 0,
+  "worst": 4.98
+ },
+ "power@low": {
   "failing": 0,
   "worst": 4.98
  },
@@ -103,23 +203,47 @@
   "failing": 0,
   "worst": 5.67
  },
+ "reply@low": {
+  "failing": 0,
+  "worst": 6.15
+ },
  "settings:color": {
   "failing": 4,
   "worst": 3.05
+ },
+ "settings:color@low": {
+  "failing": 6,
+  "worst": 3.64
  },
  "settings:power": {
   "failing": 3,
   "worst": 4.37
  },
+ "settings:power@low": {
+  "failing": 2,
+  "worst": 3.89
+ },
  "settings:updates": {
   "failing": 0,
   "worst": 4.6
+ },
+ "settings:updates@low": {
+  "failing": 0,
+  "worst": 5.24
  },
  "tip:battery": {
   "failing": 0,
   "worst": 9.11
  },
+ "tip:battery@low": {
+  "failing": 0,
+  "worst": 7.04
+ },
  "widget:cal": {
+  "failing": 16,
+  "worst": 2.69
+ },
+ "widget:cal@low": {
   "failing": 16,
   "worst": 2.69
  },
@@ -127,7 +251,15 @@
   "failing": 4,
   "worst": 1.01
  },
+ "widget:clock@low": {
+  "failing": 4,
+  "worst": 1.01
+ },
  "widget:media": {
+  "failing": 1,
+  "worst": 3.98
+ },
+ "widget:media@low": {
   "failing": 1,
   "worst": 3.98
  },
@@ -135,7 +267,15 @@
   "failing": 0,
   "worst": 5.23
  },
+ "widget:note@low": {
+  "failing": 0,
+  "worst": 5.23
+ },
  "widget:quote": {
+  "failing": 1,
+  "worst": 4.19
+ },
+ "widget:quote@low": {
   "failing": 1,
   "worst": 4.19
  },
@@ -143,7 +283,15 @@
   "failing": 4,
   "worst": 3.91
  },
+ "widget:vitals@low": {
+  "failing": 4,
+  "worst": 3.91
+ },
  "widget:weather": {
+  "failing": 10,
+  "worst": 2.94
+ },
+ "widget:weather@low": {
   "failing": 10,
   "worst": 2.94
  }

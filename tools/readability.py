@@ -175,7 +175,8 @@ def main():
     for t, s in sorted(summary.items()):
         b = base.get(t)
         if b is None:
-            if s["failing"]:
+            # a surface the baseline has not seen is bad on a check, and simply recorded by --update (the first --low run records the @low keys)
+            if s["failing"] and not a.update:
                 bad.append(f"{t}: new surface with {s['failing']} of {s['runs']} texts under {TEXT_MIN}:1 (worst {s['worst']}: {s['worst_run']})")
             continue
         if s["failing"] > b["failing"] or (s["worst"] is not None and b["worst"] is not None and s["worst"] < b["worst"] - 0.15):

@@ -370,6 +370,30 @@ pub(crate) fn scrim_for_surface(st: &State, kind: &crate::app::SKind, t: &crate:
     scrim_for_class(st, t, class)
 }
 
+/// RG-2: under the guard the plate is only `SCRIM_FLOOR` dense, so the worst backdrop (white behind a dark theme, black behind a light one)
+/// still shows through it. The text roles are lifted until each reaches 4.5:1 against that worst case, so grey secondary text, hints and
+/// faint labels stay readable on a see-through panel without a patch behind them. Accent colours and fills are not touched
+/// the nominal contrast the lift aims at: the lab measures small text from its antialiased strokes, which land near 0.8 of the nominal ratio, so 6.0 shows as about 4.8
+const INK_TARGET: f32 = 6.0;
+/// the roles keep their order: the main text a little above the target, hints at it, so a see-through panel is still a hierarchy
+const INK_TARGETS: [f32; 3] = [8.0, 7.0, INK_TARGET];
+
+/// the backdrop that is hardest on this theme's text: the lightest one behind a dark theme, the darkest behind a light one (both from the theme)
+pub(crate) fn worst_backdrop(t: &crate::theme::Theme) -> crate::gfx::C {
+    if t.light {
+        t.text_hi
+    } else {
+        crate::theme::WHITE
+    }
+}
+
+pub(crate) fn lift_ink(t: &mut crate::theme::Theme, backing: crate::gfx::C) {
+    let bg = crate::gfx::C(0xff00_0000 | (backing.0 & 0x00ff_ffff)).lerp(worst_backdrop(t), 1.0 - crate::theme::SCRIM_FLOOR);
+    for (role, target) in [&mut t.text, &mut t.text_dim, &mut t.text_faint].into_iter().zip(INK_TARGETS) {
+        *role = crate::widgets::readable(*role, bg, target);
+    }
+}
+
 /// the backing colour for text on a plate of this class (None: guard off, or the plate is dense enough). Used by the live renderer and by `shot`
 pub(crate) fn scrim_for_class(st: &State, t: &crate::theme::Theme, class: PlateClass) -> Option<crate::gfx::C> {
     let s = &st.set;
@@ -2400,5 +2424,37 @@ mod plate_tests {
         assert_eq!(plate_alpha(false, 0.0, 0.0, 0.75, true), 0.0);
         assert_eq!(window_density(0.0, 0.75), 0.75);
         assert_eq!(window_density(0.4, 0.75), 0.4);
+    }
+}
+
+#[cfg(test)]
+mod ink_tests {
+    use super::{lift_ink, INK_TARGET, INK_TARGETS};
+    use crate::gfx::C;
+    use crate::theme::{contrast, Theme, SCRIM_FLOOR};
+
+    // RG-2: on a see-through plate (only SCRIM_FLOOR dense) every text role reaches the target against the worst backdrop that can show through
+    #[test]
+    fn text_roles_reach_the_target_on_the_worst_backdrop_in_both_themes() {
+        for light in [false, true] {
+            let mut t = Theme::new(0xa78bfa, 0.5, 0.3, 0.5, 0.5, light);
+            let backing = t.bg.alpha(0.5);
+            lift_ink(&mut t, backing);
+            let bg = C(0xff00_0000 | (backing.0 & 0x00ff_ffff)).lerp(super::worst_backdrop(&t), 1.0 - SCRIM_FLOOR);
+            for ((name, c), want) in [("text", t.text), ("text_dim", t.text_dim), ("text_faint", t.text_faint)].into_iter().zip(INK_TARGETS) {
+                assert!(contrast(c, bg) >= want - 0.15, "light={light} {name}: {:.2} < {want}", contrast(c, bg));
+            }
+            assert!(INK_TARGET == INK_TARGETS[2], "the faint role aims at the base target");
+            assert!(contrast(t.text, bg) >= contrast(t.text_dim, bg) - 0.01 && contrast(t.text_dim, bg) >= contrast(t.text_faint, bg) - 0.01, "the order of the roles is kept");
+        }
+    }
+
+    #[test]
+    fn a_role_that_is_already_readable_is_not_changed() {
+        let mut t = Theme::new(0xa78bfa, 0.5, 0.3, 0.5, 0.5, false);
+        let before = t.text_hi;
+        let backing = t.bg.alpha(0.5);
+        lift_ink(&mut t, backing);
+        assert_eq!(t.text_hi.0, before.0, "only text, text_dim and text_faint are touched");
     }
 }

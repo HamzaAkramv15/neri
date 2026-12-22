@@ -133,6 +133,9 @@ impl App {
             // the readability guard (K-12): text on a see-through panel gets a backing, so the density behind it is what the guard promises
             // two passes when the guard has something to do: the first finds the text, the second draws one soft card behind each block of it
             let card = crate::bar::scrim_for_surface(st, &s.kind, &ui.t);
+            if let Some(c) = card {
+                crate::bar::lift_ink(&mut ui.t, c);
+            }
             for pass in 0..if card.is_some() { 2 } else { 1 } {
                 if let Some(c) = card {
                     if pass == 0 {
