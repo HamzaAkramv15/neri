@@ -195,6 +195,20 @@ pub fn start() {
     j.prune(KEEP_ENTRIES, KEEP_SECS, now());
 }
 
+/// `neri history`: print the journal
+pub fn cli(y: &crate::cmd::Sty) -> i32 {
+    y.section(&crate::tf!("что было сделано", "what was done", "o que foi feito"));
+    let lines = history_text(&default().entries(), 40);
+    for l in &lines {
+        println!("   {l}");
+    }
+    if lines.is_empty() {
+        println!("   {}", y.dim(&crate::tf!("пока пусто: сюда пишутся изменения, о которых можно пожалеть", "nothing yet: changes you could regret are written here", "nada ainda: as mudanças de que você poderia se arrepender são escritas aqui")));
+    }
+    println!();
+    0
+}
+
 /// `neri history`: what was done, newest first, with how reversible it is
 pub fn history_text(entries: &[Entry], limit: usize) -> Vec<String> {
     entries
@@ -212,7 +226,8 @@ pub fn history_text(entries: &[Entry], limit: usize) -> Vec<String> {
                 State::Pending => " [pending]",
                 State::Aborted => " [stopped]",
             };
-            format!("{} {} ({}, {}){state}", e.at, e.what, e.actor, class)
+            let t = neri_px::time::local_tm(e.at as i64);
+            format!("{:04}-{:02}-{:02} {:02}:{:02}  {} ({}, {}){state}", t.year, t.mon, t.day, t.hour, t.min, e.what, e.actor, class)
         })
         .collect()
 }

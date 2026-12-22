@@ -430,18 +430,6 @@ fn update(y: &Sty, args: &[&str]) -> i32 {
                 1
             }
         },
-        "history" => {
-            y.section(&crate::tf!("что было сделано", "what was done", "o que foi feito"));
-            let lines = crate::txlog::history_text(&crate::txlog::default().entries(), 40);
-            for l in &lines {
-                println!("   {l}");
-            }
-            if lines.is_empty() {
-                println!("   {}", y.dim(&crate::tf!("пока пусто: сюда пишутся изменения, о которых можно пожалеть", "nothing yet: changes you could regret are written here", "nada ainda: as mudanças de que você poderia se arrepender são escritas aqui")));
-            }
-            println!();
-            0
-        }
         "snapshots" => {
             y.section(&crate::tf!("точки отката", "rollback points", "pontos de restauração"));
             let list = crate::update::snapshots();
@@ -637,6 +625,7 @@ pub fn run(args: &[String], me: &str) -> i32 {
         Some("status") => status(&y),
         Some("health") => crate::health::cli(&a[1..]),
         Some("resilience") => crate::resilience::cli(&a[1..]),
+        Some("history") => crate::txlog::cli(&y),
         Some("doctor") if a.get(1) == Some(&"games") => crate::gameboost::doctor(&y),
         Some("doctor") if a.contains(&"--json") => crate::doctor::run_json(&y),
         Some("doctor") => crate::doctor::run(&y),

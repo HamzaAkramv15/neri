@@ -461,7 +461,8 @@ pub(crate) fn settings_entry(prev: &str, new: &str) -> Option<(String, serde_jso
     }
     let names: Vec<&str> = changes.iter().filter_map(|c| c["key"].as_str()).take(3).collect();
     let areas: Vec<&str> = undo_what(new, prev).iter().map(|w| crate::i18n::tr(w)).collect();
-    let what = format!("changed settings: {} ({})", areas.join(", "), names.join(", "));
+    let generic = areas.iter().all(|a| *a == crate::i18n::tr("настройки"));
+    let what = if generic { format!("changed {}", names.join(", ")) } else { format!("changed {} ({})", names.join(", "), areas.join(", ")) };
     Some((what, serde_json::json!({"kind": "settings", "changes": changes})))
 }
 
