@@ -51,22 +51,21 @@ pub fn confirm_needed(a: &str) -> bool {
     matches!(a, "logout" | "reboot" | "poweroff")
 }
 
-/// K-35: every power action that really runs is written down with the time (`~/.local/state/neri/power.log`, 64 KB at most), so the next
-/// time the owner finds themselves on a text terminal the log says whether the power menu had logged them out, put the machine to sleep or
-/// done nothing at all
+/// K-35 and ADR 0012: every power action that really runs is written to the journal (`neri history`) with its time and how reversible it is, so
+/// the next time the owner finds themselves on a text terminal the history says whether the power menu had logged them out, put the machine
+/// to sleep or done nothing at all
 pub fn log_action(a: &str) {
-    use std::io::Write;
-    let p = crate::config::state_dir().join("power.log");
-    let big = std::fs::metadata(&p).map(|m| m.len() > 64 << 10).unwrap_or(false);
-    if big {
-        crate::config::rm_file(&p);
-    }
-    // seconds since 1970: `date -d @N` shows the time
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let line = format!("{secs} {a}\n");
-    match std::fs::OpenOptions::new().create(true).append(true).open(&p).and_then(|mut f| f.write_all(line.as_bytes())) {
-        Ok(()) => crate::config::chmod(&p, 0o600),
-        Err(e) => eprintln!("neri: could not write the power log: {e}"),
+    use crate::txlog::Class;
+    let (what, class) = match a {
+        "lock" => ("lock the screen", Class::Partly),
+        "sleep" => ("lock the screen and sleep", Class::Partly),
+        "logout" => ("log out", Class::Never),
+        "reboot" => ("restart the computer", Class::Never),
+        "poweroff" => ("shut the computer down", Class::Never),
+        _ => return,
+    };
+    if let Err(e) = crate::txlog::default().record("power menu", what, class, serde_json::Value::Null) {
+        eprintln!("neri: could not write the journal: {e}");
     }
 }
 

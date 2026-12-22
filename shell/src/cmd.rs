@@ -159,6 +159,7 @@ fn help_update(y: &Sty) {
     y.row("update apply [-y]", &crate::tf!("проверить подпись, собрать из исходников, поставить", "check the signature, build from source, install", "verificar a assinatura, compilar e instalar"));
     y.row("update apply --force", &crate::tf!("то же, даже если подпись не проходит правило (ты уверен)", "the same, even if the signature fails the rule (you are sure)", "o mesmo, mesmo que a assinatura não passe na regra (você tem certeza)"));
     y.row("update rollback", &crate::tf!("вернуть программы и конфиги, что стояли до последнего обновления (сразу)", "bring back the programs and configs from before the last update (instant)", "traz de volta os programas e configurações anteriores à última atualização (instantâneo)"));
+    y.row("history", &crate::tf!("что делали меню питания и другие действия (журнал изменений)", "what the power menu and other actions did (the journal of changes)", "o que o menu de energia e outras ações fizeram (o diário de mudanças)"));
     y.row("update snapshots", &crate::tf!("точки отката: хранятся три последние", "the rollback points: the last three are kept", "os pontos de restauração: os três últimos são mantidos"));
     y.row("update list", &crate::tf!("выпуски, на которые можно перейти, и их подписи", "releases you can switch to and their signatures", "versões disponíveis para troca e suas assinaturas"));
     y.row("update to X.Y.Z", &crate::tf!("собрать и поставить выбранный подписанный выпуск", "build and install the chosen signed release", "compilar e instalar a versão assinada escolhida"));
@@ -429,6 +430,18 @@ fn update(y: &Sty, args: &[&str]) -> i32 {
                 1
             }
         },
+        "history" => {
+            y.section(&crate::tf!("что было сделано", "what was done", "o que foi feito"));
+            let lines = crate::txlog::history_text(&crate::txlog::default().entries(), 40);
+            for l in &lines {
+                println!("   {l}");
+            }
+            if lines.is_empty() {
+                println!("   {}", y.dim(&crate::tf!("пока пусто: сюда пишутся изменения, о которых можно пожалеть", "nothing yet: changes you could regret are written here", "nada ainda: as mudanças de que você poderia se arrepender são escritas aqui")));
+            }
+            println!();
+            0
+        }
         "snapshots" => {
             y.section(&crate::tf!("точки отката", "rollback points", "pontos de restauração"));
             let list = crate::update::snapshots();

@@ -59,6 +59,7 @@ mod fonttab;
 mod gameboost;
 mod cfgguard;
 mod cfgsnap;
+mod txlog;
 mod resilience;
 mod crashlog;
 mod schema;
@@ -206,6 +207,7 @@ fn main() {
     let me = args.first().map(|a| a.rsplit('/').next().unwrap_or(a).to_string()).unwrap_or_default();
     if args.len() == 1 && me != "neri" && me != "neri" {
         crashlog::start(); // only the running shell: a command line that panics is not the desktop crashing
+        txlog::start(); // unfinished transactions of the last run are closed, the history is trimmed
         cfgsnap::heal_at_start(); // an unreadable settings file or a crash loop: the last good copy comes back before anything reads the settings
         app::run();
         return;
