@@ -788,7 +788,7 @@ pub fn run() {
     // с первой настройкой, как после install.sh
     if !neri_px::paths::shell_settings().exists() && !crate::config::state_dir().join("install.json").exists() {
         crate::config::mkdirs(crate::config::state_dir());
-        let _ = std::fs::write(crate::config::state_dir().join("first-run"), "");
+        crate::config::put_bytes(crate::config::state_dir().join("first-run"), "", "the first-run mark");
     }
     // файлы старых версий — в ~/.config/neri (dirs.rs); команды читают и старые, пока шелл их не перенёс
     crate::dirs::migrate();
@@ -964,7 +964,7 @@ pub fn run() {
         eprintln!("neri-shell: ready in {ms} ms");
         let d = neri_px::paths::cache_dir().join("neri");
         crate::config::mkdirs(&d);
-        let _ = std::fs::write(d.join("startup-ms"), ms.to_string());
+        crate::config::put_bytes(d.join("startup-ms"), ms.to_string(), "the startup time");
     }
     // started by systemd (Type=notify): ready now, and a ping every 20 s so the watchdog knows the shell is not frozen
     if crate::sdnotify::wanted() {

@@ -181,7 +181,7 @@ pub fn load() -> Option<Report> {
 
 pub fn save(r: &Report) {
     if let Ok(t) = serde_json::to_string(r) {
-        let _ = crate::config::write_atomic(&path(), &t);
+        let _ = crate::config::write_state(&path(), &t, "the stability record");
     }
 }
 

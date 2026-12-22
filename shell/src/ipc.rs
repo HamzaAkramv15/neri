@@ -7,7 +7,6 @@ use crate::app::{Modal, Msg, SKind};
 use crate::config::Settings;
 use calloop::channel::Sender;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::io::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
@@ -46,7 +45,7 @@ pub fn serve(tx: Sender<Msg>) {
         eprintln!("{}", crate::tf!("ipc: не создать {}", "ipc: cannot create {}", "ipc: não foi possível criar {}", p.display()));
         return;
     };
-    let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+    crate::config::chmod(&p, 0o600);
     std::thread::Builder::new()
         .name("ipc".into())
         .spawn(move || {

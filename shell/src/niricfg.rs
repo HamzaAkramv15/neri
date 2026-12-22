@@ -244,7 +244,7 @@ pub fn comment_out(o: &Other) -> Result<String, String> {
     let saved = backup(&cfg, &text)?;
     crate::config::write_atomic(&cfg, &(new.join("\n") + "\n")).map_err(|e| e.to_string())?;
     if let Err(e) = validate(&cfg) {
-        let _ = crate::config::write_atomic(&cfg, &text);
+        let _ = crate::config::write_state(&cfg, &text, "the niri config (putting the copy back)");
         return Err(e);
     }
     Ok(crate::tf!("{} больше не запускается со входом (копия: {})", "{} no longer starts at login (a copy: {})", "{} não inicia mais com o login (cópia: {})", o.prog, neri_px::paths::pretty(&saved)))
@@ -313,7 +313,7 @@ pub fn write_neri(set: &Settings) {
         for p in PARTS {
             let f = d.join(p);
             if !f.exists() {
-                let _ = crate::config::write_atomic(&f, "// neri: empty for now, the shell writes it\n");
+                let _ = crate::config::write_state(&f, "// neri: empty for now, the shell writes it\n", "an empty part of neri's niri config");
             }
         }
     }
@@ -321,7 +321,7 @@ pub fn write_neri(set: &Settings) {
 
 fn put(p: &Path, text: &str) {
     if std::fs::read_to_string(p).ok().as_deref() != Some(text) {
-        let _ = crate::config::write_atomic(p, text);
+        let _ = crate::config::write_state(p, text, "a part of neri's niri config");
     }
 }
 
@@ -433,7 +433,7 @@ pub fn connect(mode: Mode) -> Result<String, String> {
     if let Err(e) = validate(&cfg) {
         match &old {
             Some(t) => {
-                let _ = crate::config::write_atomic(&cfg, t);
+                let _ = crate::config::write_state(&cfg, t, "the niri config (putting the copy back)");
             }
             None => {
                 crate::config::rm_file(&cfg);
@@ -501,7 +501,7 @@ pub fn migrate_renamed(niri: &Path) {
     let Some(fixed) = renamed_text(&text) else { return };
     // новая часть уже на месте: niri перечитывает config.kdl сразу после записи
     write_neri(&Settings::load());
-    let _ = crate::config::write_atomic(&cfg, &fixed);
+    let _ = crate::config::write_state(&cfg, &fixed, "the niri config (renamed lines)");
     for o in OLD_NAMES {
         crate::config::rm_file(niri_dir().join(format!("{o}.kdl")));
     }
@@ -572,7 +572,7 @@ pub fn migrate_old_config(niri: &Path) {
         }
     };
     if new != text {
-        let _ = crate::config::write_atomic(&cfg, &new);
+        let _ = crate::config::write_state(&cfg, &new, "the niri config (renamed lines)");
     }
 }
 

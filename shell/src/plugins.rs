@@ -71,7 +71,7 @@ pub fn set_disabled(name: &str, off: bool) {
         v.push(name.to_string());
         v.sort();
     }
-    let _ = crate::config::write_atomic(&off_file(), &serde_json::to_string(&v).unwrap_or_default());
+    let _ = crate::config::write_state(&off_file(), &serde_json::to_string(&v).unwrap_or_default(), "the list of switched-off plugins");
 }
 
 #[derive(Default)]

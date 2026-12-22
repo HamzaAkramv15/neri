@@ -88,6 +88,7 @@ if ((rc == 0)); then ok "$(head -1 "$TMP/readability-low.log") (30 % opacity)"; 
 if "$ROOT/tools/golden.sh" >"$TMP/golden.log" 2>&1; then ok "$(head -1 "$TMP/golden.log")"; else cat "$TMP/golden.log" | head -14; bad "visual regression (tools/golden.sh; after looking: tools/golden.sh --update)"; fi
 step "lint and budget"
 tools/lint.sh && ok "clippy ratchet and cargo-deny" || bad "lint (tools/lint.sh)"
+tools/silent-writes.sh && ok "silent writes ratchet (file errors that are dropped)" || bad "silent writes (tools/silent-writes.sh --list)"
 tools/exposure.sh && ok "exposure ratchet (colours written into the code)" || bad "exposure (tools/exposure.sh)"
 tools/detail-audit.sh && ok "detail audit ratchet (bare empty states, hand-made matching)" || bad "detail audit (tools/detail-audit.sh)"
 # the idle measurement is taken in a nested session right after builds and pictures; on a busy machine a single reading can be off

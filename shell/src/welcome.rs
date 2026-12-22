@@ -411,7 +411,7 @@ impl App {
         // метка помнит шаг: следующий вход вернётся сюда
         let mark = marker();
         if mark.exists() {
-            let _ = std::fs::write(&mark, id);
+            crate::config::put_bytes(&mark, id, "the first-run step mark");
         }
         self.st.stab = id;
         self.st.sscroll = (0, id);
@@ -471,7 +471,7 @@ impl App {
 
     fn welcome_save(&mut self) {
         let j = self.st.set.to_json();
-        let _ = crate::config::write_atomic(&crate::config::settings_path(), &j);
+        let _ = crate::config::write_state(&crate::config::settings_path(), &j, "settings");
         self.remember_saved(j);
     }
 
@@ -615,7 +615,7 @@ impl App {
         self.st.field_focus = None;
         // установщик читает настройки с диска (что перекрашивать, язык): сначала они
         let j = self.st.set.to_json();
-        let _ = crate::config::write_atomic(&crate::config::settings_path(), &j);
+        let _ = crate::config::write_state(&crate::config::settings_path(), &j, "settings");
         self.remember_saved(j);
         crate::wizinst::start(list, self.st.set.lang.clone(), pass, self.tx.clone());
     }

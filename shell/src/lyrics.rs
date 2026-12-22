@@ -199,7 +199,7 @@ fn store(key: &str, text: Option<&str>) {
     static TIDY: std::sync::Once = std::sync::Once::new();
     let d = cache_dir();
     TIDY.call_once(|| neri_px::paths::tidy(&d, 365, 8 << 20));
-    let _ = neri_px::paths::write_atomic(&cache_file(key), text.unwrap_or(""));
+    let _ = neri_px::paths::write_atomic(&cache_file(key), text.unwrap_or("")); // ignore-ok: a cache: a missing entry only costs a new request
 }
 
 /// исполнитель и название без приписок видео и каналов: «(Official Video)», «[HD]», « - Topic»;

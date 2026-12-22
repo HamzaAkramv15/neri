@@ -447,7 +447,7 @@ pub fn write(set: &crate::config::Settings) {
     let path = crate::dirs::niri_dir().join("binds.kdl");
     let text = kdl(set);
     if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
-        let _ = crate::config::write_atomic(&path, &text);
+        let _ = crate::config::write_state(&path, &text, "the key bindings for niri");
     }
 }
 

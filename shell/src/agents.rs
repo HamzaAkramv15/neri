@@ -32,7 +32,7 @@ pub fn write_portals(s: &Settings) {
         Err(_) => crate::proc::have("neri-files") || crate::proc::have("neri-agents"),
     };
     if mine {
-        let _ = crate::config::write_atomic(&p, &portals_conf(s));
+        let _ = crate::config::write_state(&p, &portals_conf(s), "the portal settings");
     }
 }
 
@@ -124,7 +124,7 @@ impl AgentsCfg {
             "automount_open" => c.automount_open = !c.automount_open,
             _ => return,
         }
-        let _ = crate::config::write_atomic(&Self::path(), &(serde_json::to_string_pretty(&c).unwrap_or_default() + "\n"));
+        let _ = crate::config::write_state(&Self::path(), &(serde_json::to_string_pretty(&c).unwrap_or_default() + "\n"), "the agents settings");
         App::spawn(&["neri-agents".to_string(), "--reload".to_string()]);
     }
 }

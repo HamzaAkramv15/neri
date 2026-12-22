@@ -171,7 +171,9 @@ pub fn config(args: &[String]) -> i32 {
         ["reset"] => {
             let p = settings_path();
             crate::cfgsnap::take("before_reset"); // the way back: neri config restore 1
-            let _ = std::fs::copy(&p, p.with_extension("json.bak"));
+            if let Err(e) = std::fs::copy(&p, p.with_extension("json.bak")) {
+            eprintln!("neri: could not keep a copy of {}: {e}", p.display());
+        }
             if !save(&Settings::default()) {
                 return 1;
             }

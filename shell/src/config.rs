@@ -29,6 +29,23 @@ pub fn rm_file(p: impl AsRef<std::path::Path>) {
     }
 }
 
+/// K-05: set the mode of a file or folder; a failure is said on stderr
+pub fn chmod(p: impl AsRef<std::path::Path>, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    let p = p.as_ref();
+    if let Err(e) = std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)) {
+        eprintln!("neri: could not set the mode of {}: {e}", p.display());
+    }
+}
+
+/// K-05: write bytes that are not settings (a clipboard entry, a small mark); the failure is said on stderr with what it was
+pub fn put_bytes(p: impl AsRef<std::path::Path>, data: impl AsRef<[u8]>, what: &str) {
+    let p = p.as_ref();
+    if let Err(e) = std::fs::write(p, data) {
+        eprintln!("neri: {what}: {e} ({})", p.display());
+    }
+}
+
 /// K-05: the same for a folder and everything in it
 pub fn rm_dir(p: impl AsRef<std::path::Path>) {
     let p = p.as_ref();
@@ -2188,7 +2205,7 @@ mod schema_tests {
         } // running as root: the write works and there is nothing to check
         let mut perm = std::fs::metadata(&ro).unwrap().permissions();
         std::os::unix::fs::PermissionsExt::set_mode(&mut perm, 0o755);
-        let _ = std::fs::set_permissions(&ro, perm);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::set_permissions(&ro, perm); // ignore-ok: a test restoring a folder it made read-only
+        let _ = std::fs::remove_dir_all(&d); // ignore-ok: test cleanup of its own temp folder
     }
 }

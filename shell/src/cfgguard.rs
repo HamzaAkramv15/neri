@@ -46,7 +46,7 @@ fn save_last_good(cfg: &Path, parts_dir: &Path, store: &Path) {
     crate::config::mkdirs(store.join("niri"));
     for (live, name) in &files {
         if let Ok(text) = std::fs::read_to_string(live) {
-            let _ = neri_px::paths::write_atomic_private(&store.join(name), &text);
+            note(neri_px::paths::write_atomic_private(&store.join(name), &text), "the last good copy");
         }
     }
     // части, которых больше нет, не должны вернуться при откате
@@ -60,6 +60,13 @@ fn save_last_good(cfg: &Path, parts_dir: &Path, store: &Path) {
     }
 }
 
+/// a failure of the safety net itself is said on stderr (it must never fail silently)
+fn note<T>(r: io::Result<T>, what: &str) {
+    if let Err(e) = r {
+        eprintln!("neri: {what}: {e}");
+    }
+}
+
 fn record_rejection(path: &Path, why: &str, rejected: &Path) {
     let line = format!(
         "{}\n{}\n{}\n",
@@ -68,7 +75,7 @@ fn record_rejection(path: &Path, why: &str, rejected: &Path) {
         why
     );
     eprintln!("neri: {}", line.replace('\n', " "));
-    let _ = neri_px::paths::write_atomic_private(rejected, &line);
+    note(neri_px::paths::write_atomic_private(rejected, &line), "the record of the rejected write");
 }
 
 /// запись части с проверкой. `validate` — проверка всего конфига; `store` и `rejected` — где копия и пометка (в тестах — своя папка)
@@ -93,7 +100,7 @@ pub fn write_with(path: &Path, text: &str, cfg: &Path, validate: &dyn Fn() -> Re
         Err(why) => {
             match before {
                 Some(old) => {
-                    let _ = neri_px::paths::write_atomic(path, &String::from_utf8_lossy(&old));
+                    note(neri_px::paths::write_atomic(path, &String::from_utf8_lossy(&old)), "putting the rejected file back");
                 }
                 None => {
                     crate::config::rm_file(path);
@@ -125,7 +132,7 @@ pub fn guard_with(cfg: &Path, parts_dir: &Path, validate: &dyn Fn() -> Result<()
     crate::config::mkdirs(broken.join("niri"));
     for (live, name) in tracked(cfg, parts_dir) {
         if let Ok(t) = std::fs::read_to_string(&live) {
-            let _ = neri_px::paths::write_atomic_private(&broken.join(&name), &t);
+            note(neri_px::paths::write_atomic_private(&broken.join(&name), &t), "keeping the broken file");
         }
     }
     // every file of the good copy goes back to where it lives (a part the person deleted too)

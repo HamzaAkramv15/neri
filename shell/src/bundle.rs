@@ -290,17 +290,16 @@ fn commit(b: &Value, p: Plan, yes: bool, y: Option<&Sty>) -> Result<PathBuf, Str
                 match v {
                     Value::String(t) if rel == "neri/files.json" => {
                         if let Some(t) = files_json(t, yes) {
-                            let _ = write_atomic(&dst, &t);
+                            let _ = crate::config::write_state(&dst, &t, "an imported file");
                         }
                     }
                     Value::String(t) => {
-                        let _ = write_atomic(&dst, t);
+                        let _ = crate::config::write_state(&dst, t, "an imported file");
                     }
                     Value::Object(o) => {
                         if let Some(data) = o.get("data").and_then(|d| d.as_str()).and_then(unb64) {
                             if std::fs::write(&dst, data).is_ok() && o.get("exec").and_then(|e| e.as_bool()) == Some(true) {
-                                use std::os::unix::fs::PermissionsExt;
-                                let _ = std::fs::set_permissions(&dst, std::fs::Permissions::from_mode(0o755));
+                                crate::config::chmod(&dst, 0o755);
                             }
                         }
                     }

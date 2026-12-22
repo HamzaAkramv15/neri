@@ -150,7 +150,7 @@ impl App {
         let until = c.until.map(|t| neri_px::time::unix_now() + t.saturating_duration_since(Instant::now()).as_secs());
         match encode(c.on, c.auto, until) {
             Some(t) => {
-                let _ = crate::config::write_atomic(&state_path(), &t);
+                let _ = crate::config::write_state(&state_path(), &t, "the caffeine state");
             }
             None => {
                 crate::config::rm_file(state_path());

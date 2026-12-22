@@ -245,7 +245,7 @@ pub fn last() -> Option<Info> {
 }
 pub(crate) fn save_json<T: Serialize>(p: &Path, v: &T) {
     if let Ok(j) = serde_json::to_string_pretty(v) {
-        let _ = crate::config::write_atomic(p, &(j + "\n"));
+        let _ = crate::config::write_state(p, &(j + "\n"), "the update record");
     }
 }
 
@@ -340,7 +340,7 @@ pub(crate) fn ensure_clone(set: &Settings, st: &Stamp) -> Result<PathBuf, String
 /// Метка в .git на время перехода: неудачный переход возвращается к HEAD сразу, оборванный — в следующий раз
 pub(crate) fn checkout(dir: &Path, target: &str) -> Result<(), String> {
     let mark = checkout_mark(dir);
-    let _ = std::fs::write(&mark, target);
+    crate::config::put_bytes(&mark, target, "the update mark");
     let r = git(dir, &["-c", "advice.detachedHead=false", "checkout", "-q", "--detach", target]);
     if r.is_ok() {
         crate::config::rm_file(&mark);

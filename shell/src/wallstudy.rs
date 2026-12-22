@@ -150,7 +150,7 @@ fn wall_picker_study() {
     for (ci, (name, _)) in cands.iter().enumerate() {
         println!("{name:12} stable under resize+crop+noise+dim: {:5.1} %   gave none: {:5.1} %", stable[ci] as f32 * 100.0 / n as f32, none[ci] as f32 * 100.0 / n as f32);
     }
-    let _ = std::fs::write(std::env::var("NERI_STUDY_OUT").unwrap_or("/tmp/wall-study.tsv".into()), rows.join("\n"));
+    let _ = std::fs::write(std::env::var("NERI_STUDY_OUT").unwrap_or("/tmp/wall-study.tsv".into()), rows.join("\n")); // ignore-ok: a developer study output
 }
 
 /// sweep the knobs of the shipped scoring: NERI_STUDY_LIST as above

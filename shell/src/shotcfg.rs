@@ -80,7 +80,7 @@ impl ShotCfg {
     }
 
     pub fn save(&mut self) {
-        let _ = crate::config::write_atomic(&path(), &(serde_json::to_string_pretty(self).unwrap_or_default() + "\n"));
+        let _ = crate::config::write_state(&path(), &(serde_json::to_string_pretty(self).unwrap_or_default() + "\n"), "the screenshot settings");
         self.mtime = mtime();
     }
 

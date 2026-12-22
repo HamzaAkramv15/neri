@@ -26,7 +26,9 @@ fn mv(from: &Path, to: &Path) {
         if let Some(d) = to.parent() {
             crate::config::mkdirs(d);
         }
-        let _ = std::fs::rename(from, to);
+        if let Err(e) = std::fs::rename(from, to) {
+            eprintln!("neri: could not move {} to {}: {e}", from.display(), to.display());
+        }
     }
 }
 
@@ -66,10 +68,14 @@ pub fn back_to_old() {
     crate::config::mkdirs(&old);
     for f in ["shell.json", "files.json", "style.json", "agents.json", "shot.json"] {
         if y.join(f).exists() && !old.join(f).exists() {
-            let _ = std::fs::copy(y.join(f), old.join(f));
+            if let Err(e) = std::fs::copy(y.join(f), old.join(f)) {
+                eprintln!("neri: could not copy {f}: {e}");
+            }
         }
     }
     if scripts_dir().is_dir() && !old.join("scripts").exists() {
-        let _ = std::os::unix::fs::symlink(scripts_dir(), old.join("scripts"));
+        if let Err(e) = std::os::unix::fs::symlink(scripts_dir(), old.join("scripts")) {
+            eprintln!("neri: could not link the old scripts folder: {e}");
+        }
     }
 }

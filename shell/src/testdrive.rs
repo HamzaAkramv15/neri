@@ -49,7 +49,7 @@ impl App {
                         s.push_str(&format!("{sid} {} {} {} {} {:?}\n", z.r.x, z.r.y, z.r.w, z.r.h, z.act));
                     }
                 }
-                let _ = std::fs::write(out, s);
+                let _ = std::fs::write(out, s); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
             }
             Some("click") => {
                 let Some(kind) = it.next().and_then(kind_of) else { return };
@@ -58,12 +58,12 @@ impl App {
                 let hit = self.surfs.iter().filter(|(_, s)| s.kind == kind).find_map(|(sid, s)| s.zones.iter().rev().find(|z| format!("{:?}", z.act).contains(pat)).map(|z| (*sid, z.act.clone(), z.r)));
                 match hit {
                     Some((sid, act, r)) => {
-                        let _ = std::fs::write(&out, format!("clicked {sid} {act:?}\n"));
+                        let _ = std::fs::write(&out, format!("clicked {sid} {act:?}\n")); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
                         // 0x110 — левая кнопка, 0x111 — правая (как в evdev)
                         self.on_click(act, if right { 0x111 } else { 0x110 }, sid, r, false);
                     }
                     None => {
-                        let _ = std::fs::write(&out, format!("no zone matches {pat}\n"));
+                        let _ = std::fs::write(&out, format!("no zone matches {pat}\n")); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
                     }
                 }
             }
@@ -77,7 +77,7 @@ impl App {
                 }
             }
             Some("lockinfo") => {
-                let _ = std::fs::write(out, format!("locked {} surfs {} len {} fails {} wait {}\n", self.lock.is_some() as u8, self.lock_surfs.len(), self.st.lock_field.text.chars().count(), self.st.lock_fails, self.st.lock_wait.map_or(0, |t| { let d = t.saturating_duration_since(std::time::Instant::now()); if d.is_zero() { 0 } else { d.as_secs() + 1 } })));
+                let _ = std::fs::write(out, format!("locked {} surfs {} len {} fails {} wait {}\n", self.lock.is_some() as u8, self.lock_surfs.len(), self.st.lock_field.text.chars().count(), self.st.lock_fails, self.st.lock_wait.map_or(0, |t| { let d = t.saturating_duration_since(std::time::Instant::now()); if d.is_zero() { 0 } else { d.as_secs() + 1 } }))); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
             }
             Some("lq") => {
                 // lq ТЕКСТ — набрать запрос в открытом лаунчере и записать строки результата: «название | подпись»
@@ -85,11 +85,11 @@ impl App {
                 self.st.launcher.field.set(&q);
                 self.launcher_typed();
                 let rows: String = self.st.launcher.items.iter().map(|i| format!("{} | {}\n", i.name, i.sub)).collect();
-                let _ = std::fs::write(out, rows);
+                let _ = std::fs::write(out, rows); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
             }
             Some("notifs") => {
                 let rows: String = self.st.notifs.history.iter().map(|n| format!("{}\n", n.summary)).collect();
-                let _ = std::fs::write(out, format!("count {}\n{rows}", self.st.notifs.history.len()));
+                let _ = std::fs::write(out, format!("count {}\n{rows}", self.st.notifs.history.len())); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
             }
             Some("clearnotifs") => {
                 self.st.notifs.history.clear();
@@ -131,15 +131,15 @@ impl App {
                     _ => return,
                 };
                 self.a11y_nav(nav);
-                let _ = std::fs::write(out, format!("{}\n", self.a11y_focus_name().unwrap_or_else(|| "none".into())));
+                let _ = std::fs::write(out, format!("{}\n", self.a11y_focus_name().unwrap_or_else(|| "none".into()))); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
             }
             Some("tree") => {
                 let nodes = self.st.a11y_nodes.borrow();
                 let s: String = nodes.iter().map(|n| format!("{:?} | {} | {} | {},{} {}x{} | checked={} selected={}\n", n.role, n.name, n.value, n.rect.x, n.rect.y, n.rect.w, n.rect.h, n.checked, n.selected)).collect();
-                let _ = std::fs::write(out, s);
+                let _ = std::fs::write(out, s); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
             }
             Some("island") => {
-                let _ = std::fs::write(out, format!("{}\n", crate::island::debug_state(&self.st)));
+                let _ = std::fs::write(out, format!("{}\n", crate::island::debug_state(&self.st))); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
             }
             Some("slider") => {
                 if let (Some(key), Some(v)) = (it.next(), it.next().and_then(|v| v.parse::<f32>().ok())) {

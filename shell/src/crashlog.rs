@@ -70,7 +70,7 @@ pub fn start() {
     if crashes_within(WINDOW) >= LIMIT {
         SAFE.store(true, Ordering::Relaxed);
         crate::config::mkdirs(marker_path().parent().unwrap_or(std::path::Path::new(".")));
-        let _ = std::fs::write(marker_path(), now().to_string());
+        let _ = std::fs::write(marker_path(), now().to_string()); // ignore-ok: the crash log must never fail loudly: it is what tells about failures
         eprintln!("neri: the shell panicked {LIMIT} times in the last {} minutes: starting in safe mode (your scripts are left out)", WINDOW / 60);
     }
     if !safe() {
@@ -85,7 +85,7 @@ pub fn start() {
         let keep: Vec<&str> = log.lines().collect();
         let tail = keep[keep.len().saturating_sub(100)..].join("\n") + "\n";
         crate::config::mkdirs(path().parent().unwrap_or(std::path::Path::new(".")));
-        let _ = std::fs::write(path(), tail);
+        let _ = std::fs::write(path(), tail); // ignore-ok: the crash log must never fail loudly: it is what tells about failures
         prev(info);
     }));
 }

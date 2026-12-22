@@ -200,7 +200,7 @@ pub fn install(src: &Path) -> Result<Vec<String>, String> {
                 continue;
             }
             if std::fs::symlink_metadata(&to).is_ok() {
-                let _ = if to.is_dir() && !std::fs::symlink_metadata(&to).map(|m| m.file_type().is_symlink()).unwrap_or(false) { std::fs::remove_dir_all(&to) } else { std::fs::remove_file(&to) };
+                let _ = /* ignore-ok: a leftover of an older icon set; the rename below says if it did not go */ if to.is_dir() && !std::fs::symlink_metadata(&to).map(|m| m.file_type().is_symlink()).unwrap_or(false) { std::fs::remove_dir_all(&to) } else { std::fs::remove_file(&to) };
             }
             if std::fs::rename(&stage, &to).is_ok() {
                 names.push(name);
@@ -422,7 +422,7 @@ impl App {
     pub fn icons_apply(&mut self) {
         self.settings_changed();
         let j = self.st.set.to_json();
-        let _ = crate::config::write_atomic(&crate::config::settings_path(), &j);
+        let _ = crate::config::write_state(&crate::config::settings_path(), &j, "settings");
         self.remember_saved(j);
         std::thread::spawn(|| {
             crate::proc::recolor_run(&["--icons".as_ref()]);

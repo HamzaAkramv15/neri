@@ -23,7 +23,7 @@ pub fn write_style(s: &Settings) {
         o.insert("_".into(), "written by neri-shell (settings → look); what one module does differently goes to style.<module>.json".into());
     }
     let t = serde_json::to_string_pretty(&v).unwrap_or_default() + "\n";
-    let _ = config::write_atomic(&config::config_dir().join("neri/style.json"), &t);
+    let _ = config::write_state(&config::config_dir().join("neri/style.json"), &t, "the style file");
 }
 
 impl App {
@@ -205,7 +205,7 @@ impl App {
         self.palette_written = j.clone();
         let p = config::state_dir().join("palette.json");
         let changed = std::fs::read_to_string(&p).map(|t| t != j).unwrap_or(true);
-        let _ = config::write_atomic(&p, &j);
+        let _ = config::write_state(&p, &j, "a settings file");
         if changed || !config::state_dir().join("wallpaper.png").exists() {
             let tx = self.tx.clone();
             std::thread::spawn(move || {
@@ -326,7 +326,7 @@ impl App {
         let p = crate::dirs::niri_dir().join("rules.kdl");
         let text = self.st.set.fx_kdl(crate::niri::config_level(self.st.niri.level), self.st.curtain.is_some());
         if std::fs::read_to_string(&p).ok().as_deref() != Some(text.as_str()) {
-            let _ = config::write_atomic(&p, &text);
+            let _ = config::write_state(&p, &text, "the rules file");
         }
     }
 }

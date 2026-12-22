@@ -60,7 +60,7 @@ pub fn resolve() -> Result<(f64, f64, String), String> {
     };
     let name: String = r["name"].as_str().unwrap_or(&city).chars().take(40).collect();
     let body = serde_json::json!({ "tz": tz, "lat": la, "lon": lo, "name": name, "at": crate::clock::unix_now() });
-    let _ = crate::config::write_atomic(&cache_path(), &(body.to_string() + "\n"));
+    let _ = crate::config::write_state(&cache_path(), &(body.to_string() + "\n"), "the location cache");
     Ok((la, lo, name))
 }
 

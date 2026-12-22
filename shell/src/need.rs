@@ -182,7 +182,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("neri-need-{}", std::process::id()));
         crate::config::mkdirs(d.join("neri-greet"));
         let g = d.join("neri-greet/install-system.sh");
-        let _ = std::fs::write(&g, "#!/bin/sh\n");
+        crate::config::put_bytes(&g, "#!/bin/sh\n", "the placeholder greeter script");
         // только экран входа: менеджер пакетов не нужен
         let n = super::parse(&format!("login {}\n", g.display())).unwrap();
         assert!(n.pkgs.is_empty() && n.login.as_deref() == Some(g.as_path()));

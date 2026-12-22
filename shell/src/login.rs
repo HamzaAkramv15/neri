@@ -92,7 +92,7 @@ pub fn publish(set: &Settings) {
     }
     let p = dir().join("look.json");
     if std::fs::read_to_string(&p).ok().as_deref() != Some(text.as_str()) {
-        let _ = crate::config::write_atomic(&p, &text);
+        let _ = crate::config::write_state(&p, &text, "the login screen settings");
     }
     readable(&p);
     *last = text;
@@ -140,7 +140,7 @@ pub fn wall(img: &Img, key: &str) {
     let Some(buf) = image::RgbImage::from_raw(img.w as u32, img.h as u32, rgb) else { return };
     let (tmp, dst) = (dir().join(".wall.png.tmp"), dir().join("wall.png"));
     if buf.save_with_format(&tmp, image::ImageFormat::Png).is_ok() && readable(&tmp) && std::fs::rename(&tmp, &dst).is_ok() {
-        let _ = crate::config::write_atomic(&kf, key);
+        let _ = crate::config::write_state(&kf, key, "the login screen picture key");
         readable(&kf);
     } else {
         crate::config::rm_file(&tmp);
@@ -161,7 +161,7 @@ pub fn wall_other(job: Option<crate::wall::Job>, tag: &str) {
         }
         None if wanted("plain") => {
             crate::config::rm_file(dir().join("wall.png"));
-            let _ = crate::config::write_atomic(&key_file(), "plain");
+            let _ = crate::config::write_state(&key_file(), "plain", "the login screen picture key");
             readable(&key_file());
         }
         None => {}

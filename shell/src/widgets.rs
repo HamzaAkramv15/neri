@@ -1485,7 +1485,7 @@ impl App {
         let (ow, oh) = self.output_size(&out);
         let s = &mut self.st.set;
         let backup = serde_json::json!({"widgets": s.widgets, "look": s.widget_look, "panel": s.widget_panel, "alpha": s.widget_alpha});
-        let _ = std::fs::write(Self::layout_backup_path(), serde_json::to_string_pretty(&backup).unwrap_or_default());
+        crate::config::put_bytes(Self::layout_backup_path(), serde_json::to_string_pretty(&backup).unwrap_or_default(), "the widget layout backup");
         s.widgets.retain(|w| w.layout.is_empty());
         for w in s.widgets.iter_mut() {
             w.on = false;

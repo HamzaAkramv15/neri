@@ -167,10 +167,10 @@ fn clip_dir() -> std::path::PathBuf {
 /// папка закреплённого: только своя (0700) — там бывают пароли и ключи; старая папка с правами
 /// по умолчанию закрывается при первой записи
 fn clip_dir_private() -> std::path::PathBuf {
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    use std::os::unix::fs::DirBuilderExt;
     let d = clip_dir();
     let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&d);
-    let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
+    crate::config::chmod(&d, 0o700);
     d
 }
 
@@ -306,7 +306,7 @@ impl LState {
         let d = clip_dir();
         // папка от старых версий (права по умолчанию) закрывается и без новой записи
         if std::fs::metadata(&d).is_ok_and(|m| m.permissions().mode() & 0o077 != 0) {
-            let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
+            crate::config::chmod(&d, 0o700);
         }
         self.pins = std::fs::read_to_string(d.join("index.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     }
@@ -682,7 +682,7 @@ fn cliphist(args: &[&str], input: &str) -> Vec<u8> {
 }
 
 fn save_pins(p: &[Pin]) {
-    let _ = config::write_atomic(&clip_dir_private().join("index.json"), &serde_json::to_string_pretty(p).unwrap_or_default());
+    let _ = config::write_state(&clip_dir_private().join("index.json"), &serde_json::to_string_pretty(p).unwrap_or_default(), "the clipboard index");
 }
 
 fn wl_copy(data: Vec<u8>, mime: &str) {
@@ -708,16 +708,16 @@ impl App {
             let l = &mut self.st.launcher;
             *l.counts.entry(key.clone()).or_insert(0) += 1;
             l.last.insert(key, now_secs());
-            let _ = config::write_atomic(&config::state_dir().join("launch.json"), &serde_json::to_string(&l.counts).unwrap_or_default());
-            let _ = config::write_atomic(&config::state_dir().join("launch-last.json"), &serde_json::to_string(&l.last).unwrap_or_default());
+            let _ = config::write_state(&config::state_dir().join("launch.json"), &serde_json::to_string(&l.counts).unwrap_or_default(), "the launcher usage counts");
+            let _ = config::write_state(&config::state_dir().join("launch-last.json"), &serde_json::to_string(&l.last).unwrap_or_default(), "the last launched app");
         }
         match it.kind {
             Kind::App(ai) => {
                 if let Some(a) = self.st.apps.get(ai).cloned() {
                     *self.st.launcher.counts.entry(a.id.clone()).or_insert(0) += 1;
                     self.st.launcher.last.insert(a.id.clone(), now_secs());
-                    let _ = config::write_atomic(&config::state_dir().join("launch.json"), &serde_json::to_string(&self.st.launcher.counts).unwrap_or_default());
-                    let _ = config::write_atomic(&config::state_dir().join("launch-last.json"), &serde_json::to_string(&self.st.launcher.last).unwrap_or_default());
+                    let _ = config::write_state(&config::state_dir().join("launch.json"), &serde_json::to_string(&self.st.launcher.counts).unwrap_or_default(), "the launcher usage counts");
+                    let _ = config::write_state(&config::state_dir().join("launch-last.json"), &serde_json::to_string(&self.st.launcher.last).unwrap_or_default(), "the last launched app");
                     let mut argv = exec_argv(&a.exec);
                     if a.terminal {
                         argv = in_term(argv);
@@ -791,7 +791,7 @@ impl App {
                 if let Some((app, exec)) = self.st.apps.get(ai).and_then(|a| a.actions.get(j).map(|x| (a.clone(), x.1.clone()))) {
                     *self.st.launcher.counts.entry(app.id.clone()).or_insert(0) += 1;
                     self.st.launcher.last.insert(app.id.clone(), now_secs());
-                    let _ = config::write_atomic(&config::state_dir().join("launch-last.json"), &serde_json::to_string(&self.st.launcher.last).unwrap_or_default());
+                    let _ = config::write_state(&config::state_dir().join("launch-last.json"), &serde_json::to_string(&self.st.launcher.last).unwrap_or_default(), "the last launched app");
                     let mut argv = exec_argv(&exec);
                     if app.terminal {
                         argv = in_term(argv);
@@ -860,7 +860,7 @@ impl App {
                 }
                 let (mime, ext) = mime_of(&data);
                 let file = format!("{id}.{ext}");
-                let _ = std::fs::write(clip_dir_private().join(&file), &data);
+                crate::config::put_bytes(clip_dir_private().join(&file), &data, "a clipboard entry");
                 let name = if ext == "txt" {
                     String::from_utf8_lossy(&data).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect()
                 } else {

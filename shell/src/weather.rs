@@ -249,7 +249,7 @@ impl App {
                 Ok(w) => {
                     if let Ok(t) = serde_json::to_string(&w) {
                         let p = cache();
-                        let _ = crate::config::write_atomic(&p, &t);
+                        let _ = crate::config::write_state(&p, &t, "the weather cache");
                     }
                     w
                 }

@@ -224,7 +224,9 @@ pub fn cursor_theme(p: &P, d: &Path, name: &str) -> Res {
         for n in names {
             let l = dir.join(n);
             if !l.exists() {
-                let _ = std::os::unix::fs::symlink(base, l);
+                if let Err(e) = std::os::unix::fs::symlink(base, &l) {
+                    eprintln!("neri: could not link {}: {e}", l.display());
+                }
             }
         }
     }

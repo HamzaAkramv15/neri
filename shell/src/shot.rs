@@ -468,7 +468,7 @@ pub fn run(args: &[String]) -> i32 {
         }
         if text_json && !fit {
             let runs: Vec<serde_json::Value> = neri_px::gfx::take_text().into_iter().map(|l| serde_json::json!({ "r": [l.r.x, l.r.y, l.r.w, l.r.h], "s": l.s })).collect();
-            let _ = std::fs::write(path.with_extension("text.json"), serde_json::Value::Array(runs).to_string());
+            let _ = std::fs::write(path.with_extension("text.json"), serde_json::Value::Array(runs).to_string()); // ignore-ok: test output of the picture tool
         }
         if fit {
             // эти снимки и проверяют тесноту: там многоточие — задуманное
