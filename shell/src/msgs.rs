@@ -183,6 +183,11 @@ impl App {
                 }
             }
             Msg::PrepareSleep => self.prepare_sleep(),
+            Msg::Resumed => {
+                // the firmware may have reset the keyboard LEDs while asleep: send the colour again
+                self.kbd_color.forget();
+                crate::kbdcolor::reapply();
+            }
             Msg::LogindLock => {
                 if !self.st.locked {
                     self.lock_now();

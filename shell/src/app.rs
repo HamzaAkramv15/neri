@@ -168,6 +168,8 @@ pub enum Msg {
     PrepareSleep,
     /// logind asks this session to lock (the lid with `HandleLidSwitch=lock`, `loginctl lock-session`, an idle action)
     LogindLock,
+    /// the system woke up from sleep (PrepareForSleep(false))
+    Resumed,
     Ipc(String),
     Audio(audio::AudioState),
     Viz(Vec<f32>),

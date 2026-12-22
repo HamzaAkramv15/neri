@@ -178,7 +178,7 @@ pub fn msg_ok(cmd: &str) -> bool {
     match head {
         // лаунчер с набранным текстом: любые слова
         "launcher" => true,
-        "clipboard" | "cheat" | "gallery" | "power" | "lock" | "bar" | "stacking" | "minimize" | "restore" | "edit" | "reload" | "quit" | "ping" | "restart" | "profile" | "walls" | "cast-hide" | "displays" | "undo" => one(&mut w),
+        "clipboard" | "cheat" | "gallery" | "power" | "lock" | "bar" | "stacking" | "minimize" | "restore" | "edit" | "reload" | "quit" | "ping" | "restart" | "profile" | "walls" | "cast-hide" | "displays" | "undo" | "kbd-repaint" => one(&mut w),
         "notif" => w.next().is_some_and(|m| matches!(m, "dismiss" | "open" | "clear")) && one(&mut w),
         "display" => w.next().is_some_and(|m| m == "settings" || crate::displays::DMode::of(m).is_some()) && one(&mut w),
         // «dock N» и «dock N new»: N — номер программы в доке (с единицы)

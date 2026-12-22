@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **The keyboard colour comes back after the machine wakes up:** the colour engine skipped sending a colour it believed was already on the keyboard, so if the firmware reset the lights during sleep they stayed at the old effect. It now sends the colour again on wake and looks for the keyboard daemon again; `neri-shell msg kbd-repaint` does the same by hand.
 - **"Lid locks" really locks the screen:** when the system asks this session to lock (the lid set to lock, `loginctl lock-session`), the shell now shows its lock screen; before, only a lock before sleep was handled.
 - **The power menu keeps a log of what it did:** every power action that really runs (lock, sleep, log out, restart, shut down) is written with its time to `~/.local/state/neri/power.log`, so an unexplained return to a text terminal can be traced to its cause.
 - **File errors are said, not dropped:** about 60 more places that wrote a file, moved it or changed its mode and ignored a failure now report what failed and why (settings, caches, marks, the niri parts, the key bindings, the login screen files); the few that stay quiet on purpose say why on the same line. A new gate check (`tools/silent-writes.sh`) keeps the shell crate at zero and lets the other crates only get better.

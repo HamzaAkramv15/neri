@@ -114,6 +114,9 @@ enum Job {
     /// where the screen mode wants the keyboard to be now (already filtered and treated by the sampler): the animator fades there; `true`: the picture
     /// is moving (a video, a scroll) and the fade is quick, so the keyboard keeps up
     Target(Lab, bool),
+    /// the machine woke up (or the daemon restarted): the keyboard may have lost the colour although the engine believes it is still there, so
+    /// the same bytes are sent again and the daemon is looked for again
+    Reapply,
 }
 
 /// what the sampler thread is told: whether to look at the screen, which one, and how often (the shell fills it in; the thread keeps its own time,
@@ -232,10 +235,12 @@ fn set(c: &zbus::blocking::Connection, path: &str, v: Value<'_>) -> Result<(), S
 /// fade runs and not at all otherwise; a target that arrives mid-fade starts the next fade from where the colour is now (no queue, no jump)
 fn animator(rx: std::sync::mpsc::Receiver<Job>) {
     let Ok(c) = zbus::blocking::Connection::system() else { return };
-    let Some(path) = find_path(&c) else {
+    let Some(found) = find_path(&c) else {
         eprintln!("neri: the keyboard colour could not be set: asusd (the ASUS keyboard service) was not found on the system bus");
         return;
     };
+    // where the daemon's object is: looked for again after a resume (the daemon may have restarted with the system)
+    let path = std::cell::RefCell::new(found);
     struct Fade {
         from: Lab,
         to: Lab,
@@ -262,12 +267,12 @@ fn animator(rx: std::sync::mpsc::Receiver<Job>) {
             // keep what the person had, once: the first time only (a file left from before a crash counts)
             kept.set(true);
             if !saved_path().exists() {
-                if let Some(line) = get(c, &path) {
+                if let Some(line) = get(c, &path.borrow()) {
                     let _ = crate::config::write_state(&saved_path(), &line, "the keyboard colour you had before");
                 }
             }
         }
-        match set(c, &path, static_colour(rgb)) {
+        match set(c, &path.borrow(), static_colour(rgb)) {
             Ok(()) => {
                 *last = Some(rgb);
                 true
@@ -330,12 +335,24 @@ fn animator(rx: std::sync::mpsc::Receiver<Job>) {
                 fade = None;
                 last_rgb = None;
                 if let Some(v) = std::fs::read_to_string(saved_path()).ok().and_then(|l| decode(l.trim())) {
-                    match set(&c, &path, v) {
+                    match set(&c, &path.borrow(), v) {
                         Ok(()) => {
                             crate::config::rm_file(saved_path());
                             kept.set(false);
                         }
                         Err(e) => eprintln!("neri: the keyboard colour you had before could not be put back: {e}"),
+                    }
+                }
+            }
+            Some(Job::Reapply) => {
+                // the daemon may have restarted with the system: look for its object again, then paint the colour once more
+                if let Some(p) = find_path(&c) {
+                    *path.borrow_mut() = p;
+                }
+                last_rgb = None;
+                if fade.is_none() {
+                    if let Some(l) = shown {
+                        let _ = write(&c, l, &mut last_rgb);
                     }
                 }
             }
@@ -567,6 +584,12 @@ fn sender() -> &'static Sender<Job> {
 
 static WAKE: OnceLock<std::sync::Mutex<Sender<()>>> = OnceLock::new();
 
+/// the system woke up: paint the colour again (the firmware may have reset the LEDs), and let the sampler look at once
+pub fn reapply() {
+    let _ = sender().send(Job::Reapply);
+    poke();
+}
+
 /// ask the sampler to look now
 fn poke() {
     POKES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -634,6 +657,11 @@ pub struct State {
 }
 
 impl State {
+    /// the system woke up: the colour last sent is not known to be on the keyboard any more, so the next update sends it again
+    pub fn forget(&mut self) {
+        self.last = None;
+    }
+
     /// call on every focus change and from the tick: the setting may have changed. In screen mode this only tells the sampler thread what to
     /// look at; the looking is its own
     pub fn update(&mut self, c: &Ctx) {
