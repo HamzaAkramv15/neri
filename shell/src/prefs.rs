@@ -8,7 +8,7 @@ use crate::font::Fonts;
 
 /// пустая папка шаблонов получает пример (выключенный: без строки neri-output он не пишется)
 pub fn templates_example(d: &std::path::Path) {
-    let _ = std::fs::create_dir_all(d);
+    crate::config::mkdirs(d);
     let empty = std::fs::read_dir(d).map(|mut r| r.next().is_none()).unwrap_or(false);
     if empty {
         let ex = "# neri template example: copy this file, put your app's colour config below and add the line\n# «neri-output: ~/.config/APP/colors» (where to write) and, if the app can reload,\n# «neri-reload: USR1 APP». Colours: {{accent}} {{deep}} {{bright}} {{bg}} {{panel}} {{surface}}\n# {{border}} {{text}} {{textDim}} {{textFaint}} {{foreground}} {{background}} {{cursor}} {{color0}}…{{color15}};\n# {{accent.strip}} — without «#», {{accent.rgb}} — «r, g, b». Files ending in .md are skipped.\n";
@@ -420,7 +420,7 @@ pub fn settings_get_f32(s: &Settings, key: &str) -> f32 {
 /// установщика); остальной kitty.conf — человека
 pub fn kitty_attach() {
     let dir = config::config_dir().join("kitty");
-    let _ = std::fs::create_dir_all(&dir);
+    crate::config::mkdirs(&dir);
     let _ = config::write_state(&dir.join("neri.conf"), include_str!("../../config/kitty/neri.conf"), "kitty's neri.conf");
     let conf = dir.join("kitty.conf");
     let t = std::fs::read_to_string(&conf).unwrap_or_default();

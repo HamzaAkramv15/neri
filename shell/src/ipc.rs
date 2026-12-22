@@ -41,7 +41,7 @@ pub fn serve(tx: Sender<Msg>) {
         eprintln!("{}", crate::tf!("neri-shell уже запущен", "neri-shell is already running", "neri-shell já está em execução"));
         std::process::exit(0);
     }
-    let _ = std::fs::remove_file(&p);
+    crate::config::rm_file(&p);
     let Ok(l) = UnixListener::bind(&p) else {
         eprintln!("{}", crate::tf!("ipc: не создать {}", "ipc: cannot create {}", "ipc: não foi possível criar {}", p.display()));
         return;

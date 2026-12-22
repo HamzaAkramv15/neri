@@ -251,7 +251,7 @@ mod tests {
         assert!(super::parse_pick(&json!({"type": "we", "path": "", "thumb": ""}).to_string()).is_none());
         assert!(super::parse_pick(&json!({"type": "static", "path": "rel.png"}).to_string()).is_none());
         assert!(super::parse_pick("not json").is_none());
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]

@@ -196,7 +196,7 @@ mod alive_tests {
             Some(v) => std::env::set_var("XDG_RUNTIME_DIR", v),
             None => std::env::remove_var("XDG_RUNTIME_DIR"),
         }
-        let _ = std::fs::remove_dir_all(dir);
+        crate::config::rm_dir(dir);
     }
 }
 

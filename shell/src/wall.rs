@@ -889,7 +889,7 @@ mod probe_tests {
         assert!(probe(&d).is_err());
         std::fs::write(d.join("pic.avif"), "x").unwrap();
         assert!(probe(&d.join("pic.avif")).is_err());
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 }
 
@@ -933,6 +933,6 @@ mod orientation_tests {
         // no tag: left as it is
         sideways_jpeg(&d.join("plain.jpg"), 1);
         assert_eq!(orientation_of(&d.join("plain.jpg")), image::metadata::Orientation::NoTransforms);
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 }

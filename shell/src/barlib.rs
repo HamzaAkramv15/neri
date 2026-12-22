@@ -323,7 +323,7 @@ mod tests {
 
     fn tmp(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("neri-barlib-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
         d
     }
 
@@ -397,7 +397,7 @@ mod tests {
         assert!(!delete_in(&d, "../x"));
         assert!(delete_in(&d, &c.id));
         assert_eq!(mine_in(&d).len(), 2);
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]
@@ -410,7 +410,7 @@ mod tests {
         assert!(import_in(&d, r#"{"schema":1,"settings":{"dnd":true}}"#, "f").is_err());
         assert!(import_in(&d, "nope", "f").is_err());
         assert!(import_in(&d, r#"{"schema":9,"settings":{"barFloat":true}}"#, "f").is_err());
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 }
 

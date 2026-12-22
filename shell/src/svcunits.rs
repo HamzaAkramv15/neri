@@ -45,8 +45,8 @@ pub fn cli(y: &Sty, args: &[&str]) -> i32 {
             let ok = set_flag(false);
             let _ = ctl(&["disable", "neri-session.target"]);
             let d = unit_dir();
-            let _ = std::fs::remove_file(d.join("neri-shell.service"));
-            let _ = std::fs::remove_file(d.join("neri-session.target"));
+            crate::config::rm_file(d.join("neri-shell.service"));
+            crate::config::rm_file(d.join("neri-session.target"));
             let _ = ctl(&["daemon-reload"]);
             println!(" {} {}", y.ok("✓"), crate::tf!("Выключено: со следующего входа шелл снова запускает цикл niri.", "Off: from the next login niri's loop starts the shell again.", "Desligado: a partir do próximo login o laço do niri inicia o shell de novo."));
             if ok {

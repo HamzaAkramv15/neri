@@ -143,7 +143,7 @@ pub fn wall(img: &Img, key: &str) {
         let _ = crate::config::write_atomic(&kf, key);
         readable(&kf);
     } else {
-        let _ = std::fs::remove_file(&tmp);
+        crate::config::rm_file(&tmp);
     }
 }
 
@@ -160,7 +160,7 @@ pub fn wall_other(job: Option<crate::wall::Job>, tag: &str) {
             }
         }
         None if wanted("plain") => {
-            let _ = std::fs::remove_file(dir().join("wall.png"));
+            crate::config::rm_file(dir().join("wall.png"));
             let _ = crate::config::write_atomic(&key_file(), "plain");
             readable(&key_file());
         }
@@ -465,6 +465,6 @@ mod wall_key_tests {
         assert!(!wanted("mine"));
         let png = image::open(d.join("wall.png")).unwrap().to_rgb8();
         assert_eq!(png.get_pixel(0, 0).0, [0x11, 0x22, 0x33], "and the picture on disk is mine again");
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 }

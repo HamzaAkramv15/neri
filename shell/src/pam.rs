@@ -173,6 +173,6 @@ mod verdict_tests {
         assert!(e.contains("neri-lock"), "{e}");
         assert!(ensure_service(&d.join("ok")).is_ok());
         assert!(ensure_service(&d.join("ok")).is_ok(), "the second time it is already right");
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 }

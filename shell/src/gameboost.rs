@@ -294,7 +294,7 @@ mod runtime_tests {
         // a family we have no 32-bit names for gets the ones it does have, not a blank
         assert_eq!(runtime_packages(&rt, "zypper"), vec!["gamescope", "steam"]);
         for p in [root, home] {
-            let _ = std::fs::remove_dir_all(p);
+            crate::config::rm_dir(p);
         }
     }
 
@@ -312,7 +312,7 @@ mod runtime_tests {
         assert_eq!(rt.runner.as_deref(), Some("GE-Proton10-10"), "10-10 is newer than 10-4 and 9-27 (numbers, not text order)");
         assert_eq!(runtime_packages(&rt, "dnf"), Vec::<&str>::new(), "nothing to add");
         for p in [root, home] {
-            let _ = std::fs::remove_dir_all(p);
+            crate::config::rm_dir(p);
         }
     }
 }

@@ -102,7 +102,7 @@ pub fn run(y: &Sty, args: &[&str]) -> i32 {
     let base = dir.join("neri-report");
     if std::fs::create_dir_all(base.join("config")).is_err() {
         eprintln!(" {} {}", y.bad("✕"), crate::tf!("не могу создать {}", "cannot create {}", "não foi possível criar {}", dir.display()));
-        let _ = std::fs::remove_dir_all(&dir);
+        crate::config::rm_dir(&dir);
         return 1;
     }
     let h = home.to_string_lossy().to_string();
@@ -154,7 +154,7 @@ pub fn run(y: &Sty, args: &[&str]) -> i32 {
         }
     }
     let ok = Command::new("tar").arg("-czf").arg(&target).arg("-C").arg(&dir).arg("neri-report").status().map(|s| s.success()).unwrap_or(false);
-    let _ = std::fs::remove_dir_all(&dir);
+    crate::config::rm_dir(&dir);
     if !ok {
         eprintln!(" {} {}", y.bad("✕"), crate::tf!("tar не смог записать {}", "tar could not write {}", "tar não conseguiu gravar {}", target.display()));
         return 1;

@@ -107,7 +107,7 @@ mod tests {
         let (bad, calm) = message(&Verdict::OffByFirmware, true, true).unwrap();
         assert!(!bad && calm.contains("dgpu_disable 0"), "{calm}");
         assert!(message(&Verdict::NoDriver("nvidia"), true, true).unwrap().0, "a missing driver stays a warning whatever was chosen");
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]
@@ -122,8 +122,8 @@ mod tests {
         assert!(message(&verdict(&r, None), true, false).is_none(), "nothing to say when it works");
         let d2 = tree(&[INTEL, ("0000:01:00.0", "0x10de", "0x030200", None)], None);
         assert_eq!(verdict(&scan(&d2), None), Verdict::NoDriver("nvidia"));
-        let _ = std::fs::remove_dir_all(&d);
-        let _ = std::fs::remove_dir_all(&d2);
+        crate::config::rm_dir(&d);
+        crate::config::rm_dir(&d2);
     }
 
     #[test]
@@ -138,7 +138,7 @@ mod tests {
         assert_eq!(scan(&empty), Report::default());
         assert_eq!(verdict(&Report::default(), None), Verdict::NoDiscrete);
         for p in [d, amd, empty] {
-            let _ = std::fs::remove_dir_all(p);
+            crate::config::rm_dir(p);
         }
     }
 

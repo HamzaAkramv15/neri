@@ -1517,7 +1517,7 @@ impl App {
         if let Some(x) = v.get("alpha").and_then(|x| x.as_f64()) {
             s.widget_alpha = x as f32;
         }
-        let _ = std::fs::remove_file(path);
+        crate::config::rm_file(path);
         self.st.layout_note = None;
         self.st.sel_widget = self.st.set.widgets.first().map_or(0, |w| w.id);
         self.settings_changed();
@@ -1531,7 +1531,7 @@ impl App {
         }
         let (ow, oh) = self.output_size(&out);
         let dir = crate::layouts::user_dir();
-        let _ = std::fs::create_dir_all(&dir);
+        crate::config::mkdirs(&dir);
         let n = (1..1000).find(|n| !dir.join(format!("my-layout-{n}.json")).exists()).unwrap_or(1000);
         let json = crate::layouts::snapshot_json(&format!("My layout {n}"), &self.st.set, ow, oh);
         if std::fs::write(dir.join(format!("my-layout-{n}.json")), json).is_ok() {

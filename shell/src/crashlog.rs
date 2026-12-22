@@ -69,12 +69,12 @@ fn now() -> u64 {
 pub fn start() {
     if crashes_within(WINDOW) >= LIMIT {
         SAFE.store(true, Ordering::Relaxed);
-        let _ = std::fs::create_dir_all(marker_path().parent().unwrap_or(std::path::Path::new(".")));
+        crate::config::mkdirs(marker_path().parent().unwrap_or(std::path::Path::new(".")));
         let _ = std::fs::write(marker_path(), now().to_string());
         eprintln!("neri: the shell panicked {LIMIT} times in the last {} minutes: starting in safe mode (your scripts are left out)", WINDOW / 60);
     }
     if !safe() {
-        let _ = std::fs::remove_file(marker_path());
+        crate::config::rm_file(marker_path());
     }
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -84,7 +84,7 @@ pub fn start() {
         // keep it short: the last 100 lines
         let keep: Vec<&str> = log.lines().collect();
         let tail = keep[keep.len().saturating_sub(100)..].join("\n") + "\n";
-        let _ = std::fs::create_dir_all(path().parent().unwrap_or(std::path::Path::new(".")));
+        crate::config::mkdirs(path().parent().unwrap_or(std::path::Path::new(".")));
         let _ = std::fs::write(path(), tail);
         prev(info);
     }));

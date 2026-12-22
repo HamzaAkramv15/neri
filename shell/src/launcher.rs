@@ -843,7 +843,7 @@ impl App {
             Kind::Pin(id) => {
                 let mut pins = self.st.launcher.pins.clone();
                 if let Some(p) = pins.iter().find(|p| p.id == id) {
-                    let _ = std::fs::remove_file(clip_dir().join(&p.file));
+                    crate::config::rm_file(clip_dir().join(&p.file));
                 }
                 pins.retain(|p| p.id != id);
                 save_pins(&pins);
@@ -1368,7 +1368,7 @@ mod file_search_tests {
         let mut none = vec![];
         walk_files(std::slice::from_ref(&d), "report", 3, 1000, &gen, 2, &mut none);
         assert!(none.is_empty());
-        let _ = std::fs::remove_dir_all(d);
+        crate::config::rm_dir(d);
     }
 }
 

@@ -211,7 +211,7 @@ pub fn install(src: &Path) -> Result<Vec<String>, String> {
         }
         Ok(names)
     })();
-    let _ = std::fs::remove_dir_all(&work);
+    crate::config::rm_dir(&work);
     res
 }
 

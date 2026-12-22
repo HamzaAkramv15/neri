@@ -24,7 +24,7 @@ pub const OLD_NIRI: [(&str, &str); 5] = [("yami-binds.kdl", "binds.kdl"), ("yami
 fn mv(from: &Path, to: &Path) {
     if from.exists() && !to.exists() {
         if let Some(d) = to.parent() {
-            let _ = std::fs::create_dir_all(d);
+            crate::config::mkdirs(d);
         }
         let _ = std::fs::rename(from, to);
     }
@@ -37,8 +37,8 @@ pub fn migrate() {
     mv(&y.join("modules"), &scripts_dir());
     // сборка темы SDDM: экран входа — neri-greet с 2.6 (neri-cursor не трогать: это рабочая папка
     // установщика, installer/login.sh)
-    let _ = std::fs::remove_dir_all(neri_px::paths::cache_dir().join("neri/sddm-neri"));
-    let _ = std::fs::remove_dir_all(neri_px::paths::cache_dir().join("neri/sddm-yami"));
+    crate::config::rm_dir(neri_px::paths::cache_dir().join("neri/sddm-neri"));
+    crate::config::rm_dir(neri_px::paths::cache_dir().join("neri/sddm-yami"));
     crate::niricfg::migrate_renamed(&cfg.join("niri"));
     let n = cfg.join("niri");
     if !OLD_NIRI.iter().any(|(o, _)| n.join(o).exists()) && !n.join("yami-local.kdl").exists() && !n.join(".yami").exists() {
@@ -49,12 +49,12 @@ pub fn migrate() {
     for (old, new) in OLD_NIRI {
         mv(&n.join(old), &niri_dir().join(new));
         // новый уже был: старый не нужен, шелл перепишет новый сам
-        let _ = std::fs::remove_file(n.join(old));
+        crate::config::rm_file(n.join(old));
     }
     crate::niricfg::write_neri(&set);
     crate::niricfg::migrate_old_config(&n);
-    let _ = std::fs::remove_file(n.join("yami-local.kdl"));
-    let _ = std::fs::remove_file(n.join(".yami"));
+    crate::config::rm_file(n.join("yami-local.kdl"));
+    crate::config::rm_file(n.join(".yami"));
 }
 
 /// откат на версию до 3.0: она ищет настройки и скрипты на старых местах. Копия, не перенос:
@@ -63,7 +63,7 @@ pub fn back_to_old() {
     // версии до переименования искали всё в ~/.config/yami: копия настроек туда
     let cfg = neri_px::paths::config_dir();
     let (y, old) = (neri_dir(), cfg.join("yami"));
-    let _ = std::fs::create_dir_all(&old);
+    crate::config::mkdirs(&old);
     for f in ["shell.json", "files.json", "style.json", "agents.json", "shot.json"] {
         if y.join(f).exists() && !old.join(f).exists() {
             let _ = std::fs::copy(y.join(f), old.join(f));

@@ -205,7 +205,7 @@ mod tests {
 
     fn tmp(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("neri-widgetlib-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
         d
     }
 
@@ -223,7 +223,7 @@ mod tests {
         // первый файл не изменился ни на байт
         assert_eq!(std::fs::read_to_string(d.join(format!("{}.json", a.id))).unwrap(), before);
         assert_eq!(all_in(&d).len(), 2);
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]
@@ -238,7 +238,7 @@ mod tests {
         let inst = instance(back, 42);
         assert_eq!((inst.id, inst.x, inst.y, inst.layout.as_str(), inst.on), (42, -1, -1, "", true));
         assert_eq!(inst.design, "washi");
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]
@@ -253,7 +253,7 @@ mod tests {
         assert!(!delete_in(&d, "../x") && !delete_in(&d, ""));
         assert!(delete_in(&d, &b.id));
         assert_eq!(all_in(&d).len(), 1);
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]
@@ -264,7 +264,7 @@ mod tests {
         std::fs::write(d.join("alien.json"), r#"{"name":"x","widget":{"kind":"nope"}}"#).unwrap();
         assert!(all_in(&d).is_empty());
         assert!(d.join("junk.json").exists() && d.join("alien.json").exists());
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]
@@ -280,7 +280,7 @@ mod tests {
         // без лицензии — «unspecified»
         let c = import_in(&d, r#"{"schema":1,"name":"x","widget":{"kind":"quote"}}"#, "f").unwrap();
         assert_eq!(c.licence, "unspecified");
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]
@@ -299,7 +299,7 @@ mod tests {
         }
         assert!(import_in(&d, &" ".repeat(70_000), "t").is_err());
         assert!(all_in(&d).is_empty());
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]

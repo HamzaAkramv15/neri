@@ -332,7 +332,7 @@ fn animator(rx: std::sync::mpsc::Receiver<Job>) {
                 if let Some(v) = std::fs::read_to_string(saved_path()).ok().and_then(|l| decode(l.trim())) {
                     match set(&c, &path, v) {
                         Ok(()) => {
-                            let _ = std::fs::remove_file(saved_path());
+                            crate::config::rm_file(saved_path());
                             kept.set(false);
                         }
                         Err(e) => eprintln!("neri: the keyboard colour you had before could not be put back: {e}"),

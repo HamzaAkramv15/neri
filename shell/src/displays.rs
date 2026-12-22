@@ -887,7 +887,7 @@ mod pending_tests {
         assert!(!pend.exists(), "the record goes away once it is done");
         // nothing waiting: nothing happens
         assert_eq!(recover_at(&pend, None).unwrap(), None);
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]
@@ -898,7 +898,7 @@ mod pending_tests {
         pending_write_at(&pend, &kdl_f, &None, 100).unwrap();
         recover_at(&pend, None).unwrap();
         assert!(!kdl_f.exists());
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]
@@ -914,7 +914,7 @@ mod pending_tests {
         // the window is over and nobody pressed keep
         assert!(recover_at(&pend, Some(1000)).unwrap().is_some());
         assert_eq!(std::fs::read_to_string(&kdl_f).unwrap(), "old");
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]
@@ -926,7 +926,7 @@ mod pending_tests {
         assert_eq!(recover_at(&pend, None).unwrap(), None);
         assert_eq!(std::fs::read_to_string(&kdl_f).unwrap(), "mine");
         assert!(!pend.exists());
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]
@@ -939,6 +939,6 @@ mod pending_tests {
         pending_write_at(&pend, &kdl_f, &Some("old".into()), 1).unwrap();
         assert!(recover_at(&pend, None).is_err());
         assert!(pend.exists(), "a record that could not be applied stays");
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 }

@@ -331,7 +331,7 @@ mod run_tests {
         let first = |name: &str| {
             let (tx, rx) = calloop::channel::channel();
             let (stop, pid) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU32::new(0)));
-            let _ = std::fs::remove_file(&marker);
+            crate::config::rm_file(&marker);
             super::spawn(format!("x:{name}"), stop.clone(), pid.clone(), Arc::new(AtomicBool::new(false)), tx);
             let t0 = std::time::Instant::now();
             loop {
@@ -407,6 +407,6 @@ mod run_tests {
         assert!(matches!(rx2.try_recv(), Ok(crate::app::Msg::Plugin(_, p)) if p.text == "!"));
         super::set_disabled("crash.sh", false);
         assert!(!super::disabled().contains(&"crash.sh".to_string()), "reset turns it back on");
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 }

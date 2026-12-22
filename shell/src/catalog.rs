@@ -29,7 +29,7 @@ pub fn add(i: usize) -> bool {
     if p.exists() {
         return false;
     }
-    let _ = std::fs::create_dir_all(dir());
+    crate::config::mkdirs(dir());
     crate::config::write_atomic(&p, body).is_ok()
 }
 

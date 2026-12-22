@@ -43,7 +43,7 @@ fn tracked(cfg: &Path, parts_dir: &Path) -> Vec<(PathBuf, String)> {
 /// запомнить текущее состояние как рабочее (после удачной проверки)
 fn save_last_good(cfg: &Path, parts_dir: &Path, store: &Path) {
     let files = tracked(cfg, parts_dir);
-    let _ = std::fs::create_dir_all(store.join("niri"));
+    crate::config::mkdirs(store.join("niri"));
     for (live, name) in &files {
         if let Ok(text) = std::fs::read_to_string(live) {
             let _ = neri_px::paths::write_atomic_private(&store.join(name), &text);
@@ -54,7 +54,7 @@ fn save_last_good(cfg: &Path, parts_dir: &Path, store: &Path) {
         for e in rd.flatten() {
             let name = format!("niri/{}", e.file_name().to_string_lossy());
             if !files.iter().any(|(_, n)| *n == name) {
-                let _ = std::fs::remove_file(e.path());
+                crate::config::rm_file(e.path());
             }
         }
     }
@@ -87,7 +87,7 @@ pub fn write_with(path: &Path, text: &str, cfg: &Path, validate: &dyn Fn() -> Re
     match validate() {
         Ok(()) => {
             save_last_good(cfg, parts_dir, store);
-            let _ = std::fs::remove_file(rejected);
+            crate::config::rm_file(rejected);
             Ok(())
         }
         Err(why) => {
@@ -96,7 +96,7 @@ pub fn write_with(path: &Path, text: &str, cfg: &Path, validate: &dyn Fn() -> Re
                     let _ = neri_px::paths::write_atomic(path, &String::from_utf8_lossy(&old));
                 }
                 None => {
-                    let _ = std::fs::remove_file(path);
+                    crate::config::rm_file(path);
                 }
             }
             record_rejection(path, &why, rejected);
@@ -122,7 +122,7 @@ pub fn guard_with(cfg: &Path, parts_dir: &Path, validate: &dyn Fn() -> Result<()
     }
     // сломанное — рядом, не в мусор: человек потом найдёт свою опечатку
     let broken = store.parent().unwrap_or(Path::new(".")).join(format!("niri-broken-{now}"));
-    let _ = std::fs::create_dir_all(broken.join("niri"));
+    crate::config::mkdirs(broken.join("niri"));
     for (live, name) in tracked(cfg, parts_dir) {
         if let Ok(t) = std::fs::read_to_string(&live) {
             let _ = neri_px::paths::write_atomic_private(&broken.join(&name), &t);

@@ -371,7 +371,7 @@ pub fn run(args: &[String]) -> i32 {
                 None => cx.palette(&[]),
             };
             // до 3.0 перекраска жила в скрипте рядом с состоянием
-            let _ = std::fs::remove_file(cx.state.join("theme.py"));
+            crate::config::rm_file(cx.state.join("theme.py"));
             type Step = fn(&Cx, &P) -> Res;
             let steps: [(&str, Step); 18] = [("wallpaper", art::wallpaper), ("qt6ct", a::qt6ct), ("kde", a::kde), ("gtk", a::gtk), ("icons", a::icons), ("app_icons", art::app_icons), ("fonts", a::fonts), ("kitty", a::kitty), ("foot", a::foot), ("cava", a::cava), ("starship", a::starship), ("btop", a::btop), ("mangohud", a::mangohud), ("templates", |c, p| tpl::templates(c, p, None)), ("firefox", a::firefox), ("fastfetch", a::fastfetch), ("niri", a::niri), ("cursor", art::cursor)];
             // одна программа не должна ломать остальные

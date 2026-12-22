@@ -285,7 +285,7 @@ fn commit(b: &Value, p: Plan, yes: bool, y: Option<&Sty>) -> Result<PathBuf, Str
                 }
                 let dst = config_dir().join(rel);
                 if let Some(d) = dst.parent() {
-                    let _ = std::fs::create_dir_all(d);
+                    crate::config::mkdirs(d);
                 }
                 match v {
                     Value::String(t) if rel == "neri/files.json" => {
@@ -511,7 +511,7 @@ fn fetch(url: &str) -> Result<Value, String> {
         .map(|s| s.success())
         .unwrap_or(false);
     let b = if ok { load(&out) } else { Err(crate::tf!("не скачалось: {}", "download failed: {}", "falha no download: {}", url)) };
-    let _ = std::fs::remove_dir_all(&dir);
+    crate::config::rm_dir(&dir);
     let b = b?;
     if b["kind"] != "theme" {
         return Err(crate::tf!("по ссылке — только темы (theme export), не полный файл", "a link may only bring a theme (theme export), not a full file", "um link só pode conter um tema (theme export), não um arquivo completo"));
@@ -599,7 +599,7 @@ fn backup() -> Option<PathBuf> {
     old.sort_by_key(|o| o.1);
     // только что снятая копия — последняя по имени и никогда не удаляется
     for o in old.iter().take(old.len().saturating_sub(5)).filter(|o| o.0 != p) {
-        let _ = std::fs::remove_file(&o.0);
+        crate::config::rm_file(&o.0);
     }
     Some(p)
 }

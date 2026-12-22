@@ -461,7 +461,7 @@ impl App {
         if self.st.welcome.is_none() {
             return;
         }
-        let _ = std::fs::remove_file(marker());
+        crate::config::rm_file(marker());
         self.welcome_save();
         if let Some(wz) = self.st.welcome.as_mut() {
             wz.finished = true;

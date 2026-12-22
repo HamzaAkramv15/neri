@@ -153,7 +153,7 @@ impl App {
                 let _ = crate::config::write_atomic(&state_path(), &t);
             }
             None => {
-                let _ = std::fs::remove_file(state_path());
+                crate::config::rm_file(state_path());
             }
         }
     }
@@ -164,7 +164,7 @@ impl App {
         match decode(&text, neri_px::time::unix_now()) {
             Some(m) => self.caffeine_set(true, m),
             None => {
-                let _ = std::fs::remove_file(state_path());
+                crate::config::rm_file(state_path());
             }
         }
     }

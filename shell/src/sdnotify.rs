@@ -57,7 +57,7 @@ mod tests {
         send_to(&format!("@{name}"), "WATCHDOG=1").unwrap();
         let n = rx2.recv(&mut buf).unwrap();
         assert_eq!(&buf[..n], b"WATCHDOG=1");
-        let _ = std::fs::remove_dir_all(dir);
+        crate::config::rm_dir(dir);
     }
 
     #[test]

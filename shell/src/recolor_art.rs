@@ -261,7 +261,7 @@ pub fn cursor(cx: &Cx, p: &P) -> Res {
         for e in rd.flatten() {
             let n = e.file_name().to_string_lossy().to_string();
             if n != name && is_old_cursor(&n) && e.path().is_dir() {
-                let _ = std::fs::remove_dir_all(e.path());
+                crate::config::rm_dir(e.path());
             }
         }
     }

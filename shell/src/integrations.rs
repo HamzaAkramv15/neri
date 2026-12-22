@@ -221,7 +221,7 @@ mod tests {
         assert!(r.problems.iter().any(|p| p.starts_with("broken.json")), "{:?}", r.problems);
         assert!(r.actions.iter().any(|a| a.title == "my viewer"));
         assert!(!r.actions.iter().any(|a| a.from == "neri-view" && a.builtin), "the user's manifest replaced the built-in one");
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]
@@ -231,7 +231,7 @@ mod tests {
         std::fs::write(d.join("big.json"), vec![b' '; 70000]).unwrap();
         let r = load_with(&[d.clone()], &|_| true);
         assert!(r.problems.iter().any(|p| p.contains("larger than 64 KB")));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 }
 

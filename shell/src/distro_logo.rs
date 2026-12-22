@@ -243,6 +243,6 @@ mod tests {
         std::fs::write(sv.join("x-logo.svg"), "s").unwrap();
         assert!(find_icon("x-logo", std::slice::from_ref(&d)).unwrap().to_string_lossy().ends_with(".svg"));
         assert_eq!(find_icon("nothing-here", std::slice::from_ref(&d)), None);
-        let _ = std::fs::remove_dir_all(d);
+        crate::config::rm_dir(d);
     }
 }

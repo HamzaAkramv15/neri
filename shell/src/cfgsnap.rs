@@ -63,7 +63,7 @@ pub fn take_in(d: &Path, file: &Path, reason: &str, at: u64) -> Option<PathBuf> 
     std::fs::write(&p, text).ok()?;
     // keep the newest KEEP
     for (_, _, old) in list_in(d).into_iter().skip(KEEP) {
-        let _ = std::fs::remove_file(old);
+        crate::config::rm_file(old);
     }
     Some(p)
 }
@@ -281,7 +281,7 @@ mod tests {
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("neri-cfgsnap-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -302,7 +302,7 @@ mod tests {
             take_in(&snaps, &cfg, "auto", 2000 + i);
         }
         assert_eq!(list_in(&snaps).len(), KEEP);
-        let _ = std::fs::remove_dir_all(root);
+        crate::config::rm_dir(root);
     }
 
     #[test]
@@ -315,7 +315,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(kept).unwrap(), "{ this is not json");
         std::fs::write(&cfg, r#"{"a":1}"#).unwrap();
         assert!(keep_broken_in(&cfg, &snaps, 1235).is_none(), "a good file is not 'broken'");
-        let _ = std::fs::remove_dir_all(root);
+        crate::config::rm_dir(root);
     }
 
     #[test]
@@ -335,7 +335,7 @@ mod tests {
         std::fs::write(snaps.join("last-good.json"), r#"{"v":"good"}"#).unwrap();
         restore_in(&snaps, &cfg, "last-good").unwrap();
         assert_eq!(std::fs::read_to_string(&cfg).unwrap(), r#"{"v":"good"}"#);
-        let _ = std::fs::remove_dir_all(root);
+        crate::config::rm_dir(root);
     }
 
     #[test]
@@ -354,7 +354,7 @@ mod tests {
         std::fs::write(&cfg, "  \n").unwrap();
         assert!(matches!(heal_in(&snaps, &cfg, 0, 5001), Healed::Broken { kept: None, .. }));
         assert_eq!(std::fs::read_to_string(&cfg).unwrap(), r#"{"v":"good"}"#);
-        let _ = std::fs::remove_dir_all(root);
+        crate::config::rm_dir(root);
     }
 
     #[test]
@@ -369,7 +369,7 @@ mod tests {
         std::fs::write(snaps.join("last-good.json"), "{ also broken").unwrap();
         assert!(matches!(heal_in(&snaps, &cfg, 0, 2), Healed::BrokenNoGood { .. }));
         assert_eq!(std::fs::read_to_string(&cfg).unwrap(), "not json");
-        let _ = std::fs::remove_dir_all(root);
+        crate::config::rm_dir(root);
     }
 
     #[test]
@@ -388,7 +388,7 @@ mod tests {
         // the loop's log is still there on the next start: the same good file is not touched again
         assert_eq!(heal_in(&snaps, &cfg, crate::crashlog::LIMIT, 3), Healed::Nothing);
         // and a loop with nothing different to restore changes nothing
-        let _ = std::fs::remove_dir_all(root);
+        crate::config::rm_dir(root);
     }
 
     #[test]
@@ -403,6 +403,6 @@ mod tests {
         // no file at all: the defaults, nothing to heal
         std::fs::remove_file(&cfg).unwrap();
         assert_eq!(heal_in(&snaps, &cfg, 5, 2), Healed::Nothing);
-        let _ = std::fs::remove_dir_all(root);
+        crate::config::rm_dir(root);
     }
 }

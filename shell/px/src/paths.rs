@@ -334,7 +334,13 @@ pub fn user_name_of(uid: u32) -> Option<std::ffi::CString> {
 /// (после сбоя питания остаётся старое или новое целиком, не пустой файл); имя временного файла своё у каждой
 /// записи (шелл и `neri config set` не затирают друг у друга общий); при ошибке временный файл не остаётся
 pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    write_atomic_mode(path, text, None)
+    write_atomic_mode(path, text, if private_place(path) { Some(0o600) } else { None })
+}
+
+/// SE-3: the JSON files that lie directly in Neri's own config and state folders (settings, module settings, install record, marks) are only for
+/// their owner, whichever program writes them; scripts, niri parts and anything in a sub-folder keep the normal mode
+pub fn private_place(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e == "json") && path.parent().is_some_and(|d| d == neri_dir() || d == state_dir())
 }
 
 /// SE-3: the same write for a file only its owner should read (settings, the last good copy, pending reverts): created with mode 0600, and an
@@ -410,7 +416,19 @@ pub fn lenient_json<T: serde::de::DeserializeOwned + serde::Serialize + Default>
 
 #[cfg(test)]
 mod tests {
-    use super::{natural, private_tmp, tidy, user_name_of, write_atomic};
+    // SE-3: Neri's own JSON files are private, the rest is not
+    #[test]
+    fn private_place_covers_only_neris_own_json_files() {
+        assert!(private_place(&neri_dir().join("shell.json")));
+        assert!(private_place(&state_dir().join("install.json")));
+        assert!(!private_place(&neri_dir().join("niri/binds.kdl")), "a niri part keeps the normal mode");
+        assert!(!private_place(&neri_dir().join("scripts/clock.sh")), "a script keeps the normal mode (it may need to be executable)");
+        assert!(!private_place(&neri_dir().join("themes/a.json")), "a sub-folder keeps the normal mode");
+        assert!(!private_place(Path::new("/tmp/shell.json")));
+    }
+
+    use super::{natural, neri_dir, private_place, private_tmp, state_dir, tidy, user_name_of, write_atomic};
+    use std::path::Path;
     use std::cmp::Ordering::*;
 
     #[test]

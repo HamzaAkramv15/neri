@@ -287,7 +287,7 @@ pub fn input_kdl(s: &Settings) -> String {
 
 pub fn write_neri(set: &Settings) {
     let d = niri_dir();
-    let _ = std::fs::create_dir_all(&d);
+    crate::config::mkdirs(&d);
     put(&d.join("base.kdl"), BASE);
     put(&d.join("input.kdl"), &input_kdl(set));
     let mut t = String::from(
@@ -413,7 +413,7 @@ pub fn connect(mode: Mode) -> Result<String, String> {
     let old = std::fs::read_to_string(&cfg).ok();
     // заменить просили явно — заменяем; иначе подключённый конфиг трогать незачем
     if mode != Mode::Replace && old.as_deref().is_some_and(connected) {
-        let _ = std::fs::remove_file(off_mark());
+        crate::config::rm_file(off_mark());
         return Ok(crate::tf!("neri уже подключён к {}", "neri is already in {}", "o neri já está em {}", neri_px::paths::pretty(&cfg)));
     }
     let fresh = match (&old, mode) {
@@ -427,7 +427,7 @@ pub fn connect(mode: Mode) -> Result<String, String> {
         _ => None,
     };
     if let Some(d) = cfg.parent() {
-        let _ = std::fs::create_dir_all(d);
+        crate::config::mkdirs(d);
     }
     crate::config::write_atomic(&cfg, &text).map_err(|e| format!("{}: {e}", cfg.display()))?;
     if let Err(e) = validate(&cfg) {
@@ -436,12 +436,12 @@ pub fn connect(mode: Mode) -> Result<String, String> {
                 let _ = crate::config::write_atomic(&cfg, t);
             }
             None => {
-                let _ = std::fs::remove_file(&cfg);
+                crate::config::rm_file(&cfg);
             }
         }
         return Err(crate::tf!("niri не принял конфиг, всё как было:\n{}", "niri rejected the config, nothing changed:\n{}", "o niri recusou a configuração, nada mudou:\n{}", e));
     }
-    let _ = std::fs::remove_file(off_mark());
+    crate::config::rm_file(off_mark());
     let what = if fresh { crate::tf!("стартовый конфиг neri: {}", "neri's starting config: {}", "configuração inicial do neri: {}", neri_px::paths::pretty(&cfg)) } else { crate::tf!("одна строка neri в начале {}", "one neri line at the top of {}", "uma linha do neri no início de {}", neri_px::paths::pretty(&cfg)) };
     Ok(match saved {
         Some(b) => format!("{what} ({} {})", crate::tf!("прежний —", "the previous one is", "o anterior está em"), neri_px::paths::pretty(&b)),
@@ -484,7 +484,7 @@ pub fn disconnect() -> Result<String, String> {
             Err(w) => format!("{e}; and the old file could not be put back ({w}): {}", cfg.display()),
         });
     }
-    let _ = std::fs::create_dir_all(crate::config::state_dir());
+    crate::config::mkdirs(crate::config::state_dir());
     let _ = crate::config::write_state(&off_mark(), "", "the mark that neri's niri lines are off");
     Ok(crate::tf!("строки neri убраны из {}", "neri's lines are out of {}", "as linhas do neri saíram de {}", neri_px::paths::pretty(&cfg)))
 }
@@ -503,7 +503,7 @@ pub fn migrate_renamed(niri: &Path) {
     write_neri(&Settings::load());
     let _ = crate::config::write_atomic(&cfg, &fixed);
     for o in OLD_NAMES {
-        let _ = std::fs::remove_file(niri_dir().join(format!("{o}.kdl")));
+        crate::config::rm_file(niri_dir().join(format!("{o}.kdl")));
     }
 }
 
@@ -722,7 +722,7 @@ mod tests {
         assert!(file_contains(&f, b"// config\nbinds {}\n"));
         assert!(!file_contains(&f, b"// config\nbinds {}\n// my tweak\n"));
         assert!(!file_contains(&f, b""));
-        let _ = std::fs::remove_dir_all(d);
+        crate::config::rm_dir(d);
     }
 
     #[test]

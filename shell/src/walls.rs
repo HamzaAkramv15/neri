@@ -1168,7 +1168,7 @@ mod tests {
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("neri-walls-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -1207,7 +1207,7 @@ mod tests {
             Some(v) => std::env::set_var("XDG_CACHE_HOME", v),
             None => std::env::remove_var("XDG_CACHE_HOME"),
         }
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]
@@ -1232,7 +1232,7 @@ mod tests {
         // закрыли — нить выходит и роняет send
         drop(w);
         assert!(matches!(rx.recv_timeout(std::time::Duration::from_secs(5)), Err(std::sync::mpsc::RecvTimeoutError::Disconnected)));
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]

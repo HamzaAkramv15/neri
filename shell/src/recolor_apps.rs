@@ -203,11 +203,11 @@ fn gtk_attach(dir: &Path, css: &str) -> Res {
 
 /// GTK выключили (или только GTK 4): наша строка и neri.css уходят, твои правила остаются
 fn gtk_detach(dir: &Path) -> Res {
-    let _ = std::fs::remove_file(dir.join("neri.css"));
+    crate::config::rm_file(dir.join("neri.css"));
     let f = dir.join("gtk.css");
     let Ok(cur) = std::fs::read_to_string(&f) else { return Ok(()) };
     if cur.starts_with("/* NERI") || cur.starts_with("/* YAMI") {
-        let _ = std::fs::remove_file(&f);
+        crate::config::rm_file(&f);
         return Ok(());
     }
     let keep: Vec<&str> = cur.lines().filter(|l| l.trim() != GTK_IMPORT && l.trim() != "@import url(\"yami.css\");" && !l.starts_with("/* neri: its colours live in neri.css") && !l.starts_with("/* yami: its colours live in yami.css")).collect();
@@ -215,7 +215,7 @@ fn gtk_detach(dir: &Path) -> Res {
         return Ok(());
     }
     if keep.iter().all(|l| l.trim().is_empty()) {
-        let _ = std::fs::remove_file(&f);
+        crate::config::rm_file(&f);
     } else {
         std::fs::write(&f, keep.join("\n") + "\n")?;
     }
@@ -920,7 +920,7 @@ pub fn fastfetch(cx: &Cx, p: &P) -> Res {
             None => crate::recolor_art::fish_png(p),
         };
         if std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, &png_path)).is_err() {
-            let _ = std::fs::remove_file(&tmp);
+            crate::config::rm_file(&tmp);
         }
     }
     let (logo_rows, logo_cols) = if image { if distro_img.is_some() { (9, 18) } else { (6, 22) } } else { (logo.lines().count() as i64, 16) };

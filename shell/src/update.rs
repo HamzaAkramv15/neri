@@ -318,7 +318,7 @@ pub(crate) fn ensure_clone(set: &Settings, st: &Stamp) -> Result<PathBuf, String
     let url = [set.update_repo.as_str(), st.repo.as_str(), REPO].into_iter().find(|u| !u.is_empty()).unwrap_or(REPO).to_string();
     if !dir.join(".git").exists() {
         if let Some(p) = dir.parent() {
-            let _ = std::fs::create_dir_all(p);
+            crate::config::mkdirs(p);
         }
         let d = dir.to_string_lossy().to_string();
         git(Path::new("/"), &["clone", "-q", "--filter=blob:none", "--", &url, &d]).map_err(explain)?;
@@ -343,7 +343,7 @@ pub(crate) fn checkout(dir: &Path, target: &str) -> Result<(), String> {
     let _ = std::fs::write(&mark, target);
     let r = git(dir, &["-c", "advice.detachedHead=false", "checkout", "-q", "--detach", target]);
     if r.is_ok() {
-        let _ = std::fs::remove_file(&mark);
+        crate::config::rm_file(&mark);
     } else {
         checkout_undo(dir);
     }
@@ -358,9 +358,9 @@ pub(crate) fn checkout_undo(dir: &Path) {
     if !mark.exists() {
         return;
     }
-    let _ = std::fs::remove_file(dir.join(".git/index.lock"));
+    crate::config::rm_file(dir.join(".git/index.lock"));
     if git(dir, &["reset", "-q", "--hard"]).is_ok() {
-        let _ = std::fs::remove_file(&mark);
+        crate::config::rm_file(&mark);
     }
 }
 
@@ -792,7 +792,7 @@ impl App {
 pub(crate) fn spawn_detached(what: &[&str]) {
     let log = log_path();
     if let Some(p) = log.parent() {
-        let _ = std::fs::create_dir_all(p);
+        crate::config::mkdirs(p);
     }
     let Ok(f) = std::fs::File::create(&log) else { return };
     let Ok(f2) = f.try_clone() else { return };
@@ -864,7 +864,7 @@ mod tests {
         // сервер вернулся: переход проходит
         std::fs::rename(d.join("away"), &up).unwrap();
         assert!(checkout(&cl, &target).is_ok() && cl.join("new").exists() && !cl.join("gone").exists() && clean());
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     /// проверка обновлений: чужой тег, сдвинутый на сервере (счётчик установок), не ломает её; переписанный выпуск не принимается
@@ -909,7 +909,7 @@ mod tests {
         std::fs::rename(&up, d.join("away")).unwrap();
         let e = fetch_release_refs(&cl).unwrap_err();
         assert!(e != "git failed" && !e.is_empty(), "{e}");
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 
     #[test]
@@ -989,7 +989,7 @@ mod signature_tests {
         if !hash.is_empty() {
             assert_ne!(judge(&d, keys.clone(), "verify-tag", &hash), "good:owner", "a changed tag does not pass");
         }
-        let _ = std::fs::remove_dir_all(d);
+        crate::config::rm_dir(d);
     }
 
     /// без правила подписей (off) проверка не идёт вовсе

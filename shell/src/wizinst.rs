@@ -83,7 +83,7 @@ impl Drop for Askpass {
         if let Ok(mut p) = self.pass.lock() {
             neri_px::ui::wipe(&mut p);
         }
-        let _ = std::fs::remove_dir_all(&self.dir);
+        crate::config::rm_dir(&self.dir);
     }
 }
 

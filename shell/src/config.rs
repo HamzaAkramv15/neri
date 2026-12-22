@@ -19,6 +19,34 @@ pub fn write_atomic(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     write_checked(path, text, false)
 }
 
+/// K-05: removing something that is already gone is fine; any other failure is said on stderr (what, why, where) instead of being dropped
+pub fn rm_file(p: impl AsRef<std::path::Path>) {
+    let p = p.as_ref();
+    if let Err(e) = std::fs::remove_file(p) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            eprintln!("neri: could not remove {}: {e}", p.display());
+        }
+    }
+}
+
+/// K-05: the same for a folder and everything in it
+pub fn rm_dir(p: impl AsRef<std::path::Path>) {
+    let p = p.as_ref();
+    if let Err(e) = std::fs::remove_dir_all(p) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            eprintln!("neri: could not remove {}: {e}", p.display());
+        }
+    }
+}
+
+/// K-05: a folder that cannot be made says so (the write that follows would fail with a less helpful message)
+pub fn mkdirs(p: impl AsRef<std::path::Path>) {
+    let p = p.as_ref();
+    if let Err(e) = std::fs::create_dir_all(p) {
+        eprintln!("neri: could not create {}: {e}", p.display());
+    }
+}
+
 /// SE-3: the same for a file only its owner should read (mode 0600)
 fn write_atomic_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     write_checked(path, text, true)

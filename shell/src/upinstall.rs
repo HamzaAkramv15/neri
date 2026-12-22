@@ -14,7 +14,7 @@ pub struct Lock(#[allow(dead_code)] std::fs::File);
 pub fn lock() -> Option<Lock> {
     use std::os::unix::io::AsRawFd;
     let p = neri_px::paths::cache_dir().join("neri/update.lock");
-    let _ = std::fs::create_dir_all(p.parent()?);
+    crate::config::mkdirs(p.parent()?);
     let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(p).ok()?;
     // SAFETY: flock на своём открытом файле; снимается при закрытии
     (unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0).then_some(Lock(f))
@@ -190,7 +190,7 @@ pub(crate) fn build_install(i: &Info) -> Result<(), String> {
     // прежние бинари и запись об установке — в сторону; точкой отката станут, только если установщик
     // бинари заменил: упавшая сборка не стирает прежнюю точку отката
     let stage = stage_dir();
-    let _ = std::fs::remove_dir_all(&stage);
+    crate::config::rm_dir(&stage);
     copy_bins(&bin_dir(), &stage).map_err(|e| e.to_string())?;
     if stamp_path().exists() {
         std::fs::copy(stamp_path(), stage.join("install.json")).map_err(|e| crate::tf!("не удалось сохранить запись об установке для отката: {}", "the install record could not be saved for the way back: {}", "o registro de instalação não pôde ser guardado para a reversão: {}", e))?;
@@ -256,12 +256,12 @@ pub(crate) fn keep_stage(stage: &Path) {
     };
     let old = stage.join("neri-shell");
     if old.exists() && !same(&old, &bin_dir().join("neri-shell")) {
-        let _ = std::fs::remove_dir_all(prev_dir());
+        crate::config::rm_dir(prev_dir());
         if std::fs::rename(stage, prev_dir()).is_ok() {
             return;
         }
     }
-    let _ = std::fs::remove_dir_all(stage);
+    crate::config::rm_dir(stage);
 }
 
 /// a старее b (по номерам версий; пустое — не старее)
@@ -310,7 +310,7 @@ pub(crate) fn snapshot_settings(from: &str) -> Result<(), String> {
 pub(crate) fn restore_settings(now_ver: &str) {
     let Ok(text) = std::fs::read_to_string(snap_path()) else { return };
     let Ok(snap) = serde_json::from_str::<serde_json::Value>(&text) else {
-        let _ = std::fs::remove_file(snap_path());
+        crate::config::rm_file(snap_path());
         return;
     };
     if older(now_ver, snap["version"].as_str().unwrap_or("")) {
@@ -331,7 +331,7 @@ pub(crate) fn restore_settings(now_ver: &str) {
         // не записались: снимок остаётся, ключи вернутся при следующей попытке
         return;
     }
-    let _ = std::fs::remove_file(snap_path());
+    crate::config::rm_file(snap_path());
 }
 
 /// точки отката установщика (installer/backup.sh), новые первыми: папка и версия
@@ -365,7 +365,7 @@ fn snapshot_back(d: &Path) -> std::io::Result<()> {
                 std::fs::create_dir_all(dir)?;
             }
             let tmp = PathBuf::from(format!("{p}.neri-new"));
-            let _ = std::fs::remove_file(&tmp);
+            crate::config::rm_file(&tmp);
             if m.file_type().is_symlink() {
                 std::os::unix::fs::symlink(std::fs::read_link(&src)?, &tmp)?;
             } else {
@@ -434,7 +434,7 @@ fn rollback_locked() -> Result<String, String> {
         }
     }
     // бинари станут старыми: следующий запуск установщика не должен считать, что этот исходник уже стоит
-    let _ = std::fs::remove_dir_all(crate::config::state_dir().join("built"));
+    crate::config::rm_dir(crate::config::state_dir().join("built"));
     if let Some((d, ver)) = snapshots().into_iter().next() {
         let from = installed().version;
         if older(&ver, &from) {
@@ -448,8 +448,8 @@ fn rollback_locked() -> Result<String, String> {
         if older(&ver, "3.0.0") {
             crate::dirs::back_to_old();
         }
-        let _ = std::fs::remove_dir_all(&d);
-        let _ = std::fs::remove_dir_all(prev_dir());
+        crate::config::rm_dir(&d);
+        crate::config::rm_dir(prev_dir());
         if !older(&ver, &from) {
             restore_settings(&ver);
         }
@@ -472,7 +472,7 @@ fn rollback_locked() -> Result<String, String> {
     if p.join("install.json").exists() {
         std::fs::copy(p.join("install.json"), stamp_path()).map_err(|e| crate::tf!("не удалось вернуть запись об установке: {}", "the install record could not be put back: {}", "o registro de instalação não pôde ser restaurado: {}", e))?;
     }
-    let _ = std::fs::remove_dir_all(&p);
+    crate::config::rm_dir(&p);
     if !older(&to, &from) {
         restore_settings(&to);
     }

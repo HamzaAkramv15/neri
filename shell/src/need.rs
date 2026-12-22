@@ -154,7 +154,7 @@ pub fn cli(y: &crate::cmd::Sty, args: &[&str]) -> i32 {
             ok = std::process::Command::new(p).arg("--yes").status().map(|s| s.success()).unwrap_or(false);
         }
         if ok {
-            let _ = std::fs::remove_file(path());
+            crate::config::rm_file(path());
             println!(" {} {}", y.ok("✓"), crate::tf!("поставлено", "installed", "instalado"));
             return 0;
         }
@@ -180,7 +180,7 @@ mod tests {
     #[test]
     fn login_line() {
         let d = std::env::temp_dir().join(format!("neri-need-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(d.join("neri-greet"));
+        crate::config::mkdirs(d.join("neri-greet"));
         let g = d.join("neri-greet/install-system.sh");
         let _ = std::fs::write(&g, "#!/bin/sh\n");
         // только экран входа: менеджер пакетов не нужен
@@ -193,6 +193,6 @@ mod tests {
         assert!(super::parse("login /bin/sh\n").is_none());
         assert!(super::parse("login neri-greet/install-system.sh\n").is_none());
         assert!(super::parse("login /nowhere/neri-greet/install-system.sh\n").is_none());
-        let _ = std::fs::remove_dir_all(&d);
+        crate::config::rm_dir(&d);
     }
 }
