@@ -76,6 +76,14 @@ impl App {
                 self.st.set_history.remove(0);
             }
         }
+        // the journal (ADR 0012): the change that just reached the disk, with the values before and after, so the history outlives the session
+        if !self.set_undoing {
+            if let Some((what, undo)) = settings_entry(&self.set_saved, &j) {
+                if let Err(e) = crate::txlog::default().record("settings", &what, crate::txlog::Class::Reversible, undo) {
+                    eprintln!("neri: could not write the journal: {e}");
+                }
+            }
+        }
         self.set_undoing = false;
         self.set_saved = j;
     }
@@ -435,6 +443,28 @@ pub fn kitty_attach() {
     }
 }
 
+/// the journal entry for a settings change: the words (areas, then up to three setting names) and the values before and after of every key that
+/// changed (at most twelve keys; a long value is cut), so the change can be read back and undone later. None when nothing differs
+pub(crate) fn settings_entry(prev: &str, new: &str) -> Option<(String, serde_json::Value)> {
+    let (Ok(serde_json::Value::Object(a)), Ok(serde_json::Value::Object(b))) = (serde_json::from_str::<serde_json::Value>(prev), serde_json::from_str::<serde_json::Value>(new)) else { return None };
+    let keys: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+    let cut = |v: Option<&serde_json::Value>| -> serde_json::Value {
+        match v {
+            Some(v) if v.to_string().len() > 200 => serde_json::Value::String(format!("{}…", v.to_string().chars().take(200).collect::<String>())),
+            Some(v) => v.clone(),
+            None => serde_json::Value::Null,
+        }
+    };
+    let changes: Vec<serde_json::Value> = keys.iter().filter(|k| a.get(**k) != b.get(**k)).take(12).map(|k| serde_json::json!({"key": k, "was": cut(a.get(*k)), "now": cut(b.get(*k))})).collect();
+    if changes.is_empty() {
+        return None;
+    }
+    let names: Vec<&str> = changes.iter().filter_map(|c| c["key"].as_str()).take(3).collect();
+    let areas: Vec<&str> = undo_what(new, prev).iter().map(|w| crate::i18n::tr(w)).collect();
+    let what = format!("changed settings: {} ({})", areas.join(", "), names.join(", "));
+    Some((what, serde_json::json!({"kind": "settings", "changes": changes})))
+}
+
 /// что отличается между двумя снимками настроек — словами для карточки «отменено» (Y6); не больше трёх, без повторов
 pub(crate) fn undo_what(a: &str, b: &str) -> Vec<&'static str> {
     let (Ok(serde_json::Value::Object(a)), Ok(serde_json::Value::Object(b))) = (serde_json::from_str::<serde_json::Value>(a), serde_json::from_str::<serde_json::Value>(b)) else { return vec!["настройки"] };
@@ -475,6 +505,22 @@ pub(crate) fn undo_what(a: &str, b: &str) -> Vec<&'static str> {
 
 #[cfg(test)]
 mod undo_tests {
+
+    #[test]
+    fn a_settings_change_becomes_a_journal_entry_with_the_values_before_and_after() {
+        let a = r#"{"glass":0.3,"clock12":true,"dock":true}"#;
+        let b = r#"{"glass":0.5,"clock12":true,"dock":true}"#;
+        let (what, undo) = super::settings_entry(a, b).expect("a change");
+        assert!(what.contains("glass"), "{what}");
+        assert_eq!(undo["kind"], "settings");
+        assert_eq!(undo["changes"][0]["key"], "glass");
+        assert_eq!(undo["changes"][0]["was"], 0.3);
+        assert_eq!(undo["changes"][0]["now"], 0.5);
+        assert_eq!(undo["changes"].as_array().unwrap().len(), 1, "only what changed");
+        assert!(super::settings_entry(a, a).is_none(), "nothing differs: nothing is written");
+        assert!(super::settings_entry("not json", a).is_none(), "an unreadable state is not an entry");
+    }
+
     #[test]
     fn the_undo_card_names_what_came_back() {
         assert_eq!(super::undo_what(r#"{"widgets":[1],"dockPins":["a"],"x":1}"#, r#"{"widgets":[2],"dockPins":["a"],"x":2}"#), ["виджеты", "настройки"]);

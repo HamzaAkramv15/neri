@@ -115,7 +115,12 @@ pub fn write_with(path: &Path, text: &str, cfg: &Path, validate: &dyn Fn() -> Re
 /// то же с настоящими niri и папками
 pub fn write(path: &Path, text: &str) -> io::Result<()> {
     let cfg = crate::niricfg::config_path();
-    write_with(path, text, &cfg, &|| crate::niricfg::validate(&cfg), &store_dir(), &rejected_path())
+    let r = write_with(path, text, &cfg, &|| crate::niricfg::validate(&cfg), &store_dir(), &rejected_path());
+    if let Err(e) = &r {
+        // the history says it too (ADR 0012): a write that niri refused and that was put back
+        crate::txlog::note("niri config guard", &format!("put back {} (niri refused it)", path.display()), crate::txlog::Class::Reversible, serde_json::json!({"kind": "niri-config", "file": path.display().to_string(), "why": e.to_string().lines().find(|l| l.chars().any(|c| c.is_alphanumeric())).unwrap_or("")}));
+    }
+    r
 }
 
 /// вернуть последнюю рабочую копию, если конфиг сломан. Ответ — что сделано (или почему нет); Err — нечего возвращать или не вышло
@@ -160,7 +165,14 @@ pub fn guard_with(cfg: &Path, parts_dir: &Path, validate: &dyn Fn() -> Result<()
 pub fn guard() -> Result<String, String> {
     let cfg = crate::niricfg::config_path();
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    guard_with(&cfg, &crate::dirs::niri_dir(), &|| crate::niricfg::validate(&cfg), &store_dir(), now)
+    let was_broken = crate::niricfg::validate(&cfg).is_err();
+    let r = guard_with(&cfg, &crate::dirs::niri_dir(), &|| crate::niricfg::validate(&cfg), &store_dir(), now);
+    if was_broken {
+        if let Ok(said) = &r {
+            crate::txlog::note("niri config guard", "the niri config was broken: the last good copy is back", crate::txlog::Class::Partly, serde_json::json!({"kind": "niri-config", "said": said}));
+        }
+    }
+    r
 }
 
 #[cfg(test)]

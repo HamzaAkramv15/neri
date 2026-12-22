@@ -178,6 +178,13 @@ impl Journal {
     }
 }
 
+/// a record in the person's own journal from a place that cannot do anything about a failure to write it: the failure is said on stderr
+pub fn note(actor: &str, what: &str, class: Class, undo: serde_json::Value) {
+    if let Err(e) = default().record(actor, what, class, undo) {
+        eprintln!("neri: could not write the journal: {e}");
+    }
+}
+
 /// at the start of the shell: close unfinished transactions and trim the history
 pub fn start() {
     let j = default();
