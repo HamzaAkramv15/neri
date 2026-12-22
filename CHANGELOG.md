@@ -9,6 +9,8 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **A bad niri config cannot take the desktop away:** every file the shell writes into `~/.config/neri/niri` is checked with `niri validate` as a whole config; if a write would make it invalid, the file is put back as it was and the reason is kept in `~/.local/state/neri/niri-rejected.txt`. After every good write a last good copy of the whole config is kept, and `neri niri guard` (by hand, and later at login) brings it back when a hand edit broke the config, keeping the broken one beside it.
+- **The Proton download is held to the same rules as the rest:** the game layer fetches over https only (also after a redirect), with a size ceiling per file and a time limit, so a wrong or hostile answer cannot fill the disk.
 - **Settings and recovery files are private to you:** the settings file, the last good copy and a pending display revert are now created readable only by you (mode 0600), and an older file that was wider is tightened the next time it is saved.
 - **A picture saved under the wrong name is still a wallpaper:** a PNG saved as `.jpg` (browsers do this) passed the check and then failed to decode, leaving no wallpaper and no message. The shell, the picker and `wall-palette` now open every picture by what is inside the file.
 - **Song lyrics from the internet are off until you turn them on:** new installs no longer send the artist and title of the playing track to lrclib.net by default; the switch is in the first-run setup and in settings. The player's own text and `.lrc` files still show. Settings you already saved are not changed.

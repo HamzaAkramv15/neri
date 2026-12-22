@@ -42,7 +42,10 @@ impl MediaState {
     }
     /// позиция сейчас, с; пока играет — идёт сама
     pub fn now_pos(&self) -> f64 {
-        let p = if self.playing() { self.pos + self.at.elapsed().as_secs_f64() } else { self.pos };
+        // pictures (NERI_FROZEN_NOW) must not depend on how fast the machine is: a loaded one moved the bar by a pixel and flipped the golden hash
+        static FROZEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let frozen = *FROZEN.get_or_init(|| std::env::var_os("NERI_FROZEN_NOW").is_some());
+        let p = if self.playing() && !frozen { self.pos + self.at.elapsed().as_secs_f64() } else { self.pos };
         if self.length > 0.0 {
             p.min(self.length)
         } else {

@@ -57,6 +57,7 @@ mod doctor;
 mod dock;
 mod fonttab;
 mod gameboost;
+mod cfgguard;
 mod cfgsnap;
 mod resilience;
 mod crashlog;

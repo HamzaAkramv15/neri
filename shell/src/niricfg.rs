@@ -366,7 +366,7 @@ fn backup(cfg: &Path, text: &str) -> Result<PathBuf, String> {
 }
 
 /// niri сам проверяет конфиг (есть niri в PATH); ошибка — его последние строки
-fn validate(cfg: &Path) -> Result<(), String> {
+pub(crate) fn validate(cfg: &Path) -> Result<(), String> {
     let Ok(o) = std::process::Command::new("niri").arg("validate").arg("-c").arg(cfg).output() else { return Ok(()) };
     if o.status.success() {
         return Ok(());
@@ -643,8 +643,21 @@ pub fn cli(y: &crate::cmd::Sty, args: &[&str]) -> i32 {
             }
             0
         }
+        "guard" => {
+            // at login and by hand: a broken niri config is replaced by the last good copy (the broken one is kept beside it)
+            match crate::cfgguard::guard() {
+                Ok(m) => {
+                    println!("{} {m}", y.ok("✓"));
+                    0
+                }
+                Err(e) => {
+                    eprintln!("{} {e}", y.bad("✗"));
+                    1
+                }
+            }
+        }
         _ => {
-            eprintln!("neri niri status | connect [--replace|--insert|--unless-off] | disconnect | write");
+            eprintln!("neri niri status | connect [--replace|--insert|--unless-off] | disconnect | write | guard");
             2
         }
     }

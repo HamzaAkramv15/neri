@@ -25,6 +25,10 @@ fn write_atomic_private(path: &std::path::Path, text: &str) -> std::io::Result<(
 }
 
 fn write_checked(path: &std::path::Path, text: &str, private: bool) -> std::io::Result<()> {
+    // the safety net: a part of neri's niri config that makes the whole config invalid is put back (cfgguard.rs)
+    if !private && crate::cfgguard::watches(path) {
+        return crate::cfgguard::write(path, text);
+    }
     if !may_write(path, &settings_path(), crate::crashlog::safe()) {
         eprintln!("neri: safe mode: {} is not written (your settings are kept as they are)", path.display());
         return Ok(());

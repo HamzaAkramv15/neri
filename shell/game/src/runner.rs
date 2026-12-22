@@ -35,8 +35,19 @@ pub fn checksum_for(sumfile: &str, name: &str) -> Option<String> {
     })
 }
 
-fn curl(url: &str, out: &Path) -> Result<(), String> {
-    let st = Command::new("curl").args(["-fsSL", "--retry", "3", "--connect-timeout", "20", "-A", "neri-game", "-C", "-", "-o"]).arg(out).arg(url).stdin(Stdio::null()).status().map_err(|e| format!("curl: {e}"))?;
+/// SE-2: the arguments of one download: https only (also after a redirect), a size ceiling so a wrong or hostile answer cannot fill the disk,
+/// a time limit, and a resume of a half download
+fn curl_args(url: &str, out: &Path, max_bytes: u64) -> Vec<String> {
+    let mut a: Vec<String> = ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "--connect-timeout", "20", "--max-time", "3600", "--max-filesize"].map(String::from).to_vec();
+    a.push(max_bytes.to_string());
+    a.extend(["-A", "neri-game", "-C", "-", "-o"].map(String::from));
+    a.push(out.display().to_string());
+    a.push(url.to_string());
+    a
+}
+
+fn curl(url: &str, out: &Path, max_bytes: u64) -> Result<(), String> {
+    let st = Command::new("curl").args(curl_args(url, out, max_bytes)).stdin(Stdio::null()).status().map_err(|e| format!("curl: {e}"))?;
     st.success().then_some(()).ok_or_else(|| format!("the download of {url} failed"))
 }
 
@@ -45,7 +56,7 @@ pub fn prepare(runners: &Path, tmp: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(runners).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(tmp).map_err(|e| e.to_string())?;
     let rel = tmp.join("release.json");
-    curl("https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/latest", &rel)?;
+    curl("https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/latest", &rel, 4 << 20)?;
     let (tag, name, url, size, sum_url) = pick_asset(&std::fs::read_to_string(&rel).map_err(|e| e.to_string())?).ok_or("the release page has no Proton-GE archive for x86_64")?;
     let dest = runners.join(&tag);
     if dest.join("proton").exists() {
@@ -53,10 +64,10 @@ pub fn prepare(runners: &Path, tmp: &Path) -> Result<PathBuf, String> {
     }
     eprintln!("neri-game: {tag}, {} MB, from github.com/GloriousEggroll/proton-ge-custom", size / 1_000_000);
     let sum = tmp.join(format!("{name}.sha512sum"));
-    curl(&sum_url, &sum)?;
+    curl(&sum_url, &sum, 1 << 20)?;
     let want = checksum_for(&std::fs::read_to_string(&sum).map_err(|e| e.to_string())?, &name).ok_or("the checksum file does not name the archive")?;
     let tar = tmp.join(&name);
-    curl(&url, &tar)?;
+    curl(&url, &tar, 4 << 30)?;
     let got = Command::new("sha512sum").arg(&tar).output().map_err(|e| format!("sha512sum: {e}"))?;
     let got = String::from_utf8_lossy(&got.stdout).split_whitespace().next().unwrap_or("").to_lowercase();
     if got != want {
@@ -79,6 +90,23 @@ pub fn prepare(runners: &Path, tmp: &Path) -> Result<PathBuf, String> {
     let _ = std::fs::remove_dir_all(&part);
     let _ = std::fs::remove_file(&tar);
     Ok(dest)
+}
+
+#[cfg(test)]
+mod curl_tests {
+    use super::*;
+
+    // SE-2: every download is https-only (also after a redirect), has a size ceiling and a time limit
+    #[test]
+    fn a_download_is_https_only_and_size_limited() {
+        let a = curl_args("https://example.org/x.tar.gz", Path::new("/tmp/x"), 123);
+        let at = |k: &str| a.iter().position(|s| s == k).unwrap_or_else(|| panic!("{k} is missing: {a:?}"));
+        assert_eq!(a[at("--proto") + 1], "=https");
+        assert_eq!(a[at("--proto-redir") + 1], "=https");
+        assert_eq!(a[at("--max-filesize") + 1], "123");
+        assert!(a.iter().any(|s| s == "--max-time"));
+        assert_eq!(a.last().unwrap(), "https://example.org/x.tar.gz");
+    }
 }
 
 #[cfg(test)]
