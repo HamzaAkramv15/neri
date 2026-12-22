@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-const PAIRS: [&str; 19] = ["README.md", "CHANGELOG.md", "SCOPE.md", "docs/CONFIG.md", "docs/SECURITY.md", "docs/PACKAGING.md", "docs/DEFAULTS.md", "docs/adr/0001-binary-size-budget.md", "docs/adr/0002-own-pixel-renderer.md", "docs/adr/0003-cpu-rendering.md", "docs/adr/0004-niri-and-the-neri-niri-fork.md", "docs/adr/0005-registry-and-providers.md", "docs/adr/0006-update-trust.md", "docs/adr/0007-shared-widgets-in-neri-px.md", "docs/adr/0008-environment-policy.md", "docs/adr/0009-sandbox-untrusted-programs.md", "docs/adr/0010-settings-schema.md", "docs/adr/0011-keep-the-command-line-helpers.md", "docs/adr/README.md"];
+const PAIRS: [&str; 21] = ["README.md", "CHANGELOG.md", "SCOPE.md", "docs/CONFIG.md", "docs/SECURITY.md", "docs/PACKAGING.md", "docs/DEFAULTS.md", "docs/adr/0001-binary-size-budget.md", "docs/adr/0002-own-pixel-renderer.md", "docs/adr/0003-cpu-rendering.md", "docs/adr/0004-niri-and-the-neri-niri-fork.md", "docs/adr/0005-registry-and-providers.md", "docs/adr/0006-update-trust.md", "docs/adr/0007-shared-widgets-in-neri-px.md", "docs/adr/0008-environment-policy.md", "docs/adr/0009-sandbox-untrusted-programs.md", "docs/adr/0010-settings-schema.md", "docs/adr/0011-keep-the-command-line-helpers.md", "docs/adr/README.md", "docs/adr/0012-one-journal-for-undo.md", "docs/adr/0013-rust-only-means.md"];
 
 macro_rules! re {
     ($n:ident, $p:expr) => {
