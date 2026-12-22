@@ -818,6 +818,7 @@ impl App {
             return false;
         }
         self.st.power_arm = None;
+        crate::power::log_action(a);
         match a {
             "lock" => self.lock_now(),
             "sleep" => {

@@ -183,6 +183,11 @@ impl App {
                 }
             }
             Msg::PrepareSleep => self.prepare_sleep(),
+            Msg::LogindLock => {
+                if !self.st.locked {
+                    self.lock_now();
+                }
+            }
             Msg::Pam(v) => self.on_pam(v),
             Msg::Prof(p) => self.on_prof(p),
             Msg::A11y(i, click) => self.a11y_request(i, click),

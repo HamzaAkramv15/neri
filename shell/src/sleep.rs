@@ -21,6 +21,29 @@ fn inhibit(c: &Connection) -> Option<zbus::zvariant::OwnedFd> {
     m.body().deserialize::<zbus::zvariant::OwnedFd>().ok()
 }
 
+/// K-36: logind's own lock request (the lid set to `lock`, `loginctl lock-session`, an idle action) reaches the shell as a signal on the
+/// session object; without a listener "the lid locks" would do nothing visible. The thread only forwards it; a second request while
+/// locked is ignored by the receiver
+pub fn spawn_lock(tx: Sender<Msg>) {
+    std::thread::Builder::new()
+        .name("lock-signal".into())
+        .spawn(move || {
+            let Some(c) = crate::net::system() else { return };
+            let rule = zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).interface("org.freedesktop.login1.Session").and_then(|b| b.member("Lock")).and_then(|b| b.path_namespace("/org/freedesktop/login1/session"));
+            let Ok(rule) = rule.map(|b| b.build()) else { return };
+            let Ok(it) = MessageIterator::for_match_rule(rule, &c, Some(8)) else { return };
+            for m in it {
+                if m.is_err() {
+                    continue;
+                }
+                if tx.send(Msg::LogindLock).is_err() {
+                    return;
+                }
+            }
+        })
+        .ok();
+}
+
 /// нить сна; возвращает, куда главная сообщит «заперто» (или «запирать не нужно»)
 pub fn spawn(tx: Sender<Msg>) -> mpsc::Sender<()> {
     let (ack_tx, ack_rx) = mpsc::channel::<()>();

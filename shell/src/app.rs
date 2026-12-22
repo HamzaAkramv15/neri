@@ -166,6 +166,8 @@ pub enum Msg {
     Niri(serde_json::Value),
     /// logind: система засыпает (sleep.rs)
     PrepareSleep,
+    /// logind asks this session to lock (the lid with `HandleLidSwitch=lock`, `loginctl lock-session`, an idle action)
+    LogindLock,
     Ipc(String),
     Audio(audio::AudioState),
     Viz(Vec<f32>),
@@ -935,6 +937,7 @@ pub fn run() {
     net::spawn_bt(tx.clone());
     crate::bright::spawn(tx.clone());
     app.sleep_ack = Some(crate::sleep::spawn(tx.clone()));
+    crate::sleep::spawn_lock(tx.clone());
     app.write_palette();
     crate::prefs::write_style(&app.st.set);
     // экрану входа — вид сейчас: после обновления шелла файл иначе ждал бы первой смены настроек
