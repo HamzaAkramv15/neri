@@ -17,6 +17,16 @@ use smithay_client_toolkit::{
 use wayland_client::protocol::wl_shm;
 
 
+thread_local! {
+    /// Caps Lock, Num Lock and Shift as the keyboard reports them (wayland.rs): shown beside the field
+    static KEYS: std::cell::Cell<(bool, bool, bool)> = const { std::cell::Cell::new((false, false, false)) };
+}
+
+/// the modifier state from the keyboard; true when it changed (the lock screen is drawn again)
+pub fn set_mods(caps: bool, num: bool, shift: bool) -> bool {
+    KEYS.with(|k| k.replace((caps, num, shift))) != (caps, num, shift)
+}
+
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     let t = ui.t;
     // то же лицо, что у экрана входа (neri-greet): обои под вуалью, часы, дата, 闇
@@ -40,6 +50,27 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     let user = std::env::var("USER").unwrap_or_default();
     ui.cv.icon("lock", fx, fy - 26, 2, t.red);
     ui.text_in(PX, R::new(fx + 22, fy - 30, fw - 22, 20), &user, t.text);
+    // what a person needs to know before typing: Caps Lock, Shift held, Num Lock, the layout; right end of the name row
+    let (caps, num, shift) = KEYS.with(|k| k.get());
+    let mut chips: Vec<(String, crate::gfx::C)> = vec![];
+    if caps {
+        chips.push(("Caps Lock".into(), t.ember));
+    }
+    if shift {
+        chips.push(("Shift".into(), t.ember));
+    }
+    if num {
+        chips.push(("Num Lock".into(), t.text_dim));
+    }
+    if st.niri.kb_names.len() > 1 {
+        chips.push((st.niri.kb_short(), t.text_dim));
+    }
+    let mut cx = fx + fw;
+    for (s, c) in chips.iter().rev() {
+        let cw = ui.w(PX, s);
+        ui.text(PX, cx - cw, fy - 30, s, *c);
+        cx -= cw + 14;
+    }
     let fr = R::new(fx, fy, fw, 36);
     ui.cv.pxbox(R::new(fr.x - 6, fr.y - 6, fr.w + 12, fr.h + 12), &BoxStyle::new(t.glass_panel(), t.border).shadow(4));
     ui.field(fr, &st.lock_field, "пароль", true, true, Act::LockField);
@@ -58,6 +89,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     // a message of two lines (the reason, then what to do: pam.rs) takes two rows
     for (i, line) in status.lines().enumerate() {
         ui.text_center(PX, R::new(fx, fy + 48 + 20 * i as i32, fw, 20), line, sc);
+    }
+    // a low battery: a person who walks away should know the laptop may die under the lock
+    if let Some(b) = st.sys.bat.filter(|b| b.pct <= 15 && !b.charging && !b.plugged) {
+        let s = crate::tf!("батарея {}%: подключите питание", "battery {}%: plug in the charger", "bateria {}%: conecte o carregador", b.pct);
+        ui.text_center(PX, R::new(0, h - 40, w, 20), &s, t.ember);
     }
     ui.zone(R::new(0, 0, w, h), Act::Block, Cur::Default);
     ui.zone(fr, Act::LockField, Cur::Text);
