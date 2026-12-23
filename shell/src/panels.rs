@@ -52,7 +52,7 @@ impl App {
         }
         let out = self.focus_out();
         let (w, h) = match m {
-            Modal::Launcher => launcher::SIZE,
+            Modal::Launcher => launcher::size(&self.st.set, clip),
             Modal::Power => crate::power::SIZE,
             Modal::Displays => crate::displaymode::SIZE,
             Modal::Settings => crate::settings::SIZE,
@@ -97,7 +97,11 @@ impl App {
         if !deck && !(self.keep_dim && !self.find(&SKind::Dim).is_empty()) {
             self.mk(SKind::Dim, &out, Layer::Overlay, "neri-dim", Anchor::all(), (0, 0), (0, 0, 0, 0), -1, KeyboardInteractivity::None);
         }
-        let (anchor, size) = if deck { (Anchor::all(), (0, 0)) } else { (Anchor::empty(), (w, h + 12)) };
+        // поиск стоит у верха (на трети высоты экрана, как KRunner) и растёт вниз; остальные окна — по центру
+        let top_anchored = m == Modal::Launcher && !clip;
+        let left_pct = self.st.set.search_left;
+        let (anchor, size) = if deck { (Anchor::all(), (0, 0)) } else if top_anchored { (if left_pct == 50 { Anchor::TOP } else { Anchor::TOP | Anchor::LEFT }, (w, h + 12)) } else { (Anchor::empty(), (w, h + 12)) };
+        let margin = if top_anchored { (crate::search::geom::Geo::of(&self.st.set).top_margin(self.output_size(&out).1, h + 12), 0, 0, if left_pct == 50 { 0 } else { ((self.output_size(&out).0 - w).max(0) * left_pct / 100).max(0) }) } else { (0, 0, 0, 0) };
         self.mk(SKind::Modal, &out, Layer::Overlay, match m {
             Modal::Launcher => "neri-launcher",
             Modal::Power => "neri-power",
@@ -107,7 +111,7 @@ impl App {
             Modal::Walls => "neri-walls",
             Modal::Cheat => "neri-cheat",
             Modal::Gallery => "neri-gallery",
-        }, anchor, size, (0, 0, 0, 0), -1, KeyboardInteractivity::Exclusive);
+        }, anchor, size, margin, -1, KeyboardInteractivity::Exclusive);
         // a window that takes over from another one (settings <-> the app picker for a shortcut) starts part-way into its reveal:
         // the old window is gone at once, so starting from nothing would leave a hole in the picture for a fifth of a second
         if self.keep_dim && !deck {
@@ -242,6 +246,22 @@ impl App {
             ((at.0 - w / 2).clamp(6, (ow - w - 6).max(6)), bt + 6)
         };
         (x, (y - 12).max(0))
+    }
+
+    /// выбор программы для сочетания открывается поверх уже открытого поиска: окно становится окном выбора (по центру, своего размера)
+    pub fn launcher_resize(&mut self, pick: bool) {
+        let (w, h) = launcher::size(&self.st.set, pick);
+        for s in self.surfs.values_mut() {
+            if s.kind == SKind::Modal && !s.closing {
+                if pick {
+                    s.layer.set_anchor(Anchor::empty());
+                    s.layer.set_margin(0, 0, 0, 0);
+                }
+                s.layer.set_size(w as u32, (h + 12) as u32);
+                s.layer.commit();
+                s.dirty = true;
+            }
+        }
     }
 
     pub fn resize_popup(&mut self) {

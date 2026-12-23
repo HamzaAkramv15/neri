@@ -134,6 +134,10 @@ const TARGETS: &[&str] = &[
     "launcher:setting",
     "launcher:find",
     "launcher:groups",
+    "launcher:r0",
+    "launcher:r1",
+    "launcher:r5",
+    "launcher:r10",
     "launcher:win",
     "launcher:cmd",
     "launcher:all",
@@ -1273,6 +1277,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 "all" => "firefox",
                 "search" => "cargo rel",
                 "groups" => "fi",
+                "r0" => "",
+                "r1" | "r5" | "r10" => "fi",
                 _ => "",
             };
             if !q.is_empty() {
@@ -1281,8 +1287,13 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     st.launcher.field.select_all();
                 }
                 st.launcher.refresh(&st.apps, &st.niri.wins);
+                // картинки «сколько результатов — такое окно»: первые N строк того же ответа
+                if let Some(n) = arg.strip_prefix('r').and_then(|n| n.parse::<usize>().ok()) {
+                    st.launcher.items.truncate(n);
+                    st.launcher.heads.retain(|h| h.0 < n);
+                }
             }
-            crate::launcher::SIZE
+            crate::launcher::size(&st.set, kind == "clipboard" || st.launcher.pick)
         }
         "reply" => {
             st.modal = Some(Modal::Reply);

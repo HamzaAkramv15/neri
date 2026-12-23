@@ -771,6 +771,33 @@ pub struct Settings {
     pub search_total: i32,
     /// размер значка программы в строке, px
     pub search_icon: i32,
+    /// ширина окна поиска, px (по умолчанию как у KRunner)
+    pub search_width: i32,
+    /// сколько строк видно, дальше прокрутка; окно растёт с результатами до этого числа
+    pub search_rows: i32,
+    /// высота строки результата, px
+    pub search_row_h: i32,
+    /// где стоит верх окна, % высоты экрана (33 — как у KRunner)
+    pub search_top: i32,
+    /// положение по горизонтали, % ширины экрана (50 — по центру)
+    pub search_left: i32,
+    /// скругление окна поиска, px; -1 — как у темы (общее `radius`)
+    pub launcher_radius: i32,
+    /// рамка окна поиска, px; -1 — как у темы
+    pub launcher_border: i32,
+    /// сила тени окна поиска, %; -1 — как у темы
+    pub launcher_shadow: i32,
+    /// непрозрачность окна поиска, %; 0 — как у `windowAlpha`; меньше порога читаемости не бывает
+    pub launcher_alpha: i32,
+    /// размытие под окном поиска
+    pub launcher_blur: bool,
+    /// кто главнее при скруглении, непрозрачности, размытии и тени: "surface" — своё значение окна, "global" — общее (overrides.rs)
+    pub override_mode: String,
+    /// то же для одной группы; пусто — как `overrideMode`
+    pub override_radius: String,
+    pub override_opacity: String,
+    pub override_blur: String,
+    pub override_shadow: String,
 }
 
 /// группа модуля — только для переноса старых настроек (migrate_seps)
@@ -1274,6 +1301,21 @@ impl Default for Settings {
             search_per_group: 5,
             search_total: 20,
             search_icon: 16,
+            search_width: 732,
+            search_rows: 10,
+            search_row_h: 36,
+            search_top: 33,
+            search_left: 50,
+            launcher_radius: -1,
+            launcher_border: -1,
+            launcher_shadow: -1,
+            launcher_alpha: 0,
+            launcher_blur: true,
+            override_mode: "surface".into(),
+            override_radius: String::new(),
+            override_opacity: String::new(),
+            override_blur: String::new(),
+            override_shadow: String::new(),
         }
     }
 }
@@ -1314,6 +1356,23 @@ impl Settings {
         self.search_per_group = self.search_per_group.clamp(1, 10);
         self.search_total = self.search_total.clamp(4, 30);
         self.search_icon = self.search_icon.clamp(12, 32);
+        self.search_width = self.search_width.clamp(480, 1104);
+        self.search_rows = self.search_rows.clamp(4, 16);
+        self.search_row_h = self.search_row_h.clamp(24, 48);
+        self.search_top = self.search_top.clamp(5, 60);
+        self.search_left = self.search_left.clamp(0, 100);
+        for v in [&mut self.override_mode, &mut self.override_radius, &mut self.override_opacity, &mut self.override_blur, &mut self.override_shadow] {
+            if !matches!(v.as_str(), "surface" | "global") {
+                v.clear();
+            }
+        }
+        if self.override_mode.is_empty() {
+            self.override_mode = "surface".into();
+        }
+        self.launcher_radius = self.launcher_radius.clamp(-1, 24);
+        self.launcher_border = self.launcher_border.clamp(-1, 6);
+        self.launcher_shadow = self.launcher_shadow.clamp(-1, 100);
+        self.launcher_alpha = if self.launcher_alpha <= 0 { 0 } else { self.launcher_alpha.clamp(20, 100) };
         // до переименования эти значения назывались yami
         for v in [&mut self.preset, &mut self.cursor] {
             if v == "yami" {

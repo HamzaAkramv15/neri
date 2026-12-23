@@ -221,6 +221,10 @@ impl App {
                 s.input = crate::bar::take_input();
             }
             s.tips = Ui::take_tips();
+            // окно поиска ниже своего края прозрачное: щелчок там проходит насквозь (закрывает, как щелчок мимо окна)
+            if s.kind == SKind::Modal && st.modal == Some(Modal::Launcher) && !st.launcher.pick && !st.launcher.clip {
+                s.input = Some(vec![R::new(0, 0, s.w, (st.launcher.h_anim.get().0.round() as i32 + 8).min(s.h))]);
+            }
             s.anim = ui.anim;
         }
         // тот же кадр, что уже у композитора (часы без секунд, датчики не сдвинулись): не отдавать —

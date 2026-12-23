@@ -317,6 +317,25 @@ impl App {
                 }
             }
             Act::SCycle(k) => match *k {
+                "override_mode" => {
+                    s.override_mode = if s.override_mode == "global" { "surface" } else { "global" }.into();
+                    self.settings_changed();
+                }
+                "override_radius" | "override_opacity" | "override_blur" | "override_shadow" => {
+                    let f = match *k {
+                        "override_radius" => &mut s.override_radius,
+                        "override_opacity" => &mut s.override_opacity,
+                        "override_blur" => &mut s.override_blur,
+                        _ => &mut s.override_shadow,
+                    };
+                    *f = match f.as_str() {
+                        "" => "surface",
+                        "surface" => "global",
+                        _ => "",
+                    }
+                    .into();
+                    self.settings_changed();
+                }
                 "cpu_style" => {
                     s.cpu_style = cycle(&[("gauge", ""), ("graph", ""), ("number", "")], &s.cpu_style).into();
                     self.settings_changed();

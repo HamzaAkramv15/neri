@@ -127,3 +127,12 @@ search/files.rs MAX_DEPTH allow limit on file walk depth
 render.rs HANDOFF_SKIP allow animation: how much of its reveal a window that takes over from another has already done (no dip between two windows)
 search/mod.rs PER_GROUP allow default of a setting (searchPerGroup), the number is exposed as the setting
 launcher.rs LABEL_W allow width of the group-name column: fits the longest name in every language (checked by shot --fit)
+search/geom.rs WIDTH allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs ROW allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs ROWS_MAX allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs TOP_PCT allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs PAD allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs FIELD_H allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs GAP allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs PAD_BOTTOM allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs FRAME allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)

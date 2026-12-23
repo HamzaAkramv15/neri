@@ -21,7 +21,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
+/// окно выбора программы для сочетания и старый список буфера: свой размер
 pub const SIZE: (i32, i32) = (720, 478);
+
+/// размер поверхности лаунчера: окно поиска (растёт вниз до `searchRows` строк) или, при выборе программы для сочетания, `SIZE`
+pub fn size(set: &config::Settings, pick: bool) -> (i32, i32) {
+    if pick {
+        SIZE
+    } else {
+        crate::search::geom::Geo::of(set).surface()
+    }
+}
 const ROW: i32 = 30;
 /// ширина колонки с названием группы слева от значков (поиск v2)
 const LABEL_W: i32 = 128;
@@ -85,17 +95,19 @@ pub struct SearchOpts {
     pub learn: bool,
     pub labels: bool,
     pub icon: i32,
+    /// строк видно до прокрутки
+    pub rows: usize,
 }
 
 impl Default for SearchOpts {
     fn default() -> Self {
-        SearchOpts { per_group: crate::search::PER_GROUP, total: crate::search::MAX_TOTAL, learn: true, labels: true, icon: 16 }
+        SearchOpts { per_group: crate::search::PER_GROUP, total: crate::search::MAX_TOTAL, learn: true, labels: true, icon: 16, rows: crate::search::geom::ROWS_MAX as usize }
     }
 }
 
 impl SearchOpts {
     pub fn of(s: &config::Settings) -> SearchOpts {
-        SearchOpts { per_group: s.search_per_group.max(1) as usize, total: s.search_total.max(1) as usize, learn: s.search_learn, labels: s.search_labels, icon: s.search_icon }
+        SearchOpts { per_group: s.search_per_group.max(1) as usize, total: s.search_total.max(1) as usize, learn: s.search_learn, labels: s.search_labels, icon: s.search_icon, rows: s.search_rows.max(1) as usize }
     }
 }
 
@@ -135,6 +147,8 @@ pub struct LState {
     pub heads: Vec<(usize, String)>,
     /// настройки поиска (searchPerGroup, searchTotal, searchLearn, searchLabels, searchIcon), копия на момент набора
     pub opts: SearchOpts,
+    /// высота окна, которую показываем сейчас, и когда её считали: плавно догоняет нужную (draw_new)
+    pub h_anim: std::cell::Cell<(f32, Option<Instant>)>,
     /// поиск файлов по папкам из настроек (searchFolders); None — выключен. Папки и обход — search/files.rs
     pub files2: Option<(Vec<String>, Arc<crate::search::files::Files>)>,
 }
@@ -276,6 +290,7 @@ impl LState {
         self.clip = clip;
         self.confirm_wipe = None;
         self.pick = false;
+        self.h_anim.set((0.0, None));
         self.counts = std::fs::read_to_string(config::state_dir().join("launch.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         self.last = std::fs::read_to_string(config::state_dir().join("launch-last.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         self.load_pins();
@@ -294,8 +309,9 @@ impl LState {
         if self.cur < self.scroll {
             self.scroll = self.cur;
         }
-        if self.cur >= self.scroll + ROWS {
-            self.scroll = self.cur + 1 - ROWS;
+        let rows = if self.pick || self.clip { ROWS } else { self.opts.rows };
+        if self.cur >= self.scroll + rows {
+            self.scroll = self.cur + 1 - rows;
         }
     }
     /// миниатюры картинок, которых ещё нет: одна нить по очереди, сначала закреплённые
@@ -436,6 +452,12 @@ impl LState {
                 for w in &self.why {
                     out.push(Item { kind: Kind::Why(w.go), name: w.what.clone(), sub: format!("{} · {}", w.why, w.fix), icon: w.icon.into() });
                 }
+            }
+            if q.is_empty() && !self.pick {
+                // как в KRunner: пока ничего не набрано — только строка поиска
+                self.items = vec![];
+                self.cur = 0;
+                return;
             }
             if HELP_WORDS.contains(&q.as_str()) {
                 out.push(Item { kind: Kind::Sys("keys"), name: "все сочетания клавиш".into(), sub: "система".into(), icon: "keys".into() });
@@ -1256,6 +1278,53 @@ pub fn term() -> String {
 }
 
 
+/// скругление окна поиска: своё, если задано, иначе -1 — стиль плашки берёт общее `radius` темы
+pub fn launcher_radius(s: &config::Settings) -> i32 {
+    use crate::overrides::{effective, mode_of, Group};
+    effective(s.launcher_radius, s.radius, mode_of(s, Group::Radius))
+}
+
+/// плашка окна поиска. Всё, что про вид окна (скругление, рамка, тень, непрозрачность, размытие), — здесь, в одном месте:
+/// общий «материал» подключается сюда. false — своих настроек нет, рисует общая плашка окон
+fn launcher_plate(ui: &mut Ui, st: &State, fr: R) -> bool {
+    let s = &st.set;
+    use crate::overrides::{effective, effective_bool, effective_pct, mode_of, Group};
+    let global_alpha = (s.window_alpha * 100.0).round() as i32;
+    let pct = effective_pct(s.launcher_alpha, global_alpha, mode_of(s, Group::Opacity));
+    let blur = effective_bool(s.launcher_blur, s.blur_shell, mode_of(s, Group::Blur));
+    let shadow = effective(s.launcher_shadow, -1, mode_of(s, Group::Shadow));
+    let own = launcher_radius(s) >= 0 || s.launcher_border >= 0 || shadow >= 0 || pct > 0 || !blur;
+    if !own {
+        return crate::bar::window_plate(ui, st, fr);
+    }
+    let floor = if s.readability_guard { 0.9 } else { 0.6 };
+    let alpha = if pct > 0 { (pct as f32 / 100.0).max(floor) } else { ui.t.glass };
+    let style = if crate::widgetpanel::valid_style(&s.bar_panel) { s.bar_panel.clone() } else { "glass".to_string() };
+    let o = crate::widgetpanel::Opts { radius: launcher_radius(s), border: s.launcher_border, shadow, spread_cap: 0 };
+    crate::widgetpanel::paint_opts_blur(ui, st, &style, alpha, o, fr, blur);
+    true
+}
+
+/// высота окна на этом кадре: плавно догоняет нужную (без анимаций — сразу); пока не догнала, просит следующий кадр
+fn window_h(ui: &mut Ui, l: &LState, set: &config::Settings, target: i32) -> i32 {
+    let (cur, at) = l.h_anim.get();
+    let now = Instant::now();
+    let t = target as f32;
+    if !set.anim() || at.is_none() && cur == 0.0 {
+        l.h_anim.set((t, Some(now)));
+        return target;
+    }
+    let dt = at.map(|a| now.duration_since(a).as_secs_f32()).unwrap_or(0.0).min(0.1);
+    // экспонента с постоянной времени ~60 мс: за ~150 мс почти на месте
+    let next = cur + (t - cur) * (1.0 - (-dt / 0.06).exp());
+    let next = if (next - t).abs() < 1.0 { t } else { next };
+    l.h_anim.set((next, Some(now)));
+    if next != t {
+        ui.anim = true;
+    }
+    next.round() as i32
+}
+
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     if st.launcher.clip {
         draw_clip_old(ui, st, w, h);
@@ -1267,14 +1336,25 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
 fn draw_new(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
     let l = &st.launcher;
-    let fr = R::new(0, 0, w - 8, h - 8);
-    if crate::bar::window_plate(ui, st, fr) {
+    // окно поиска (не выбор программы для сочетания): без шапки и подсказок, высота по числу результатов, как у KRunner
+    let compact = !l.pick;
+    let g = crate::search::geom::Geo::of(&st.set);
+    let (rowh, rows_max) = if compact { (g.row, g.rows_max as usize) } else { (ROW, 0) };
+    let want_rows = if !compact {
+        0
+    } else if l.items.is_empty() {
+        usize::from(!l.field.text.trim().is_empty())
+    } else {
+        l.items.len()
+    };
+    let fr = if compact { R::new(0, 0, w - 8, window_h(ui, l, &st.set, g.box_h(want_rows)).min(h - 8)) } else { R::new(0, 0, w - 8, h - 8) };
+    if launcher_plate(ui, st, fr) {
         ui.zone(fr, Act::Block, Cur::Default);
     } else {
         ui.frame(fr, true);
     }
     // шапка
-    let head = R::new(1, 1, fr.w - 2, 30);
+    let head = if compact { R::new(1, 1, fr.w - 2, 0) } else { R::new(1, 1, fr.w - 2, 30) };
     let pick_title = if !l.pick {
         String::new()
     } else if let Some(n) = &l.actions_of {
@@ -1285,8 +1365,6 @@ fn draw_new(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let count = l.items.len().to_string();
     if l.pick {
         ui.header(head, "", &pick_title, &count);
-    } else {
-        ui.header(head, "", "программы", &count);
     }
     let mut bx = head.right() - 6;
     let mut btn = |ui: &mut Ui, label: &str, icon: &str, tone: Tone, sel: bool, act: Act| {
@@ -1295,15 +1373,15 @@ fn draw_new(ui: &mut Ui, st: &State, w: i32, h: i32) {
         ui.button(R::new(bx, head.y + 5, bw, 20), label, icon, tone, sel, true, act);
         bx -= 6;
     };
-    btn(ui, "", "close", Tone::Danger, false, Act::CloseModal);
     if l.pick {
+        btn(ui, "", "close", Tone::Danger, false, Act::CloseModal);
         // the way back is a button, not a hidden key: from the actions to the list, from the list to the shortcuts page
         btn(ui, "назад", "", Tone::Plain, false, Act::LBack);
     }
 
     // поиск
-    let fx = 14;
-    let field = R::new(fx, head.bottom() + 13, fr.w - 28, 32);
+    let fx = if compact { crate::search::geom::PAD } else { 14 };
+    let field = if compact { R::new(fx, crate::search::geom::PAD, fr.w - 2 * fx, crate::search::geom::FIELD_H) } else { R::new(fx, head.bottom() + 13, fr.w - 28, 32) };
     ui.field(field, &l.field, if l.pick { "название программы… Enter — выбрать" } else { "напиши… Enter — запустить" }, true, false, Act::Block);
 
     // what to mark in the rows: the typed words without the mode letter; none for = and > (a sum or a command is not searched in the list)
@@ -1315,14 +1393,19 @@ fn draw_new(ui: &mut Ui, st: &State, w: i32, h: i32) {
     };
 
     // список
-    let list = R::new(fx, field.bottom() + 8, fr.w - 28, fr.h - field.bottom() - 8 - 34);
-    let rows = (list.h / ROW).max(1) as usize;
+    let list = if compact {
+        R::new(fx, field.bottom() + crate::search::geom::GAP, fr.w - 2 * fx, (fr.h - field.bottom() - crate::search::geom::GAP - crate::search::geom::PAD_BOTTOM).max(0))
+    } else {
+        R::new(fx, field.bottom() + 8, fr.w - 28, fr.h - field.bottom() - 8 - 34)
+    };
+    let rows = if compact { rows_max } else { (list.h / ROW).max(1) as usize };
+    let row_h = rowh;
     let scroll = l.scroll.min(l.items.len().saturating_sub(rows));
     let labw = if l.heads.is_empty() || !l.opts.labels { 0 } else { LABEL_W };
     let isz = l.opts.icon;
     ui.cv.push_clip(list);
     for (vi, it) in l.items.iter().enumerate().skip(scroll).take(rows + 1) {
-        let r = R::new(list.x, list.y + (vi - scroll) as i32 * ROW, list.w, ROW);
+        let r = R::new(list.x, list.y + (vi - scroll) as i32 * row_h, list.w, row_h);
         let cur = vi == l.cur;
         let hov = ui.hover(r);
         if cur || hov {
@@ -1396,7 +1479,7 @@ fn draw_new(ui: &mut Ui, st: &State, w: i32, h: i32) {
         }
     }
     ui.cv.pop_clip();
-    if l.items.is_empty() {
+    if l.items.is_empty() && (!compact || want_rows > 0) {
         let q = l.field.text.trim();
         let msg = if l.pick && l.actions_of.is_none() && !q.is_empty() {
             "такой программы нет"
@@ -1412,9 +1495,16 @@ fn draw_new(ui: &mut Ui, st: &State, w: i32, h: i32) {
             "ничего не нашлось"
         };
         let help: Option<&str> = None;
-        neri_px::states::empty_lines(ui, list, msg, help);
+        if compact {
+            ui.text_in(PX, R::new(list.x + 10, list.y, list.w - 20, g.row), crate::i18n::tr(msg), t.text_faint);
+        } else {
+            neri_px::states::empty_lines(ui, list, msg, help);
+        }
     }
 
+    if compact {
+        return;
+    }
     // строка подсказок внизу
     let hint = if l.pick && l.actions_of.is_some() {
         "Enter — выбрать · Esc — назад к программам"

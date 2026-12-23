@@ -10,6 +10,7 @@ pub mod calc;
 #[cfg(test)]
 pub mod clip;
 pub mod files;
+pub mod geom;
 #[cfg(test)]
 pub mod nav;
 pub mod rank;

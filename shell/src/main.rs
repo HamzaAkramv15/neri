@@ -34,6 +34,7 @@ mod caffeine;
 mod catalog;
 mod startup;
 mod searchtab;
+mod overrides;
 mod locate;
 mod scriptlib;
 mod bundle;
