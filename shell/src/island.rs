@@ -230,7 +230,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             } else {
                 pill(ui, r, ph / 2, t.surface, edge);
             }
-            let buttons = gone == 0.0 && cur >= full - 4 && ui.hover(r);
+            let buttons = st.set.island_hover && gone == 0.0 && cur >= full - 4 && ui.hover(r);
             // содержимое — в полном размере, раскрывается из середины
             ui.cv.push_clip(r);
             let x = cx - full / 2 + 18;
@@ -298,7 +298,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             } else {
                 pill(ui, r, ph / 2, t.surface, t.border);
             }
-            let hov = ui.hover(r);
+            let hov = st.set.island_hover && ui.hover(r);
             let x = px + 18;
             ui.cv.icon("music", x, py + (ph - 14) / 2, 2, t.red);
             let avail = (full - 36 - 22 - if hov { bw + 8 } else { 0 }).max(40);

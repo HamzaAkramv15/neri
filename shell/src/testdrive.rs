@@ -151,6 +151,21 @@ impl App {
                 let s: String = nodes.iter().map(|n| format!("{:?} | {} | {} | {},{} {}x{} | checked={} selected={}\n", n.role, n.name, n.value, n.rect.x, n.rect.y, n.rect.w, n.rect.h, n.checked, n.selected)).collect();
                 let _ = std::fs::write(out, s); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
             }
+            // `t:hover bar [x y]`: put the pointer on the bar surface (default: the middle, 20 px down); `t:hover none` takes it away
+            Some("hover") => {
+                let what = it.next().unwrap_or("none");
+                if what == "none" {
+                    self.ptr = None;
+                } else if let Some(kind) = kind_of(what) {
+                    let hit = self.surfs.iter().find(|(_, s)| s.kind == kind).map(|(sid, s)| (*sid, s.w));
+                    if let Some((sid, w)) = hit {
+                        let x = it.next().and_then(|v| v.parse::<f64>().ok()).unwrap_or(w as f64 / 2.0);
+                        let y = it.next().and_then(|v| v.parse::<f64>().ok()).unwrap_or(20.0);
+                        self.ptr = Some((sid, x, y));
+                    }
+                }
+                self.dirty(&SKind::Bar);
+            }
             Some("island") => {
                 let _ = std::fs::write(out, format!("{}\n", crate::island::debug_state(&self.st))); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
             }

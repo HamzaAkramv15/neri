@@ -552,6 +552,12 @@ pub struct Settings {
     pub lock_sleep: bool,
     /// OSD при смене яркости подсветки (ноутбук; bright.rs)
     pub osd_bright: bool,
+    /// остров: показывать новый трек (media.rs)
+    pub island_media: bool,
+    /// остров: тихие сообщения (срочность 0, без хода работы) идут молча в историю, без таблетки и карточки
+    pub island_calm: bool,
+    /// остров: кнопки «позже» и «закрыть» (и пауза и дальше у трека) под курсором
+    pub island_hover: bool,
     /// плитки панели управления (control.rs TILES), по порядку
     pub control_tiles: Vec<String>,
     pub screen_off_after: u32,
@@ -776,7 +782,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow"],
         "dock" => &["dock*"],
         "windows" => &["stacking", "titlebars", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
-        "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality"],
+        "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "islandMedia", "islandCalm", "islandHover", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality"],
         "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
         "system" => &["sessionRestore"],
@@ -1136,6 +1142,9 @@ impl Default for Settings {
             lock_after: 10,
             lock_sleep: true,
             osd_bright: true,
+            island_media: true,
+            island_calm: true,
+            island_hover: true,
             control_tiles: ["wifi", "bt", "dnd", "night", "mic", "theme"].map(String::from).to_vec(),
             screen_off_after: 15,
             dnd: false,

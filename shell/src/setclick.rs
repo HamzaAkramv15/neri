@@ -193,6 +193,9 @@ impl App {
                         s.sanitize();
                     }
                     "island" => s.island = !s.island,
+                    "island_media" => s.island_media = !s.island_media,
+                    "island_calm" => s.island_calm = !s.island_calm,
+                    "island_hover" => s.island_hover = !s.island_hover,
                     "caffeine_auto" => s.caffeine_auto = !s.caffeine_auto,
                     "float_media" => s.float_media = !s.float_media,
                     "dock" => s.dock = !s.dock,

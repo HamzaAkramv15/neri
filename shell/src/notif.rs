@@ -610,7 +610,9 @@ impl App {
         };
         let quiet = self.quiet();
         let muted = is_muted(&self.st.set.notif_muted, &note.app);
-        let show = ((!quiet && !muted) || critical) && !self.st.locked;
+        // calm queue: a low-urgency message with no progress goes to the history without a pill or a card (the island only)
+        let calm = self.st.set.island && self.st.set.island_calm && n.urgency == 0 && note.progress.is_none();
+        let show = ((!quiet && !muted) || critical) && !self.st.locked && !calm;
         let (cap, max) = (self.st.set.notif_history.clamp(10, 500) as usize, self.st.set.notif_max.clamp(1, 8) as usize);
         self.st.notifs.add(note, cap, show, max);
         self.sync_notifs();

@@ -749,6 +749,11 @@ pub(crate) fn tab_notif(ui: &mut Ui, st: &State, b: R) {
     y = title(ui, b.x, y, b.w, "остров");
     ui.toggle(R::new(b.x, y, b.w, 40), "остров", "уведомления и громкость вверху по центру, пилюлей под баром", s.island, Act::SBool("island"));
     y += 50;
+    ui.toggle(R::new(lx, y, half, 40), "новый трек на острове", "артист и название на миг", s.island_media, Act::SBool("island_media"));
+    ui.toggle(R::new(rx, y, half, 40), "тихие сообщения молча", "срочность 0 — сразу в историю", s.island_calm, Act::SBool("island_calm"));
+    y += 50;
+    ui.toggle(R::new(lx, y, half, 40), "кнопки острова", "позже и закрыть под курсором", s.island_hover, Act::SBool("island_hover"));
+    y += 50;
     y = title(ui, b.x, y, b.w, "карточки");
     ui.toggle(R::new(lx, y, half, 40), "не беспокоить", "только срочные", s.dnd, Act::SBool("dnd"));
     ui.slider(R::new(rx, y, half, 40), "сколько висит", (s.notif_timeout as f32 - 2.0) / 28.0, &crate::tf!("{} с", "{} s", "{} s", s.notif_timeout), 12, Act::SSlider("notif_timeout", 2.0, 30.0, 14));

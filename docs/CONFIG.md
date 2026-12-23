@@ -130,6 +130,9 @@ bar and widget scripts left out, the file untouched.
 | `kbdAdaptBattery` | `"slower"` | what the screen mode does on battery: `slower` (looks half as often, and stops below 20 % charge), `same`, or `off` (the keyboard keeps its colour until you plug in) |
 | `saverCalm` | `true` | animations stand still while the power profile is power-saver (settings → devices → power) |
 | `notifMuted` | `""` | apps whose notifications skip the popup and go to history (comma separated) |
+| `islandMedia` | `true` | with `island`: a new track shows artist, title and a position line on the island for a moment (play/pause and next under the pointer) |
+| `islandCalm` | `true` | with `island`: a message of urgency 0 without a progress value goes to the history without a pill or card |
+| `islandHover` | `true` | with `island`: buttons for remind later and close (pause and next for a track) under the pointer |
 | `island` | `false` | notifications and volume popups as pills at the top centre under the bar |
 | `personality` | `"quiet"` | the fish speaks on charger, caffeine and update events: `off` (never), `quiet` (system events only), `playful` (also a hello when you unlock the screen and a word when you clear all notifications). Each event has two or three phrases that take turns |
 | `palette` | `"neri"` | preset: `neri` (lavender on graphite) `blood` `ash` `sakura` `amber` `venom` `ice` `dusk` |
