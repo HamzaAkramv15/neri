@@ -82,6 +82,49 @@ other pages move over one at a time with identical pictures.
 it publishes. `tools/release.sh --check X.Y.Z` lists everything that is missing without changing anything. A published tag is never moved
 (see [ADR 0006](adr/0006-update-trust.md)).
 
+## Using Neri: pages and commands added lately
+
+Short notes for people, not for the code. Each says what it is, where it is, how to use it and what it never does.
+
+### Settings > Network
+What: Wi-Fi and the other links in one page. Where: settings, group Connections. How: five sections. **Wi-Fi** has the radio switch, an airplane-mode switch, a scan button and the networks in range; type the password under the network you join. **Saved** networks can connect by themselves or not, and can be forgotten (one confirmation). **Hotspot** is one button: the name is made for you and the password is made by NetworkManager; both show while it runs. **VPN** lists your NetworkManager VPN and WireGuard profiles with connect and disconnect. **Cable** lists each link with its address and speed and has a metered-connection switch. Never: it does not read or show a VPN secret, and a failure is said in a plain sentence, not a raw message.
+
+### Settings > Sound
+What: the volume page. Where: settings, group Connections. How: output volume and mute, the output device and connector (speakers or headphones), the microphone with its level and mute, the input device, and a volume and mute for every program that is making sound, with a link to the full mixer. It is the same code as the bar's sound popup. Never: when the sound server does not answer, the page says so; `neri doctor` names the server (PipeWire, PulseAudio or none).
+
+### Settings > Privacy
+What: the list of everything Neri sends over the network, and the consent screen for scripts. Where: settings, group System. How: each network use (update check, lyrics, covers, weather) has where it goes and a switch; each script of yours shows what it may do. Never: nothing is switched on for a script by this page unless you press it. See «Script sandbox» below.
+
+### Settings > History
+What: the journal of changes as a page. Where: settings, group System. How: it shows when, what, and how reversible each change is. A settings change that can still be undone has an **undo** button; it refuses, and says why, when something newer changed the same value. Never: log out, restart and shut down are listed but never offered for undo.
+
+### `neri history` and `neri undo`
+Neri keeps one private journal (`~/.local/state/neri/journal.jsonl`, readable only by you) of changes you could regret: power actions, settings changes (before and after), what the niri config guard did, screen layout changes and updates. `neri history` lists them with numbers. `neri undo` takes back the newest, `neri undo N` takes back number N. Never: it does not undo a change when a newer change touched the same setting (it names the setting and stops), and it does not offer power actions.
+
+### Shortcuts for applications
+Where: settings > keys > custom > **add an application**. How: the launcher's own search opens; pick an application and it becomes a shortcut «Launch NAME», and the key recorder opens on it. Every row in settings > keys also has a **second key** field beside the first (for example Mod+E and Ctrl+Alt+E for Files); both work. Backspace clears one field, the arrow resets both. A key that another shortcut already has is not taken silently: the first press names who has it, the same keys again replace it, Esc cancels. The shortcut runs `neri-shell msg launch ID [action]`, the same code as a click in the launcher; if the application is gone a card says so.
+
+### Updates: three buttons and the progress bar
+Where: settings > updates. **System** downloads the kernel and system packages and sets them to install at the restart you choose. **Apps** updates the Flatpak apps only. **Everything** does apps first, then the system, then Neri's own release when one is ready. A bar shows how far the whole job is and what it is doing; the buttons are off while it runs. From a terminal: `neri-updates system`, `all`, `apply-apps`. Never: nothing is installed under your open windows; system packages wait for the restart.
+
+### Snooze a notification
+`neri-shell msg notif snooze [minutes]` (default 10) takes the newest card off the screen and out of the history and shows it again as a new card when the time is up. There is a key action «Snooze notification» in settings > keys, unbound until you give it a key. Never: it does not delete the notification.
+
+### Keyboard colour modes
+For ASUS keyboards, settings > devices > power, off by default. Three modes say what the keys follow: **window** (the default) follows the window you are working in, as it looks on screen, with blur and transparency counted; **screen** follows the whole picture on the screen; **program** follows the kind of program (terminal green, browser blue, game red, and so on). A second choice, the look (accurate, natural, vivid, cinematic, subtle), says how the colour is made, and the update rate and the on-battery choice say how often it looks. `neri-shell msg kbd-repaint` sends the colour again by hand; it is also sent after the machine wakes. Never: nothing is stored or sent anywhere; it is off on the lock screen.
+
+### Script sandbox
+What: a script for the bar or a widget can say what it needs, and then it runs with only that. Where: the first lines of the script carry `# neri-needs: net, sys, read:/path, write:~/path`; what is allowed is switched on at settings > Privacy. How: inside bubblewrap the script has no network, no home folder, no session bus and no display unless you allow it. `neri sandbox check NAME` shows what a script asks and what it may do; `neri sandbox run NAME` runs it inside. NAME is a file in `~/.config/neri/scripts`. Never: secrets such as `~/.ssh` can never be granted; permissions belong to the script's text, so a replaced or edited script has none until you allow them again; a sandboxed script cannot name a `click` command. Limit: a script with no `neri-needs:` line keeps running as before, unrestricted, and the Privacy page lists it as such; the sandbox needs the `bubblewrap` package.
+
+### The config safety net
+What: a bad niri config cannot take the desktop away. How: every write of a part of neri's niri config (`~/.config/neri/niri`) is checked with `niri validate` as a whole; if it would break the config, the file is put back and the reason is kept in `~/.local/state/neri/niri-rejected.txt`. After every good write a last good copy is kept. `neri niri guard` brings that copy back when a hand edit broke the config, keeping the broken one beside it; the login screen runs it before niri starts, with a time limit. Limit: it checks with the `niri` program; where that is not found nothing is checked.
+
+### Widgets with a plate only where needed
+settings > widgets > without a plate > «a plate where it is needed» (`widgetAutoBack`, on). The shell looks at the wallpaper under each bare widget; where neither light nor dark text would reach 4.5:1 contrast, that widget gets its plate and padding by itself. Calm wallpapers keep the clean bare look. Never: a widget that already has a plate is left alone.
+
+### Keep what plays opaque
+`keepPlayingOpaque` (on; a key in `shell.json`, no switch on a settings page, see `docs/CONFIG.md`): the fade of windows you are not looking at skips any program that is making sound, such as a video in a browser tab or a game. The shell writes a window rule while the sound plays and removes it when it stops. Never: it does not change windows that are silent.
+
 ## Budgets
 
 The shell's size and idle cost are limits in `tools/budget.txt`; they change only by a recorded decision
