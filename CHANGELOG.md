@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Shortcuts: the app picker lists only applications, and the hand-over is smooth:** "add an application" no longer offers lock, sleep, calendar or other launcher rows (Enter on them used to run them instead of picking); the clipboard tab is hidden while picking; the window that takes over (picker or settings) starts part-way into its reveal so there is no empty moment between them; the new row waits for the page to be on screen and the page scrolls to it.
 - **Island and cards: progress, remind-later on cards:** an island message that carries a value (download, copy) shows a thin progress line along the pill and its percentage; under the pointer the text is shortened so it does not run under the new buttons; every notification card (and the history) gets a clock button next to the cross to remind later (10 minutes).
 - **Island: critical messages first, readable on a thin bar:** when several messages wait, a critical one is shown first (the rest are counted as +N); the island's text now follows the readability guard, so on a very transparent bar plate its ink is lifted the same way as in pop-ups.
 - **Island: remind later and close under the pointer:** hover a message on the island and two small buttons appear at its right end: a clock (remind in 10 minutes, same as `msg notif snooze`) and a cross (dismiss).

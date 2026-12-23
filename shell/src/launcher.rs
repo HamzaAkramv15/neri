@@ -103,6 +103,9 @@ pub struct LState {
     pub actions_of: Option<String>,
     /// рабочие столы niri (id, номер) на момент набора: для «workspace 2»
     pub ws_idx: Vec<(u64, u32)>,
+    /// the list is open to pick an application for a shortcut (Settings > keys > add an application): only applications and
+    /// their desktop actions are listed, so Enter can never lock the screen or open the calendar instead
+    pub pick: bool,
 }
 
 /// откуда взять картинку для миниатюры
@@ -241,6 +244,7 @@ impl LState {
         self.scroll = 0;
         self.clip = clip;
         self.confirm_wipe = None;
+        self.pick = false;
         self.counts = std::fs::read_to_string(config::state_dir().join("launch.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         self.last = std::fs::read_to_string(config::state_dir().join("launch-last.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         self.load_pins();
@@ -329,7 +333,10 @@ impl LState {
     pub fn refresh(&mut self, apps: &[DApp], wins: &[Win]) {
         let q = self.field.text.trim().to_lowercase();
         let mut out: Vec<Item> = vec![];
-        if !self.clip {
+        if self.pick {
+            self.clip = false;
+        }
+        if !self.clip && !self.pick {
             if let Some(items) = self.prefixed(&q) {
                 self.items = items;
                 self.cur = self.cur.min(self.items.len().saturating_sub(1));
@@ -370,7 +377,7 @@ impl LState {
             }
             scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then(apps[a.1].name.cmp(&apps[b.1].name)));
             // «workspace 2»: окна этого рабочего стола, и только они
-            if let Some(n) = ws_query(&q) {
+            if let Some(n) = ws_query(&q).filter(|_| !self.pick) {
                 let ids: Vec<u64> = self.ws_idx.iter().filter(|w| w.1 == n).map(|w| w.0).collect();
                 self.items = wins
                     .iter()
@@ -449,6 +456,9 @@ impl LState {
                     }
                 }
             }
+        }
+        if self.pick {
+            out.retain(|i| matches!(i.kind, Kind::App(_) | Kind::DAct(..)));
         }
         self.items = out;
         self.cur = self.cur.min(self.items.len().saturating_sub(1));
@@ -996,6 +1006,8 @@ impl App {
             Keysym::Up => l.cur = l.cur.saturating_sub(1),
             Keysym::Page_Down => l.cur = (l.cur + 10).min(n.saturating_sub(1)),
             Keysym::Page_Up => l.cur = l.cur.saturating_sub(10),
+            // the picker for a shortcut has no clipboard side
+            Keysym::Tab | Keysym::ISO_Left_Tab if l.pick => {}
             Keysym::Tab | Keysym::ISO_Left_Tab => {
                 let c = !l.clip;
                 l.set_mode(c, &self.st.apps, &self.st.niri.wins);
@@ -1087,8 +1099,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         bx -= 6;
     };
     btn(ui, "", "close", Tone::Danger, false, Act::CloseModal);
-    btn(ui, "БУФЕР", "", Tone::Plain, l.clip, Act::LTab(true));
-    btn(ui, "ПРОГРАММЫ", "", Tone::Plain, !l.clip, Act::LTab(false));
+    if !l.pick {
+        btn(ui, "БУФЕР", "", Tone::Plain, l.clip, Act::LTab(true));
+        btn(ui, "ПРОГРАММЫ", "", Tone::Plain, !l.clip, Act::LTab(false));
+    }
     if l.clip {
         let wiping = l.confirm_wipe.map(|t| t.elapsed().as_secs() < 3).unwrap_or(false);
         btn(ui, if wiping { "точно? ещё раз" } else { "очистить" }, "trash", Tone::Danger, false, Act::LWipe);
@@ -1216,7 +1230,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
 
     // строка подсказок внизу
-    let hint = if l.actions_of.is_some() {
+    let hint = if l.actions_of.is_some() || l.pick {
         "Enter — выполнить · Esc — назад"
     } else if l.clip { "Enter — скопировать · Ctrl+P — закрепить · Del — удалить · Tab — программы" } else { "Enter — запуск · Alt+Enter — действия · = > / ? : — режимы · Tab — буфер" };
     ui.text_in(PX, R::new(fx, fr.h - 30, fr.w - 28, 20), hint, t.text_faint);
@@ -1427,6 +1441,31 @@ mod file_search_tests {
         walk_files(std::slice::from_ref(&d), "report", 3, 1000, &gen, 2, &mut none);
         assert!(none.is_empty());
         crate::config::rm_dir(d);
+    }
+
+    #[test]
+    fn the_picker_for_a_shortcut_lists_only_applications() {
+        let app = |id: &str, name: &str| DApp { id: id.into(), name: name.into(), ..Default::default() };
+        let apps = vec![app("calc.desktop", "Calculator"), app("cal.desktop", "Calendar")];
+        let mut l = LState { pick: true, ..Default::default() };
+        // "lock", "sleep", a sum and a setting all match "cal" or "lock" in the normal list; the picker shows applications only
+        for q in ["", "cal", "lock", "сон", "заблок", "2+2", "= 3", "> ls", "workspace 2", "?", "settings"] {
+            l.field.set(q);
+            l.refresh(&apps, &[]);
+            assert!(l.items.iter().all(|i| matches!(i.kind, Kind::App(_) | Kind::DAct(..))), "query {q:?} listed something that is not an application");
+        }
+        l.field.set("calc");
+        l.refresh(&apps, &[]);
+        assert_eq!(l.items.first().map(|i| i.name.as_str()), Some("Calculator"));
+        // the clipboard side is not reachable while picking
+        l.clip = true;
+        l.refresh(&apps, &[]);
+        assert!(!l.clip);
+        // and the normal launcher still lists the rest
+        let mut n = LState::default();
+        n.field.set("сон");
+        n.refresh(&apps, &[]);
+        assert!(n.items.iter().any(|i| matches!(i.kind, Kind::Sys("sleep"))));
     }
 }
 
