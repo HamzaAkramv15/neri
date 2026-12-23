@@ -248,6 +248,7 @@
   "updateChannel": "release",
   "updateVerify": "auto",
   "updateCheck": true,
+  "keepPlayingOpaque": true,
   "updateEvery": 6,
   "updateRepo": "",
   "binds": {},

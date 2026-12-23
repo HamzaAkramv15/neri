@@ -62,6 +62,7 @@ mod cfgsnap;
 mod nettab;
 mod privtab;
 mod histtab;
+mod keepopaque;
 mod soundtab;
 mod sandbox;
 mod txlog;

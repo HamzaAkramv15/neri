@@ -576,6 +576,13 @@ pub fn migrate_old_config(niri: &Path) {
     }
 }
 
+/// only the generated rules part (the windows that are making sound changed: no need to write the keys and the look again)
+pub fn write_rules() {
+    let set = Settings::load();
+    let lvl = crate::niri::config_level(crate::niri::fork_level());
+    put(&niri_dir().join("rules.kdl"), &set.fx_kdl(lvl, false));
+}
+
 /// всё, что шелл пишет сам при старте, — для установщика и терминала (`neri niri write`)
 pub fn write_all() {
     crate::dirs::migrate();

@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **A video or game that is playing no longer fades when you look elsewhere (K-16):** the unfocused-window fade now skips any program that is making sound, such as a video in a browser tab. The shell writes a generated window rule while the sound plays and takes it out when it stops. Switch: `keepPlayingOpaque` (on).
 - **`neri doctor` names the sound server:** a new row says whether PipeWire (the supported one), PulseAudio (works, older) or nothing answers, so an empty Sound page has an explanation.
 - **The Viewer opens TIFF pictures** (pure Rust decoder, no new system library).
 - **Settings groups follow what you are looking for:** the old "devices" group is split into **Connections** (network, sound, bluetooth, phone and now notifications) and **Hardware** (screens, night light, power and sleep, pointer, keys). Nothing was removed; search finds every page as before.

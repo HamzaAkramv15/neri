@@ -52,6 +52,7 @@ impl App {
             Msg::Audio(a) => {
                 let touched = self.st.audio.ready && (a.volume != self.st.audio.volume || a.muted != self.st.audio.muted);
                 self.st.audio = a;
+                self.keep_playing_opaque();
                 if touched && self.st.started.elapsed() > Duration::from_millis(2500) {
                     self.show_osd("volume");
                 }

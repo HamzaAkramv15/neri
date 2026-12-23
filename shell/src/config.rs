@@ -736,6 +736,8 @@ pub struct Settings {
     // обновления (update.rs)
     /// проверять сама раз в updateEvery часов (0 — только по кнопке)
     pub update_check: bool,
+    /// K-16: a program that is making sound keeps full opacity while it is not focused (no fade over a video or a game)
+    pub keep_playing_opaque: bool,
     pub update_every: u32,
     /// "release" — выпуски (теги vX.Y.Z), "main" — каждый коммит ветки
     pub update_channel: String,
@@ -1233,6 +1235,7 @@ impl Default for Settings {
             audio_names: Default::default(),
             portal_files: true,
             update_check: true,
+            keep_playing_opaque: true,
             update_every: 6,
             update_channel: "release".into(),
             update_verify: "auto".into(),
@@ -1907,6 +1910,7 @@ impl Settings {
         self.corners_kdl(&mut l);
         crate::games::kdl(self, lvl > 0, &mut l);
         crate::skwd::kdl(self, &mut l);
+        crate::keepopaque::kdl(self.keep_playing_opaque, &mut l);
         crate::curtain::kdl(lvl, curtain, self.notif_cast, &mut l);
         self.cast_hide_kdl(&mut l);
         if self.lite {

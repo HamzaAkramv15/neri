@@ -411,6 +411,7 @@ installer writes them to `~/.local/state/neri/packages-needed`; `neri update nee
 
 | Key | Default | Meaning |
 |---|---|---|
+| `keepPlayingOpaque` | `true` | a program that is making sound keeps full opacity while it is not focused (no fade over a browser video or a game); the shell writes a generated window rule while it plays |
 | `updateCheck`, `updateEvery` | `true`, `6` | check by itself at login and every N hours (only a check and a card: installing is your click) |
 | `updateChannel` | `"release"` | `release` (tags) or `main` (every commit) |
 | `updateVerify` | `"auto"` | `auto`: once the installed version has keys in `keys/allowed_signers`, only tags signed by them install; `require`: never unsigned; `off`: no check |
