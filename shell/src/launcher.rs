@@ -1251,21 +1251,12 @@ pub(crate) fn all_words(text: &str, q: &str) -> bool {
 
 /// what a clipboard text is, in one word, and how long when it is long (the Russian text is the translation key)
 pub(crate) fn clip_tag(text: &str) -> String {
-    let t = text.trim();
-    let n = t.chars().count();
-    let kind = if t.starts_with("http://") || t.starts_with("https://") || t.starts_with("www.") {
-        Some("ссылка")
-    } else if (t.starts_with('/') || t.starts_with("~/")) && !t.contains(' ') && n > 2 {
-        Some("путь")
-    } else if t.contains('@') && !t.contains(' ') && t.split('@').nth(1).is_some_and(|d| d.contains('.')) {
-        Some("почта")
-    } else {
-        None
-    };
-    match (kind, n > 90) {
-        (Some(k), _) => crate::i18n::tr(k).to_string(),
-        (None, true) => crate::tf!("{} знаков", "{} chars", "{} caracteres", n),
-        (None, false) => String::new(),
+    use crate::clipkind::{classify, ClipKind};
+    let n = text.trim().chars().count();
+    match (classify(text), n > 90) {
+        (ClipKind::Text, true) => crate::tf!("{} знаков", "{} chars", "{} caracteres", n),
+        (ClipKind::Text, false) => String::new(),
+        (k, _) => k.label(),
     }
 }
 
