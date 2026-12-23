@@ -55,20 +55,25 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
             tab("dock", "док", "tile", "док закреплённые dock pinned dock fixados", tab_dock), // i18n-ok
             tab("widgets", "виджеты", "grid", "виджеты график часы заметка widgets graph clock note widgets gráfico relógio nota", tab_widgets), // i18n-ok
             tab("windows", "окна", "float", "окна отступы плавающие стол заголовки углы скругление рамка gaps floating stacking windows titlebars corners rounded radius border janelas espaço flutuantes títulos cantos arredondados borda mosaico", tab_windows), // i18n-ok
+        ],
+    ),
+    (
+        "связь",
+        &[
+            tab("network", "сеть", "net", "сеть интернет wi-fi wifi вайфай беспроводная подключение пароль точка доступа vpn кабель ethernet network internet wireless connect password hotspot cable rede internet sem fio conectar senha", crate::nettab::tab), // i18n-ok
+            tab("sound", "звук", "speaker", "звук громкость динамики колонки наушники микрофон выход вход устройство разъём программы mute тишина sound volume speakers headphones microphone output input device port apps som volume alto-falantes fones microfone saída entrada dispositivo", crate::soundtab::tab), // i18n-ok
+            tab("bt", "bluetooth", "bt", "bluetooth блютуз наушники колонки мышь клавиатура сопряжение подключить забыть заряд bluetooth headphones speaker mouse keyboard pair connect forget battery fones caixa de som mouse teclado parear conectar esquecer bateria", crate::bttab::tab), // i18n-ok
+            tab("phone", "телефон", "bt", "телефон смартфон kdeconnect kde connect уведомления буфер файлы найти позвонить phone smartphone notifications clipboard files find ring celular telefone", crate::phone::tab), // i18n-ok
             tab("notif", "уведомления", "bell", "уведомления не беспокоить рыбка характер fish character personality peixe место история osd громкость яркость notifications do not disturb position history osd volume brightness notificações notificação perturbe posição histórico volume brilho", tab_notif), // i18n-ok
         ],
     ),
     (
-        "устройства",
+        "оборудование",
         &[
             tab("screens", "экраны", "screen", "экраны монитор разрешение частота масштаб vrr hz герц поворот display monitor resolution refresh scale rotation telas tela monitor resolução frequência escala rotação", crate::displays::tab), // i18n-ok
             tab("comfort", "ночной свет", "moon", "комфорт ночной свет тёплый цвета вечером по солнцу comfort night light warm blue light conforto luz noturna", tab_comfort), // i18n-ok
             tab("power", "питание и сон", "power", "питание батарея кофе не засыпать бодрствование caffeine coffee keep awake café não dormir профиль производительность экономия предел заряда блокировка простой сон крышка подсветка клавиатуры экран гаснет power battery profile performance saver charge limit lock idle sleep lid keyboard backlight screen off energia bateria perfil", crate::settabs::tab_power), // i18n-ok
             tab("mouse", "указатель", "gauge", "мышь тачпад трекпад указатель курсор скорость чувствительность ускорение касание прокрутка natural scroll mouse touchpad trackpad pointer cursor speed sensitivity acceleration tap click scrolling mouse touchpad ponteiro velocidade", crate::mousetab::tab), // i18n-ok
-            tab("network", "сеть", "net", "сеть интернет wi-fi wifi вайфай беспроводная подключение пароль точка доступа vpn кабель ethernet network internet wireless connect password hotspot cable rede internet sem fio conectar senha", crate::nettab::tab), // i18n-ok
-            tab("sound", "звук", "speaker", "звук громкость динамики колонки наушники микрофон выход вход устройство разъём программы mute тишина sound volume speakers headphones microphone output input device port apps som volume alto-falantes fones microfone saída entrada dispositivo", crate::soundtab::tab), // i18n-ok
-            tab("bt", "bluetooth", "bt", "bluetooth блютуз наушники колонки мышь клавиатура сопряжение подключить забыть заряд bluetooth headphones speaker mouse keyboard pair connect forget battery fones caixa de som mouse teclado parear conectar esquecer bateria", crate::bttab::tab), // i18n-ok
-            tab("phone", "телефон", "bt", "телефон смартфон kdeconnect kde connect уведомления буфер файлы найти позвонить phone smartphone notifications clipboard files find ring celular telefone", crate::phone::tab), // i18n-ok
             Tab { own_scroll: true, ..tab("keys", "клавиши", "keys", "клавиши сочетания хоткеи раскладка keys shortcuts hotkeys layout keyboard teclas atalhos teclado layout disposição", crate::keys::tab) }, // i18n-ok
         ],
     ),

@@ -1643,6 +1643,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("a red dot in the bar while recording; click to stop", "ponto vermelho na barra durante a gravação; clique para parar"),
     ("battery and power profiles, lock, sleep, keyboard backlight", "bateria e perfis de energia, bloqueio, suspensão, luz do teclado"),
     ("devices", "dispositivos"),
+    ("connections", "conexões"),
     ("a split bar always floats", "a barra dividida sempre flutua"),
     ("only for a top or bottom bar", "só para a barra no topo ou embaixo"),
     ("install held ones when it is safe", "instalar as retidas quando for seguro"),

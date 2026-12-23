@@ -1530,6 +1530,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("красная точка в баре, пока идёт запись; щелчок останавливает", "a red dot in the bar while recording; click to stop"),
     ("батарея и профили питания, блокировка, сон, подсветка клавиатуры", "battery and power profiles, lock, sleep, keyboard backlight"),
     ("устройства", "devices"),
+    ("связь", "connections"),
+    ("оборудование", "hardware"),
     ("раздельный бар плавает всегда", "a split bar always floats"),
     ("только у бара сверху или снизу", "only for a top or bottom bar"),
     ("ставить удержанное, когда безопасно", "install held ones when it is safe"),
