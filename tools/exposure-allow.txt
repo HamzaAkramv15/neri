@@ -125,3 +125,5 @@ search/files.rs BUDGET allow time limit of the file walk
 search/files.rs MAX_ENTRIES allow limit on file walk size
 search/files.rs MAX_DEPTH allow limit on file walk depth
 render.rs HANDOFF_SKIP allow animation: how much of its reveal a window that takes over from another has already done (no dip between two windows)
+search/mod.rs PER_GROUP allow default of a setting (searchPerGroup), the number is exposed as the setting
+launcher.rs LABEL_W allow width of the group-name column: fits the longest name in every language (checked by shot --fit)

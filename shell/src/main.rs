@@ -33,6 +33,7 @@ mod privacy;
 mod caffeine;
 mod catalog;
 mod startup;
+mod searchtab;
 mod locate;
 mod scriptlib;
 mod bundle;
@@ -143,8 +144,7 @@ mod launcher_entry;
 mod cheat;
 mod popups;
 mod searchfold;
-// поиск v2 (провайдеры, ранг, память выбора): пока проверяется тестами, в лаунчер подключается после pick-app-ux
-#[cfg(test)]
+// поиск v2 (провайдеры, ранг, память выбора, группы): лаунчер строит ответ через него
 mod search;
 mod updpage;
 mod setindex;

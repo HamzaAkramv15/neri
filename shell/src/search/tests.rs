@@ -13,6 +13,10 @@ fn engine() -> Engine {
     Engine::new(vec![Box::new(calc::Calc), Box::new(apps), Box::new(wins), Box::new(actions::Actions::standard())])
 }
 
+fn apps_many() -> Apps {
+    Apps { apps: (0..30).map(|i| AppRec { id: format!("a{i}"), name: format!("Tool {i}"), ..Default::default() }).collect() }
+}
+
 fn groups(r: &Results) -> Vec<Group> {
     r.groups.iter().map(|g| g.0).collect()
 }
@@ -52,9 +56,10 @@ fn the_calculator_answer_is_above_everything() {
 
 #[test]
 fn a_group_never_shows_more_than_its_limit() {
-    let apps = Apps { apps: (0..30).map(|i| AppRec { id: format!("a{i}"), name: format!("Tool {i}"), ..Default::default() }).collect() };
-    let r = Engine::new(vec![Box::new(apps)]).search("tool", &Usage::default(), 0);
-    assert_eq!(r.total(), Group::Apps.limit());
+    let r = Engine::new(vec![Box::new(apps_many())]).search("tool", &Usage::default(), 0);
+    assert_eq!(r.total(), PER_GROUP);
+    let r = Engine::new(vec![Box::new(apps_many())]).limits(2, 20).search("tool", &Usage::default(), 0);
+    assert_eq!(r.total(), 2);
 }
 
 #[test]
@@ -110,6 +115,8 @@ fn the_total_is_capped_and_the_best_group_survives() {
     let e = Engine::new(vec![many(Group::Apps, 9), many(Group::Windows, 9), many(Group::Actions, 9), many(Group::Settings, 9), many(Group::Files, 9), many(Group::Clipboard, 9)]);
     let r = e.search("x", &Usage::default(), 0);
     assert!(r.total() <= MAX_TOTAL);
+    let r = e.limits(9, 8).search("x", &Usage::default(), 0);
+    assert!(r.total() <= 8);
     assert!(r.groups.iter().all(|g| !g.1.is_empty()));
 }
 
@@ -130,7 +137,7 @@ fn a_hit_with_no_score_is_dropped() {
 #[test]
 fn every_group_has_a_title_and_a_limit() {
     for g in [Group::Calc, Group::Recent, Group::Apps, Group::Windows, Group::Actions, Group::Settings, Group::Files, Group::Clipboard] {
-        assert!(!g.title().is_empty() && g.limit() >= 1);
+        assert!(!g.title().is_empty() && g.limit(3) >= 1);
     }
 }
 

@@ -759,6 +759,18 @@ pub struct Settings {
     pub update_repo: String,
     /// папки, где лаунчер ищет файлы по имени (поиск v2); пусто — поиск файлов выключен. Только внутри домашней папки
     pub search_folders: Vec<String>,
+    /// поиск файлов ещё и в Документах, Загрузках и на Рабочем столе (сверх searchFolders)
+    pub search_files: bool,
+    /// название группы слева от строк результатов
+    pub search_labels: bool,
+    /// частые и недавние выборы поднимают строку выше
+    pub search_learn: bool,
+    /// сколько строк показывает каждая группа результатов
+    pub search_per_group: i32,
+    /// сколько строк всего
+    pub search_total: i32,
+    /// размер значка программы в строке, px
+    pub search_icon: i32,
 }
 
 /// группа модуля — только для переноса старых настроек (migrate_seps)
@@ -1256,6 +1268,12 @@ impl Default for Settings {
             update_verify: "auto".into(),
             update_repo: String::new(),
             search_folders: vec![],
+            search_files: false,
+            search_labels: true,
+            search_learn: true,
+            search_per_group: 5,
+            search_total: 20,
+            search_icon: 16,
         }
     }
 }
@@ -1293,6 +1311,9 @@ impl Settings {
         // папки поиска файлов: не больше восьми, без пустых и управляющих символов; что допустимо по смыслу, решает search::files
         self.search_folders.retain(|f| !f.trim().is_empty() && f.len() <= 300 && !f.chars().any(char::is_control));
         self.search_folders.truncate(8);
+        self.search_per_group = self.search_per_group.clamp(1, 10);
+        self.search_total = self.search_total.clamp(4, 30);
+        self.search_icon = self.search_icon.clamp(12, 32);
         // до переименования эти значения назывались yami
         for v in [&mut self.preset, &mut self.cursor] {
             if v == "yami" {

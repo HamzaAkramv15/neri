@@ -7,14 +7,17 @@
 pub mod actions;
 pub mod apps;
 pub mod calc;
+#[cfg(test)]
 pub mod clip;
 pub mod files;
+#[cfg(test)]
 pub mod nav;
 pub mod rank;
 pub mod settings;
 pub mod usage;
 pub mod windows;
 
+#[cfg(test)]
 pub use nav::{Nav, Row};
 pub use usage::Usage;
 
@@ -28,6 +31,8 @@ pub enum Group {
     Actions,
     Settings,
     Files,
+    /// появится вместе с clipboard v2 (search/clip.rs)
+    #[cfg(test)]
     Clipboard,
 }
 
@@ -37,22 +42,34 @@ impl Group {
             Group::Calc => crate::tf!("калькулятор", "calculator", "calculadora"),
             Group::Recent => crate::tf!("недавнее", "recent", "recentes"),
             Group::Apps => crate::tf!("программы", "apps", "aplicativos"),
-            Group::Windows => crate::tf!("открытые окна", "open windows", "janelas abertas"),
+            Group::Windows => crate::tf!("окна", "windows", "janelas"),
             Group::Actions => crate::tf!("действия", "actions", "ações"),
             Group::Settings => crate::tf!("настройки", "settings", "configurações"),
             Group::Files => crate::tf!("файлы", "files", "arquivos"),
+            #[cfg(test)]
             Group::Clipboard => crate::tf!("буфер обмена", "clipboard", "área de transferência"),
         }
     }
 
-    /// сколько строк группы показываем сразу
-    pub fn limit(self) -> usize {
+    /// небольшой перевес группы в очках: при равном совпадении программа выше окна, окно выше настройки.
+    /// Меньше расстояния между ступенями ранга: сильное совпадение в «слабой» группе не теряется
+    pub fn bias(self) -> i32 {
+        match self {
+            Group::Calc => 0,
+            Group::Recent | Group::Apps => 40,
+            Group::Windows => 25,
+            Group::Actions => 15,
+            Group::Settings | Group::Files => 0,
+            #[cfg(test)]
+            Group::Clipboard => 0,
+        }
+    }
+
+    /// сколько строк группы показываем сразу при `per_group` из настроек (ответ калькулятора — один)
+    pub fn limit(self, per_group: usize) -> usize {
         match self {
             Group::Calc => 1,
-            Group::Recent => 6,
-            Group::Apps => 6,
-            Group::Windows | Group::Files | Group::Clipboard => 4,
-            Group::Actions | Group::Settings => 4,
+            _ => per_group,
         }
     }
 }
@@ -77,6 +94,7 @@ pub enum Act {
     /// скопировать текст (ответ калькулятора)
     Copy(String),
     /// вставить запись буфера (ключ строки cliphist)
+    #[cfg(test)]
     Clip(String),
 }
 
@@ -134,10 +152,12 @@ pub struct Results {
 }
 
 impl Results {
+    #[cfg(test)]
     pub fn total(&self) -> usize {
         self.groups.iter().map(|g| g.1.len()).sum()
     }
 
+    #[cfg(test)]
     pub fn flat(&self) -> Vec<&Hit> {
         self.groups.iter().flat_map(|g| g.1.iter()).collect()
     }
@@ -145,14 +165,25 @@ impl Results {
 
 /// всего строк на экране, как бы много ни нашлось
 pub const MAX_TOTAL: usize = 20;
+/// строк в группе по умолчанию
+pub const PER_GROUP: usize = 5;
 
 pub struct Engine {
     providers: Vec<Box<dyn SearchProvider>>,
+    per_group: usize,
+    total: usize,
 }
 
 impl Engine {
     pub fn new(providers: Vec<Box<dyn SearchProvider>>) -> Engine {
-        Engine { providers }
+        Engine { providers, per_group: PER_GROUP, total: MAX_TOTAL }
+    }
+
+    /// пределы из настроек: строк в группе и всего
+    pub fn limits(mut self, per_group: usize, total: usize) -> Engine {
+        self.per_group = per_group.max(1);
+        self.total = total.max(1);
+        self
     }
 
     /// ответ на набранное; пустое поле — подсказки «недавнее»
@@ -164,10 +195,11 @@ impl Engine {
         let mut by_group: Vec<(Group, Vec<(i32, Hit)>)> = Vec::new();
         for p in &self.providers {
             for mut h in p.query(&q) {
+                h.group = p.group();
                 if h.score <= 0 {
                     continue;
                 }
-                let total = h.score + if h.private { 0 } else { usage.boost(&h.id, now) };
+                let total = h.score + h.group.bias() + if h.private { 0 } else { usage.boost(&h.id, now) };
                 h.score = total;
                 match by_group.iter_mut().find(|g| g.0 == h.group) {
                     Some(g) => g.1.push((total, h)),
@@ -179,13 +211,13 @@ impl Engine {
             .into_iter()
             .map(|(g, mut v)| {
                 v.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.title.cmp(&b.1.title)));
-                (g, v.into_iter().take(g.limit()).map(|x| x.1).collect::<Vec<_>>())
+                (g, v.into_iter().take(g.limit(self.per_group)).map(|x| x.1).collect::<Vec<_>>())
             })
             .filter(|g| !g.1.is_empty())
             .collect();
         // лучшая группа первой; калькулятор не ждёт: его ответ — 2000 очков
         groups.sort_by(|a, b| b.1[0].score.cmp(&a.1[0].score).then(a.0.cmp(&b.0)));
-        cap_total(&mut groups);
+        cap_total(&mut groups, self.total);
         Results { groups }
     }
 
@@ -194,10 +226,11 @@ impl Engine {
         for h in &mut hits {
             h.group = Group::Recent;
         }
-        hits.truncate(Group::Recent.limit());
+        hits.truncate(Group::Recent.limit(self.per_group));
         Results { groups: if hits.is_empty() { vec![] } else { vec![(Group::Recent, hits)] } }
     }
 
+    #[cfg(test)]
     /// после выбора: запомнить (частные строки не запоминаем)
     pub fn picked(&self, hit: &Hit, usage: &mut Usage, now: u64) {
         if !hit.private {
@@ -207,8 +240,8 @@ impl Engine {
 }
 
 /// не больше MAX_TOTAL строк: с конца списка групп снимаем по строке, но первая группа не пустеет
-fn cap_total(groups: &mut Vec<(Group, Vec<Hit>)>) {
-    while groups.iter().map(|g| g.1.len()).sum::<usize>() > MAX_TOTAL {
+fn cap_total(groups: &mut Vec<(Group, Vec<Hit>)>, total: usize) {
+    while groups.iter().map(|g| g.1.len()).sum::<usize>() > total {
         let Some(g) = groups.iter_mut().rev().find(|g| g.1.len() > 1) else { break };
         g.1.pop();
     }

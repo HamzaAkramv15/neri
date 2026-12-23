@@ -58,7 +58,7 @@ impl SearchProvider for Settings {
                 let s0 = rank::best(&[(main, 100), (&r.kw, 60), (if page { "" } else { &r.tab_name }, 40)], q.raw);
                 let s = s0 + if page { 5 } else { 0 };
                 (s0 > 0).then(|| {
-                    let id = format!("set:{}:{}", r.tab, r.label);
+                    let id = format!("set:{}", r.tab);
                     let (title, sub) = if page {
                         (crate::tf!("настройки → {}", "settings → {}", "configurações → {}", r.tab_name), String::new())
                     } else {

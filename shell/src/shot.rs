@@ -99,7 +99,7 @@ const TARGETS: &[&str] = &[
     "settings:widgets-gallery",
     "settings:widgets-gallery-end",
     "settings:startup",
-    "settings:search",
+    "settings:launcher",
     "settings:search-long",
     "settings:comfort",
     "settings:power",
@@ -133,6 +133,7 @@ const TARGETS: &[&str] = &[
     "launcher:emoji",
     "launcher:setting",
     "launcher:find",
+    "launcher:groups",
     "launcher:win",
     "launcher:cmd",
     "launcher:all",
@@ -316,6 +317,7 @@ const TARGETS: &[&str] = &[
     "settings:shots-scroll",
     "settings:windows",
     "settings:dock",
+    "settings:launcher",
     "settings:screens",
     "settings:bar-drag",
     "settings:keys",
@@ -1249,6 +1251,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 "setting" => "?caffeine",
                 "all" => "firefox",
                 "search" => "cargo rel",
+                "groups" => "fi",
                 _ => "",
             };
             if !q.is_empty() {

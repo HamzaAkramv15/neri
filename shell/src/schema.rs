@@ -68,6 +68,12 @@ pub const ROWS: &[Row] = &[
     Row { field: "saver_calm", key: "saverCalm", tab: "power", label: "тише в режиме экономии", hint: "animations stand still while the power profile is power-saver", words: "battery power saver animations calm", kind: Kind::Bool, level: Area },
     Row { field: "bar_pills", key: "barPills", tab: "bar", label: "таблетки", hint: "each group between separators is its own capsule", words: "bar pills capsules split groups islands separate", kind: Kind::Bool, level: Area },
     Row { field: "dock_margin", key: "dockMargin", tab: "dock", label: "отступ от края экрана", hint: "the gap between the dock and the screen edge, in pixels", words: "dock margin gap edge distance", kind: Kind::Int { min: 0, max: 24, step: 2, unit: "px" }, level: Area },
+    Row { field: "search_labels", key: "searchLabels", tab: "launcher", label: "названия групп слева", hint: "group names in a left column", words: "search launcher groups labels column krunner", kind: Kind::Bool, level: Area },
+    Row { field: "search_learn", key: "searchLearn", tab: "launcher", label: "помнить, что выбираю", hint: "what you pick often rises", words: "search launcher learn frequency recent history ranking", kind: Kind::Bool, level: Area },
+    Row { field: "search_files", key: "searchFiles", tab: "launcher", label: "искать файлы", hint: "Documents, Downloads, Desktop", words: "search launcher files folders documents downloads desktop", kind: Kind::Bool, level: Area },
+    Row { field: "search_per_group", key: "searchPerGroup", tab: "launcher", label: "строк в группе", hint: "how many results each group shows", words: "search launcher results per group number", kind: Kind::Int { min: 1, max: 10, step: 1, unit: "" }, level: Area },
+    Row { field: "search_total", key: "searchTotal", tab: "launcher", label: "строк всего", hint: "the most results on the screen", words: "search launcher results total number", kind: Kind::Int { min: 4, max: 30, step: 2, unit: "" }, level: Area },
+    Row { field: "search_icon", key: "searchIcon", tab: "launcher", label: "размер значка в поиске", hint: "the size of program icons in the results, in pixels", words: "search launcher icon size", kind: Kind::Int { min: 12, max: 32, step: 2, unit: "px" }, level: Area },
 ];
 
 pub fn row(field: &str) -> Option<&'static Row> {

@@ -4,9 +4,11 @@
 
 use super::rank::MAX_BOOST;
 use std::collections::HashMap;
+#[cfg(test)]
 use std::path::Path;
 
 /// столько ключей помним; лишние — самые давние уходят первыми
+#[cfg(test)]
 const KEEP: usize = 400;
 /// длина ключа: больше — не запоминаем (длинный путь, мусор)
 const MAX_KEY: usize = 300;
@@ -29,12 +31,35 @@ pub fn frecency(count: u32, last: u64, now: u64) -> f32 {
 }
 
 impl Usage {
+    /// из чужой памяти выбора (launch.json лаунчера): (ключ, число выборов, секунда последнего)
+    pub fn from_counts(items: impl Iterator<Item = (String, u32, u64)>) -> Usage {
+        let mut u = Usage::default();
+        for (k, n, last) in items {
+            if !k.is_empty() && k.len() <= MAX_KEY && !k.contains(['\t', '\n', '\r']) {
+                u.map.insert(k, (n, last));
+            }
+        }
+        u
+    }
+
     /// надбавка к рангу: 0 если не выбирали; растёт как корень, потолок MAX_BOOST
     pub fn boost(&self, key: &str, now: u64) -> i32 {
         let Some(&(n, last)) = self.map.get(key) else { return 0 };
         ((frecency(n, last, now) / 40.0).sqrt() * MAX_BOOST as f32).round() as i32
     }
 
+    /// самые «живые» ключи с этим началом: по частоте и давности, не больше n
+    pub fn top(&self, prefix: &str, n: usize, now: u64) -> Vec<String> {
+        let mut v: Vec<(&String, f32, u64)> =
+            self.map.iter().filter(|(k, _)| k.starts_with(prefix)).map(|(k, &(c, l))| (k, frecency(c, l, now), l)).collect();
+        v.sort_by(|a, b| b.1.total_cmp(&a.1).then(b.2.cmp(&a.2)).then(a.0.cmp(b.0)));
+        v.into_iter().take(n).map(|x| x.0.clone()).collect()
+    }
+}
+
+/// запись, обход и файл: пока лаунчер хранит выбор сам (launch.json), здесь только проверяется
+#[cfg(test)]
+impl Usage {
     /// запомнить выбор
     pub fn record(&mut self, key: &str, now: u64) {
         if key.is_empty() || key.len() > MAX_KEY || key.contains(['\t', '\n', '\r']) {
@@ -60,14 +85,6 @@ impl Usage {
     /// забыть всё про ключи с этим началом («file:» — стереть память о файлах)
     pub fn forget_prefix(&mut self, prefix: &str) {
         self.map.retain(|k, _| !k.starts_with(prefix));
-    }
-
-    /// самые «живые» ключи с этим началом: по частоте и давности, не больше n
-    pub fn top(&self, prefix: &str, n: usize, now: u64) -> Vec<String> {
-        let mut v: Vec<(&String, f32, u64)> =
-            self.map.iter().filter(|(k, _)| k.starts_with(prefix)).map(|(k, &(c, l))| (k, frecency(c, l, now), l)).collect();
-        v.sort_by(|a, b| b.1.total_cmp(&a.1).then(b.2.cmp(&a.2)).then(a.0.cmp(b.0)));
-        v.into_iter().take(n).map(|x| x.0.clone()).collect()
     }
 
     pub fn len(&self) -> usize {

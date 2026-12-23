@@ -23,6 +23,8 @@ use std::time::Instant;
 
 pub const SIZE: (i32, i32) = (648, 478);
 const ROW: i32 = 30;
+/// ширина колонки с названием группы слева от значков (поиск v2)
+const LABEL_W: i32 = 128;
 pub const ROWS: usize = 11;
 /// миниатюра картинки из буфера в строке списка
 const TW: i32 = 48;
@@ -53,6 +55,8 @@ pub enum Kind {
     DAct(usize, usize),
     /// «почему?» (why.rs): куда вести — «popup X» или вкладка настроек
     Why(&'static str),
+    /// команда шелла как в `neri-shell msg …` (ночной свет, скриншот): строка поиска v2 из группы «действия»
+    Msg(&'static str),
 }
 
 #[derive(Clone, Debug)]
@@ -71,6 +75,28 @@ pub struct Pin {
     pub image: bool,
     pub name: String,
     pub ts: i64,
+}
+
+/// настройки поиска v2, которые нужны, когда State недоступен (refresh)
+#[derive(Clone, Copy)]
+pub struct SearchOpts {
+    pub per_group: usize,
+    pub total: usize,
+    pub learn: bool,
+    pub labels: bool,
+    pub icon: i32,
+}
+
+impl Default for SearchOpts {
+    fn default() -> Self {
+        SearchOpts { per_group: crate::search::PER_GROUP, total: crate::search::MAX_TOTAL, learn: true, labels: true, icon: 16 }
+    }
+}
+
+impl SearchOpts {
+    pub fn of(s: &config::Settings) -> SearchOpts {
+        SearchOpts { per_group: s.search_per_group.max(1) as usize, total: s.search_total.max(1) as usize, learn: s.search_learn, labels: s.search_labels, icon: s.search_icon }
+    }
 }
 
 #[derive(Default)]
@@ -105,6 +131,12 @@ pub struct LState {
     pub pick: bool,
     /// рабочие столы niri (id, номер) на момент набора: для «workspace 2»
     pub ws_idx: Vec<(u64, u32)>,
+    /// поиск v2: перед какой строкой стоит название группы (номер строки, название); пусто — обычный плоский список
+    pub heads: Vec<(usize, String)>,
+    /// настройки поиска (searchPerGroup, searchTotal, searchLearn, searchLabels, searchIcon), копия на момент набора
+    pub opts: SearchOpts,
+    /// поиск файлов по папкам из настроек (searchFolders); None — выключен. Папки и обход — search/files.rs
+    pub files2: Option<(Vec<String>, Arc<crate::search::files::Files>)>,
 }
 
 /// откуда взять картинку для миниатюры
@@ -341,6 +373,7 @@ impl LState {
     pub fn refresh(&mut self, apps: &[DApp], wins: &[Win]) {
         let q = self.field.text.trim().to_lowercase();
         let mut out: Vec<Item> = vec![];
+        self.heads.clear();
         if self.pick {
             self.clip = false;
         }
@@ -406,6 +439,16 @@ impl LState {
             }
             if HELP_WORDS.contains(&q.as_str()) {
                 out.push(Item { kind: Kind::Sys("keys"), name: "все сочетания клавиш".into(), sub: "система".into(), icon: "keys".into() });
+            }
+            // поиск v2: группы, как в KRunner; пока набрано хоть что-то и это не выбор программы для сочетания
+            if !q.is_empty() && !self.pick {
+                let (items, heads) = self.grouped(&q, apps, wins);
+                let base = out.len();
+                self.heads = heads.into_iter().map(|(i, t)| (i + base, t)).collect();
+                out.extend(items);
+                self.items = out;
+                self.cur = self.cur.min(self.items.len().saturating_sub(1));
+                return;
             }
             if !q.is_empty() {
                 if crate::calc::looks_like(&q) || crate::units::convert(&q).is_some() {
@@ -474,6 +517,100 @@ impl LState {
 }
 
 impl LState {
+    /// поиск v2 (search/): строки по группам и номера строк, перед которыми пишется название группы
+    fn grouped(&self, q: &str, apps: &[DApp], wins: &[Win]) -> (Vec<Item>, Vec<(usize, String)>) {
+        use crate::search::{self, Act as SAct, Group};
+        let recs = apps.iter().map(|a| search::apps::AppRec { id: a.id.clone(), name: a.name.clone(), generic: a.generic.clone(), keywords: a.keywords.clone(), comment: a.comment.clone(), icon: a.icon.clone() }).collect();
+        let winrecs = wins.iter().map(|w| search::windows::WinRec { id: w.id, title: w.title.clone(), app_id: w.app_id.clone() }).collect();
+        let mut providers: Vec<Box<dyn search::SearchProvider>> = vec![
+            Box::new(search::calc::Calc),
+            Box::new(search::apps::Apps { apps: recs }),
+            Box::new(search::windows::Windows { wins: winrecs }),
+            Box::new(search::actions::Actions::standard()),
+            Box::new(search::settings::Settings::from_shell()),
+        ];
+        if let Some((_, f)) = &self.files2 {
+            providers.push(Box::new(f.clone()));
+        }
+        // память выбора уже есть (launch.json): ключи программ без приставки, остальные — «sys:», «set:», «act:»
+        let counts = if self.opts.learn { self.counts.clone() } else { HashMap::new() };
+        let usage = search::Usage::from_counts(counts.iter().map(|(k, n)| {
+            let key = if k.contains(':') { k.clone() } else { format!("app:{k}") };
+            (key, *n, self.last.get(k).copied().unwrap_or(0))
+        }));
+        let res = search::Engine::new(providers).limits(self.opts.per_group, self.opts.total).search(q, &usage, now_secs());
+        let mut items: Vec<Item> = vec![];
+        let mut heads: Vec<(usize, String)> = vec![];
+        let mut extras = Some(self.extra_actions(apps, q));
+        let push_group = |items: &mut Vec<Item>, heads: &mut Vec<(usize, String)>, g: Group, mut v: Vec<Item>| {
+            if v.is_empty() {
+                return;
+            }
+            heads.push((items.len(), g.title()));
+            items.append(&mut v);
+        };
+        for (g, hits) in &res.groups {
+            let mut v: Vec<Item> = vec![];
+            for h in hits {
+                let kind = match &h.act {
+                    SAct::App(id) => match apps.iter().position(|a| &a.id == id) {
+                        Some(i) => Kind::App(i),
+                        None => continue,
+                    },
+                    SAct::Focus(id) => Kind::Win(*id),
+                    SAct::Sys(s) => Kind::Sys(s),
+                    SAct::Msg("lock") => Kind::Sys("lock"),
+                    SAct::Msg(m) => Kind::Msg(m),
+                    SAct::Setting(t) => Kind::Setting(t),
+                    SAct::File(p) => Kind::File(p.clone()),
+                    SAct::Copy(s) => Kind::Calc(s.clone()),
+                    #[cfg(test)]
+                    SAct::Clip(k) => Kind::Clip(k.clone()),
+                    SAct::Close(_) => continue,
+                };
+                let icon = match &kind {
+                    Kind::File(p) => file_icon(p).to_string(),
+                    _ => h.icon.clone(),
+                };
+                v.push(Item { kind, name: h.title.clone(), sub: h.sub.clone(), icon });
+            }
+            if *g == Group::Actions {
+                v.extend(extras.take().unwrap_or_default());
+            }
+            push_group(&mut items, &mut heads, *g, v);
+        }
+        if let Some(e) = extras.take() {
+            push_group(&mut items, &mut heads, Group::Actions, e);
+        }
+        (items, heads)
+    }
+
+    /// действия интеграций и действия из .desktop программ (как раньше: от двух букв, не больше шести)
+    fn extra_actions(&self, apps: &[DApp], q: &str) -> Vec<Item> {
+        if q.chars().count() < 2 {
+            return vec![];
+        }
+        let mut acts: Vec<(i32, Item)> = vec![];
+        for (i, a) in self.acts.iter().enumerate() {
+            let shown = if a.builtin { crate::i18n::tr(&a.title).to_string() } else { a.title.clone() };
+            let s = score(&shown, q).max(score(&a.title, q)).max((score(&a.keywords, q) as f32 * 0.85) as i32);
+            if s >= 60 {
+                acts.push((s, Item { kind: Kind::Act(i), name: shown, sub: crate::tf!("действие · {}", "action · {}", "ação · {}", a.from), icon: a.icon.clone() }));
+            }
+        }
+        for (i, app) in apps.iter().enumerate() {
+            for (j, (name, _)) in app.actions.iter().enumerate() {
+                let full = format!("{}: {}", app.name, name);
+                let s = score(&full, q).max(score(name, q));
+                if s >= 60 {
+                    acts.push((s - 5, Item { kind: Kind::DAct(i, j), name: full, sub: crate::tf!("действие программы", "app action", "ação do app"), icon: app.icon.clone() }));
+                }
+            }
+        }
+        acts.sort_by(|a, b| (b.0 as f32 + self.picked(&b.1.kind) * 2.0).total_cmp(&(a.0 as f32 + self.picked(&a.1.kind) * 2.0)).then(a.1.name.cmp(&b.1.name)));
+        acts.into_iter().take(6).map(|x| x.1).collect()
+    }
+
     /// строки для запроса с префиксом (= > / ?); None — префикса нет, обычный поиск
     fn prefixed(&self, q: &str) -> Option<Vec<Item>> {
         let mut c = q.chars();
@@ -844,6 +981,11 @@ impl App {
                 std::thread::spawn(move || wl_copy(s.into_bytes(), "text/plain;charset=utf-8"));
             }
             Kind::Win(id) => self.st.niri.act(serde_json::json!({"FocusWindow": {"id": id}})),
+            Kind::Msg(cmd) => {
+                self.close_modal();
+                self.ipc(cmd);
+                return;
+            }
             Kind::Setting(tab) => {
                 self.close_modal();
                 self.toggle_modal(Modal::Settings, false);
@@ -1017,6 +1159,13 @@ impl App {
                 }
                 self.launcher_run(c);
             }
+            // Alt+1..9: строка сгруппированного поиска по номеру
+            _ if self.mods.alt && !l.clip && !l.pick && !l.heads.is_empty() && (0x31..=0x39).contains(&e.keysym.raw()) && ((e.keysym.raw() - 0x31) as usize) < n => {
+                let c = (e.keysym.raw() - 0x31) as usize;
+                l.cur = c;
+                self.launcher_run(c);
+                return;
+            }
             Keysym::Down => l.cur = (l.cur + 1).min(n.saturating_sub(1)),
             Keysym::Up => l.cur = l.cur.saturating_sub(1),
             Keysym::Page_Down => l.cur = (l.cur + 10).min(n.saturating_sub(1)),
@@ -1060,6 +1209,7 @@ impl App {
 
     /// запрос поменялся (набрали или пришёл `msg launcher ТЕКСТ`): список с начала, `/` ищет файлы
     pub fn launcher_typed(&mut self) {
+        self.st.launcher.opts = SearchOpts::of(&self.st.set);
         self.st.launcher.ws_idx = self.st.niri.ws.iter().map(|w| (w.id, w.idx)).collect();
         let l = &mut self.st.launcher;
         l.actions_of = None;
@@ -1072,10 +1222,23 @@ impl App {
                 find_files(self.tx.clone(), l.fgen.clone(), rest);
             }
         }
-        if !l.clip && !q.starts_with(['/', '=', '>', '?', ':']) && q.chars().count() >= 2 {
-            let ql = q.to_lowercase();
-            if ql != l.files.0 {
-                find_files(self.tx.clone(), l.fgen.clone(), ql);
+        // файлы по имени в обычном поиске — только из папок, которые выбрал человек (searchFolders), и не по сети
+        let mut folders = self.st.set.search_folders.clone();
+        if self.st.set.search_files {
+            folders.extend(["~/Documents", "~/Downloads", "~/Desktop"].map(String::from));
+        }
+        if folders.is_empty() {
+            l.files2 = None;
+        } else {
+            if l.files2.as_ref().is_none_or(|(f, _)| *f != folders) {
+                let roots = crate::search::files::sanitize_roots(&folders, &crate::search::files::home_dir());
+                l.files2 = Some((folders, Arc::new(crate::search::files::Files::new(roots))));
+            }
+            if let Some((_, f)) = &l.files2 {
+                if f.stale(Instant::now()) {
+                    let f = f.clone();
+                    std::thread::spawn(move || f.rescan_if_stale());
+                }
             }
         }
         l.refresh(&self.st.apps, &self.st.niri.wins);
@@ -1153,6 +1316,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let list = R::new(fx, field.bottom() + 8, fr.w - 28, fr.h - field.bottom() - 8 - 34);
     let rows = (list.h / ROW).max(1) as usize;
     let scroll = l.scroll.min(l.items.len().saturating_sub(rows));
+    let labw = if l.heads.is_empty() || !l.opts.labels { 0 } else { LABEL_W };
+    let isz = l.opts.icon;
     ui.cv.push_clip(list);
     for (vi, it) in l.items.iter().enumerate().skip(scroll).take(rows + 1) {
         let r = R::new(list.x, list.y + (vi - scroll) as i32 * ROW, list.w, ROW);
@@ -1165,20 +1330,25 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
             ui.cv.fill(R::new(r.x, r.y + 2, 2, r.h - 6), t.ember);
         }
         ui.zone(r, Act::LRun(vi), Cur::Pointer);
-        let mut x = r.x + 10;
+        // поиск v2: название группы слева у первой её строки, как в KRunner; у остальных строк группы место пустое
+        if let Some((_, title)) = l.heads.iter().find(|h| h.0 == vi).filter(|_| labw > 0) {
+            let tw = ui.w(PX, title).min(LABEL_W - 16);
+            ui.text_in(PX, R::new(r.x + LABEL_W - 12 - tw, r.y, tw + 2, r.h - 2), title, t.text);
+        }
+        let mut x = r.x + 10 + labw;
         let cy = r.y + (r.h - 2) / 2;
         match &it.kind {
             Kind::Pin(_) => {
                 ui.cv.icon("pin", x, cy - 7, 2, t.red);
                 x += 24;
             }
-            Kind::Sys(_) | Kind::Calc(_) | Kind::Emoji(_) | Kind::Setting(_) | Kind::Cmd(_) | Kind::File(_) | Kind::Act(_) | Kind::Why(_) => {
+            Kind::Sys(_) | Kind::Calc(_) | Kind::Emoji(_) | Kind::Setting(_) | Kind::Cmd(_) | Kind::File(_) | Kind::Act(_) | Kind::Why(_) | Kind::Msg(_) => {
                 ui.cv.icon(&it.icon, x, cy - 7, 2, t.red);
                 x += 26;
             }
             Kind::App(_) | Kind::Win(_) | Kind::DAct(..) => {
-                ui.app_icon(&it.icon, x, cy - 8, 16, 1.0);
-                x += 26;
+                ui.app_icon(&it.icon, x, cy - isz / 2, isz, 1.0);
+                x += isz + 10;
             }
             Kind::Clip(_) => {}
         }
@@ -1198,7 +1368,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         }
         let label = thumb.as_ref().and_then(|_| binary_label(&it.name));
         let name = label.as_deref().unwrap_or(&it.name);
-        let maxw = if l.clip { list.w - (x - r.x) - 70 } else { list.w - 230 };
+        let maxw = if l.clip { list.w - (x - r.x) - 70 } else { list.w - 230 - labw };
         // имена программ, окон, файлов и команды — как есть, без перевода интерфейса
         let raw = !matches!(it.kind, Kind::Sys(_)) && !matches!(&it.kind, Kind::Act(i) if l.acts.get(*i).is_some_and(|a| a.builtin));
         let nw = if raw { ui.f.width(PX, name) } else { ui.w(PX, name) }.min(maxw);
@@ -1219,13 +1389,19 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         }
         if !it.sub.is_empty() {
             let sx = x + nw + 10;
-            let sr = R::new(sx, r.y, r.right() - sx - 16, r.h - 2);
+            let sr = R::new(sx, r.y, r.right() - sx - 16 - if l.heads.is_empty() { 0 } else { 26 }, r.h - 2);
             let sc = if cur { t.text } else { t.text_faint };
             if matches!(it.kind, Kind::App(_) | Kind::File(_)) {
                 ui.cv.text_in(ui.f, PX, sr, &it.sub, sc);
             } else {
                 ui.text_in(PX, sr, &it.sub, sc);
             }
+        }
+        // Alt+1..9: номер у первых девяти строк сгруппированного поиска
+        if !l.heads.is_empty() && vi < 9 {
+            let nr = R::new(r.right() - 22, r.y + 5, 16, r.h - 12);
+            ui.cv.pxbox(nr, &BoxStyle::new(if cur { t.red.alpha(0.5) } else { t.surface_hi }, t.border));
+            ui.text_in(PX, R::new(nr.x + 4, r.y, 12, r.h - 2), &(vi + 1).to_string(), if cur { t.text_hi } else { t.text_faint });
         }
         // в буфере: закрепить и удалить на выбранной строке
         if l.clip && (cur || hov) {

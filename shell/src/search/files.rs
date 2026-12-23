@@ -110,7 +110,7 @@ pub fn scan(roots: &[PathBuf], deadline: Instant, max_entries: usize, max_depth:
         let Ok(rd) = std::fs::read_dir(&dir) else { continue };
         for e in rd.flatten() {
             tick += 1;
-            if tick % 64 == 0 && Instant::now() >= deadline || files.len() >= max_entries {
+            if tick.is_multiple_of(64) && Instant::now() >= deadline || files.len() >= max_entries {
                 truncated = true;
                 break 'outer;
             }
@@ -170,11 +170,15 @@ impl Files {
         }
         let net = network_mounts(&std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default());
         let s = scan(&self.roots, Instant::now() + BUDGET, MAX_ENTRIES, MAX_DEPTH, &net);
+        if s.truncated {
+            eprintln!("neri-shell: file search: the list is partial (time or size limit); narrow searchFolders");
+        }
         if let Ok(mut c) = self.cache.lock() {
             *c = Cache { at: Some(Instant::now()), scan: s };
         }
     }
 
+    #[cfg(test)]
     pub fn truncated(&self) -> bool {
         self.cache.lock().map(|c| c.scan.truncated).unwrap_or(false)
     }
@@ -210,6 +214,22 @@ impl SearchProvider for Files {
             })
             .collect()
     }
+}
+
+/// общий кэш: лаунчер держит Arc и обходит папки в своей нити
+impl SearchProvider for std::sync::Arc<Files> {
+    fn group(&self) -> Group {
+        Group::Files
+    }
+
+    fn query(&self, q: &Query) -> Vec<Hit> {
+        self.as_ref().query(q)
+    }
+}
+
+/// домашняя папка человека
+pub fn home_dir() -> PathBuf {
+    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
 }
 
 #[cfg(test)]
