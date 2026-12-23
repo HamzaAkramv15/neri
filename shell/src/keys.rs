@@ -676,7 +676,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     }
 }
 
-fn key_chip(ui: &mut Ui, st: &State, r: R, key: &str, id: &str) {
+fn key_chip(ui: &mut Ui, st: &State, r: R, key: &str, id: &str, label: &str) {
     let t = ui.t;
     let rec = st.keys.capture.as_deref() == Some(id);
     let hov = ui.hover(r);
@@ -691,6 +691,8 @@ fn key_chip(ui: &mut Ui, st: &State, r: R, key: &str, id: &str) {
     };
     // сочетание — не перевод: рисуем как есть
     ui.cv.text_center(ui.f, PX, r, &s, if key.is_empty() && !rec { t.text_faint } else { t.text });
+    // Tab reaches the chip: its name is the action, its value the key shown (a11y.rs)
+    ui.note(neri_px::a11y::Role::Button, label, &s, r, false, rec, true, 0.0);
     ui.zone(r, Act::KeyRec(id.to_string()), Cur::Pointer);
 }
 
@@ -703,8 +705,8 @@ fn row(ui: &mut Ui, st: &State, r: R, name: &str, key: &str, id: &str, changed: 
     let kw = 150;
     let alt = st.set.binds_alt.get(id).cloned().unwrap_or_default();
     ui.text_in(PX, R::new(r.x + 6, r.y, r.w - 2 * kw - 50, r.h), name, if changed { t.text } else { t.text_dim });
-    key_chip(ui, st, R::new(r.right() - 2 * kw - 40, r.y, kw, r.h), key, id);
-    key_chip(ui, st, R::new(r.right() - kw - 34, r.y, kw, r.h), &alt, &format!("alt:{id}"));
+    key_chip(ui, st, R::new(r.right() - 2 * kw - 40, r.y, kw, r.h), key, id, name);
+    key_chip(ui, st, R::new(r.right() - kw - 34, r.y, kw, r.h), &alt, &format!("alt:{id}"), name);
     if changed {
         ui.ghost(R::new(r.right() - 28, r.y + 1, 24, r.h - 2), "reboot", Act::KeyReset(id.to_string()));
     }
@@ -731,7 +733,7 @@ fn custom_rows(ui: &mut Ui, st: &State, list: R, mut ry: i32) -> i32 {
         };
         let cmd = ui.f.elide(PX, &label, r.w - kw - 50);
         ui.cv.text_in(ui.f, PX, R::new(r.x + 6, r.y, r.w - kw - 50, r.h), &cmd, t.text);
-        key_chip(ui, st, R::new(r.right() - kw - 34, r.y, kw, r.h), &c.key, &format!("custom:{i}"));
+        key_chip(ui, st, R::new(r.right() - kw - 34, r.y, kw, r.h), &c.key, &format!("custom:{i}"), &c.key);
         ui.ghost(R::new(r.right() - 28, r.y + 1, 24, r.h - 2), "close", Act::KeyDel(i));
     }
     ry += 8;
@@ -746,7 +748,7 @@ fn custom_rows(ui: &mut Ui, st: &State, list: R, mut ry: i32) -> i32 {
     if inside(fr) {
         let focused = st.field_focus == Some("key_cmd");
         ui.field(fr, &k.cmd, "команда, например: kitty -e btop", focused, false, Act::SField("key_cmd"));
-        key_chip(ui, st, R::new(list.right() - 210 - 34, ry, 210, 26), &k.new_key, "new");
+        key_chip(ui, st, R::new(list.right() - 210 - 34, ry, 210, 26), &k.new_key, "new", &k.new_key);
     }
     ry += 32;
     let br = R::new(list.x, ry, 160, 26);
