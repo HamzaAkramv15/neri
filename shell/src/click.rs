@@ -334,6 +334,14 @@ impl App {
                 crate::dbus::notif_closed(id, 2);
                 self.sync_notifs();
             }
+            Act::NotifSnooze(id) => {
+                if self.st.notifs.snooze(id, 600) {
+                    crate::dbus::notif_closed(id, 2);
+                    self.sync_notifs();
+                    self.toast_note(&crate::tf!("напомню через {} мин", "will remind you in {} min", "lembro em {} min", 10), "");
+                }
+            }
+            Act::NotifDismiss(id) => self.notif_click(id, false),
             Act::NotifClick(id) => {
                 if button == MMB {
                     // средняя кнопка: заглушить программу — дальше её карточки не всплывают, а идут в историю

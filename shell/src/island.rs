@@ -51,6 +51,12 @@ pub fn placed(inset: bool, full: i32, span: (i32, i32), bar_w: i32) -> (i32, i32
     }
 }
 
+/// size of the hover buttons (snooze, close) for a pill of height `ph`
+pub fn hover_buttons_size(ph: i32) -> (i32, i32) {
+    let bh = (ph - 8).max(16);
+    (bh * 2 + 8, bh)
+}
+
 /// у уведомления есть что показать кроме строки: картинка, кнопки, длинный или многострочный текст
 pub fn rich(n: &Note) -> bool {
     n.image.is_some() || n.actions.iter().any(|a| a.0 != "default") || n.body.contains('\n') || n.body.chars().count() > 70
@@ -212,12 +218,26 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
                     cxr -= 8;
                 }
             }
-            ui.cv.pop_clip();
-            ui.cv.opacity = prev_opacity;
-            // уходящая таблетка уже не ловит нажатий
+            // уходящая таблетка уже не ловит нажатий; зоны кнопок ниже добавлены позже и перехватывают свои щелчки (последняя зона сверху)
             if gone == 0.0 {
                 ui.zone(r, Act::NotifClick(n.id), Cur::Pointer);
             }
+            // под курсором на готовой таблетке справа две кнопки: отложить на 10 минут и закрыть
+            let buttons = gone == 0.0 && cur >= full - 4 && ui.hover(r);
+            if buttons {
+                let (bw, bh) = hover_buttons_size(ph);
+                let b = R::new(r.right() - bw - 6, py + (ph - bh) / 2, bw, bh);
+                pill(ui, b, bh / 2, t.surface, t.border);
+                for (i, (icon, act)) in [("clock", Act::NotifSnooze(n.id)), ("close", Act::NotifDismiss(n.id))].into_iter().enumerate() {
+                    let cell = R::new(b.x + i as i32 * (bw / 2), b.y, bw / 2, bh);
+                    let hot = ui.hover(cell);
+                    ui.cv.icon(icon, cell.x + (cell.w - 14) / 2, cell.y + (cell.h - 14) / 2, 2, if hot { t.text_hi } else { t.text_dim });
+                    ui.zone(cell, act, Cur::Pointer);
+                }
+            }
+            ui.cv.pop_clip();
+            ui.cv.opacity = prev_opacity;
+
         }
         Pick::Osd(kind) => {
             let (icon, label, value, warn): (&str, String, Option<f32>, bool) = match kind {
@@ -290,6 +310,13 @@ mod tests {
         let (pad, content) = (14, 120);
         let slot_x0 = pad + content + super::NOTCH_GAP;
         assert!(super::placed(true, 150, (slot_x0, slot_x0 + 300), 1920).0 >= pad + content + 8);
+    }
+
+    #[test]
+    fn the_hover_buttons_fit_in_the_pill_and_are_two_cells() {
+        let (w, h) = super::hover_buttons_size(34);
+        assert!(h <= 34 - 8 && w >= 2 * h, "{w}x{h}");
+        assert!(super::hover_buttons_size(10).1 >= 16, "never smaller than a finger-sized icon");
     }
 
     use super::*;

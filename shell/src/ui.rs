@@ -242,6 +242,9 @@ pub enum Act {
     NotifGroupDel(String),
     NotifAction(u32, String),
     NotifClick(u32),
+    /// the island's hover buttons: remind later (10 min) and dismiss
+    NotifSnooze(u32),
+    NotifDismiss(u32),
     Pavu,
     SysMon,
     // заголовки окон
