@@ -117,6 +117,7 @@ if command -v shellcheck >/dev/null; then
 fi
 ok "scripts parsed"
 # K-01: an update never plans to remove an installed app, whatever the record says
+"$ROOT/tools/test-cfgguard.sh" >"$TMP/cfgguard.log" 2>&1 && ok "config guard: a broken niri config is put back (real niri validate)" || { tail -20 "$TMP/cfgguard.log"; bad "tools/test-cfgguard.sh"; }
 "$ROOT/tools/test-keep-apps.sh" >"$TMP/keep-apps.log" 2>&1 && ok "update keeps installed apps" || { tail -20 "$TMP/keep-apps.log"; bad "tools/test-keep-apps.sh"; }
 # the update helper's decisions (neri-fedora-update --when-safe): pure logic, no dnf, no root
 python3 -B "$ROOT/tools/test_fedora_update.py" >"$TMP/fedora-update.log" 2>&1 && ok "update helper: when is it safe" || { tail -20 "$TMP/fedora-update.log"; bad "tools/test_fedora_update.py"; }
