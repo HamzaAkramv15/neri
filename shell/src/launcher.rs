@@ -105,9 +105,6 @@ pub struct LState {
     pub pick: bool,
     /// рабочие столы niri (id, номер) на момент набора: для «workspace 2»
     pub ws_idx: Vec<(u64, u32)>,
-    /// the list is open to pick an application for a shortcut (Settings > keys > add an application): only applications and
-    /// their desktop actions are listed, so Enter can never lock the screen or open the calendar instead
-    pub pick: bool,
 }
 
 /// откуда взять картинку для миниатюры
@@ -344,6 +341,9 @@ impl LState {
     pub fn refresh(&mut self, apps: &[DApp], wins: &[Win]) {
         let q = self.field.text.trim().to_lowercase();
         let mut out: Vec<Item> = vec![];
+        if self.pick {
+            self.clip = false;
+        }
         if !self.clip && !self.pick {
             if let Some(items) = self.prefixed(&q) {
                 self.items = items;
