@@ -1,0 +1,6 @@
+HomeNet:uuid-home:802-11-wireless:yes:yes:wlo1
+Wired connection 1:uuid-wired:802-3-ethernet:yes:yes:enp55s0
+Office VPN:uuid-ovpn:vpn:no:no:
+wg-home:uuid-wg:wireguard:no:yes:wg-home
+neri-hotspot:uuid-hot:802-11-wireless:no:no:
+lo:uuid-lo:loopback:yes:yes:lo

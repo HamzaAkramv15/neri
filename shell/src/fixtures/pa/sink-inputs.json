@@ -1,0 +1,34 @@
+[
+ {
+  "index": 120,
+  "mute": false,
+  "volume": {
+   "front-left": {
+    "value": 32768,
+    "value_percent": "50%"
+   },
+   "front-right": {
+    "value": 32768,
+    "value_percent": "50%"
+   }
+  },
+  "properties": {
+   "application.name": "Firefox",
+   "media.name": "Playback",
+   "application.icon_name": "firefox",
+   "application.process.binary": "firefox"
+  }
+ },
+ {
+  "index": 121,
+  "mute": true,
+  "volume": {
+   "mono": {
+    "value": 65536
+   }
+  },
+  "properties": {
+   "application.process.binary": "mpv"
+  }
+ }
+]

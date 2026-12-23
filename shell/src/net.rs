@@ -52,10 +52,6 @@ fn nm() -> Command {
     c
 }
 
-fn nmcli(args: &[&str]) -> String {
-    nm().args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default()
-}
-
 /// разбор `nmcli -t`: двоеточия внутри полей экранированы обратной чертой
 pub(crate) fn fields(l: &str) -> Vec<String> {
     let mut v = vec![String::new()];
@@ -75,16 +71,10 @@ pub(crate) fn fields(l: &str) -> Vec<String> {
     v
 }
 
-/// сохранённые Wi-Fi профили: ssid → (uuid, key-mgmt). Имя профиля не обязано совпадать с SSID
-/// («Дом 1», переименованный), поэтому SSID спрашиваем у самих профилей — одним вызовом
-fn known_wifi() -> HashMap<String, (String, String)> {
-    let uuids: Vec<String> = nmcli(&["-t", "-f", "UUID,TYPE", "connection", "show"]).lines().map(fields).filter(|f| f.get(1).is_some_and(|t| t == "802-11-wireless")).map(|f| f[0].clone()).collect();
+/// профили Wi-Fi из `nmcli -t -f connection.uuid,802-11-wireless.ssid,802-11-wireless-security.key-mgmt connection show <uuid>…`:
+/// ssid → (uuid, key-mgmt). Имя профиля не обязано совпадать с SSID («Дом 1», переименованный), поэтому SSID спрашиваем у самих профилей
+pub(crate) fn parse_known(text: &str) -> HashMap<String, (String, String)> {
     let mut out = HashMap::new();
-    if uuids.is_empty() {
-        return out;
-    }
-    let mut args: Vec<&str> = vec!["-t", "-f", "connection.uuid,802-11-wireless.ssid,802-11-wireless-security.key-mgmt", "connection", "show"];
-    args.extend(uuids.iter().map(|u| u.as_str()));
     let (mut uuid, mut ssid, mut mgmt) = (String::new(), String::new(), String::new());
     let mut flush = |u: &mut String, s: &mut String, m: &mut String| {
         if !u.is_empty() && !s.is_empty() {
@@ -94,7 +84,7 @@ fn known_wifi() -> HashMap<String, (String, String)> {
         s.clear();
         m.clear();
     };
-    for l in nmcli(&args).lines() {
+    for l in text.lines() {
         let Some((k, v)) = l.split_once(':') else { continue };
         let v = v.replace("\\:", ":").replace("\\\\", "\\");
         match k {
@@ -111,11 +101,10 @@ fn known_wifi() -> HashMap<String, (String, String)> {
     out
 }
 
-pub fn query_wifi(rescan: bool) -> NetState {
-    let mut s = NetState { loaded: true, ..Default::default() };
-    s.wifi_on = nmcli(&["-t", "-f", "WIFI", "general"]).trim() == "enabled";
-    s.wifi_present = nmcli(&["-t", "-f", "TYPE", "device"]).lines().any(|l| l == "wifi");
-    for l in nmcli(&["-t", "-f", "NAME,TYPE,DEVICE", "connection", "show", "--active"]).lines() {
+/// `nmcli -t -f NAME,TYPE,DEVICE connection show --active` -> (name, plain kind, device); the loopback is not a connection to show
+pub(crate) fn parse_active(text: &str) -> Vec<(String, String, String)> {
+    let mut v = Vec::new();
+    for l in text.lines() {
         let f = fields(l);
         if f.len() >= 3 && f[1] != "loopback" {
             let kind = match f[1].as_str() {
@@ -125,34 +114,48 @@ pub fn query_wifi(rescan: bool) -> NetState {
                 "bridge" => "мост",
                 x => x,
             };
-            s.active.push((f[0].clone(), kind.to_string(), f[2].clone()));
+            v.push((f[0].clone(), kind.to_string(), f[2].clone()));
         }
     }
-    if s.wifi_present && s.wifi_on {
-        let known = known_wifi();
-        let list = nmcli(&["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", if rescan { "yes" } else { "no" }]);
-        let mut seen: HashMap<String, usize> = HashMap::new();
-        for l in list.lines() {
-            let f = fields(l);
-            if f.len() < 4 || f[1].is_empty() {
-                continue;
-            }
-            let sec = if f[3] == "--" { String::new() } else { f[3].trim().to_string() };
-            let (uuid, mgmt) = known.get(&f[1]).cloned().unwrap_or_default();
-            let n = WifiNet { active: f[0] == "*", ssid: f[1].clone(), signal: f[2].parse().unwrap_or(0), secure: !sec.is_empty() && sec != "OWE", known: !uuid.is_empty(), sec, uuid, mgmt };
-            if let Some(&i) = seen.get(&n.ssid) {
-                if n.signal > s.nets[i].signal || n.active {
-                    s.nets[i] = n;
-                }
-            } else {
-                seen.insert(n.ssid.clone(), s.nets.len());
-                s.nets.push(n);
-            }
+    v
+}
+
+/// `nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list`: one row per SSID (the strongest, or the one in use), best first, 12 at most
+pub(crate) fn parse_wifi_list(list: &str, known: &HashMap<String, (String, String)>) -> Vec<WifiNet> {
+    let mut nets: Vec<WifiNet> = Vec::new();
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    for l in list.lines() {
+        let f = fields(l);
+        if f.len() < 4 || f[1].is_empty() {
+            continue;
         }
-        s.nets.sort_by(|a, b| b.active.cmp(&a.active).then(b.known.cmp(&a.known)).then(b.signal.cmp(&a.signal)));
-        s.nets.truncate(12);
+        let sec = if f[3] == "--" { String::new() } else { f[3].trim().to_string() };
+        let (uuid, mgmt) = known.get(&f[1]).cloned().unwrap_or_default();
+        let n = WifiNet { active: f[0] == "*", ssid: f[1].clone(), signal: f[2].parse().unwrap_or(0), secure: !sec.is_empty() && sec != "OWE", known: !uuid.is_empty(), sec, uuid, mgmt };
+        if let Some(&i) = seen.get(&n.ssid) {
+            if n.signal > nets[i].signal || n.active {
+                nets[i] = n;
+            }
+        } else {
+            seen.insert(n.ssid.clone(), nets.len());
+            nets.push(n);
+        }
     }
-    crate::netx::fill("nmcli", &mut s);
+    nets.sort_by(|a, b| b.active.cmp(&a.active).then(b.known.cmp(&a.known)).then(b.signal.cmp(&a.signal)));
+    nets.truncate(12);
+    nets
+}
+
+/// the whole page state. Every nmcli call runs on its own thread (two rounds: what is independent, then what needs the first answers),
+/// so the page costs about the slowest call, not the sum. Never call this on the event loop
+pub fn query_wifi(rescan: bool) -> NetState {
+    let (s, t) = crate::netx::gather("nmcli", rescan);
+    // a slow NetworkManager is worth a line; a healthy one is silent
+    if let Some((n, d)) = t.iter().max_by_key(|(_, d)| *d) {
+        if d.as_millis() > 1500 && !rescan {
+            eprintln!("neri: nmcli is slow: `{n}` took {} ms", d.as_millis());
+        }
+    }
     s
 }
 

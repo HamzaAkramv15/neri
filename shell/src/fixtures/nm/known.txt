@@ -1,0 +1,7 @@
+connection.uuid:uuid-home
+802-11-wireless.ssid:HomeNet
+802-11-wireless-security.key-mgmt:wpa-psk
+
+connection.uuid:uuid-cafe
+802-11-wireless.ssid:CafeNet
+802-11-wireless-security.key-mgmt:wpa-psk

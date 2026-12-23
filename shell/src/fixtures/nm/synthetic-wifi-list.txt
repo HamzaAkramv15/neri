@@ -1,0 +1,6 @@
+*:HomeNet:62:WPA1 WPA2
+ :HomeNet:41:WPA1 WPA2
+ :Cafe\: Guest:70:--
+ :CafeNet:55:WPA2 WPA3
+ :OpenOwe:30:OWE
+ ::20:WPA2
