@@ -52,24 +52,29 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     ui.text_in(PX, R::new(fx + 22, fy - 30, fw - 22, 20), &user, t.text);
     // what a person needs to know before typing: Caps Lock, Shift held, Num Lock, the layout; right end of the name row
     let (caps, num, shift) = KEYS.with(|k| k.get());
+    // chips as on the login screen: a tinted plate with lines above and below; Caps Lock and Shift warn, Num Lock and the layout stay quiet
     let mut chips: Vec<(String, crate::gfx::C)> = vec![];
     if caps {
-        chips.push(("Caps Lock".into(), t.ember));
+        chips.push(("CAPS".into(), t.warn));
     }
     if shift {
-        chips.push(("Shift".into(), t.ember));
+        chips.push(("SHIFT".into(), t.warn));
     }
     if num {
-        chips.push(("Num Lock".into(), t.text_dim));
+        chips.push(("NUM".into(), t.text_dim));
     }
     if st.niri.kb_names.len() > 1 {
         chips.push((st.niri.kb_short(), t.text_dim));
     }
     let mut cx = fx + fw;
     for (s, c) in chips.iter().rev() {
-        let cw = ui.w(PX, s);
-        ui.text(PX, cx - cw, fy - 30, s, *c);
-        cx -= cw + 14;
+        let bw = ui.w(PX, s) + 12;
+        let b = R::new(cx - bw, fy - 32, bw, 20);
+        ui.cv.fill(b, c.alpha(0.22));
+        ui.cv.fill(R::new(b.x, b.y, b.w, 1), *c);
+        ui.cv.fill(R::new(b.x, b.bottom() - 1, b.w, 1), *c);
+        ui.text_center(PX, b, s, *c);
+        cx -= bw + 6;
     }
     let fr = R::new(fx, fy, fw, 36);
     ui.cv.pxbox(R::new(fr.x - 6, fr.y - 6, fr.w + 12, fr.h + 12), &BoxStyle::new(t.glass_panel(), t.border).shadow(4));
@@ -82,10 +87,13 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
         crate::tf!("неверно ×{}: подождите {} с", "wrong ×{}: wait {} s", "incorreta ×{}: aguarde {} s", st.lock_fails, left.as_secs() + 1)
     } else if st.lock_fails > 0 {
         crate::tf!("неверно ×{}", "wrong ×{}", "incorreta ×{}", st.lock_fails)
+    } else if caps {
+        // Caps Lock is the usual reason for a wrong password: say it in words before the first try
+        crate::tf!("включён Caps Lock", "Caps Lock is on", "Caps Lock ativado")
     } else {
         "enter — войти".to_string()
     };
-    let sc = if (st.lock_fails > 0 && st.lock_status.is_empty()) || (!st.lock_status.is_empty() && st.lock_status != "проверяю…") { t.ember } else { t.text_faint };
+    let sc = if caps && st.lock_status.is_empty() && st.lock_fails == 0 && waiting.is_none() { t.warn } else if (st.lock_fails > 0 && st.lock_status.is_empty()) || (!st.lock_status.is_empty() && st.lock_status != "проверяю…") { t.ember } else { t.text_faint };
     // a message of two lines (the reason, then what to do: pam.rs) takes two rows
     for (i, line) in status.lines().enumerate() {
         ui.text_center(PX, R::new(fx, fy + 48 + 20 * i as i32, fw, 20), line, sc);
