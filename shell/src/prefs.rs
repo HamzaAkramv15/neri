@@ -122,10 +122,18 @@ impl App {
         let j = self.st.set_history.pop()?;
         let Ok(mut s) = serde_json::from_str::<Settings>(&j) else { return None };
         s.sanitize();
-        let what = undo_what(&self.st.set.to_json(), &j);
+        let before = self.st.set.to_json();
+        let what = undo_what(&before, &j);
         self.st.set = s;
         self.set_undoing = true;
         self.settings_changed();
+        // the journal agrees with what was just undone: the newest settings entry that this undo reverses is marked, so it is not offered again
+        let journal = crate::txlog::default();
+        if let Some(e) = journal.entries().into_iter().rev().find(|e| e.state == crate::txlog::State::Done && e.undo.get("kind").and_then(|k| k.as_str()) == Some("settings") && undo_json(&before, &e.undo).is_ok_and(|after| after == self.st.set.to_json() || serde_json::from_str::<serde_json::Value>(&after).ok() == serde_json::from_str::<serde_json::Value>(&self.st.set.to_json()).ok())) {
+            if let Err(err) = journal.mark_undone(e.id) {
+                eprintln!("neri: could not mark the journal entry undone: {err}");
+            }
+        }
         Some(what)
     }
 
