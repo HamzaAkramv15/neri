@@ -129,7 +129,7 @@ impl App {
         self.settings_changed();
         // the journal agrees with what was just undone: the newest settings entry that this undo reverses is marked, so it is not offered again
         let journal = crate::txlog::default();
-        if let Some(e) = journal.entries().into_iter().rev().find(|e| e.state == crate::txlog::State::Done && e.undo.get("kind").and_then(|k| k.as_str()) == Some("settings") && undo_json(&before, &e.undo).is_ok_and(|after| after == self.st.set.to_json() || serde_json::from_str::<serde_json::Value>(&after).ok() == serde_json::from_str::<serde_json::Value>(&self.st.set.to_json()).ok())) {
+        if let Some(e) = journal.entries().into_iter().rev().find(|e| e.state == crate::txlog::State::Done && e.undo.get("kind").and_then(|k| k.as_str()) == Some("settings") && undo_json(&before, &e.undo, e.actor == "settings").is_ok_and(|after| after == self.st.set.to_json() || serde_json::from_str::<serde_json::Value>(&after).ok() == serde_json::from_str::<serde_json::Value>(&self.st.set.to_json()).ok())) {
             if let Err(err) = journal.mark_undone(e.id) {
                 eprintln!("neri: could not mark the journal entry undone: {err}");
             }
@@ -453,12 +453,23 @@ pub fn kitty_attach() {
 
 /// the settings JSON with the values a journal entry replaced put back. A key that a LATER change touched (its value is no longer the one the
 /// entry set) is not overwritten: the undo refuses and names those keys, so an old undo never wipes out something newer
-pub(crate) fn undo_json(current: &str, undo: &serde_json::Value) -> Result<String, Vec<String>> {
+pub(crate) fn undo_json(current: &str, undo: &serde_json::Value, by_shell: bool) -> Result<String, Vec<String>> {
     let Ok(serde_json::Value::Object(mut cur)) = serde_json::from_str::<serde_json::Value>(current) else { return Err(vec!["settings".into()]) };
     let Some(changes) = undo.get("changes").and_then(|c| c.as_array()) else { return Err(vec!["entry".into()]) };
+    let known: std::collections::HashSet<String> = match serde_json::to_value(Settings::default()) {
+        Ok(serde_json::Value::Object(o)) => o.keys().cloned().collect(),
+        _ => return Err(vec!["settings".into()]),
+    };
     let mut clash: Vec<String> = vec![];
     for c in changes {
         let Some(key) = c.get("key").and_then(|k| k.as_str()) else { continue };
+        // the journal is a file: an entry may only touch a real setting, and the ones that run commands or decide what is installed only when the
+        // shell itself wrote the entry as a settings change
+        let sensitive = key == "customBinds" || key == "binds" || key.starts_with("update");
+        if !known.contains(key) || (sensitive && !by_shell) {
+            clash.push(format!("{key} ({})", crate::tf!("не настройка или не из журнала шелла", "not a setting, or not written by the shell", "não é uma configuração, ou não foi escrita pelo shell")));
+            continue;
+        }
         let now = c.get("now").cloned().unwrap_or(serde_json::Value::Null);
         let have = cur.get(key).cloned().unwrap_or(serde_json::Value::Null);
         // a value that was cut for the journal (a long list) cannot be compared: such an entry is not undone from here
@@ -500,7 +511,7 @@ impl App {
             self.toast_note("не отменить", &crate::tf!("«{}»: этот вид изменений пока не отменяется отсюда", "\"{}\": this kind of change cannot be undone from here yet", "\"{}\": esse tipo de mudança ainda não pode ser desfeito daqui", e.what));
             return;
         }
-        match undo_json(&self.st.set.to_json(), &e.undo) {
+        match undo_json(&self.st.set.to_json(), &e.undo, e.actor == "settings") {
             Ok(text) => {
                 let Ok(mut s) = serde_json::from_str::<Settings>(&text) else { return };
                 s.sanitize();
@@ -589,19 +600,30 @@ mod undo_tests {
     fn an_old_undo_puts_values_back_but_never_over_something_newer() {
         let entry = serde_json::json!({"kind": "settings", "changes": [{"key": "glass", "was": 0.3, "now": 0.5}, {"key": "dock", "was": true, "now": false}]});
         let now = r#"{"glass":0.5,"dock":false,"clock12":true}"#;
-        let back = super::undo_json(now, &entry).expect("both values are still the ones the entry set");
+        let back = super::undo_json(now, &entry, true).expect("both values are still the ones the entry set");
         let v: serde_json::Value = serde_json::from_str(&back).unwrap();
         assert_eq!(v["glass"], 0.3);
         assert_eq!(v["dock"], true);
         assert_eq!(v["clock12"], true, "what the entry did not touch stays");
         // a later change moved glass again: undoing the old entry would wipe it out, so it refuses and names the key
         let newer = r#"{"glass":0.8,"dock":false,"clock12":true}"#;
-        assert_eq!(super::undo_json(newer, &entry).unwrap_err(), vec!["glass".to_string()]);
-        assert!(super::undo_json("not json", &entry).is_err());
+        assert_eq!(super::undo_json(newer, &entry, true).unwrap_err(), vec!["glass".to_string()]);
+        assert!(super::undo_json("not json", &entry, true).is_err());
         let cut = serde_json::json!({"kind": "settings", "changes": [{"key": "widgets", "was": "[1…", "now": "[2…"}]});
-        assert!(super::undo_json(r#"{"widgets":[2]}"#, &cut).is_err(), "a value cut for the journal cannot be compared, so it is not undone from here");
+        assert!(super::undo_json(r#"{"widgets":[2]}"#, &cut, true).is_err(), "a value cut for the journal cannot be compared, so it is not undone from here");
     }
 
+
+    #[test]
+    fn an_undo_entry_cannot_touch_what_is_not_a_setting_or_a_sensitive_key_it_did_not_write() {
+        let bogus = serde_json::json!({"kind": "settings", "changes": [{"key": "evil", "was": 1, "now": null}]});
+        assert!(super::undo_json("{}", &bogus, true).is_err(), "an unknown key is refused");
+        let binds = serde_json::json!({"kind": "settings", "changes": [{"key": "customBinds", "was": [], "now": []}]});
+        assert!(super::undo_json(r#"{"customBinds":[]}"#, &binds, false).is_err(), "a journal line from elsewhere cannot change binds");
+        assert!(super::undo_json(r#"{"customBinds":[]}"#, &binds, true).is_ok());
+        let upd = serde_json::json!({"kind": "settings", "changes": [{"key": "updateRepo", "was": "x", "now": "y"}]});
+        assert!(super::undo_json(r#"{"updateRepo":"y"}"#, &upd, false).is_err());
+    }
 
     #[test]
     fn a_settings_change_becomes_a_journal_entry_with_the_values_before_and_after() {

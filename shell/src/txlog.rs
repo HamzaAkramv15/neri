@@ -81,7 +81,17 @@ impl Journal {
         &self.path
     }
 
+    /// one writer at a time over the whole journal, across processes (the shell and a `neri` command)
+    fn lock(&self) -> Option<crate::flock::Guard> {
+        crate::flock::exclusive(&self.path)
+    }
+
     fn append(&self, line: &Line) -> std::io::Result<()> {
+        let _g = self.lock();
+        self.append_locked(line)
+    }
+
+    fn append_locked(&self, line: &Line) -> std::io::Result<()> {
         use std::os::unix::fs::OpenOptionsExt;
         let mut f = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(&self.path)?;
         let mut s = serde_json::to_string(line).unwrap_or_default();
@@ -97,8 +107,10 @@ impl Journal {
 
     /// start a transaction; the number is what `commit` and `abort` need
     pub fn begin(&self, actor: &str, what: &str, class: Class, undo: serde_json::Value) -> std::io::Result<u64> {
+        // the number is taken and written under one lock: two processes cannot be given the same one
+        let _g = self.lock();
         let id = self.entries().iter().map(|e| e.id).max().unwrap_or(0) + 1;
-        self.append(&Line::Begin { id, at: now(), actor: actor.into(), what: what.into(), class, undo })?;
+        self.append_locked(&Line::Begin { id, at: now(), actor: actor.into(), what: what.into(), class, undo })?;
         Ok(id)
     }
 
@@ -172,6 +184,8 @@ impl Journal {
 
     /// keep the newest `max_entries` and nothing older than `max_age` seconds before `now`; the file is rewritten whole and atomically
     pub fn prune(&self, max_entries: usize, max_age: u64, now: u64) -> usize {
+        // read and rewrite under the lock: a line another process appends in between is not lost
+        let _g = self.lock();
         let all = self.entries();
         let keep: Vec<&Entry> = all.iter().filter(|e| now.saturating_sub(e.at) <= max_age).collect();
         let keep: Vec<&Entry> = keep[keep.len().saturating_sub(max_entries)..].to_vec();
@@ -337,6 +351,32 @@ mod tests {
         assert!(j.get(id).is_some());
         let text = history_text(&j.entries(), 10).join("\n");
         assert!(!text.contains('\u{1b}'), "{text:?}");
+    }
+
+    #[test]
+    fn two_writers_never_get_the_same_id_and_a_trim_loses_nothing() {
+        let j = std::sync::Arc::new(tmp("txlog-race"));
+        let mut hs = vec![];
+        for t in 0..4 {
+            let j = j.clone();
+            hs.push(std::thread::spawn(move || {
+                let mut ids = vec![];
+                for i in 0..15 {
+                    ids.push(j.record("settings", &format!("t{t} n{i}"), Class::Reversible, serde_json::Value::Null).unwrap());
+                    if i % 5 == 0 {
+                        j.prune(1000, 1_000_000, now());
+                    }
+                }
+                ids
+            }));
+        }
+        let mut all: Vec<u64> = hs.into_iter().flat_map(|h| h.join().unwrap()).collect();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), 60, "every id is its own");
+        let e = j.entries();
+        assert_eq!(e.len(), 60, "no entry was lost to a trim running at the same time");
+        assert!(e.iter().all(|x| x.state == State::Done));
     }
 
     #[test]

@@ -1495,6 +1495,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("адрес даёт сам плеер", "the player gives the address"),
     ("погода ходит в сеть только пока включён виджет погоды; больше ничего Neri не отправляет, и без твоего слова — ничего", "weather uses the network only while a weather widget is on; Neri sends nothing else, and nothing without your word"),
     ("скрипты и что им можно", "scripts and what they may do"),
+    ("скрипты без заголовка neri-needs (или не текстовые) песочница не держит: у них нет ограничений", "scripts with no neri-needs header (or that are not text) are not held by the sandbox: they have no limits"),
     ("без ограничений: написан до песочницы", "unrestricted: written before the sandbox"),
     ("в песочнице, ничего не просит", "in the sandbox, asks for nothing"),
     ("в песочнице", "in the sandbox"),
