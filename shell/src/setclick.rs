@@ -163,8 +163,8 @@ impl App {
                         self.dirty(&SKind::Modal);
                         return true;
                     }
-                    "widget_auto_back" => {
-                        s.widget_auto_back = !s.widget_auto_back;
+                    "widget_auto_plate" => {
+                        s.widget_auto_plate = !s.widget_auto_plate;
                         self.widget_contrast();
                     }
                     "bar_float" => s.bar_float = !s.bar_float,

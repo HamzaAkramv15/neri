@@ -1486,7 +1486,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("цвет окна, в котором ты сейчас; остальные окна не считаются", "the colour of the window you are in; other windows do not count"),
     ("цвета всех открытых окон сразу, каждого по его площади: два окна — оба в цвете клавиатуры", "the colours of all open windows at once, each by its area: two windows, both in the keyboard's colour"),
     ("подложка там, где нужно", "a plate where it is needed"),
-    ("если обои пёстрые и текст не читается — мягкая подложка сама", "when the wallpaper is busy and the text would not read, a soft plate appears by itself"),
+    ("выкл: виджет без подложки остаётся без неё. Вкл: на пёстрых обоях шелл сам добавит подложку", "off: a widget you left bare stays bare. On: on a busy wallpaper the shell adds a plate by itself"),
     ("журнал: что менялось и что делали, с отменой там, где она возможна", "history: what was changed and done, with undo where it is possible"),
     ("что менялось и что делали", "what was changed and done"),
     ("пока пусто: сюда пишутся изменения, о которых можно пожалеть", "nothing yet: changes you could regret are written here"),

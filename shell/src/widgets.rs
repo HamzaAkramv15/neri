@@ -674,7 +674,7 @@ pub fn draw(ui: &mut Ui, st: &State, id: u32, sw: i32, sh: i32) {
     let Some(w) = st.set.widgets.iter().find(|x| x.id == id) else { return };
     // a bare widget whose wallpaper would make its text fail gets the frame (plate and padding) by itself
     let backed;
-    let w = if !w.frame && st.set.widget_auto_back && st.widget_back.contains(&id) {
+    let w = if !w.frame && st.set.widget_auto_plate && st.widget_back.contains(&id) {
         backed = Widget { frame: true, ..w.clone() };
         &backed
     } else {
@@ -1393,7 +1393,7 @@ impl App {
             };
             res.insert(id, light);
             if let Some(img) = &self.st.wall {
-                if self.st.set.widget_auto_back && wall_needs_backing(img, ow, oh, r, light) {
+                if self.st.set.widget_auto_plate && wall_needs_backing(img, ow, oh, r, light) {
                     back.insert(id);
                 }
             }

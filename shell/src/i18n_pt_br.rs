@@ -1629,7 +1629,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("the colour of the window you are in; other windows do not count", "a cor da janela em que você está; as outras não contam"),
     ("the colours of all open windows at once, each by its area: two windows, both in the keyboard's colour", "as cores de todas as janelas abertas juntas, cada uma pela sua área: duas janelas, ambas na cor do teclado"),
     ("a plate where it is needed", "fundo onde for preciso"),
-    ("when the wallpaper is busy and the text would not read, a soft plate appears by itself", "se o papel de parede for agitado e o texto não ler bem, um fundo suave aparece sozinho"),
+    ("off: a widget you left bare stays bare. On: on a busy wallpaper the shell adds a plate by itself", "desligado: um widget sem fundo continua sem fundo. Ligado: em papel de parede agitado o shell põe um fundo sozinho"),
     ("history: what was changed and done, with undo where it is possible", "histórico: o que foi mudado e feito, com desfazer onde é possível"),
     ("what was changed and done", "o que foi mudado e feito"),
     ("nothing yet: changes you could regret are written here", "nada ainda: as mudanças de que você poderia se arrepender são escritas aqui"),
