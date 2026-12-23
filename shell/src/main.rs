@@ -143,6 +143,9 @@ mod launcher_entry;
 mod cheat;
 mod popups;
 mod searchfold;
+// поиск v2 (провайдеры, ранг, память выбора): пока проверяется тестами, в лаунчер подключается после pick-app-ux
+#[cfg(test)]
+mod search;
 mod updpage;
 mod setindex;
 mod units;
