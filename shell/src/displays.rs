@@ -588,11 +588,13 @@ impl App {
         spawn_watchdog();
         crate::login::publish(&self.st.set);
         self.st.disp.edited = false;
+        crate::txlog::note("screens", &format!("changed the screen layout (it goes back by itself in {REVERT_S} s unless kept)"), crate::txlog::Class::Partly, serde_json::json!({"kind": "displays", "previous": prev.clone()}));
         self.st.disp.revert = Some((prev, Instant::now() + Duration::from_secs(REVERT_S)));
     }
 
     /// «оставить»: раскладка принята, откат не нужен
     fn disp_confirm(&mut self) {
+        crate::txlog::note("screens", "kept the new screen layout", crate::txlog::Class::Partly, serde_json::json!({"kind": "displays-kept"}));
         self.st.disp.revert = None;
         pending_clear_at(&pending_path());
     }
@@ -626,7 +628,10 @@ impl App {
         };
         match r {
             // вернули: записи об откате больше нет; не вышло — она остаётся, следующий запуск или сторож попробуют снова
-            Ok(()) => pending_clear_at(&pending_path()),
+            Ok(()) => {
+                pending_clear_at(&pending_path());
+                crate::txlog::note("screens", "the screen layout went back (it was not kept)", crate::txlog::Class::Partly, serde_json::json!({"kind": "displays-reverted"}));
+            }
             Err(m) => self.toast_alert("экраны не удалось вернуть", &crate::tf!("{}. Проверьте настройки экранов", "{}. Check the display settings", "{}. Verifique as configurações de tela", m)),
         }
         crate::login::publish(&self.st.set);

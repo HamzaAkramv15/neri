@@ -672,6 +672,7 @@ impl App {
             let (ok, text) = s.split_once(' ').unwrap_or((s, ""));
             self.st.upd.busy = None;
             self.st.upd.done = Some((ok == "ok", text.to_string()));
+            crate::txlog::note("updater", &if ok == "ok" { "updated Neri".to_string() } else { format!("an update did not finish: {}", text.chars().take(120).collect::<String>()) }, crate::txlog::Class::Partly, serde_json::json!({"kind": "update", "ok": ok == "ok", "text": text.chars().take(300).collect::<String>()}));
             self.st.upd = Upd { busy: None, done: self.st.upd.done.take(), ..Upd::load() };
         } else if c == "update-reload" {
             // `neri update check` из терминала уже проверил: перечитать его итог
