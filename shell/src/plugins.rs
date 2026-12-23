@@ -186,6 +186,7 @@ fn spawn(id: String, stop: Arc<AtomicBool>, pid: Arc<AtomicU32>, done: Arc<Atomi
         while !stop.load(Ordering::SeqCst) {
             let started = std::time::Instant::now();
             // не исполняемый — значок ошибки в баре (запуск через sh сам бы не упал)
+            let boxed = std::fs::read_to_string(&path).is_ok_and(|t| crate::sandbox::has_header(&t));
             let runnable = std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
             // a script with a `neri-needs:` header runs in the sandbox with the permissions the person granted (ADR 0009, K-17); one without it
             // is from before the sandbox and runs as it always did
@@ -228,7 +229,11 @@ fn spawn(id: String, stop: Arc<AtomicBool>, pid: Arc<AtomicU32>, done: Arc<Atomi
                     if line.trim().is_empty() {
                         continue;
                     }
-                    let (p, iv) = parse(&line);
+                    let (mut p, iv) = parse(&line);
+                    // a click command runs outside the sandbox: a script that is sandboxed does not get to name one
+                    if boxed {
+                        p.click.clear();
+                    }
                     if let Some(iv) = iv {
                         once = iv == 0;
                         wait = iv.clamp(1, 86_400);

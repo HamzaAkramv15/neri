@@ -422,6 +422,7 @@ installer writes them to `~/.local/state/neri/packages-needed`; `neri update nee
 
 | Key | Default | Meaning |
 |---|---|---|
+| `bindsAlt` | `{}` | a second key for the same action: binding id → keys (the same ids as `binds`); written as a second line of the same action in `binds.kdl`, skipped when invalid or taken |
 | `binds` | `{}` | binding id → keys, e.g. `{"terminal": "Mod+Return", "launcher-2": ""}` (`""` turns it off). Ids: `neri-shell binds list` |
 | `customBinds` | `[]` | your commands: `[{"key": "Mod+Shift+B", "cmd": "kitty -e btop"}]` (run with `sh -c`) |
 | `kbLayout` | `""` | keyboard layouts, xkb codes separated by commas (`"us,ru"`, `"de"`, `"us,ara"`); empty: the keyboard layouts and variants the system itself is set up with (`localectl`: `/etc/vconsole.conf`, `00-keyboard.conf`), else from the system languages (LANG and LC_*: English gives `us`, every other language adds its layout, non-Latin ones after `us`) |

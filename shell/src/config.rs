@@ -69,9 +69,16 @@ fn write_atomic_private(path: &std::path::Path, text: &str) -> std::io::Result<(
     write_checked(path, text, true)
 }
 
+/// does a write to this path go through the niri config safety net? Whoever writes it and whatever mode it gets: a part that breaks niri's config is
+/// refused in every case
+pub(crate) fn guarded(path: &std::path::Path) -> bool {
+    crate::cfgguard::watches(path)
+}
+
 fn write_checked(path: &std::path::Path, text: &str, private: bool) -> std::io::Result<()> {
     // the safety net: a part of neri's niri config that makes the whole config invalid is put back (cfgguard.rs)
-    if !private && crate::cfgguard::watches(path) {
+    // (SECURITY-REVIEW 2026-12-23: this used to be `!private &&`, and write_state is always private, so the parts written through it skipped the net)
+    if guarded(path) {
         return crate::cfgguard::write(path, text);
     }
     if !may_write(path, &settings_path(), crate::crashlog::safe()) {
@@ -654,6 +661,8 @@ pub struct Settings {
 
     /// клавиши: id из keys::BINDS → сочетание ("" — выключено); чего нет — по умолчанию
     pub binds: std::collections::BTreeMap<String, String>,
+    /// a second key for the same action (id -> key); empty or absent: none
+    pub binds_alt: std::collections::BTreeMap<String, String>,
     /// свои команды на сочетания (spawn-sh)
     pub custom_binds: Vec<crate::keys::Custom>,
     /// fastfetch с железом (процессор, видеокарта, память, диск, экран); иначе — короткий
@@ -1193,6 +1202,7 @@ impl Default for Settings {
             bar_border: -1,
             bar_split_gap: 6,
             binds: Default::default(),
+            binds_alt: Default::default(),
             custom_binds: vec![],
             fetch_full: false,
             fetch_logo: "distro".into(),
@@ -2216,3 +2226,16 @@ mod schema_tests {
         let _ = std::fs::remove_dir_all(&d); // ignore-ok: test cleanup of its own temp folder
     }
 }
+
+#[cfg(test)]
+mod guard_route_tests {
+    /// SECURITY-REVIEW 2026-12-23: every write to a part of neri's niri config goes through the safety net, whoever writes it and in whatever mode
+    #[test]
+    fn a_private_write_to_a_niri_part_is_still_guarded() {
+        let part = crate::dirs::niri_dir().join("binds.kdl");
+        assert!(super::guarded(&part));
+        assert!(!super::guarded(&crate::dirs::niri_dir().join("../shell.json")), "settings are not niri parts");
+        assert!(!super::guarded(std::path::Path::new("/tmp/binds.kdl")));
+    }
+}
+

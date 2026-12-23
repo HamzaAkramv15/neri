@@ -253,6 +253,7 @@
   "updateEvery": 6,
   "updateRepo": "",
   "binds": {},
+  "bindsAlt": {},
   "customBinds": [],
   "kbLayout": "",
   "kbSwitch": "grp:alt_shift_toggle",

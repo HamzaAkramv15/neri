@@ -85,6 +85,10 @@ impl Journal {
         use std::os::unix::fs::OpenOptionsExt;
         let mut f = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(&self.path)?;
         let mut s = serde_json::to_string(line).unwrap_or_default();
+        // a line cut off by a crash must not swallow the next one: a new line always starts on a fresh row
+        if std::fs::read(&self.path).map(|b| !b.is_empty() && b.last() != Some(&b'\n')).unwrap_or(false) {
+            s.insert(0, '\n');
+        }
         s.push('\n');
         f.write_all(s.as_bytes())?;
         // a line that is acknowledged is on disk: a crash right after cannot lose the record of what was about to happen
@@ -255,7 +259,9 @@ pub fn history_text(entries: &[Entry], limit: usize) -> Vec<String> {
                 State::Undone => " [undone]",
             };
             let t = neri_px::time::local_tm(e.at as i64);
-            format!("{:04}-{:02}-{:02} {:02}:{:02}  {} ({}, {}){state}", t.year, t.mon, t.day, t.hour, t.min, e.what, e.actor, class)
+            // the words come from a file: control characters (terminal escapes) never reach the terminal
+            let clean = |s: &str| s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>();
+            format!("{:04}-{:02}-{:02} {:02}:{:02}  {} ({}, {}){state}", t.year, t.mon, t.day, t.hour, t.min, clean(&e.what), clean(&e.actor), class)
         })
         .collect()
 }
@@ -317,6 +323,20 @@ mod tests {
         assert_eq!(j.get(a).unwrap().state, State::Undone);
         j.prune(2, 1_000_000, now());
         assert_eq!(j.get(c).unwrap().state, State::Undone);
+    }
+
+    #[test]
+    fn a_torn_line_does_not_swallow_the_next_entry_and_history_shows_no_escapes() {
+        let j = tmp("txlog-g");
+        j.record("settings", "one", Class::Reversible, serde_json::Value::Null).unwrap();
+        let mut f = std::fs::OpenOptions::new().append(true).open(j.path()).unwrap();
+        f.write_all(b"{\"t\":\"begin\",\"id\":9,\"at\":5,\"act").unwrap();
+        drop(f);
+        let id = j.record("settings", "two\u{1b}[31mred", Class::Reversible, serde_json::Value::Null).unwrap();
+        assert_eq!(j.entries().len(), 2, "the entry after the torn line is intact");
+        assert!(j.get(id).is_some());
+        let text = history_text(&j.entries(), 10).join("\n");
+        assert!(!text.contains('\u{1b}'), "{text:?}");
     }
 
     #[test]

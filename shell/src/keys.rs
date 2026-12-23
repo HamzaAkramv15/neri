@@ -366,6 +366,11 @@ pub fn key_of(set: &crate::config::Settings, b: &Bind) -> String {
 /// сочетание годится в KDL как есть: только буквы, цифры, «+» и «_» (Mod+Shift+Return,
 /// XF86AudioRaiseVolume). Из файла настроек или чужого импорта может прийти что угодно — с
 /// кавычками и скобками строка дописала бы в binds свои команды
+/// the second key of an action (empty: none)
+pub fn alt_of(set: &crate::config::Settings, b: &Bind) -> String {
+    set.binds_alt.get(b.id).cloned().unwrap_or_default()
+}
+
 pub fn key_ok(k: &str) -> bool {
     !k.is_empty() && k.len() <= 64 && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '_') && !k.starts_with('+') && !k.ends_with('+')
 }
@@ -381,7 +386,7 @@ pub fn kdl_str(s: &str) -> String {
             '"' => o.push_str("\\\""),
             '\n' => o.push_str("\\n"),
             '\t' => o.push_str("\\t"),
-            c if c.is_control() => {}
+            c if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') => {}
             c => o.push(c),
         }
     }
@@ -403,6 +408,12 @@ pub fn kdl(set: &crate::config::Settings) -> String {
             continue;
         }
         used.push(key.clone());
+        // the alternate key is the same action under a second key (skipped when it is invalid or someone else has it)
+        let alt = alt_of(set, b);
+        let alt = (!alt.is_empty() && key_ok(&alt) && !used.iter().any(|u| same_key(u, &alt))).then_some(alt);
+        if let Some(a) = &alt {
+            used.push(a.clone());
+        }
         let mut line = format!("    {key}");
         if !b.opts.is_empty() {
             line += &format!(" {}", b.opts);
@@ -421,6 +432,15 @@ pub fn kdl(set: &crate::config::Settings) -> String {
             _ => b.act,
         };
         line += &format!(" {{ {act} }}");
+        if let Some(a) = &alt {
+            // same flags and action, no overlay title (the hotkey list shows the first key only)
+            let mut second = format!("    {a}");
+            if !b.opts.is_empty() {
+                second += &format!(" {}", b.opts);
+            }
+            second += &format!(" {{ {act} }}");
+            l.push(second);
+        }
         l.push(line);
     }
     for c in &set.custom_binds {
@@ -674,9 +694,12 @@ fn row(ui: &mut Ui, st: &State, r: R, name: &str, key: &str, id: &str, changed: 
     if ui.hover(r) {
         ui.cv.fill(r, t.surface.alpha(0.5));
     }
-    let kw = 210;
-    ui.text_in(PX, R::new(r.x + 6, r.y, r.w - kw - 40, r.h), name, if changed { t.text } else { t.text_dim });
-    key_chip(ui, st, R::new(r.right() - kw - 34, r.y, kw, r.h), key, id);
+    // two chips: the key and, beside it, a second key for the same action (an alternative; "none" until one is recorded)
+    let kw = 150;
+    let alt = st.set.binds_alt.get(id).cloned().unwrap_or_default();
+    ui.text_in(PX, R::new(r.x + 6, r.y, r.w - 2 * kw - 50, r.h), name, if changed { t.text } else { t.text_dim });
+    key_chip(ui, st, R::new(r.right() - 2 * kw - 40, r.y, kw, r.h), key, id);
+    key_chip(ui, st, R::new(r.right() - kw - 34, r.y, kw, r.h), &alt, &format!("alt:{id}"));
     if changed {
         ui.ghost(R::new(r.right() - 28, r.y + 1, 24, r.h - 2), "reboot", Act::KeyReset(id.to_string()));
     }
@@ -744,6 +767,7 @@ impl App {
             }
             Act::KeyReset(id) => {
                 self.st.set.binds.remove(id.as_str());
+                self.st.set.binds_alt.remove(id.as_str());
                 self.binds_changed();
             }
             Act::KeyDel(i) => {
@@ -804,7 +828,7 @@ impl App {
 
     /// who already has this key (titles), apart from the binding being recorded
     pub fn key_owners(&self, key: &str, except: &str) -> Vec<String> {
-        let mut v: Vec<String> = BINDS.iter().filter(|b| b.id != except && same_key(&key_of(&self.st.set, b), key)).map(|b| title_of(b).to_string()).collect();
+        let mut v: Vec<String> = BINDS.iter().filter(|b| (b.id != except && same_key(&key_of(&self.st.set, b), key)) || (format!("alt:{}", b.id) != except && same_key(&alt_of(&self.st.set, b), key))).map(|b| title_of(b).to_string()).collect();
         for (i, c) in self.st.set.custom_binds.iter().enumerate() {
             if format!("custom:{i}") != except && !c.key.is_empty() && same_key(&c.key, key) {
                 v.push(if c.app.is_empty() { c.cmd.clone() } else { crate::tf!("Запустить {}", "Launch {}", "Abrir {}", c.cmd) });
@@ -867,6 +891,16 @@ impl App {
         if !key.is_empty() {
             self.free_key(&key, id);
         }
+        // the second key of an action
+        if let Some(base) = id.strip_prefix("alt:") {
+            if key.is_empty() {
+                self.st.set.binds_alt.remove(base);
+            } else {
+                self.st.set.binds_alt.insert(base.to_string(), key);
+            }
+            self.binds_changed();
+            return;
+        }
         if let Some(i) = id.strip_prefix("custom:").and_then(|n| n.parse::<usize>().ok()) {
             if let Some(c) = self.st.set.custom_binds.get_mut(i) {
                 c.key = key;
@@ -887,6 +921,11 @@ impl App {
         for b in BINDS {
             if b.id != except && same_key(&key_of(&self.st.set, b), key) {
                 self.st.set.binds.insert(b.id.to_string(), String::new());
+                freed.push(title_of(b).to_string());
+            }
+            // a second key counts too (not when it is the one being recorded)
+            if format!("alt:{}", b.id) != except && same_key(&alt_of(&self.st.set, b), key) {
+                self.st.set.binds_alt.remove(b.id);
                 freed.push(title_of(b).to_string());
             }
         }
@@ -997,6 +1036,36 @@ mod app_bind_tests {
     fn old_settings_without_the_new_fields_still_load() {
         let c: Custom = serde_json::from_str(r#"{"key":"Mod+B","cmd":"firefox"}"#).unwrap();
         assert!(c.app.is_empty() && c.action.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod alt_tests {
+    use super::*;
+
+    #[test]
+    fn a_second_key_is_a_second_line_of_the_same_action_and_never_steals() {
+        let mut s = crate::config::Settings::default();
+        s.binds.insert("files".into(), "Ctrl+Alt+Shift+E".into());
+        s.binds_alt.insert("files".into(), "Ctrl+Alt+Shift+R".into());
+        let k = kdl(&s);
+        let a = k.lines().filter(|l| l.contains("Ctrl+Alt+Shift+E ") || l.contains("Ctrl+Alt+Shift+R ")).collect::<Vec<_>>();
+        assert_eq!(a.len(), 2, "{k}");
+        let action = |l: &str| l[l.find('{').unwrap()..].to_string();
+        assert_eq!(action(a[0]), action(a[1]), "both keys run the same action");
+        // an alternate that another action already has is skipped, not written twice
+        s.binds_alt.insert("files".into(), "Mod+T".into());
+        let k = kdl(&s);
+        assert_eq!(k.lines().filter(|l| l.trim_start().starts_with("Mod+T ")).count(), 1, "Mod+T stays with the terminal");
+        // an invalid alternate is dropped
+        s.binds_alt.insert("files".into(), "not a key".into());
+        assert!(!kdl(&s).contains("not a key"));
+    }
+
+    #[test]
+    fn old_settings_without_alternates_load() {
+        let s: crate::config::Settings = serde_json::from_str("{}").unwrap();
+        assert!(s.binds_alt.is_empty());
     }
 }
 

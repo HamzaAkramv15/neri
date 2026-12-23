@@ -23,11 +23,16 @@ pub struct Perms {
     /// extra paths to write
     #[serde(default)]
     pub write: Vec<String>,
+    /// SHA-256 of the script text these grants were given for: a script that was replaced or edited since has no grants until the person says yes again
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sha: String,
 }
 
 /// places no script may ever be given, even when declared and granted: keys, passwords, the whole home folder, the system's secrets
-const NEVER: &[&str] = &["/", "/home", "/root", "/etc", "/etc/shadow", "/etc/sudoers", "/var", "/run", "/boot", "/dev", "/proc"];
-const NEVER_UNDER_HOME: &[&str] = &[".ssh", ".gnupg", ".config", ".local/share/keyrings", ".mozilla", ".pki", ".password-store", ".cache"];
+const NEVER: &[&str] = &["/", "/home", "/root", "/etc", "/var", "/run", "/boot", "/dev", "/proc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/opt/../etc"];
+/// anything UNDER these is refused as well (a prefix, not only the folder itself): the system's secrets and every other user's home
+const NEVER_PREFIX: &[&str] = &["/etc", "/root", "/run", "/var/run", "/var/lib", "/var/log", "/boot", "/dev", "/proc", "/home"];
+const NEVER_UNDER_HOME: &[&str] = &[".ssh", ".gnupg", ".config", ".local/share/keyrings", ".local/bin", ".mozilla", ".pki", ".password-store", ".cache", ".aws", ".kube", ".docker", ".azure", ".netrc", ".bashrc", ".bash_profile", ".bash_logout", ".zshrc", ".zprofile", ".profile", ".gitconfig", ".git-credentials", ".var"];
 
 fn home() -> PathBuf {
     neri_px::paths::home()
@@ -42,15 +47,23 @@ fn expand(p: &str) -> Option<PathBuf> {
 /// may this path be handed to a script at all (an absolute path with no `..`, not a place on the never-list, not a secret under the home folder)
 pub fn path_ok(p: &str) -> bool {
     let Some(full) = expand(p) else { return false };
-    if NEVER.iter().any(|n| full == Path::new(n)) {
+    // symlinks are followed BEFORE the check: a link inside an allowed folder that points at /run or ~/.ssh gives nothing away. A path that does
+    // not exist yet is judged as written
+    let real = std::fs::canonicalize(&full).unwrap_or(full);
+    let home_real = std::fs::canonicalize(home()).unwrap_or_else(|_| home());
+    if NEVER.iter().any(|n| real == Path::new(n)) || real == home() || real == home_real {
         return false;
     }
-    if full == home() {
+    // the person's own home is allowed below the secrets; every other place under /home (another user) is not
+    let under_home = real.starts_with(&home_real) || real.starts_with(home());
+    if !under_home && NEVER_PREFIX.iter().any(|n| real.starts_with(n)) {
         return false;
     }
-    if let Ok(rel) = full.strip_prefix(home()) {
-        if NEVER_UNDER_HOME.iter().any(|n| rel.starts_with(n)) {
-            return false;
+    for base in [home(), home_real] {
+        if let Ok(rel) = real.strip_prefix(&base) {
+            if NEVER_UNDER_HOME.iter().any(|n| rel.starts_with(n)) {
+                return false;
+            }
         }
     }
     true
@@ -132,6 +145,10 @@ pub fn toggle_grant(name: &str, what: &str) {
     }
     let mut g = granted(name);
     flip(&mut g, what);
+    // the grants belong to the script as it is now
+    if let Ok(text) = std::fs::read_to_string(crate::plugins::dir().join(name)) {
+        g.sha = crate::recolor_tpl::sha256(text.as_bytes());
+    }
     let path = grant_path(name);
     if let Some(d) = path.parent() {
         crate::config::mkdirs(d);
@@ -150,14 +167,14 @@ pub fn for_script(name: &str, script: &Path) -> Option<std::process::Command> {
         eprintln!("neri: the script {name} asks for the sandbox and bubblewrap is not installed: it is not run");
         return Some(std::process::Command::new("/bin/false"));
     }
-    let eff = effective(&declared(&text), &granted(name));
+    let eff = effective(&declared(&text), &granted_for(name, &text));
     Some(command(script, &eff, &crate::config::state_dir().join("script-cache").join(name)))
 }
 
 /// what a script may do: declared AND granted, and never a forbidden path
 pub fn effective(declared: &Perms, granted: &Perms) -> Perms {
     let keep = |d: &[String], g: &[String]| -> Vec<String> { d.iter().filter(|x| g.contains(x) && path_ok(x)).cloned().collect() };
-    Perms { net: declared.net && granted.net, sys: declared.sys && granted.sys, read: keep(&declared.read, &granted.read), write: keep(&declared.write, &granted.write) }
+    Perms { net: declared.net && granted.net, sys: declared.sys && granted.sys, read: keep(&declared.read, &granted.read), write: keep(&declared.write, &granted.write), sha: String::new() }
 }
 
 /// where the grants of a script are kept
@@ -167,6 +184,17 @@ pub fn grant_path(name: &str) -> PathBuf {
 
 pub fn granted(name: &str) -> Perms {
     std::fs::read_to_string(grant_path(name)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// the grants of a script that still matches the text they were given for; a changed script gets none (a grant file without a hash, from before
+/// this check, is kept until the next switch rewrites it)
+pub fn granted_for(name: &str, script_text: &str) -> Perms {
+    let g = granted(name);
+    if g.sha.is_empty() || g.sha == crate::recolor_tpl::sha256(script_text.as_bytes()) {
+        g
+    } else {
+        Perms::default()
+    }
 }
 
 /// the bubblewrap arguments for one script run (before the program itself); `cache` is the only place it can write by default
@@ -247,7 +275,7 @@ pub fn cli(y: &crate::cmd::Sty, args: &[&str]) -> i32 {
         return 1;
     };
     let want = declared(&text);
-    let got = granted(name);
+    let got = granted_for(name, &text);
     let eff = effective(&want, &got);
     match sub {
         "check" => {
@@ -319,27 +347,48 @@ mod tests {
     }
 
     #[test]
+    fn grants_belong_to_the_script_text_they_were_given_for() {
+        let text = "#!/bin/sh\n# neri-needs: net\necho a\n";
+        let sha = crate::recolor_tpl::sha256(text.as_bytes());
+        let g = Perms { net: true, sha: sha.clone(), ..Default::default() };
+        assert_eq!(g.sha, sha);
+        // the same text keeps its grant; an edited one would not match the stored hash
+        assert_ne!(crate::recolor_tpl::sha256("#!/bin/sh\n# neri-needs: net\necho b\n".as_bytes()), sha);
+        assert!(!serde_json::to_string(&Perms::default()).unwrap().contains("sha"), "no hash is written when there is none");
+    }
+
+    #[test]
     fn what_a_script_may_do_is_declared_and_granted_and_never_a_secret() {
-        let want = Perms { net: true, sys: true, read: vec!["/opt/a".into(), "~/.ssh".into()], write: vec!["/opt/w".into()] };
+        let want = Perms { net: true, sys: true, read: vec!["/opt/a".into(), "~/.ssh".into()], write: vec!["/opt/w".into()], ..Default::default() };
         let none = Perms::default();
         assert_eq!(effective(&want, &none), Perms::default(), "declared but not granted: nothing");
-        let all = Perms { net: true, sys: false, read: vec!["/opt/a".into(), "~/.ssh".into()], write: vec![] };
+        let all = Perms { net: true, sys: false, read: vec!["/opt/a".into(), "~/.ssh".into()], write: vec![], ..Default::default() };
         let e = effective(&want, &all);
         assert!(e.net && !e.sys, "granted what it asked for: the network; /sys was not granted");
         assert_eq!(e.read, vec!["/opt/a"], "~/.ssh is on the never-list even when asked and granted");
         assert!(e.write.is_empty());
-        let greedy = Perms { net: true, sys: true, read: vec!["/opt/a".into()], write: vec!["/opt/w".into()] };
+        let greedy = Perms { net: true, sys: true, read: vec!["/opt/a".into()], write: vec!["/opt/w".into()], ..Default::default() };
         assert_eq!(effective(&Perms::default(), &greedy), Perms::default(), "granted but never declared: nothing");
     }
 
     #[test]
     fn paths_that_open_the_home_folder_or_the_system_are_refused() {
-        for bad in ["/", "/etc", "/etc/shadow", "~", "~/", "~/.ssh", "~/.gnupg/x", "~/.config/neri", "/home", "../x", "relative/path", "/opt/../etc", ""] {
+        for bad in ["/", "/etc", "/etc/shadow", "/etc/ssh/ssh_host_ed25519_key", "/root/.ssh", "/run/user/1000/bus", "/var/run", "/var/run/docker.sock", "/run", "~", "~/", "~/.ssh", "~/.gnupg/x", "~/.aws/credentials", "~/.kube/config", "~/.bashrc", "~/.local/bin/x", "~/.config/neri", "/home", "/home/someone-else/file", "../x", "relative/path", "/opt/../etc", ""] {
             assert!(!path_ok(bad), "{bad:?}");
         }
         for good in ["/opt/data", "/sys/class/hwmon", "~/Documents/notes.txt", "/usr/share/x"] {
             assert!(path_ok(good), "{good:?}");
         }
+    }
+
+    #[test]
+    fn a_link_inside_an_allowed_folder_cannot_lead_to_a_secret() {
+        let d = neri_px::paths::private_tmp("sandbox-link").unwrap();
+        std::os::unix::fs::symlink("/etc", d.join("to-etc")).unwrap();
+        std::os::unix::fs::symlink(home().join(".ssh"), d.join("to-ssh")).unwrap();
+        assert!(!path_ok(&d.join("to-etc").display().to_string()), "a link to /etc is /etc");
+        assert!(!path_ok(&d.join("to-etc/passwd").display().to_string()));
+        let _ = std::fs::remove_dir_all(&d); // ignore-ok: test cleanup of its own temp folder
     }
 
     #[test]

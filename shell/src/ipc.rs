@@ -72,7 +72,7 @@ pub fn serve(tx: Sender<Msg>) {
 /// the commands a LOCKED screen still takes: none of them opens a window, runs a program or changes what the person set
 fn locked_ok(cmd: &str) -> bool {
     let word = cmd.split_whitespace().next().unwrap_or("");
-    matches!(word, "ping" | "lock" | "restart" | "quit" | "reload" | "profile" | "night" | "caffeine" | "media") || cmd.starts_with("t:")
+    matches!(word, "ping" | "lock" | "restart" | "quit" | "reload" | "profile" | "night" | "caffeine" | "media") || matches!(word, "t:lockinfo" | "t:lq" | "t:close" | "t:type" | "t:clearnotifs" | "t:island" | "t:zones")
 }
 
 /// собеседник — процесс того же пользователя
@@ -230,10 +230,10 @@ mod locked_tests {
 
     #[test]
     fn a_locked_screen_takes_only_the_harmless_commands() {
-        for ok in ["ping", "lock", "restart", "quit", "reload", "profile", "night", "night off", "caffeine 30", "media play-pause", "t:lockinfo"] {
+        for ok in ["ping", "lock", "restart", "quit", "reload", "profile", "night", "night off", "caffeine 30", "media play-pause", "t:lockinfo", "t:type abc", "t:zones modal"] {
             assert!(locked_ok(ok), "{ok}");
         }
-        for no in ["launcher", "launcher rm -rf", "settings", "settings keys", "power", "clipboard", "wallpaper /x.png", "curtain on", "popup net", "displays", "display mirror", "edit", "walls", "welcome", "notif clear", "undo", "dock 1", "screenshot", "cast-hide", "bar", "stacking", "minimize", "gallery", "cheat", ""] {
+        for no in ["t:click modal Act", "t:nav activate", "t:slider glass 0.1", "launcher", "launcher rm -rf", "settings", "settings keys", "power", "clipboard", "wallpaper /x.png", "curtain on", "popup net", "displays", "display mirror", "edit", "walls", "welcome", "notif clear", "undo", "dock 1", "screenshot", "cast-hide", "bar", "stacking", "minimize", "gallery", "cheat", ""] {
             assert!(!locked_ok(no), "{no}");
         }
     }

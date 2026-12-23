@@ -37,7 +37,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
             y += 26;
             continue;
         }
-        let rows = crate::sandbox::rows(&crate::sandbox::declared(&text), &crate::sandbox::granted(&name));
+        let rows = crate::sandbox::rows(&crate::sandbox::declared(&text), &crate::sandbox::granted_for(&name, &text));
         if rows.is_empty() {
             ui.text_right(PX, R::new(b.x, y, b.w, 22), "в песочнице, ничего не просит", t.text_dim);
             y += 26;
