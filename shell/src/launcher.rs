@@ -101,6 +101,8 @@ pub struct LState {
     pub acts: Vec<crate::integrations::Action>,
     /// Alt+Enter показал действия этой строки (её название): Esc возвращает к обычному списку, набор текста — тоже
     pub actions_of: Option<String>,
+    /// the list is open to pick an application for a shortcut: only applications (and their actions) are listed, no clipboard, no modes
+    pub pick: bool,
     /// рабочие столы niri (id, номер) на момент набора: для «workspace 2»
     pub ws_idx: Vec<(u64, u32)>,
 }
@@ -326,10 +328,19 @@ impl LState {
         self.scroll = 0;
     }
 
+    /// the second step of the pick: "Launch NAME" first, then the application's own desktop actions
+    pub fn show_pick_actions(&mut self, i: usize, apps: &[DApp]) {
+        let Some(Kind::App(ai)) = self.items.get(i).map(|x| x.kind.clone()) else { return };
+        let Some(a) = apps.get(ai) else { return };
+        self.show_actions(i, apps);
+        let all = Item { kind: Kind::App(ai), name: crate::tf!("Запустить {}", "Launch {}", "Abrir {}", a.name), sub: crate::tf!("программа целиком", "the application itself", "o aplicativo em si"), icon: a.icon.clone() };
+        self.items.insert(0, all);
+    }
+
     pub fn refresh(&mut self, apps: &[DApp], wins: &[Win]) {
         let q = self.field.text.trim().to_lowercase();
         let mut out: Vec<Item> = vec![];
-        if !self.clip {
+        if !self.clip && !self.pick {
             if let Some(items) = self.prefixed(&q) {
                 self.items = items;
                 self.cur = self.cur.min(self.items.len().saturating_sub(1));
@@ -370,7 +381,7 @@ impl LState {
             }
             scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then(apps[a.1].name.cmp(&apps[b.1].name)));
             // «workspace 2»: окна этого рабочего стола, и только они
-            if let Some(n) = ws_query(&q) {
+            if let Some(n) = ws_query(&q).filter(|_| !self.pick) {
                 let ids: Vec<u64> = self.ws_idx.iter().filter(|w| w.1 == n).map(|w| w.0).collect();
                 self.items = wins
                     .iter()
@@ -449,6 +460,9 @@ impl LState {
                     }
                 }
             }
+        }
+        if self.pick {
+            out.retain(|it| matches!(it.kind, Kind::App(_) | Kind::DAct(..)));
         }
         self.items = out;
         self.cur = self.cur.min(self.items.len().saturating_sub(1));
@@ -732,6 +746,20 @@ impl App {
         App::spawn(&argv);
     }
 
+    /// from the list of actions back to the list of applications (Esc, or the "back" button)
+    pub fn launcher_back(&mut self) {
+        let l = &mut self.st.launcher;
+        if l.actions_of.is_some() {
+            l.actions_of = None;
+            l.cur = 0;
+            l.scroll = 0;
+            l.refresh(&self.st.apps, &self.st.niri.wins);
+        } else {
+            self.modal_back();
+        }
+        self.dirty(&SKind::Modal);
+    }
+
     pub fn launcher_run(&mut self, i: usize) {
         let Some(it) = self.st.launcher.items.get(i).cloned() else { return };
         // "Add application" in the shortcuts page: the chosen entry becomes a shortcut named "Launch NAME" and the recorder opens on it
@@ -741,9 +769,7 @@ impl App {
                     if let Some(a) = self.st.apps.get(ai).cloned() {
                         // an application with desktop actions: the next list offers "Launch NAME" and each action, one of them is the shortcut
                         if !a.actions.is_empty() && self.st.launcher.actions_of.is_none() {
-                            self.st.launcher.show_actions(i, &self.st.apps);
-                            let all = Item { kind: Kind::App(ai), name: crate::tf!("Запустить {}", "Launch {}", "Abrir {}", a.name), sub: crate::tf!("программа целиком", "the application itself", "o aplicativo em si"), icon: a.icon.clone() };
-                            self.st.launcher.items.insert(0, all);
+                            self.st.launcher.show_pick_actions(i, &self.st.apps);
                             self.dirty(&SKind::Modal);
                             return;
                         }
@@ -757,7 +783,7 @@ impl App {
                         return;
                     }
                 }
-                _ => {}
+                _ => return,
             }
         }
         // выбор строки (не программы) запоминается тем же счётчиком, что и запуски программ (WH7)
@@ -968,15 +994,10 @@ impl App {
         let l = &mut self.st.launcher;
         let n = l.items.len();
         match e.keysym {
-            Keysym::Escape if l.actions_of.is_some() => {
-                l.actions_of = None;
-                l.cur = 0;
-                l.scroll = 0;
-                l.refresh(&self.st.apps, &self.st.niri.wins);
-            }
+            Keysym::Escape if l.actions_of.is_some() => self.launcher_back(),
             Keysym::Escape => self.modal_back(),
             // Alt+Enter: действия выбранной строки вместо запуска (Y1)
-            Keysym::Return | Keysym::KP_Enter if self.mods.alt && !l.clip && l.actions_of.is_none() => {
+            Keysym::Return | Keysym::KP_Enter if self.mods.alt && !l.clip && !l.pick && l.actions_of.is_none() => {
                 let c = l.cur;
                 l.show_actions(c, &self.st.apps);
             }
@@ -996,7 +1017,7 @@ impl App {
             Keysym::Up => l.cur = l.cur.saturating_sub(1),
             Keysym::Page_Down => l.cur = (l.cur + 10).min(n.saturating_sub(1)),
             Keysym::Page_Up => l.cur = l.cur.saturating_sub(10),
-            Keysym::Tab | Keysym::ISO_Left_Tab => {
+            Keysym::Tab | Keysym::ISO_Left_Tab if !l.pick => {
                 let c = !l.clip;
                 l.set_mode(c, &self.st.apps, &self.st.niri.wins);
                 if c {
@@ -1078,7 +1099,19 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
     // шапка
     let head = R::new(1, 1, fr.w - 2, 30);
-    ui.header(head, "", if l.clip { "буфер обмена" } else { "программы" }, &l.items.len().to_string());
+    let pick_title = if !l.pick {
+        String::new()
+    } else if let Some(n) = &l.actions_of {
+        crate::tf!("Что запускать: {}", "What to start: {}", "O que abrir: {}", n)
+    } else {
+        crate::tf!("Выбери программу для сочетания", "Pick an app for the shortcut", "Escolha um app para o atalho")
+    };
+    let count = l.items.len().to_string();
+    if l.pick {
+        ui.header(head, "", &pick_title, &count);
+    } else {
+        ui.header(head, "", if l.clip { "буфер обмена" } else { "программы" }, &count);
+    }
     let mut bx = head.right() - 6;
     let mut btn = |ui: &mut Ui, label: &str, icon: &str, tone: Tone, sel: bool, act: Act| {
         let bw = if label.is_empty() { 22 } else { ui.w(PX, label) + 12 + if icon.is_empty() { 0 } else { 18 } };
@@ -1087,8 +1120,13 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         bx -= 6;
     };
     btn(ui, "", "close", Tone::Danger, false, Act::CloseModal);
-    btn(ui, "БУФЕР", "", Tone::Plain, l.clip, Act::LTab(true));
-    btn(ui, "ПРОГРАММЫ", "", Tone::Plain, !l.clip, Act::LTab(false));
+    if l.pick {
+        // the way back is a button, not a hidden key: from the actions to the list, from the list to the shortcuts page
+        btn(ui, "назад", "", Tone::Plain, false, Act::LBack);
+    } else {
+        btn(ui, "БУФЕР", "", Tone::Plain, l.clip, Act::LTab(true));
+        btn(ui, "ПРОГРАММЫ", "", Tone::Plain, !l.clip, Act::LTab(false));
+    }
     if l.clip {
         let wiping = l.confirm_wipe.map(|t| t.elapsed().as_secs() < 3).unwrap_or(false);
         btn(ui, if wiping { "точно? ещё раз" } else { "очистить" }, "trash", Tone::Danger, false, Act::LWipe);
@@ -1097,7 +1135,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     // поиск
     let fx = 14;
     let field = R::new(fx, head.bottom() + 13, fr.w - 28, 32);
-    ui.field(field, &l.field, if l.clip { "ищи в буфере… Enter — скопировать" } else { "напиши… Enter — запустить" }, true, false, Act::Block);
+    ui.field(field, &l.field, if l.pick { "название программы… Enter — выбрать" } else if l.clip { "ищи в буфере… Enter — скопировать" } else { "напиши… Enter — запустить" }, true, false, Act::Block);
 
     // what to mark in the rows: the typed words without the mode letter; none for = and > (a sum or a command is not searched in the list)
     let typed = l.field.text.trim();
@@ -1195,7 +1233,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     ui.cv.pop_clip();
     if l.items.is_empty() {
         let q = l.field.text.trim();
-        let msg = if l.actions_of.is_some() {
+        let msg = if l.pick && l.actions_of.is_none() && !q.is_empty() {
+            "такой программы нет"
+        } else if l.actions_of.is_some() {
             "у этого нет своих действий"
         } else if l.clip && !q.is_empty() {
             "в буфере такого нет"
@@ -1216,7 +1256,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
 
     // строка подсказок внизу
-    let hint = if l.actions_of.is_some() {
+    let hint = if l.pick && l.actions_of.is_some() {
+        "Enter — выбрать · Esc — назад к программам"
+    } else if l.pick {
+        "Enter — выбрать · стрелки — выбор · Esc — назад к сочетаниям"
+    } else if l.actions_of.is_some() {
         "Enter — выполнить · Esc — назад"
     } else if l.clip { "Enter — скопировать · Ctrl+P — закрепить · Del — удалить · Tab — программы" } else { "Enter — запуск · Alt+Enter — действия · = > / ? : — режимы · Tab — буфер" };
     ui.text_in(PX, R::new(fx, fr.h - 30, fr.w - 28, 20), hint, t.text_faint);

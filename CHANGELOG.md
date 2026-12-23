@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Add application: a clear pick, in two steps:** the launcher's pick now says what it is for ("Pick an app for the shortcut", then "What to start: NAME" for the application's own actions), lists only applications (no settings, windows, files or system commands that could run by mistake), has a visible "back" button next to Esc, no clipboard tab, its own hint line and an "no such app" line for an empty search. The recorder's hint names what the key will start, and after the key is given a plain line says "Super+E now opens Files". An application that already has a shortcut gets a second key with a note saying so.
 - **Island and cards: progress, remind-later on cards:** an island message that carries a value (download, copy) shows a thin progress line along the pill and its percentage; under the pointer the text is shortened so it does not run under the new buttons; every notification card (and the history) gets a clock button next to the cross to remind later (10 minutes).
 - **Island: critical messages first, readable on a thin bar:** when several messages wait, a critical one is shown first (the rest are counted as +N); the island's text now follows the readability guard, so on a very transparent bar plate its ink is lifted the same way as in pop-ups.
 - **Island: remind later and close under the pointer:** hover a message on the island and two small buttons appear at its right end: a clock (remind in 10 minutes, same as `msg notif snooze`) and a cross (dismiss).

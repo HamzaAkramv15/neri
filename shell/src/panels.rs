@@ -153,6 +153,7 @@ impl App {
         // следующее окно снова откроется по центру
         self.modal_at = None;
         self.st.keys.pick_app = false;
+        self.st.launcher.pick = false;
         self.st.keys.pending = None;
         self.keys_capture(None);
         if self.st.modal == Some(Modal::Walls) {

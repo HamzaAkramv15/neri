@@ -136,6 +136,9 @@ const TARGETS: &[&str] = &[
     "launcher:win",
     "launcher:cmd",
     "launcher:all",
+    "launcher:pick",
+    "launcher:pick-actions",
+    "launcher:pick-none",
     "reply",
     "clipboard",
     "clipboard:search",
@@ -326,6 +329,8 @@ const TARGETS: &[&str] = &[
     "settings:fonts",
     "settings:fonts-pick",
     "settings:keys-rec",
+    "settings:keys-app",
+    "settings:keys-applied",
     "settings:keys-custom",
     "settings:keys-tree",
     "settings:keys-layout",
@@ -1163,7 +1168,19 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 // every picture starts from settled chips (the easing state is per process)
                 crate::keysanim::reset();
                 crate::keysanim::still();
-                if k == "rec" {
+                if k == "app" || k == "applied" {
+                    // a new shortcut for an application: the recorder is open on it, or the key was just given
+                    st.keys.cat = "custom";
+                    st.set.custom_binds = vec![
+                        crate::keys::Custom { key: "Mod+Shift+B".into(), cmd: "kitty -e btop".into(), ..Default::default() },
+                        crate::keys::Custom { key: if k == "app" { String::new() } else { "Mod+E".into() }, cmd: "Dolphin".into(), app: "org.kde.dolphin".into(), ..Default::default() },
+                    ];
+                    if k == "app" {
+                        st.keys.capture = Some("custom:1".into());
+                    } else {
+                        st.keys.note = crate::tf!("{} теперь запускает: {}", "{} now opens: {}", "{} agora abre: {}", "Mod+E", "Dolphin");
+                    }
+                } else if k == "rec" {
                     st.keys.capture = Some("launcher".into());
                 } else if k == "layout" {
                     st.keys.cat = "layout";
@@ -1198,6 +1215,23 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 let px = (0..48 * 24).map(|i| { let (x, y) = (i % 48, i / 48); 0xff000000 | ((x * 5) as u32) << 16 | ((y * 8) as u32) << 8 | 0x60 }).collect();
                 st.launcher.thumbs.insert("11".into(), Some(crate::gfx::Img { w: 48, h: 24, px }));
                 st.launcher.refresh(&st.apps, &st.niri.wins);
+            }
+            if let Some(step) = arg.strip_prefix("pick") {
+                // "add an application" in the shortcuts page: the list of applications, its second step and an empty search
+                st.keys.pick_app = true;
+                st.launcher.pick = true;
+                st.launcher.actions_of = None;
+                st.launcher.field.clear();
+                if step == "-actions" {
+                    st.apps[1].actions = vec![("New window".into(), "firefox --new-window".into()), ("New private window".into(), "firefox --private-window".into())];
+                } else if step == "-none" {
+                    st.launcher.field.set("zzzq");
+                }
+                st.launcher.refresh(&st.apps, &st.niri.wins);
+                if step == "-actions" {
+                    let i = st.launcher.items.iter().position(|x| matches!(x.kind, crate::launcher::Kind::App(1))).unwrap_or(0);
+                    st.launcher.show_pick_actions(i, &st.apps);
+                }
             }
             // launcher:calc, :find (окна и настройки), :cmd, :all (Ctrl+A)
             let q = match arg {
