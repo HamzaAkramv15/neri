@@ -568,6 +568,8 @@ passes extra mpv options. The look (palette, language, font) is the viewer's (`f
 | `recordAudio` | `off` | sound of screen recordings: `off`, `mic` (default microphone), `system` (what is playing) |
 | `recordDir` | `""` | folder of screen recordings; empty: the Videos folder of your home (separate from the screenshot folder) |
 | `recordFps` | `0` | frames per second of recordings: `0` as the screen, or `30` / `60` |
+| `recordQuality` | `normal` | recording quality: `normal`, `high` (larger files), `small` |
+| `recordShare` | `false` | also make a copy under 16 MB for WhatsApp after every recording (`name-share.mp4`) |
 
 ## neri-agents
 
