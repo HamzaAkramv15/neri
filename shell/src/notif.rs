@@ -396,6 +396,7 @@ pub fn draw_card(ui: &mut Ui, n: &Note, r: R, close: bool) {
     }
     if close {
         ui.button(R::new(r.right() - 18, r.y, 18, 18), "", "close", Tone::Ghost, false, true, Act::NotifDel(n.id));
+        ui.button(R::new(r.right() - 40, r.y, 18, 18), "", "clock", Tone::Ghost, false, true, Act::NotifSnooze(n.id));
     }
     let mut y = r.y + 24;
     let mut tx = r.x;

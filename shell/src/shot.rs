@@ -73,6 +73,7 @@ const TARGETS: &[&str] = &[
     "bar:island-note-notch",
     "bar:island-hover",
     "bar:island-thin",
+    "bar:island-progress",
     "bar:island-crowd",
     "bar:island-count",
     "bar:island-vol",
@@ -692,6 +693,11 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     n.summary = "New mail".into();
                     n.body = "From Sam".into();
                     n.count = if arg == "island-count" { 3 } else { 1 };
+                    if arg == "island-progress" {
+                        n.summary = "Downloading".into();
+                        n.body = "iso.img".into();
+                        n.progress = Some(60);
+                    }
                     st.notifs.history = vec![n];
                     st.notifs.popups = vec![1];
                 }
