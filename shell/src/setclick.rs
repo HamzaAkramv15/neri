@@ -27,6 +27,9 @@ impl App {
                 if *id == "screens" {
                     self.disp_open();
                 }
+                if *id == "network" {
+                    crate::net::refresh_wifi(self.tx.clone());
+                }
                 self.tab_probe();
             }
             Act::SPreset(i) => {

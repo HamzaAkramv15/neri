@@ -111,6 +111,7 @@ const TARGETS: &[&str] = &[
     "settings:wall",
     "settings:system",
     "settings:bt",
+    "settings:network",
     "settings:bar-designs",
     "settings:mouse",
     "settings:phone",
@@ -837,6 +838,18 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 // образец, а не адаптер этой машины: подключённые с зарядом, сопряжённое, новое рядом
                 mock_bt(st);
                 st.bt.discovering = true;
+            }
+            if arg == "network" {
+                // a sample, not this machine's networks: the connected one, a saved one, a new one that needs a password, an open one
+                let net = |ssid: &str, signal: u8, secure: bool, active: bool, known: bool| crate::net::WifiNet { ssid: ssid.into(), signal, secure, active, known, ..Default::default() };
+                st.net = crate::net::NetState {
+                    loaded: true,
+                    wifi_present: true,
+                    wifi_on: true,
+                    nets: vec![net("Home 5G", 92, true, true, true), net("Home 2.4", 74, true, false, true), net("Cafe Guest", 55, false, false, false), net("Neighbour", 38, true, false, false)],
+                    active: vec![("Home 5G".into(), "wifi".into(), "wlan0".into())],
+                    ..Default::default()
+                };
             }
             if st.sel_widget == 0 {
                 st.sel_widget = st.set.widgets.first().map(|w| w.id).unwrap_or(0);

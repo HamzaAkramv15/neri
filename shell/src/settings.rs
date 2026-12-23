@@ -65,6 +65,7 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
             tab("comfort", "ночной свет", "moon", "комфорт ночной свет тёплый цвета вечером по солнцу comfort night light warm blue light conforto luz noturna", tab_comfort), // i18n-ok
             tab("power", "питание и сон", "power", "питание батарея кофе не засыпать бодрствование caffeine coffee keep awake café não dormir профиль производительность экономия предел заряда блокировка простой сон крышка подсветка клавиатуры экран гаснет power battery profile performance saver charge limit lock idle sleep lid keyboard backlight screen off energia bateria perfil", crate::settabs::tab_power), // i18n-ok
             tab("mouse", "указатель", "gauge", "мышь тачпад трекпад указатель курсор скорость чувствительность ускорение касание прокрутка natural scroll mouse touchpad trackpad pointer cursor speed sensitivity acceleration tap click scrolling mouse touchpad ponteiro velocidade", crate::mousetab::tab), // i18n-ok
+            tab("network", "сеть", "net", "сеть интернет wi-fi wifi вайфай беспроводная подключение пароль точка доступа vpn кабель ethernet network internet wireless connect password hotspot cable rede internet sem fio conectar senha", crate::nettab::tab), // i18n-ok
             tab("bt", "bluetooth", "bt", "bluetooth блютуз наушники колонки мышь клавиатура сопряжение подключить забыть заряд bluetooth headphones speaker mouse keyboard pair connect forget battery fones caixa de som mouse teclado parear conectar esquecer bateria", crate::bttab::tab), // i18n-ok
             tab("phone", "телефон", "bt", "телефон смартфон kdeconnect kde connect уведомления буфер файлы найти позвонить phone smartphone notifications clipboard files find ring celular telefone", crate::phone::tab), // i18n-ok
             Tab { own_scroll: true, ..tab("keys", "клавиши", "keys", "клавиши сочетания хоткеи раскладка keys shortcuts hotkeys layout keyboard teclas atalhos teclado layout disposição", crate::keys::tab) }, // i18n-ok
@@ -124,6 +125,7 @@ pub fn desc(id: &str) -> &'static str {
         "startup" => "что запускается при входе: включить или выключить",
         "login" => "экран входа: вид, пользователи, numlock, менеджер входа",
         "mouse" => "скорость и ускорение указателя, тачпад: касание и прокрутка",
+        "network" => "сеть: wi-fi, сети рядом, пароль, подключения",
         "bt" => "bluetooth: устройства, сопряжение, заряд",
         "agents" => "службы: окна паролей, трей, порталы, диски, погода",
         "updates" => "обновления Neri и системы, проверка подписей, откат",
