@@ -1191,6 +1191,7 @@ def case_keyapp(e):
     e.send("t:keyrec Ctrl+Alt+Shift+G", 0.6)
     e.settle(1.0)
     e.check("KeyDel" in e.zones("modal"), "a row for an application that is gone has a delete button")
+    e.shot("keys-custom-gone")
     # the custom command form opens with its own button and saves a named command
     e.click("modal", 'KeyAddCmd')
     wait_zones(e, lambda t: "key_name" in t)
@@ -1211,4 +1212,5 @@ def case_keyapp(e):
     e.click("modal", 'KeyFold("shell")')
     e.settle(0.6)
     e.check(e.zones("modal").count("KeyRec") < before, "folding a group hides its rows")
+    e.shot("keys-tree-folded")
 
