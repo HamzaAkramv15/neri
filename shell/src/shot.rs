@@ -136,9 +136,6 @@ const TARGETS: &[&str] = &[
     "launcher:win",
     "launcher:cmd",
     "launcher:all",
-    "launcher:pick",
-    "launcher:pick-actions",
-    "launcher:pick-none",
     "reply",
     "clipboard",
     "clipboard:search",
@@ -329,8 +326,6 @@ const TARGETS: &[&str] = &[
     "settings:fonts",
     "settings:fonts-pick",
     "settings:keys-rec",
-    "settings:keys-app",
-    "settings:keys-applied",
     "settings:keys-custom",
     "settings:keys-tree",
     "settings:keys-layout",
@@ -383,6 +378,11 @@ const TARGETS: &[&str] = &[
     "gallery:light",
     "gallery:sakura",
     "gallery:rtl",
+    "settings:keys-app",
+    "settings:keys-applied",
+    "launcher:pick",
+    "launcher:pick-actions",
+    "launcher:pick-none",
 ];
 
 /// снимки тесноты: обрезка многоточием там задумана (--fit её не считает)
@@ -1165,6 +1165,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if let Some(k) = arg.strip_prefix("keys-") {
                 // запись сочетания в разгаре; свои команды с одной записью
                 st.stab = "keys";
+                // targets share one process: nothing from the previous picture stays
+                st.keys.capture = None;
+                st.keys.note.clear();
                 // every picture starts from settled chips (the easing state is per process)
                 crate::keysanim::reset();
                 crate::keysanim::still();
@@ -1207,6 +1210,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         }
         "launcher" | "clipboard" => {
             st.modal = Some(Modal::Launcher);
+            st.keys.pick_app = false;
+            st.launcher.pick = false;
+            st.launcher.actions_of = None;
             st.launcher.open(kind == "clipboard", &st.apps, &st.niri.wins);
             if kind == "clipboard" {
                 // свой буфер, не владельца: текст, картинка с миниатюрой и картинка, что ещё декодируется
