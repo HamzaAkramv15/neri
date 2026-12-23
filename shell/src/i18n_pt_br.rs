@@ -1019,7 +1019,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("scale", "escala"),
     ("scan", "buscar"),
     ("scanlines", "linhas de varredura"),
-    ("scanlines on shell panels (like an old monitor)", "linhas de varredura nos painéis do shell (como um monitor antigo)"),
+    ("scanlines on shell panels (like an old monitor)", "linhas de varredura nos painéis (como um monitor antigo)"),
     ("scanning…", "buscando…"),
     ("screen", "tela"),
     ("screen edge", "borda da tela"),

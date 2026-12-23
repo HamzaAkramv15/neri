@@ -62,7 +62,7 @@ impl SearchProvider for Settings {
                     let (title, sub) = if page {
                         (crate::tf!("настройки → {}", "settings → {}", "configurações → {}", r.tab_name), String::new())
                     } else {
-                        (r.label.clone(), crate::tf!("настройки → {}", "settings → {}", "configurações → {}", r.tab_name))
+                        (r.label.clone(), r.tab_name.clone())
                     };
                     let mut h = Hit::new(id, Group::Settings, title, Act::Setting(r.tab));
                     h.sub = sub;

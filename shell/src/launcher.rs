@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
-pub const SIZE: (i32, i32) = (648, 478);
+pub const SIZE: (i32, i32) = (720, 478);
 const ROW: i32 = 30;
 /// ширина колонки с названием группы слева от значков (поиск v2)
 const LABEL_W: i32 = 128;
@@ -1368,7 +1368,13 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         }
         let label = thumb.as_ref().and_then(|_| binary_label(&it.name));
         let name = label.as_deref().unwrap_or(&it.name);
-        let maxw = if l.clip { list.w - (x - r.x) - 70 } else { list.w - 230 - labw };
+        let maxw = if l.clip {
+            list.w - (x - r.x) - 70
+        } else {
+            // место делится с подписью: имени не меньше трети, остальное — тому, что осталось после подписи
+            let rest = list.w - (x - r.x) - if l.heads.is_empty() { 16 } else { 44 };
+            (rest - ui.w(PX, &it.sub) - 12).max(rest / 3)
+        };
         // имена программ, окон, файлов и команды — как есть, без перевода интерфейса
         let raw = !matches!(it.kind, Kind::Sys(_)) && !matches!(&it.kind, Kind::Act(i) if l.acts.get(*i).is_some_and(|a| a.builtin));
         let nw = if raw { ui.f.width(PX, name) } else { ui.w(PX, name) }.min(maxw);
@@ -1400,8 +1406,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         // Alt+1..9: номер у первых девяти строк сгруппированного поиска
         if !l.heads.is_empty() && vi < 9 {
             let nr = R::new(r.right() - 22, r.y + 5, 16, r.h - 12);
-            ui.cv.pxbox(nr, &BoxStyle::new(if cur { t.red.alpha(0.5) } else { t.surface_hi }, t.border));
-            ui.text_in(PX, R::new(nr.x + 4, r.y, 12, r.h - 2), &(vi + 1).to_string(), if cur { t.text_hi } else { t.text_faint });
+            ui.cv.pxbox(nr, &BoxStyle::new(t.surface, t.border));
+            ui.text_in(PX, R::new(nr.x + 4, r.y, 12, r.h - 2), &(vi + 1).to_string(), t.text_hi);
         }
         // в буфере: закрепить и удалить на выбранной строке
         if l.clip && (cur || hov) {
