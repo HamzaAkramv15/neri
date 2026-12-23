@@ -1,6 +1,10 @@
 // Brazilian Portuguese. Keys are the English reference labels.
 #[rustfmt::skip]
 const PT_BR: &[(&str, &str)] = &[
+    ("displays were not saved", "telas não salvas"),
+    ("this set of monitors was set up before: its layout was applied", "este conjunto de monitores já foi configurado: o layout foi aplicado"),
+    ("new display", "nova tela"),
+    ("set it up: Super+P or settings, displays", "configure-a: Super+P ou configurações, telas"),
     ("airplane mode", "modo avião"),
     ("hotspot", "ponto de acesso"),
     ("Wi-Fi and mobile data are off (Bluetooth is not touched)", "Wi-Fi e dados móveis desligados (o Bluetooth não é alterado)"),

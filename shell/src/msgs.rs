@@ -21,6 +21,7 @@ impl App {
                         niri::Ev::KbSwitched => self.show_osd("layout"),
                         niri::Ev::NewWindow(id) => self.on_new_window(id),
                         niri::Ev::Casts => casts = true,
+                        niri::Ev::Outputs(list) => self.outputs_changed(&list),
                         niri::Ev::Changed => {}
                     }
                 }

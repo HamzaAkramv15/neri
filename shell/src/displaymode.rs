@@ -3,7 +3,7 @@
 // Логика режимов — displays.rs (with_mode, mode_now); здесь только панель и клавиши.
 
 use crate::app::{App, Modal, SKind, State};
-use crate::displays::{internal, mode_now, with_mode, DMode, Out};
+use crate::displays::{mode_now, with_mode, DMode, Out};
 use crate::font::PX;
 use crate::gfx::{BoxStyle, R};
 use crate::ui::{Act, Cur, Tone, Ui};
@@ -26,10 +26,7 @@ impl Dm {
     /// можно ли выбрать режим; нет — почему (короткой строкой под плиткой)
     pub fn can(&self, m: DMode) -> Result<(), &'static str> {
         if with_mode(&self.outs, m).is_none() {
-            return Err(if self.outs.len() < 2 { "" } else { "нет встроенного экрана" });
-        }
-        if m == DMode::Duplicate && !self.outs.iter().any(|o| internal(&o.name)) {
-            return Err("нет встроенного экрана");
+            return Err("");
         }
         if m == DMode::Duplicate && !self.mirror_ok {
             return Err("нужен wl-mirror");

@@ -22,6 +22,7 @@ mod profile;
 mod iconsets;
 mod restyle;
 mod displays;
+mod dispprof;
 mod audio;
 mod bar;
 mod bartab;
