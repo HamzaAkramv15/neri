@@ -221,7 +221,7 @@ mod tests {
         use std::sync::atomic::{AtomicU32, Ordering};
         static N: AtomicU32 = AtomicU32::new(0);
         let d = std::env::temp_dir().join(format!("neri-files-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
-        let _ = fs::remove_dir_all(&d);
+        let _ = fs::remove_dir_all(&d); // ignore-ok: test cleanup of a temp path
         fs::create_dir_all(d.join("Documents/reports")).unwrap();
         fs::create_dir_all(d.join("Documents/node_modules/x")).unwrap();
         fs::create_dir_all(d.join(".hidden")).unwrap();
@@ -253,7 +253,7 @@ mod tests {
         assert!(!n.contains(&"budget-secret.txt".to_string()));
         assert!(!n.contains(&".budget-dot".to_string()));
         assert!(!s.truncated);
-        let _ = fs::remove_dir_all(d);
+        let _ = fs::remove_dir_all(d); // ignore-ok: test cleanup of a temp path
     }
 
     #[test]
@@ -264,7 +264,7 @@ mod tests {
         let s = scan(&[d.clone()], deadline(), 1000, 8, &[]);
         assert!(!names(&s).contains(&"passwd".to_string()));
         assert!(!s.truncated);
-        let _ = fs::remove_dir_all(d);
+        let _ = fs::remove_dir_all(d); // ignore-ok: test cleanup of a temp path
     }
 
     #[test]
@@ -275,7 +275,7 @@ mod tests {
         let few = scan(&[d.clone()], deadline(), 2, 8, &[]);
         assert_eq!(few.files.len(), 2);
         assert!(few.truncated);
-        let _ = fs::remove_dir_all(d);
+        let _ = fs::remove_dir_all(d); // ignore-ok: test cleanup of a temp path
     }
 
     #[test]
@@ -283,7 +283,7 @@ mod tests {
         let d = tree();
         let s = scan(&[d.clone()], deadline(), 1000, 0, &[]);
         assert!(!names(&s).contains(&"annual-report.pdf".to_string()));
-        let _ = fs::remove_dir_all(d);
+        let _ = fs::remove_dir_all(d); // ignore-ok: test cleanup of a temp path
     }
 
     #[test]
@@ -300,7 +300,7 @@ mod tests {
         assert!(!names(&s).contains(&"annual-report.pdf".to_string()));
         let all = scan(&[d.join("Documents/reports")], deadline(), 1000, 8, &[d.join("Documents")]);
         assert!(all.files.is_empty());
-        let _ = fs::remove_dir_all(d);
+        let _ = fs::remove_dir_all(d); // ignore-ok: test cleanup of a temp path
     }
 
     #[test]
@@ -310,7 +310,7 @@ mod tests {
         let r = sanitize_roots(&raw, &home);
         assert_eq!(r, vec![home.join("Documents").canonicalize().unwrap()]);
         assert!(sanitize_roots(&[], &home).is_empty());
-        let _ = fs::remove_dir_all(home);
+        let _ = fs::remove_dir_all(home); // ignore-ok: test cleanup of a temp path
     }
 
     #[test]
@@ -337,7 +337,7 @@ mod tests {
         // регистр и значки не мешают; запрос в одну букву молчит
         assert_eq!(f.query(&Query::new("BUDGET")).len(), 1);
         assert!(f.query(&Query::new("b")).is_empty());
-        let _ = fs::remove_dir_all(d);
+        let _ = fs::remove_dir_all(d); // ignore-ok: test cleanup of a temp path
     }
 
     #[test]
@@ -351,6 +351,6 @@ mod tests {
         assert_eq!(h[0].title, "annual-report.pdf");
         let h = f.query(&Query::new("report"));
         assert!(h.iter().any(|x| x.title == "reports"), "folders are found too");
-        let _ = fs::remove_dir_all(d);
+        let _ = fs::remove_dir_all(d); // ignore-ok: test cleanup of a temp path
     }
 }

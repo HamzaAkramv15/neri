@@ -252,6 +252,7 @@
   "widgetAutoBack": true,
   "updateEvery": 6,
   "updateRepo": "",
+  "searchFolders": [],
   "binds": {},
   "bindsAlt": {},
   "customBinds": [],

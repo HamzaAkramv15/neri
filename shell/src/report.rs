@@ -168,7 +168,7 @@ pub fn run(y: &Sty, args: &[&str]) -> i32 {
 /// ключи JSON-настроек, что говорят о человеке, а не о поломке: где он живёт (ночной свет по
 /// координатам, город погоды), его серверы, имена устройств и дисков, команды на клавишах (в них
 /// бывают токены)
-const PRIVATE: &[&str] = &["nightGeo", "weatherCity", "servers", "audioNames", "devsHidden", "customBinds", "dockPins", "updateRepo"];
+const PRIVATE: &[&str] = &["nightGeo", "weatherCity", "servers", "audioNames", "devsHidden", "customBinds", "dockPins", "updateRepo", "searchFolders"];
 
 fn private_keys(text: &str) -> String {
     let Ok(serde_json::Value::Object(mut m)) = serde_json::from_str::<serde_json::Value>(text) else { return text.to_string() };

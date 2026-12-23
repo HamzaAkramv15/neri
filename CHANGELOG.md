@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Search v2, the groundwork:** the launcher's new search engine exists as tested modules (ranking, private usage memory, apps, windows, actions, settings, calculator, files, grouped results). New setting `searchFolders`: the folders where file search may look, empty by default, which keeps file search off. The launcher switches to it in a later release.
 - **Updates always say how they ended:** when System / Apps / All finishes, a card says «updates installed», «updates are ready (the system updates at the next restart)» or «the update did not finish» with where to look. It shows whether Settings is open or not, and a failed job (non-zero exit) is no longer passed off as done.
 - **Island and cards: progress, remind-later on cards:** an island message that carries a value (download, copy) shows a thin progress line along the pill and its percentage; under the pointer the text is shortened so it does not run under the new buttons; every notification card (and the history) gets a clock button next to the cross to remind later (10 minutes).
 - **Island: critical messages first, readable on a thin bar:** when several messages wait, a critical one is shown first (the rest are counted as +N); the island's text now follows the readability guard, so on a very transparent bar plate its ink is lifted the same way as in pop-ups.

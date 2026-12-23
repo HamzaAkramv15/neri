@@ -757,6 +757,8 @@ pub struct Settings {
     pub update_verify: String,
     /// свой адрес репозитория ("" — откуда ставили; публичный и приватный — один и тот же)
     pub update_repo: String,
+    /// папки, где лаунчер ищет файлы по имени (поиск v2); пусто — поиск файлов выключен. Только внутри домашней папки
+    pub search_folders: Vec<String>,
 }
 
 /// группа модуля — только для переноса старых настроек (migrate_seps)
@@ -1253,6 +1255,7 @@ impl Default for Settings {
             update_channel: "release".into(),
             update_verify: "auto".into(),
             update_repo: String::new(),
+            search_folders: vec![],
         }
     }
 }
@@ -1287,6 +1290,9 @@ impl Settings {
     /// GTK и Qt: имена — без управляющих символов, кавычек и разделителей (иначе перевод строки
     /// в имени шрифта дописал бы в kitty.conf свою команду), акцент — только #rrggbb
     pub fn sanitize(&mut self) {
+        // папки поиска файлов: не больше восьми, без пустых и управляющих символов; что допустимо по смыслу, решает search::files
+        self.search_folders.retain(|f| !f.trim().is_empty() && f.len() <= 300 && !f.chars().any(char::is_control));
+        self.search_folders.truncate(8);
         // до переименования эти значения назывались yami
         for v in [&mut self.preset, &mut self.cursor] {
             if v == "yami" {

@@ -416,6 +416,7 @@ installer writes them to `~/.local/state/neri/packages-needed`; `neri update nee
 | `updateCheck`, `updateEvery` | `true`, `6` | check by itself at login and every N hours (only a check and a card: installing is your click) |
 | `updateChannel` | `"release"` | `release` (tags) or `main` (every commit) |
 | `updateVerify` | `"auto"` | `auto`: once the installed version has keys in `keys/allowed_signers`, only tags signed by them install; `require`: never unsigned; `off`: no check |
+| `searchFolders` | `[]` | folders inside your home where the launcher may look for files by name (at most 8, for example `["~/Documents","~/Downloads"]`); empty: file search is off. The folders are walked on demand with a time limit, never over the network, and no indexer runs in the background |
 | `updateRepo` | `""` | another repository URL; empty: where the install came from |
 
 ### Keys

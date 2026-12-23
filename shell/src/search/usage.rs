@@ -110,7 +110,7 @@ impl Usage {
         use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
         let tmp = path.with_extension("tmp");
-        let _ = std::fs::remove_file(&tmp);
+        let _ = std::fs::remove_file(&tmp); // ignore-ok: test cleanup of a temp path
         let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
         f.write_all(self.to_text().as_bytes())?;
         f.sync_all()?;
@@ -214,6 +214,6 @@ mod tests {
         assert_eq!(Usage::load(&p), u);
         assert!(!p.with_extension("tmp").exists());
         assert!(Usage::load(&dir.join("missing")).is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir); // ignore-ok: test cleanup of a temp path
     }
 }
