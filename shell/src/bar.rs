@@ -588,7 +588,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     let event = dynamic && set.island && !matches!(crate::island::pick(st), crate::island::Pick::Nothing);
     let mut want_w = if embedded || set.bar_notch_fit { cw + 2 * pad } else { (w * set.num("bar_width_pc") / 100).max(cw + 2 * pad) };
     if event {
-        want_w = want_w.max(cw + 2 * pad + 300);
+        want_w = want_w.max(cw + 2 * pad + 300 + crate::island::NOTCH_GAP);
     }
     let pw = if embedded { want_w.max(set.num("bar_notch_width")) } else { want_w.clamp(160, w - 2 * EAR) };
     if measure {
@@ -675,11 +675,12 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
         ui.zone(R::new(cur_x, 0, cur_w, H), Act::BarBg, Cur::Default);
     }
     // модули — по центру верхней строки плашки (у закрытой она по содержимому)
-    let rx = cur_x + (cur_w - (cw - chev)) / 2 - chev / 2;
-    let free = (rx + cw - chev, cur_x + cur_w - pad - chev);
+    // при событии: содержимое прижато к левому полю, а таблетка острова занимает остаток плашки (с просветом), без съехавшего центра
+    let rx = if event && embedded { cur_x + pad } else { cur_x + (cur_w - (cw - chev)) / 2 - chev / 2 };
+    let free = (rx + cw - chev + if event && embedded { crate::island::NOTCH_GAP } else { 0 }, cur_x + cur_w - pad - chev);
     crate::island::set_span(free.0.min(free.1), free.1);
     if event {
-        crate::island::draw(ui, st, w, H, free);
+        crate::island::draw(ui, st, w, H, free, embedded);
     }
     row(ui, st, out, &mut list.iter(), Flow { from: rx, dir: 1, draw: true, room: tw });
     if chev > 0 {
@@ -952,7 +953,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     // остров (island.rs): таблетка поверх середины бара, пока есть что показать
     // выемка внутри бара показывает события сама: вторую таблетку острова поверх неё не рисуем
     if !(embedded(set) && set.bar_notch_dynamic) {
-        crate::island::draw(ui, st, w, H, (x0, x1));
+        crate::island::draw(ui, st, w, H, (x0, x1), false);
     }
 }
 

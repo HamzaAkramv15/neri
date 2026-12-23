@@ -103,3 +103,4 @@ wallpal.rs LONG_SIDE allow the size the wallpaper is analysed at, not a look
 bar.rs INK_TARGET allow a contrast ratio aimed at (a measured limit), not a look
 txlog.rs KEEP_ENTRIES allow how many journal entries are kept (a retention limit, not a look)
 txlog.rs KEEP_SECS allow how long journal entries are kept (a retention limit, not a look)
+island.rs NOTCH_GAP allow spacing between the notch content and the island pill (layout measure)
