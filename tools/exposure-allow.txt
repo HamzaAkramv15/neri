@@ -108,3 +108,4 @@ keysanim.rs ROW_IN_S allow animation duration, inside the 120-200 ms rule, the s
 keysanim.rs CHIP_S allow animation duration, inside the 120-200 ms rule
 keysanim.rs ROW_GONE_S allow animation duration, inside the 120-200 ms rule
 keysanim.rs BREATH_S allow period of the recording border breath
+render.rs HANDOFF_SKIP allow animation: how much of its reveal a window that takes over from another has already done (no dip between two windows)

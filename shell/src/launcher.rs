@@ -1449,7 +1449,7 @@ mod file_search_tests {
         let apps = vec![app("calc.desktop", "Calculator"), app("cal.desktop", "Calendar")];
         let mut l = LState { pick: true, ..Default::default() };
         // "lock", "sleep", a sum and a setting all match "cal" or "lock" in the normal list; the picker shows applications only
-        for q in ["", "cal", "lock", "сон", "заблок", "2+2", "= 3", "> ls", "workspace 2", "?", "settings"] {
+        for q in ["", "cal", "lock", "сон", "заблок", "2+2", "= 3", "> ls", "workspace 2", "?", "settings"] { // i18n-ok: Russian queries on purpose
             l.field.set(q);
             l.refresh(&apps, &[]);
             assert!(l.items.iter().all(|i| matches!(i.kind, Kind::App(_) | Kind::DAct(..))), "query {q:?} listed something that is not an application");
