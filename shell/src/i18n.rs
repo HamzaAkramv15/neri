@@ -1466,6 +1466,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("сеть: wi-fi, сети рядом, пароль, подключения", "network: Wi-Fi, networks nearby, password, connections"),
     ("искать сети", "scan for networks"),
     ("читаю сети…", "reading networks…"),
+    ("играющее не тускнеет", "what plays does not fade"),
+    ("окно со звуком остаётся ярким, когда смотришь в другое", "a window with sound stays bright when you look elsewhere"),
     ("обновляю приложения", "updating the apps"),
     ("скачиваю обновления системы", "downloading the system updates"),
     ("начинаю", "starting"),

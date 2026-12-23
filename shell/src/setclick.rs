@@ -203,6 +203,7 @@ impl App {
                     "dock_launcher" => s.dock_launcher = !s.dock_launcher,
                     "dock_trash" => s.dock_trash = !s.dock_trash,
                     "float_pip" => s.float_pip = !s.float_pip,
+                    "keep_playing_opaque" => s.keep_playing_opaque = !s.keep_playing_opaque,
                     "night" => s.night = !s.night,
                     "night_always" => s.night_always = !s.night_always,
                     "clock12" => s.clock12 = !s.clock12,

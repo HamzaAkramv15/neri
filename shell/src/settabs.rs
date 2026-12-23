@@ -874,6 +874,9 @@ pub(crate) fn tab_windows(ui: &mut Ui, st: &State, b: R) {
     let corners = if s.num("win_radius") == 0 { "углы прямые, как пиксели" } else { "игры и окна на весь экран — с прямыми углами" };
     ui.text_in(PX, R::new(col(1) + 4, y + 64, cw * 2 + 8, 26), corners, t.text_faint);
     y += 100;
+    // a window that is making sound (a video in a browser, a game) does not fade when you look elsewhere
+    ui.toggle(R::new(b.x, y, b.w, 40), "играющее не тускнеет", "окно со звуком остаётся ярким, когда смотришь в другое", s.keep_playing_opaque, Act::SBool("keep_playing_opaque"));
+    y += 52;
     y = title(ui, b.x, y, b.w, "плавающие окна");
     ui.toggle(R::new(b.x, y, half, 40), "фото и видео", "Telegram, neri-view, mpv…", s.float_media, Act::SBool("float_media"));
     ui.toggle(R::new(b.x + half + 20, y, half, 40), "картинка в картинке", "в правом нижнем углу", s.float_pip, Act::SBool("float_pip"));
