@@ -1,7 +1,7 @@
 # neri from the release's ready binaries (tools/dist.sh), one package per program.
 # Updates and modules are the package manager's: stage.sh --managed leaves the mark the shell looks for.
 pkgbase=neri-bin
-pkgname=(neri-shell-bin neri-files-bin neri-view-bin neri-play-bin neri-shot-bin neri-greet-bin)
+pkgname=(neri-shell-bin neri-files-bin neri-view-bin neri-calc-bin neri-play-bin neri-shot-bin neri-greet-bin)
 pkgver=3.4.3
 pkgrel=1
 pkgdesc='Lightweight pixel-art Wayland desktop for the niri compositor'
@@ -17,7 +17,7 @@ _put() { cd "neri-$pkgver-x86_64-linux" && ./stage.sh --prefix /usr --destdir "$
 package_neri-shell-bin() {
   pkgdesc='neri: bar, launcher, dock, lock screen, notifications, widgets and the password, screen-share and automount services for niri'
   depends=(niri pam polkit libxkbcommon gcc-libs glibc)
-  optdepends=('neri-files-bin: file manager and the file dialog' 'neri-view-bin: images' 'neri-play-bin: video and music'
+  optdepends=('neri-files-bin: file manager and the file dialog' 'neri-view-bin: images' 'neri-calc-bin: calculator' 'neri-play-bin: video and music'
     'neri-shot-bin: screenshots' 'neri-greet-bin: login screen'
     'grim: screenshots' 'wl-clipboard: clipboard' 'cliphist: clipboard history' 'playerctl: music' 'brightnessctl: brightness'
     'wlsunset: night light' 'kitty: the terminal neri restyles' 'udisks2: automount of drives' 'gvfs: phones and cameras')
@@ -36,6 +36,12 @@ package_neri-view-bin() {
   depends=(libxkbcommon gcc-libs glibc)
   provides=(neri-view) conflicts=(neri-view)
   _put neri-view
+}
+package_neri-calc-bin() {
+  pkgdesc='neri-calc: plain calculator and unit converter'
+  depends=(libxkbcommon gcc-libs glibc)
+  provides=(neri-calc) conflicts=(neri-calc)
+  _put neri-calc
 }
 package_neri-play-bin() {
   pkgdesc='neri-play: video and music player'

@@ -92,6 +92,7 @@ const BUILTIN: &[(&str, &str)] = &[
     ("neri-shot.json", include_str!("../../config/integrations/neri-shot.json")),
     ("neri-files.json", include_str!("../../config/integrations/neri-files.json")),
     ("neri-view.json", include_str!("../../config/integrations/neri-view.json")),
+    ("neri-calc.json", include_str!("../../config/integrations/neri-calc.json")),
     ("neri-play.json", include_str!("../../config/integrations/neri-play.json")),
 ];
 

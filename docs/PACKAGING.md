@@ -14,7 +14,7 @@ Inside the archive `stage.sh` puts the programs where a package wants them:
 ./stage.sh --prefix /usr --destdir "$pkgdir" --managed --only neri-shell
 ```
 
-`--only` takes one program (`neri-shell`, which brings its services neri-agents, `neri-files` `neri-view` `neri-play` `neri-shot` `neri-greet`), without it all of them; `--managed` leaves the mark `share/neri/package-managed`, which turns the updater off in these same binaries. A package does not carry the `org.freedesktop.FileManager1` service: it belongs to Nautilus on most systems, and «show in folder» for every app is each person's choice (`neri-files install` asks and puts it into the home folder).
+`--only` takes one program (`neri-shell`, which brings its services neri-agents, `neri-files` `neri-view` `neri-calc` `neri-play` `neri-shot` `neri-greet`), without it all of them; `--managed` leaves the mark `share/neri/package-managed`, which turns the updater off in these same binaries. A package does not carry the `org.freedesktop.FileManager1` service: it belongs to Nautilus on most systems, and «show in folder» for every app is each person's choice (`neri-files install` asks and puts it into the home folder).
 
 | System | File |
 |---|---|

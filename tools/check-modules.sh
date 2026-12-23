@@ -18,7 +18,7 @@ printf '{"preset":"plain"}\n' >"$TMP/plain.json"
 printf '{"preset":"neri","palette":"ash"}\n' >"$TMP/neri.json"
 list=("$@")
 # neri-px and neri-agents are checked with the shell (tools/check.sh): they live in shell/px and shell/agents
-((${#list[@]})) || list=(neri-files neri-view neri-play neri-shot neri-greet)
+((${#list[@]})) || list=(neri-files neri-view neri-calc neri-play neri-shot neri-greet)
 for m in "${list[@]}"; do
   d="$MODS/$m"
   [[ -d $d ]] || { bad "$m: no $d"; continue; }

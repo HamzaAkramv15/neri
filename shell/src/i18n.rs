@@ -805,6 +805,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("уйдёт", "to remove"),
     ("файлы, диалоги, флешки", "files, dialogs, drives"),
     ("картинки с быстрыми правками", "pictures with quick edits"),
+    ("калькулятор и единицы", "calculator and units"),
+    ("калькулятор", "calculator"),
     ("видео и музыка (libmpv)", "video and music (libmpv)"),
     ("скриншоты, текст и QR", "screenshots, text and QR"),
     ("пароли, показ экрана, флешки", "passwords, sharing, automount"),

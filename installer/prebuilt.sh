@@ -117,7 +117,7 @@ do_prebuilt_bins() {
   # the game launcher came after 3.3.0: an older archive has none, and that is not an error
   ((APPLY)) || [[ ! -f $PREBUILT_DIR/bin/neri-game ]] || prebuilt_take neri-game || return 1
   ((APPLY)) || [[ ! -f $PREBUILT_DIR/bin/neri-updates ]] || prebuilt_take neri-updates || return 1
-  for id in files view play shot monitor; do
+  for id in files view calc play shot monitor; do
     on "$id" || continue
     repo="$(m_repo "$id")" || continue
     # the monitor came after 3.4.3: an older archive has none, and that is not an error (it is built from the tag instead)

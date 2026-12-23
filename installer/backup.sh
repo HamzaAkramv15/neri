@@ -13,7 +13,7 @@ SNAP_NOW=""
 # every file the installer may write outside its own cache, one per line
 snapshot_list() {
   local data="${XDG_DATA_HOME:-$HOME/.local/share}" b n
-  for b in neri-shell neri-setup neri-files neri-view neri-play neri-shot neri-monitor neri-agents neri-game neri-updates; do printf 'G %s\n' "$BIN/$b"; done
+  for b in neri-shell neri-setup neri-files neri-view neri-calc neri-play neri-shot neri-monitor neri-agents neri-game neri-updates; do printf 'G %s\n' "$BIN/$b"; done
   # neri's part of niri; before 3.0 it lay next to config.kdl
   for n in neri.kdl base.kdl binds.kdl rules.kdl colors.kdl cursor.kdl; do printf 'G %s\n' "$CFG/neri/niri/$n"; done
   for n in neri-local.kdl neri-binds.kdl neri-fx.kdl neri-colors.kdl neri-cursor.kdl; do printf 'G %s\n' "$CFG/niri/$n"; done
