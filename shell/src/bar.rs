@@ -54,6 +54,26 @@ fn geo_base(s: &Settings, ow: i32) -> (i32, i32, i32) {
 
 #[cfg(test)]
 mod tests {
+    use super::{event_widen, reset_event_widen};
+
+    #[test]
+    fn the_notch_plate_widens_gradually_and_back() {
+        use std::time::{Duration, Instant};
+        let ms = |n| Duration::from_millis(n);
+        reset_event_widen();
+        let t0 = Instant::now();
+        assert_eq!(event_widen(false, 160.0, t0), 0.0);
+        assert_eq!(event_widen(true, 160.0, t0 + ms(10)), 0.0, "the change is noticed on its first frame");
+        let mid = event_widen(true, 160.0, t0 + ms(90));
+        assert!(mid > 0.3 && mid < 0.7, "about half way after half the time: {mid}");
+        assert_eq!(event_widen(true, 160.0, t0 + ms(400)), 1.0);
+        assert_eq!(event_widen(false, 160.0, t0 + ms(500)), 1.0, "shrinking starts from full");
+        assert_eq!(event_widen(false, 160.0, t0 + ms(900)), 0.0);
+        assert_eq!(event_widen(true, 0.0, t0 + ms(901)), 1.0, "animations off: at once");
+        reset_event_widen();
+        assert_eq!(event_widen(true, 160.0, t0), 1.0, "an event that is already there is settled");
+    }
+
     #[test]
     fn shapes() {
         let mut s = crate::config::Settings::default();
@@ -525,6 +545,39 @@ fn ease(p: f32) -> f32 {
     p * p * (3.0 - 2.0 * p)
 }
 
+thread_local! {
+    /// событие в выемке: было ли оно в прошлый кадр и с какого момента (плашка расширяется и сужается плавно, а не прыжком)
+    static NOTCH_EVT: std::cell::Cell<(bool, Option<std::time::Instant>)> = const { std::cell::Cell::new((false, None)) };
+}
+
+/// pictures: each starts from a fresh state
+pub fn reset_event_widen() {
+    NOTCH_EVT.with(|e| e.set((false, None)));
+}
+
+/// how far the notch plate has widened for an event (0..1); `ms` 0 or animations off: at once
+fn event_widen(event: bool, ms: f32, now: std::time::Instant) -> f32 {
+    let (was, since) = NOTCH_EVT.with(|e| e.get());
+    let since = match since {
+        Some(s) if was == event => s,
+        // nothing seen yet: an event that is already there counts as settled
+        None => {
+            let settled = now.checked_sub(std::time::Duration::from_secs(5)).unwrap_or(now);
+            NOTCH_EVT.with(|e| e.set((event, Some(settled))));
+            settled
+        }
+        _ => {
+            NOTCH_EVT.with(|e| e.set((event, Some(now))));
+            now
+        }
+    };
+    if ms <= 0.0 {
+        return event as u8 as f32;
+    }
+    let e = ease((now.saturating_duration_since(since).as_secs_f32() * 1000.0 / ms).min(1.0));
+    if event { e } else { 1.0 - e }
+}
+
 /// «выемка» (динамический остров, как у crest, latto и Ripple — своя реализация) и для самостоятельной формы «notch», и внутри любого верхнего бара
 /// (at = Some(x): вместо группы «по центру»; возвращает ширину закрытой). Содержимое — свой список модулей выемки (bar_notch_mods): живая часть
 /// «notchdyn» (музыка, таблетка острова для события, время), индикаторы и что угодно ещё. Раскрывается при наведении или по щелчку карточкой с
@@ -587,8 +640,12 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     // событие (уведомление, громкость…): плашка шире, чтобы таблетке острова было где раскрыться
     let event = dynamic && set.island && !matches!(crate::island::pick(st), crate::island::Pick::Nothing);
     let mut want_w = if embedded || set.bar_notch_fit { cw + 2 * pad } else { (w * set.num("bar_width_pc") / 100).max(cw + 2 * pad) };
-    if event {
-        want_w = want_w.max(cw + 2 * pad + 300 + crate::island::NOTCH_GAP);
+    let widen = event_widen(event, if st.set.anim() { 160.0 } else { 0.0 }, std::time::Instant::now());
+    if widen > 0.0 {
+        want_w = want_w.max(cw + 2 * pad + ((300 + crate::island::NOTCH_GAP) as f32 * widen).round() as i32);
+        if widen < 1.0 && !measure {
+            ui.anim = true;
+        }
     }
     let pw = if embedded { want_w.max(set.num("bar_notch_width")) } else { want_w.clamp(160, w - 2 * EAR) };
     if measure {
@@ -676,7 +733,8 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     }
     // модули — по центру верхней строки плашки (у закрытой она по содержимому)
     // при событии: содержимое прижато к левому полю, а таблетка острова занимает остаток плашки (с просветом), без съехавшего центра
-    let rx = if event && embedded { cur_x + pad } else { cur_x + (cur_w - (cw - chev)) / 2 - chev / 2 };
+    let centred = cur_x + (cur_w - (cw - chev)) / 2 - chev / 2;
+    let rx = if embedded && widen > 0.0 { centred + (((cur_x + pad) - centred) as f32 * widen).round() as i32 } else { centred };
     let free = (rx + cw - chev + if event && embedded { crate::island::NOTCH_GAP } else { 0 }, cur_x + cur_w - pad - chev);
     crate::island::set_span(free.0.min(free.1), free.1);
     if event {
