@@ -40,7 +40,7 @@ F
   chmod +x "$1"
 }
 run() { : >"$TMP/started"; rm -f "$TMP/seen-rules" "$TMP/state/neri/niri-fallback.log"
-  env -i HOME="$H" PATH="/usr/bin:/bin" XDG_RUNTIME_DIR="$R" XDG_STATE_HOME="$TMP/state" NERI_NIRI_LIB="$L" NERI_PACKAGED_NIRI="$TMP/pkg/niri" "$@" sh "$S" 2>"$TMP/err"; echo $? >"$TMP/rc"; }
+  env -i HOME="$H" PATH="/usr/bin:/bin" XDG_RUNTIME_DIR="$R" XDG_STATE_HOME="$TMP/state" NERI_NIRI_LIB="$L" NERI_PACKAGED_NIRI="$TMP/pkg/niri" sh "$S" 2>"$TMP/err"; echo $? >"$TMP/rc"; }
 log() { cat "$TMP/state/neri/niri-fallback.log" 2>/dev/null; }
 
 mk "$TMP/pkg/niri" good packaged
