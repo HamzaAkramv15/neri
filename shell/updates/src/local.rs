@@ -41,10 +41,27 @@ pub fn flatpak() -> Vec<Item> {
 /// update every Flatpak (system and user), without questions; true when both runs ended well. The system run may ask for a
 /// password through the desktop's polkit agent
 pub fn update_flatpaks() -> bool {
+    update_flatpaks_with(|_, _| {})
+}
+
+/// the same, and `on(done, total)` is called as Flatpak starts each ref (it prints «Updating 2/5…»); the two scopes count separately
+pub fn update_flatpaks_with(on: impl Fn(u32, u32)) -> bool {
+    use std::io::{BufRead, BufReader};
     let mut ok = true;
     for scope in ["--system", "--user"] {
-        let st = Command::new("flatpak").args(["update", scope, "-y", "--noninteractive"]).stdin(Stdio::null()).status();
-        ok &= st.map(|s| s.success()).unwrap_or(false);
+        let child = Command::new("flatpak").args(["update", scope, "-y", "--noninteractive"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+        let Ok(mut child) = child else {
+            ok = false;
+            continue;
+        };
+        if let Some(out) = child.stdout.take() {
+            for line in BufReader::new(out).split(b'\r').flatten().flat_map(|c| String::from_utf8_lossy(&c).lines().map(str::to_string).collect::<Vec<_>>()) {
+                if let Some((a, b)) = crate::progress::flatpak_step(&line) {
+                    on(a, b);
+                }
+            }
+        }
+        ok &= child.wait().map(|s| s.success()).unwrap_or(false);
     }
     ok
 }

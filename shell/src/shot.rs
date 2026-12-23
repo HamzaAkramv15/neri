@@ -102,6 +102,7 @@ const TARGETS: &[&str] = &[
     "settings:updates-software",
     "settings:updates-prepared",
     "settings:updates-scheduled",
+    "settings:updates-installing",
     "settings:region",
     "settings:look",
     "settings:anim",
@@ -1083,6 +1084,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     st.ups.state = None;
                 } else if arg == "updates-stale" {
                     st.ups.state = Some(UpdState { checked: neri_px::time::unix_now() - 9 * 86400, ..Default::default() });
+                } else if arg == "updates-installing" {
+                    // an update is running: the three buttons are off and the bar shows how far it is
+                    st.ups.applying = true;
+                    st.ups.progress = Some((42, "apps".to_string()));
                 } else if arg == "updates-prepared" || arg == "updates-scheduled" {
                     // UPD шаг 4: скачано и ждёт перезапуска / уже поставлено на перезапуск
                     let items = vec![it(Group::System, "kernel-core", "7.9.0", Kind::Normal), it(Group::System, "firefox", "151.0", Kind::Security)];

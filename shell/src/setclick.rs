@@ -513,6 +513,25 @@ impl App {
                     }
                     self.dirty(&SKind::Modal);
                 }
+                // the three buttons: the system (download, then the next restart installs it), the apps only, everything
+                "ups_system" => {
+                    let tx = self.tx.clone();
+                    crate::updpage::run(&mut self.st, tx, &["system"]);
+                    self.dirty(&SKind::Modal);
+                }
+                "ups_apps" => {
+                    let tx = self.tx.clone();
+                    crate::updpage::apply_apps(&mut self.st, tx);
+                    self.dirty(&SKind::Modal);
+                }
+                "ups_all" => {
+                    let tx = self.tx.clone();
+                    crate::updpage::run(&mut self.st, tx, &["all"]);
+                    if self.st.upd.info.as_ref().is_some_and(|i| i.available && i.err.is_empty() && i.sig_ok(&self.st.set.update_verify)) {
+                        crate::update::spawn_detached(&["apply"]);
+                    }
+                    self.dirty(&SKind::Modal);
+                }
                 "ups_prepare" | "ups_schedule" | "ups_unschedule" => {
                     let args: &'static [&'static str] = match *k {
                         "ups_prepare" => &["prepare"],

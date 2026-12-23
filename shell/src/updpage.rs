@@ -25,8 +25,33 @@ pub struct Ups {
     pub applying: bool,
     /// когда спрашивали в последний раз (секунды): страница не спрашивает чаще раза в десять минут
     pub asked: u64,
+    /// the running update's progress (the updater writes a small file; this is the last one read): percent over the whole job and the phase
+    pub progress: Option<(u8, String)>,
     /// первый щелчок по «перезапустить сейчас»: второй в течение пяти секунд перезапускает компьютер
     pub confirm_reboot: Option<std::time::Instant>,
+}
+
+impl App {
+    /// while an update runs, read the updater's progress file about every second and redraw the page when it moved; when nothing runs the bar is gone
+    pub fn ups_progress_tick(&mut self) {
+        let running = self.st.ups.applying;
+        let now = neri_updates::progress::read().filter(|_| running).map(|p| (p.percent, p.phase));
+        if now != self.st.ups.progress {
+            self.st.ups.progress = now;
+            if self.st.modal == Some(crate::app::Modal::Settings) && self.st.stab == "updates" {
+                self.dirty(&SKind::Modal);
+            }
+        }
+    }
+}
+
+/// the percent of the bar for a progress reading: None (no bar) when nothing is running
+pub fn bar_percent(p: &Option<(u8, String)>, running: bool) -> Option<u8> {
+    if !running {
+        return None;
+    }
+    // a job that has started but has not reported yet shows an empty bar, not nothing
+    Some(p.as_ref().map_or(0, |(pct, _)| *pct))
 }
 
 /// одна команда neri-updates в нити (скачать, поставить на перезапуск, отменить), потом новый ответ для страницы
@@ -324,22 +349,35 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         // всё готово: ставится при следующем перезапуске; перезапуск — только вторым щелчком, сам Neri не перезапускает
         let sure = u.confirm_reboot.is_some_and(|t| t.elapsed().as_secs() < 5);
         ui.button(R::new(b.x, by, bw, 30), if sure { "точно перезапустить?" } else { "перезапустить сейчас" }, "reboot", Tone::Primary, sure, !busy, Act::SCycle("ups_reboot"));
-    } else if prepared && (has(Group::System) || has(Group::Firmware)) {
-        ui.button(R::new(b.x, by, bw, 30), "поставить при перезапуске", "reboot", Tone::Primary, false, !busy, Act::SCycle("ups_schedule"));
-    } else if has(Group::System) || has(Group::Firmware) {
-        // пакеты системы не меняются под работающим сеансом: сначала скачать (ничего не ставит), потом — при перезапуске
-        ui.button(R::new(b.x, by, bw, 30), "скачать обновления системы", "down", Tone::Primary, false, !busy, Act::SCycle("ups_prepare"));
-    } else if desk > 0 || has(Group::Apps) {
-        ui.button(R::new(b.x, by, bw, 30), "обновить сейчас", "down", Tone::Primary, false, !busy, Act::SCycle("ups_now"));
+        ui.button(R::new(b.x + bw + 12, by, bw, 30), "не ставить при перезапуске", "close", Tone::Plain, false, !busy, Act::SCycle("ups_unschedule"));
+    } else if total > 0 || desk > 0 {
+        // three plain choices (owner's request): the system (kernel and packages, installed at the restart you choose), the apps only, or everything
+        let sys = has(Group::System) || has(Group::Firmware);
+        let apps = has(Group::Apps);
+        let w3 = (b.w - 24) / 3;
+        ui.button(R::new(b.x, by, w3, 30), "система", "gear", if sys { Tone::Primary } else { Tone::Plain }, false, sys && !busy, Act::SCycle("ups_system"));
+        ui.button(R::new(b.x + w3 + 12, by, w3, 30), "программы", "tile", Tone::Plain, false, apps && !busy, Act::SCycle("ups_apps"));
+        ui.button(R::new(b.x + 2 * (w3 + 12), by, w3, 30), "всё", "down", if sys || apps || desk > 0 { Tone::Primary } else { Tone::Plain }, false, (sys || apps || desk > 0) && !busy, Act::SCycle("ups_all"));
     } else {
         ui.button(R::new(b.x, by, bw, 30), "проверить", "search", Tone::Primary, false, !busy, Act::SCycle("ups_check"));
     }
-    if scheduled {
-        ui.button(R::new(b.x + bw + 12, by, bw, 30), "не ставить при перезапуске", "close", Tone::Plain, false, !busy, Act::SCycle("ups_unschedule"));
-    } else if has(Group::Apps) && (has(Group::System) || has(Group::Firmware)) {
-        ui.button(R::new(b.x + bw + 12, by, bw, 30), "обновить приложения", "down", Tone::Plain, false, !busy, Act::SCycle("ups_now"));
-    } else if total > 0 {
-        ui.button(R::new(b.x + bw + 12, by, bw, 30), "проверить", "search", Tone::Plain, false, !busy, Act::SCycle("ups_check"));
+    // the installation's progress: a bar over the whole job and what it is doing
+    let mut by = by;
+    if let Some(pct) = bar_percent(&u.progress, u.applying) {
+        by += 38;
+        let bar = R::new(b.x, by, b.w, 14);
+        ui.cv.pxbox(bar, &crate::gfx::BoxStyle::new(t.surface, t.border));
+        let inner = bar.inset(2);
+        ui.cv.fill(R::new(inner.x, inner.y, inner.w * pct as i32 / 100, inner.h), t.red);
+        let phase = u.progress.as_ref().map_or("", |p| p.1.as_str());
+        let what = match phase {
+            "apps" => crate::i18n::tr("обновляю приложения"),
+            "system" => crate::i18n::tr("скачиваю обновления системы"),
+            _ => crate::i18n::tr("начинаю"),
+        };
+        ui.text_in(PX, R::new(b.x, by + 18, b.w - 60, 20), what, t.text_dim);
+        ui.text_right(PX, R::new(b.x, by + 18, b.w, 20), &format!("{pct}%"), t.text_dim);
+        by += 8;
     }
     let mut y = by + 44;
     let snap_line = u.state.as_ref().and_then(|s| s.snapshot).map(|n| crate::tf!("снимок системы №{} сделан перед обновлением (файлы возвращаются из него)", "system snapshot {} taken before the update (files can be brought back from it)", "snapshot {} do sistema feito antes da atualização (os arquivos podem ser recuperados dele)", n));

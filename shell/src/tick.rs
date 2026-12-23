@@ -54,6 +54,7 @@ impl App {
         }
         reap_inherited();
         self.caffeine_tick();
+        self.ups_progress_tick();
         // тихие часы наступили или кончились: значки колокольчика меняются сами
         let dnd = crate::notif::dnd_on(&self.st.set);
         if dnd != self.st.dnd_shown {

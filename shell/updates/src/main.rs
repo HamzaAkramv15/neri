@@ -58,6 +58,61 @@ fn load() -> State {
     std::fs::read_to_string(state_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
+/// update the apps; the bar moves from `from` to `to` as Flatpak starts each ref
+fn apps_stage(from: u8, to: u8) -> bool {
+    use neri_updates::progress::{within, write};
+    write("apps", from, "Updating apps");
+    let ok = neri_updates::local::update_flatpaks_with(|a, b| write("apps", within(from, to, a.saturating_sub(1) * 100 / b.max(1)), &format!("Updating apps {a}/{b}")));
+    write("apps", to, "Apps updated");
+    ok
+}
+
+/// download the system updates (the bar follows PackageKit) and schedule them for the next restart
+fn system_stage(from: u8, to: u8) -> bool {
+    use neri_updates::progress::{within, write};
+    write("system", from, "Downloading system updates");
+    let mut st: State = load();
+    if st.items.is_empty() || now().saturating_sub(st.checked) > 6 * 3600 {
+        match neri_updates::pk::refresh().and_then(|_| neri_updates::pk::updates()) {
+            Ok(items) => {
+                let summary = summarize(&items);
+                st.sentence = sentence(&summary);
+                st.action = Some(action(&summary));
+                st.summary = summary;
+                st.items = items;
+                st.checked = now();
+            }
+            Err(e) => {
+                eprintln!("could not check: {e}");
+                return false;
+            }
+        }
+    }
+    let ids: Vec<String> = st.items.iter().filter(|i| !i.id.is_empty()).map(|i| i.id.clone()).collect();
+    if ids.is_empty() {
+        return true;
+    }
+    let r = neri_updates::pk::prepare_with_progress(&ids, move |pct| write("system", within(from, to.saturating_sub(5), pct), "Downloading system updates"));
+    if let Err(e) = r {
+        eprintln!("could not download: {e}");
+        st.error = Some(e.to_string());
+        save(&st);
+        return false;
+    }
+    write("system", to.saturating_sub(5), "Preparing the restart");
+    let ok = neri_updates::pk::schedule().is_ok();
+    (st.prepared, st.scheduled) = neri_updates::pk::offline_state();
+    st.error = if ok { None } else { Some("could not schedule the install for the next restart".into()) };
+    save(&st);
+    ok
+}
+
+fn finish(ok: bool, what: &str) -> ! {
+    neri_updates::progress::write(if ok { "done" } else { "failed" }, if ok { 100 } else { 0 }, if ok { "Done" } else { "Did not finish" });
+    let _ = what;
+    std::process::exit(if ok { 0 } else { 1 });
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let json = args.iter().any(|a| a == "--json");
@@ -167,8 +222,18 @@ fn main() {
             None => println!("no restart-time update on record"),
         },
         Some("apply-apps") => {
-            let ok = neri_updates::local::update_flatpaks();
-            std::process::exit(if ok { 0 } else { 1 });
+            let ok = apps_stage(0, 100);
+            finish(ok, "apps");
+        }
+        // System: download the system updates and make the next restart install them (the restart stays the person's)
+        Some("system") => {
+            let ok = system_stage(0, 100);
+            finish(ok, "system");
+        }
+        // All: the apps now, then the system updates as above
+        Some("all") => {
+            let ok = apps_stage(0, 35) & system_stage(35, 100);
+            finish(ok, "all");
         }
         Some("status") => {
             let st: State = std::fs::read_to_string(state_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();

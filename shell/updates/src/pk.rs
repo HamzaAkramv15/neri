@@ -45,7 +45,18 @@ fn bus(e: zbus::Error) -> PkError {
 }
 
 /// one transaction: create it, subscribe to its signals, call `method`, collect (info, package id) until Finished
+/// called with a package id and its percentage as a transaction runs
+type Progress = Box<dyn Fn(&str, u32) + Send>;
+
 fn run<B>(method: &str, body: &B) -> Result<Vec<(u32, String)>, PkError>
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType + Clone + Send + Sync + 'static,
+{
+    run_with(method, body, None)
+}
+
+/// the same, and every `ItemProgress` (package id, percentage) of the transaction is handed to `on`
+fn run_with<B>(method: &str, body: &B, on: Option<Progress>) -> Result<Vec<(u32, String)>, PkError>
 where
     B: serde::Serialize + zbus::zvariant::DynamicType + Clone + Send + Sync + 'static,
 {
@@ -68,6 +79,11 @@ where
                     "Package" => {
                         if let Ok((info, id, _summary)) = m.body().deserialize::<(u32, String, String)>() {
                             out.push((info, id));
+                        }
+                    }
+                    "ItemProgress" => {
+                        if let (Some(f), Ok((id, _status, pct))) = (on.as_ref(), m.body().deserialize::<(String, u32, u32)>()) {
+                            f(&id, pct);
                         }
                     }
                     "ErrorCode" => {
@@ -104,6 +120,26 @@ pub fn prepare(ids: &[String]) -> Result<(), PkError> {
         return Ok(());
     }
     run("UpdatePackages", &(DOWNLOAD_ONLY, ids.to_vec())).map(|_| ())
+}
+
+/// the same, and `on(percent of the whole download)` is called as packages arrive (each package counts equally)
+pub fn prepare_with_progress(ids: &[String], on: impl Fn(u32) + Send + 'static) -> Result<(), PkError> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let n = ids.len() as u32;
+    let seen = std::sync::Mutex::new(std::collections::HashMap::<String, u32>::new());
+    let cb: Progress = Box::new(move |id, pct| {
+        if pct > 100 {
+            return; // 101 means "unknown" in PackageKit
+        }
+        if let Ok(mut m) = seen.lock() {
+            m.insert(id.to_string(), pct);
+            let sum: u32 = m.values().sum();
+            on(sum / n);
+        }
+    });
+    run_with("UpdatePackages", &(DOWNLOAD_ONLY, ids.to_vec()), Some(cb)).map(|_| ())
 }
 
 fn offline() -> Result<(Connection, &'static str), PkError> {
