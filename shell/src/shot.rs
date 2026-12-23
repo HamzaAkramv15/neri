@@ -72,6 +72,7 @@ const TARGETS: &[&str] = &[
     "bar:island-note",
     "bar:island-note-notch",
     "bar:island-hover",
+    "bar:island-thin",
     "bar:island-crowd",
     "bar:island-count",
     "bar:island-vol",
@@ -661,6 +662,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.set.island = true;
             st.set.bar_width_pc = 100;
             // the owner's report: a message in the notch of a split, pill, pixel bar (the clock touched the island and it sat off centre)
+            if arg == "island-thin" {
+                st.set.bar_alpha = 0.25;
+            }
             if arg == "island-note-notch" {
                 (st.set.bar_notch, st.set.bar_split, st.set.bar_pills, st.set.bar_panel) = (true, true, true, "pixel".into());
                 crate::bar::set_notch_frame(None);
