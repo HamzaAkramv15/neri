@@ -107,6 +107,15 @@ impl App {
             Modal::Cheat => "neri-cheat",
             Modal::Gallery => "neri-gallery",
         }, anchor, size, (0, 0, 0, 0), -1, KeyboardInteractivity::Exclusive);
+        // a window that takes over from another one (settings <-> the app picker for a shortcut) starts part-way into its reveal:
+        // the old window is gone at once, so starting from nothing would leave a hole in the picture for a fifth of a second
+        if self.keep_dim && !deck {
+            let ms = self.st.set.anim_ms(crate::render::anim_group(&SKind::Modal)) * crate::render::HANDOFF_SKIP;
+            let id = self.find(&SKind::Modal).first().copied();
+            if let Some(s) = id.and_then(|id| self.surfs.get_mut(&id)) {
+                s.born = std::time::Instant::now().checked_sub(std::time::Duration::from_millis(ms as u64)).unwrap_or(s.born);
+            }
+        }
         // мастер, который закрыли не пройдя: настройки возвращают в него
         if m == Modal::Settings {
             self.welcome_unpark();

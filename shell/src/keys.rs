@@ -942,6 +942,8 @@ impl App {
                 self.keep_dim = false;
                 // after the launcher is open (opening it closes the settings window, which clears this flag)
                 self.st.keys.pick_app = true;
+                self.st.launcher.pick = true;
+                self.st.launcher.refresh(&self.st.apps, &self.st.niri.wins);
             }
             Act::KeyScroll => {}
             _ => return false,
@@ -970,7 +972,8 @@ impl App {
         self.st.keys.pick_app = false;
         self.st.set.custom_binds.push(Custom { key: String::new(), cmd: name.to_string(), app: id.to_string(), action: action.to_string(), ..Default::default() });
         let idx = self.st.set.custom_binds.len() - 1;
-        crate::keysanim::row_added(idx);
+        // the page is on screen after the window's own reveal (the part the hand-over skips is not waited for)
+        crate::keysanim::row_added_after(idx, 0.4 * self.st.set.anim_ms("windows") / 1000.0);
         // the launcher hands over to the settings window: the dim behind stays (no dip between the two)
         self.keep_dim = true;
         self.close_modal();
@@ -978,6 +981,7 @@ impl App {
         self.keep_dim = false;
         self.st.keys.cat = "custom";
         self.st.keys.scroll = 0;
+        self.keys_wheel(i32::MAX / ROW_H);
         self.st.field_focus = None;
         self.keys_capture(Some(format!("custom:{idx}")));
         self.dirty(&SKind::Modal);

@@ -318,6 +318,9 @@ pub fn anim_group(k: &SKind) -> &'static str {
     }
 }
 
+/// the part of the reveal a window that takes over from another one has already done when it first shows
+pub const HANDOFF_SKIP: f32 = 0.6;
+
 pub fn reveal_of(st: &State, s: &Surf, group: &str) -> (f32, bool) {
     if !st.set.anim() || st.set.reveal_for(group, s.closing) == "none" {
         return (if s.closing { 0.0 } else { 1.0 }, true);
