@@ -160,6 +160,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
     match pick(st) {
         Pick::Nothing => {}
         Pick::Note(n, more, gone) => {
+            // reduce motion (and animations off): the pill appears and goes at once, it does not widen or shrink
+            let motion = st.set.anim();
+            let gone = if motion { gone } else { 0.0 };
             let icon_w = 22;
             let (count, extra) = (if n.count > 1 { format!("×{}", n.count) } else { String::new() }, if more > 0 { format!("+{more}") } else { String::new() });
             let chips = if count.is_empty() { 0 } else { ui.w(PX, &count) + 8 } + if extra.is_empty() { 0 } else { ui.w(PX, &extra) + 8 };
@@ -169,8 +172,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let (px, full) = placed(inset, pill_width(inner, w), span, w);
             let cx = px + full / 2;
             let age = n.born.elapsed().as_secs_f32();
-            let e = ease(age);
-            if age < 0.16 || gone > 0.0 {
+            let e = if motion { ease(age) } else { 1.0 };
+            if motion && (age < 0.16 || gone > 0.0) {
                 ui.anim = true;
             }
             // раскрытие: с ширины прежней таблетки (или 45%) до полной; уход: сжатие и угасание

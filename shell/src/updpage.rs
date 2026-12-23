@@ -420,6 +420,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
             let cw = ui.f.width(PX, &c) + 14;
             ui.cv.fill(R::new(r.right() - cw - 6, r.y + 6, cw, 18), t.red.alpha(0.25));
             ui.cv.text_center(ui.f, PX, R::new(r.right() - cw - 6, r.y + 6, cw, 18), &c, t.text);
+            ui.note(neri_px::a11y::Role::Button, name, &what, r, false, open, true, 0.0);
             ui.zone(r, Act::SCycle(act), Cur::Pointer);
         }
         y += 32;
@@ -476,6 +477,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     let ar = R::new(b.x, y, b.w, 26);
     ui.cv.icon(if u.advanced { "down" } else { "right" }, ar.x + 6, ar.y + 6, 1, t.text_faint);
     ui.text_in(PX, R::new(ar.x + 22, ar.y, ar.w - 22, ar.h), "дополнительно: канал, подписи, откат", t.text_faint);
+    ui.note(neri_px::a11y::Role::Button, "дополнительно: канал, подписи, откат", "", ar, false, u.advanced, true, 0.0);
     ui.zone(ar, Act::SCycle("ups_advanced"), Cur::Pointer);
     if u.advanced {
         // «что-то сломалось?»: что делать и чем это не является (откат всей системы одной кнопкой не обещается)
