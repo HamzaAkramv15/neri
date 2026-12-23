@@ -26,9 +26,16 @@ fn save(s: &State) {
     if let Some(d) = p.parent() {
         let _ = std::fs::create_dir_all(d);
     }
+    // private: the list of what is waiting and the package ids are the updater's own record (mode 0600)
     let tmp = p.with_extension("json.new");
-    if std::fs::write(&tmp, serde_json::to_string_pretty(s).unwrap_or_default()).is_ok() {
-        let _ = std::fs::rename(tmp, p);
+    let written = {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp).and_then(|mut f| f.write_all(serde_json::to_string_pretty(s).unwrap_or_default().as_bytes()))
+    };
+    match written.and_then(|_| std::fs::rename(&tmp, &p)) {
+        Ok(()) => {}
+        Err(e) => eprintln!("neri-updates: could not save {}: {e}", p.display()),
     }
 }
 
@@ -100,6 +107,11 @@ fn system_stage(from: u8, to: u8) -> bool {
         return false;
     }
     write("system", to.saturating_sub(5), "Preparing the restart");
+    // the way back first, as `schedule` does: a snapshot of the system as it is now (snapper; home is not touched)
+    let snap = neri_updates::local::snapshot("neri: before the system update");
+    if snap.is_some() {
+        st.snapshot = snap;
+    }
     let ok = neri_updates::pk::schedule().is_ok();
     (st.prepared, st.scheduled) = neri_updates::pk::offline_state();
     st.error = if ok { None } else { Some("could not schedule the install for the next restart".into()) };

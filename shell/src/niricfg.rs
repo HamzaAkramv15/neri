@@ -367,7 +367,23 @@ fn backup(cfg: &Path, text: &str) -> Result<PathBuf, String> {
 
 /// niri сам проверяет конфиг (есть niri в PATH); ошибка — его последние строки
 pub(crate) fn validate(cfg: &Path) -> Result<(), String> {
-    let Ok(o) = std::process::Command::new("niri").arg("validate").arg("-c").arg(cfg).output() else { return Ok(()) };
+    // niri is asked with a time limit: a hung check must never hang the shell or a config write (a check that cannot finish judges nothing)
+    let Ok(child) = std::process::Command::new("niri").arg("validate").arg("-c").arg(cfg).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn() else { return Ok(()) };
+    let pid = child.id();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(child.wait_with_output());
+    });
+    let o = match rx.recv_timeout(std::time::Duration::from_secs(15)) {
+        Ok(Ok(o)) => o,
+        Ok(Err(_)) => return Ok(()),
+        Err(_) => {
+            eprintln!("neri: `niri validate` did not finish in 15 s: the config is not judged");
+            // SAFETY: SIGKILL to the child process this function started
+            unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+            return Ok(());
+        }
+    };
     if o.status.success() {
         return Ok(());
     }
