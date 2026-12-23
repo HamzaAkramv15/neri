@@ -450,6 +450,20 @@ pub struct Settings {
     pub bar_split: bool,
     /// раздельный бар «таблетками»: каждая группа между разделителями — своя плашка (идея bnsplits, BN1)
     pub bar_pills: bool,
+    /// плашка таблеток: "group" — на каждую группу между разделителями, "module" — на каждый модуль (панель из отдельных капсул)
+    pub bar_pill_unit: String,
+    /// размытие под баром и всплывашками от него (niri размывает всю поверхность целиком, а силу задаёт глобально)
+    pub bar_blur: bool,
+    /// блик у кромки плашки и глянец стиля «иней»
+    pub bar_highlight: bool,
+    /// тень плашки бара: сила в % от задуманной стилем (0 — без тени), размер (px) и сдвиг вниз (px)
+    pub bar_shadow: i32,
+    pub bar_shadow_size: i32,
+    pub bar_shadow_dy: i32,
+    /// столы в баре: "boxes" — клетки, "dots" — точки с длинной активной, "numbers" — цифры, "circles" — кружки
+    pub bar_ws_style: String,
+    /// отклик модуля на наведение: "module" — как задумал модуль, "soft" — мягкая подсветка под ним, "line" — линия акцента снизу, "none"
+    pub bar_hover: String,
     /// стиль плашки плавающего и раздельного бара (widgetpanel::STYLES); пусто — классический вид темы
     pub bar_panel: String,
     /// шрифт бара (семейство; пусто — как у шелла), цвет текста и акцента бара (#rrggbb; пусто — по теме), прозрачность плашки (0 — по стилю)
@@ -1115,6 +1129,14 @@ impl Default for Settings {
             bar_float: false,
             bar_split: false,
             bar_pills: false,
+            bar_pill_unit: "group".into(),
+            bar_blur: true,
+            bar_highlight: true,
+            bar_shadow: 100,
+            bar_shadow_size: 3,
+            bar_shadow_dy: 3,
+            bar_ws_style: "boxes".into(),
+            bar_hover: "module".into(),
             kbd_light: "idle_battery".into(),
             kbd_idle_secs: 20,
             bar_width_pc: 100,
@@ -1426,6 +1448,18 @@ impl Settings {
         self.widget_border = self.widget_border.clamp(-1, 4);
         self.widget_shadow = self.widget_shadow.clamp(-1, 100);
         self.bar_radius = self.bar_radius.clamp(-1, 24);
+        self.bar_shadow = self.bar_shadow.clamp(0, 150);
+        self.bar_shadow_size = self.bar_shadow_size.clamp(0, 24);
+        self.bar_shadow_dy = self.bar_shadow_dy.clamp(0, 12);
+        for (v, ok, d) in [
+            (&mut self.bar_pill_unit, &["group", "module"][..], "group"),
+            (&mut self.bar_ws_style, &["boxes", "dots", "numbers", "circles"][..], "boxes"),
+            (&mut self.bar_hover, &["module", "soft", "line", "none"][..], "module"),
+        ] {
+            if !ok.contains(&v.as_str()) {
+                *v = d.into();
+            }
+        }
         self.bar_border = self.bar_border.clamp(-1, 4);
         self.bar_split_gap = self.bar_split_gap.clamp(2, 32);
         if !["hover", "click"].contains(&self.bar_notch_open.as_str()) {

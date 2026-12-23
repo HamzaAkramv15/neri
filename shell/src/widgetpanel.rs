@@ -69,14 +69,22 @@ pub struct Opts {
     pub shadow: i32,
     /// наибольшая ширина тени, px (0 — без ограничения): у плашек бара место под тень — только поле в несколько пикселей
     pub spread_cap: i32,
+    /// сдвиг мягкой тени вниз, px (-1 — как у стиля)
+    pub dy: i32,
+    /// блик у кромки и глянец
+    pub highlight: bool,
+    /// размытие под плашкой
+    pub blur: bool,
 }
 
 impl Opts {
     pub fn widgets(s: &crate::config::Settings) -> Opts {
-        Opts { radius: s.widget_radius, border: s.widget_border, shadow: s.widget_shadow, spread_cap: 0 }
+        Opts { radius: s.widget_radius, border: s.widget_border, shadow: s.widget_shadow, spread_cap: 0, dy: -1, highlight: true, blur: true }
     }
     pub fn bar(s: &crate::config::Settings) -> Opts {
-        Opts { radius: s.bar_radius, border: s.bar_border, shadow: -1, spread_cap: 3 }
+        // размер 0 — тени нет: spread_cap 0 в recipe значил бы «без предела»
+        let shadow = if s.bar_shadow_size == 0 { 0 } else { s.bar_shadow };
+        Opts { radius: s.bar_radius, border: s.bar_border, shadow, spread_cap: s.bar_shadow_size, dy: s.bar_shadow_dy, highlight: s.bar_highlight, blur: s.bar_blur }
     }
 }
 
@@ -110,7 +118,7 @@ fn recipe(ui: &Ui, st: &State, style: &str, alpha: f32, o: Opts) -> Recipe {
     let k = if o.shadow >= 0 { o.shadow as f32 / 100.0 } else { 1.0 };
     let cap = if o.spread_cap > 0 { o.spread_cap } else { i32::MAX };
     rc.shade = match rc.shade {
-        Shade::Soft(a, sp, dy) => Shade::Soft(a * k, sp.min(cap), dy.min(cap)),
+        Shade::Soft(a, sp, dy) => Shade::Soft(a * k, sp.min(cap), if o.dy >= 0 { o.dy } else { dy.min(cap) }),
         Shade::Hard(d) => Shade::Hard(((d as f32 * k).round() as i32).min(cap)),
         Shade::Glow(c, sp) => Shade::Glow(c.alpha(c.a() as f32 / 255.0 * k), sp.min(cap)),
         n => n,
@@ -161,7 +169,7 @@ fn cover(d: f32) -> f32 {
 }
 
 /// строки скруглённой заливки: на каждой строке закрашенный отрезок и сглаженные крайние пиксели
-fn round_fill(ui: &mut Ui, r: R, rad: i32, c: C) {
+pub(crate) fn round_fill(ui: &mut Ui, r: R, rad: i32, c: C) {
     let rad = rad.min(r.w / 2).min(r.h / 2).max(0);
     let rf = rad as f32;
     for y in 0..r.h {
@@ -359,7 +367,7 @@ pub fn paint_opts(ui: &mut Ui, st: &State, style: &str, alpha: f32, o: Opts, r: 
 }
 
 fn paint_with(ui: &mut Ui, st: &State, style: &str, alpha: f32, o: Opts, r: R, blur: bool) {
-    let blur = blur && !PREVIEW.with(|p| p.get());
+    let blur = blur && o.blur && !PREVIEW.with(|p| p.get());
     let rc = recipe(ui, st, style, alpha, o);
     let shade_c = C(0xff000000);
     match rc.shape {
@@ -373,11 +381,11 @@ fn paint_with(ui: &mut Ui, st: &State, style: &str, alpha: f32, o: Opts, r: R, b
                 ui.cv.blur_round(r, rad);
             }
             round_fill(ui, r, rad, rc.fill);
-            if rc.sheen {
+            if rc.sheen && o.highlight {
                 sheen(ui, r, rad, ui.t.text_hi);
             }
             // блик у кромки внутри рамки: общий для гладких стилей, одна линия на прямом участке
-            if matches!(style, "glass" | "glow") && r.w > 2 * rad + 4 {
+            if o.highlight && matches!(style, "glass" | "glow") && r.w > 2 * rad + 4 {
                 ui.cv.fill(R::new(r.x + rad, r.y + 1, r.w - 2 * rad, 1), ui.t.text_hi.alpha(if ui.t.light { 0.0 } else { 0.07 }));
             }
             round_ring(ui, r, rad, rc.bw, rc.border);
@@ -554,8 +562,8 @@ mod tests {
 
     #[test]
     fn the_overrides_change_only_what_they_name() {
-        let o = Opts { radius: -1, border: -1, shadow: -1, spread_cap: 0 };
-        assert_eq!(o, Opts { radius: -1, border: -1, shadow: -1, spread_cap: 0 });
+        let o = Opts { radius: -1, border: -1, shadow: -1, spread_cap: 0, dy: -1, highlight: true, blur: true };
+        assert_eq!(o, Opts { radius: -1, border: -1, shadow: -1, spread_cap: 0, dy: -1, highlight: true, blur: true });
         assert_eq!(default_radius("pixel"), 3);
         assert_eq!(default_radius("glass"), 10);
     }

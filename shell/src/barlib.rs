@@ -13,7 +13,7 @@ pub const SCHEMA: u32 = 1;
 
 /// ключи настроек (JSON, camelCase), которые входят в дизайн бара; остальное — не его дело
 pub const KEYS: &[&str] = &[
-    "barLeft", "barCenter", "barRight", "barPos", "barFloat", "barSplit", "barPills", "barPanel", "barRadius", "barBorder", "barSplitGap", "barWidthPc",
+    "barLeft", "barCenter", "barRight", "barPos", "barFloat", "barSplit", "barPills", "barPillUnit", "barBlur", "barHighlight", "barShadow", "barShadowSize", "barShadowDy", "barWsStyle", "barHover", "barPanel", "barRadius", "barBorder", "barSplitGap", "barWidthPc",
     "barMargin", "barCenterAlign", "barSep", "barSepW", "barSepColor", "barGap", "barPadL", "barPadR", "barMid", "barTaskGap", "barFont", "barInk",
     "barAccent", "barAlpha", "barShape", "barNotchFit", "barNotchDynamic", "barNotchOpen", "barNotch", "barNotchMods", "barNotchShow", "barNotchPlate", "barNotchWidth", "barNotchPad", "barNotchAlpha", "barNotchBlur", "barNotchBorder", "barNotchShadow", "barNotchColor", "barNotchPanel", "popupFollowBar", "popupAlpha", "barNotchInk", "barNotchAccent", "barNotchSpeed", "barNotchRadius", "clockDate", "clockSeconds", "dateStyle", "barFree", "barDx", "barDy",
 ];
@@ -83,11 +83,11 @@ pub fn apply(s: &mut Settings, d: &BarDesign) {
     }
 }
 
-fn strs(v: &[&str]) -> Value {
+pub(crate) fn strs(v: &[&str]) -> Value {
     json!(v)
 }
 
-fn mk(id: &str, name: &str, over: &[(&str, Value)]) -> BarDesign {
+pub(crate) fn mk(id: &str, name: &str, over: &[(&str, Value)]) -> BarDesign {
     let mut settings = snapshot(&Settings::default());
     for (k, v) in over {
         settings.insert((*k).to_string(), v.clone());
@@ -98,7 +98,7 @@ fn mk(id: &str, name: &str, over: &[(&str, Value)]) -> BarDesign {
 /// встроенные дизайны: «по умолчанию» — настройки Neri как есть; остальные — то, что бар уже умеет (формы, наборы модулей), без новых форм:
 /// «выемка», «обнимающий» и «островок» ждут своей формы (WE-P1) и сюда не попадают, пока их нет
 pub fn builtin() -> Vec<BarDesign> {
-    vec![
+    let mut v = vec![
         mk("default", "по умолчанию", &[]),
         mk("panel", "панель", &[("barFloat", json!(false)), ("barSplit", json!(false)), ("barPills", json!(false))]),
         mk("float", "плавающий", &[("barFloat", json!(true)), ("barSplit", json!(false)), ("barPills", json!(false))]),
@@ -155,7 +155,9 @@ pub fn builtin() -> Vec<BarDesign> {
             ],
         ),
         mk("japanese", "японский", &[("dateStyle", json!("jp")), ("barInk", json!("#f3e9d2")), ("barAccent", json!("#ef5350"))]),
-    ]
+    ];
+    v.extend(crate::panel_designs::all());
+    v
 }
 
 fn slug(s: &str) -> String {

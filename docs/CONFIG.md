@@ -256,6 +256,12 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `barTaskGap` | `4` | gap between task buttons, px (0–16) |
 | `barSep` | `"dots"` | separator look: `dots` `line` `blocks` `gap` |
 | `barSepW`, `barSepColor` | `10`, `"border"` | separator width, px (2–32); colour `border` `accent` `dim` |
+| `barPillUnit` | `"group"` | with `barPills`: one capsule per `group` between separators, or per `module` (every module its own capsule; the gap between modules widens to fit) |
+| `barBlur` | `true` | blur behind the bar and the pop-ups that follow it; niri decides the strength for the whole desktop, this only switches it per surface |
+| `barHighlight` | `true` | the light line along the top edge of the plate (and the gloss of the `frost` style) |
+| `barShadow`, `barShadowSize`, `barShadowDy` | `100`, `3`, `3` | the plate's shadow: strength in % of the style's own (0–150, 0 = none), spread (0–24 px) and offset downward (0–12 px); the bar surface grows to make room for it |
+| `barWsStyle` | `"boxes"` | workspaces in the bar: `boxes`, `dots` (a long active one), `numbers`, `circles` |
+| `barHover` | `"module"` | what a module does under the pointer: `module` its own, `soft` a soft highlight behind it, `line` an accent line under it, `none` |
 | `barGap` | `8` | gap between modules, px (0–32) |
 | `barPadL`, `barPadR` | `6`, `6` | from the left and right edge of the bar to the outermost modules, px (0–64); on a side bar, from the top and the bottom |
 | `barMid` | `12` | from the side modules to the window list (and the centre modules), px (0–64) |

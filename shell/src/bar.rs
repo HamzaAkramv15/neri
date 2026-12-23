@@ -13,8 +13,10 @@ use crate::ui::{Act, Cur, Tone, Ui};
 
 const H: i32 = BAR_H;
 
-/// тень плашки бара (плавает или уже экрана), px
-pub const SHADE: i32 = 3;
+/// тень плашки бара (плавает или уже экрана), px: место под неё — настройки (panel_look::shade)
+fn shade(s: &Settings) -> i32 {
+    crate::panel_look::shade(s)
+}
 
 /// где бар на мониторе длиной ow вдоль своего края (ширина у верхнего и нижнего, высота у бокового):
 /// (отступ от своего края, отступ по бокам, толщина поверхности).
@@ -47,9 +49,9 @@ fn geo_base(s: &Settings, ow: i32) -> (i32, i32, i32) {
         // (на узком мониторе с большим отступом нижняя граница уступает верхней)
         let hi = (ow - 2 * m).max(1);
         let w = (ow * pc / 100).clamp(240.min(hi), hi);
-        ((ow - w - SHADE) / 2).max(m)
+        ((ow - w - shade(s)) / 2).max(m)
     };
-    (m, side, H + SHADE)
+    (m, side, H + shade(s))
 }
 
 #[cfg(test)]
@@ -79,12 +81,12 @@ mod tests {
         let mut s = crate::config::Settings::default();
         assert_eq!(super::geo(&s, 1920), (0, 0, super::H));
         s.bar_float = true;
-        assert_eq!(super::geo(&s, 1920), (6, 6, super::H + super::SHADE));
+        assert_eq!(super::geo(&s, 1920), (6, 6, super::H + super::shade(&s)));
         s.bar_width_pc = 60;
         let (top, side, _) = super::geo(&s, 1920);
         // 60 % монитора; поля по бокам одинаковые, поэтому ±1 px
         assert_eq!(top, 6);
-        assert!((1920 - 2 * side - super::SHADE - 1152).abs() <= 1);
+        assert!((1920 - 2 * side - super::shade(&s) - 1152).abs() <= 1);
         // узкий монитор и большой отступ — без паники, плашка в пределах экрана
         s.bar_margin = 32;
         s.bar_width_pc = 30;
@@ -238,7 +240,7 @@ fn hug_plate(ui: &mut Ui, s: &Settings, w: i32) {
             let at = |k: i32| if left { k } else { w - 1 - k };
             if n > 0 {
                 ui.cv.fill(R::new(if left { 0 } else { w - n }, H + i, n, 1), fill);
-                ui.cv.blur_rect(R::new(if left { 0 } else { w - n }, H + i, n, 1), 0);
+                crate::panel_look::blur(ui, s, R::new(if left { 0 } else { w - n }, H + i, n, 1), 0);
             }
             ui.cv.fill(R::new(at(n), H + i, 1, 1), fill.alpha(a * part));
             if edge {
@@ -267,7 +269,7 @@ const PAD_IN: i32 = 8;
 
 /// место разделителя в ряду: черта; у таблеток — просвет между плашками (и их поля), без черты
 fn sep_room(st: &State) -> i32 {
-    let (gap, sw) = (st.set.num("bar_gap"), st.set.num("bar_sep_w"));
+    let (gap, sw) = (crate::panel_look::gap_of(&st.set, PAD_IN), st.set.num("bar_sep_w"));
     if pills(&st.set) {
         (2 * PAD_IN + st.set.bar_split_gap - 2 * gap).max(0)
     } else {
@@ -277,12 +279,7 @@ fn sep_room(st: &State) -> i32 {
 
 /// плашка бара (плавающего, раздельного, уже экрана): выбранный стиль подложки или классический вид темы
 pub(crate) fn plate(ui: &mut Ui, st: &State, r: R) {
-    let t = ui.t;
-    if crate::widgetpanel::valid_style(&st.set.bar_panel) {
-        crate::widgetpanel::paint_opts(ui, st, &st.set.bar_panel, st.set.bar_alpha, crate::widgetpanel::Opts::bar(&st.set), r);
-    } else {
-        ui.cv.pxbox(r, &BoxStyle::new(t.glass_panel(), t.border).shadow(SHADE));
-    }
+    crate::panel_look::plate_fill(ui, st, r);
 }
 
 /// свои цвета и шрифт бара: действуют на то, что рисуется внутри (сам бар, всплывающие панели от него), и только на это время
@@ -443,16 +440,7 @@ fn plate_for(ui: &mut Ui, st: &State, r: R, window: bool) -> bool {
         return false;
     }
     let alpha = plate_alpha(window, s.popup_alpha, s.bar_alpha, ui.t.glass, s.readability_guard);
-    if crate::widgetpanel::valid_style(&s.bar_panel) {
-        let mut o = crate::widgetpanel::Opts::bar(s);
-        o.spread_cap = 6;
-        crate::widgetpanel::paint_opts(ui, st, &s.bar_panel, alpha, o, r);
-    } else {
-        let t = ui.t;
-        ui.cv.blur_rect(r, 0);
-        let fill = if window { t.glass_bg() } else if alpha > 0.0 { t.panel.alpha(alpha) } else { t.glass_bg() };
-        ui.cv.pxbox(r, &BoxStyle::new(fill, t.border).shadow(6));
-    }
+    crate::panel_look::popup_fill(ui, st, r, alpha, window);
     true
 }
 
@@ -859,7 +847,6 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     if vert(&st.set) {
         return draw_v(ui, st, out, h);
     }
-    let t = ui.t;
     INPUT.with(|i| *i.borrow_mut() = None);
     INPUT_EXTRA.with(|x| x.borrow_mut().clear());
     BAR_W.with(|b| b.set(w));
@@ -891,31 +878,19 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     }
     let w = if split(set) {
         // плашки рисуются ниже, когда известны ширины групп; место под жёсткую тень — справа
-        w - SHADE
+        w - shade(set)
     } else if strip(set) {
-        ui.cv.blur_rect(R::new(0, 0, w, H), 0);
         if shape(set) == "hug" {
+            crate::panel_look::blur(ui, set, R::new(0, 0, w, H), 0);
             hug_plate(ui, set, w);
         } else {
-        // полоса тоже слушает «стиль плашки», прозрачность и рамку из настроек (раньше их читали только плавающий и раздельный бар)
-        if crate::widgetpanel::valid_style(&set.bar_panel) {
-            let mut o = crate::widgetpanel::Opts::bar(set);
-            // полоса вплотную к краям экрана: без скругления и тени
-            o.radius = 0;
-            o.shadow = 0;
-            crate::widgetpanel::paint_opts(ui, st, &set.bar_panel, set.bar_alpha, o, R::new(0, 0, w, H));
-        } else if set.bar_alpha > 0.0 {
-            ui.cv.fill(R::new(0, 0, w, H), t.panel.alpha(set.bar_alpha));
-        } else {
-            ui.cv.fill(R::new(0, 0, w, H), t.glass_panel());
-        }
-        // линия — со стороны стола: снизу у верхнего бара, сверху у нижнего
-        ui.cv.fill(R::new(0, if low(set) { 0 } else { H - 1 }, w, 1), t.border);
+            // полоса тоже слушает «стиль плашки», прозрачность и рамку; линия — со стороны стола: снизу у верхнего бара, сверху у нижнего
+            crate::panel_look::strip_fill(ui, st, R::new(0, 0, w, H), if low(set) { 0 } else { H - 1 });
         }
         w
     } else {
         // плашка: рамка со всех сторон, фаска на углах, жёсткая тень (место под неё — справа и снизу)
-        let pw = w - SHADE;
+        let pw = w - shade(set);
         plate(ui, st, R::new(0, 0, pw, H));
         pw
     };
@@ -1020,7 +995,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
 /// если модулей нет); draw = false — только меряет; tw — ширина окон стола в этом ряду (0 — их нет)
 fn row(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &String>, flow: Flow) -> i32 {
     let Flow { from: x0, dir, draw, room: tw } = flow;
-    let (gap, sw) = (st.set.num("bar_gap"), sep_room(st));
+    let (gap, sw) = (crate::panel_look::gap_of(&st.set, PAD_IN), sep_room(st));
     let drawn_sep = !pills(&st.set);
     let mut x = x0;
     let (mut pending, mut any) = (false, false);
@@ -1052,6 +1027,7 @@ fn row(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &Strin
             if m == "tasks" {
                 tasks(ui, st, out, R::new(mx, 0, mw, H - 1));
             } else {
+                crate::panel_look::hover_under(ui, st, R::new(mx - 4, 4, mw + 8, H - 8 - 1));
                 module(ui, st, out, m, mx, false);
             }
             // режим расстановки: рамка и ручка поверх модуля — тянуть можно за любое место
@@ -1073,10 +1049,11 @@ fn row(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &Strin
 
 /// группы ряда между разделителями: края (меньший, больший) каждой, как их расставит row(); для таблеток
 fn spans(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &String>, x0: i32, dir: i32, tw: i32) -> Vec<(i32, i32)> {
-    let (gap, sw) = (st.set.num("bar_gap"), sep_room(st));
+    let (gap, sw) = (crate::panel_look::gap_of(&st.set, PAD_IN), sep_room(st));
     let mut x = x0;
     let (mut pending, mut any) = (false, false);
     let mut v: Vec<(i32, i32)> = vec![];
+    let each = crate::panel_look::each(&st.set);
     let mut start = x0;
     for m in list {
         if m == "sep" {
@@ -1089,6 +1066,11 @@ fn spans(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &Str
         }
         if any {
             x += dir * gap;
+            // a capsule per module: every module closes the one before it
+            if each && !pending {
+                v.push((start.min(x - dir * gap), start.max(x - dir * gap)));
+                start = x;
+            }
         }
         if pending {
             v.push((start.min(x - dir * gap), start.max(x - dir * gap)));
@@ -1166,6 +1148,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             }
             26
         }
+        "workspaces" if st.set.bar_ws_style != "boxes" => crate::panel_look::workspaces(ui, st, out, x, cy, measure),
         "workspaces" => {
             let list = st.niri.bar_ws(out);
             let w = list.len() as i32 * 26 - 4;
@@ -1656,13 +1639,13 @@ fn draw_v(ui: &mut Ui, st: &State, out: &str, h: i32) {
     };
     ui.zone(R::new(0, 0, H, h), Act::BarBg, Cur::Default);
     let h = if strip(set) {
-        ui.cv.blur_rect(R::new(0, 0, H, h), 0);
+        crate::panel_look::blur(ui, set, R::new(0, 0, H, h), 0);
         ui.cv.fill(R::new(0, 0, H, h), t.glass_panel());
         ui.cv.fill(R::new(if set.bar_pos == "right" { 0 } else { H - 1 }, 0, 1, h), t.border);
         h
     } else {
-        let ph = h - SHADE;
-        ui.cv.pxbox(R::new(0, 0, H, ph), &BoxStyle::new(t.glass_panel(), t.border).shadow(SHADE));
+        let ph = h - shade(set);
+        ui.cv.pxbox(R::new(0, 0, H, ph), &BoxStyle::new(t.glass_panel(), t.border).shadow(shade(set)));
         ph
     };
     let mid = set.num("bar_mid");
