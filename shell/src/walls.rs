@@ -302,6 +302,8 @@ pub struct Bmp {
     pub w: i32,
     pub h: i32,
     pub px: Vec<u32>,
+    /// the card's silhouette in the shadow colour (empty with the shadow off)
+    pub sh: Vec<u32>,
 }
 
 /// where one card of the hand stands: centre, turn (radians, clockwise), scale of the bitmap, and how far in front it is (0..1)
@@ -330,17 +332,44 @@ fn fan(df: f32, w: i32, h: i32, card: f32) -> Fan {
     }
 }
 
+/// the value a surface uses: its own unless it is -1 (follow the global one), or the global one when the person forces it everywhere
+/// (`global_wins`). Same signature as the shared resolver (overrides.rs) that is to replace this copy when it lands
+fn effective(surface: i32, global: i32, global_wins: bool) -> i32 {
+    if global_wins || surface < 0 {
+        global
+    } else {
+        surface
+    }
+}
+
 /// one flat plate under a card's contents (the single place that decides how a card surface is drawn)
 fn plate(cv: &mut crate::gfx::Canvas, r: R, th: &neri_px::theme::Theme) {
     cv.fill(r, crate::gfx::C(0xff00_0000 | th.surface.0 & 0xff_ffff));
     cv.outline(r, th.border, 1);
 }
 
+/// clear the corners of a card outside a quarter circle of `r` px (premultiplied, so clear is 0)
+fn round_corners(px: &mut [u32], w: i32, h: i32, r: i32) {
+    let r = r.min(w / 2).min(h / 2);
+    for j in 0..r {
+        for i in 0..r {
+            // distance of the pixel centre from the corner circle's centre
+            let (dx, dy) = ((r - i) as f32 - 0.5, (r - j) as f32 - 0.5);
+            if dx * dx + dy * dy > (r * r) as f32 {
+                for (x, y) in [(i, j), (w - 1 - i, j), (i, h - 1 - j), (w - 1 - i, h - 1 - j)] {
+                    px[(y * w + x) as usize] = 0;
+                }
+            }
+        }
+    }
+}
+
 /// the card's bitmap, from the cache while nothing it shows has changed
 #[allow(clippy::too_many_arguments)]
-fn card_bmp(wl: &Walls, i: usize, f: &mut crate::font::Fonts, tr: fn(&str) -> &str, th: &neri_px::theme::Theme, name: &str, thumb: Option<Option<&Img>>, on: bool, fav: bool) -> Rc<Bmp> {
+fn card_bmp(wl: &Walls, i: usize, f: &mut crate::font::Fonts, tr: fn(&str) -> &str, th: &neri_px::theme::Theme, name: &str, thumb: Option<Option<&Img>>, on: bool, fav: bool, radius: i32, shadow: bool) -> Rc<Bmp> {
     use std::hash::{Hash, Hasher};
     let mut hs = std::collections::hash_map::DefaultHasher::new();
+    (radius, shadow).hash(&mut hs);
     (name, thumb.is_some(), thumb.flatten().is_some(), on, fav, tr("фон"), th.bg.0, th.surface.0, th.red.0, th.ember.0, th.text.0, th.border.0).hash(&mut hs);
     let sig = hs.finish();
     if let Some((s, b)) = wl.cards.borrow().get(&i) {
@@ -389,7 +418,13 @@ fn card_bmp(wl: &Walls, i: usize, f: &mut crate::font::Fonts, tr: fn(&str) -> &s
             let rr = R::new(pic.x, y, pic.w, ROW_H - 2);
             cv.fill(rr, c);
             let (r, g, b) = c.rgbf();
-            let ink = if 0.299 * r + 0.587 * g + 0.114 * b > 0.55 { th.bg.alpha(1.0) } else { th.text_hi };
+            let lum = |c: crate::gfx::C| {
+                let (r, g, b) = c.rgbf();
+                0.299 * r + 0.587 * g + 0.114 * b
+            };
+            // the darker and the lighter of the theme's two ends, whichever way the theme goes (light themes too)
+            let (dark, light) = if lum(th.bg) < lum(th.text_hi) { (th.bg.alpha(1.0), th.text_hi) } else { (th.text_hi, th.bg.alpha(1.0)) };
+            let ink = if 0.299 * r + 0.587 * g + 0.114 * b > 0.55 { dark } else { light };
             let hex = format!("#{:06x}", c.0 & 0xff_ffff);
             let hw = f.width(face, &hex);
             cv.text_in(f, face, R::new(rr.x + 6, rr.y, rr.w - hw - 12, rr.h), tr(label), ink);
@@ -402,7 +437,9 @@ fn card_bmp(wl: &Walls, i: usize, f: &mut crate::font::Fonts, tr: fn(&str) -> &s
         let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_uppercase()).unwrap_or_default();
         cv.text_in(f, face, R::new(pic.x, y + 20, pic.w, 18), &ext, th.text_dim);
     }
-    let b = Rc::new(Bmp { w: CARD_W, h: CARD_H, px });
+    round_corners(&mut px, CARD_W, CARD_H, radius);
+    let sh = if shadow { px.iter().map(|p| if p >> 24 == 0 { 0 } else { crate::gfx::scale_premul(th.shade.alpha(1.0).premul(), (p >> 24) as f32 / 255.0) }).collect() } else { vec![] };
+    let b = Rc::new(Bmp { w: CARD_W, h: CARD_H, px, sh });
     wl.cards.borrow_mut().insert(i, (sig, b.clone()));
     b
 }
@@ -743,6 +780,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
             continue;
         }
         let g = fan(df, w, h, st.set.wall_card.clamp(0.6, 1.4));
+        let radius = effective(st.set.wall_radius, neri_px::style::current().radius as i32, false);
         let (cx, mut cy) = (g.cx, g.cy + rise);
         // the card under the pointer steps out of the hand a little (the front one already stands out)
         let (zw0, zh0) = (((CARD_W as f32) * g.scale * 0.6) as i32, ((CARD_H as f32) * g.scale * 0.8) as i32);
@@ -752,9 +790,14 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let acc = chosen(wl, i);
         let th = card_theme(st, acc);
         let name = if i == 0 { crate::i18n::tr("пиксельные из палитры").to_string() } else { file_name(&wl.tiles[i]) };
-        let bmp = card_bmp(wl, i, ui.f, ui.tr, &th, &name, wl.thumbs.get(&i).map(|t| t.as_deref()), is_on(i), fav(i));
+        let bmp = card_bmp(wl, i, ui.f, ui.tr, &th, &name, wl.thumbs.get(&i).map(|t| t.as_deref()), is_on(i), fav(i), radius, st.set.wall_shadow > 0);
         // дальние карты притемнены, как карты позади в руке
-        ui.cv.image_xform(&bmp.px, bmp.w, bmp.h, cx, cy, g.angle, g.scale, 1.0);
+        if !bmp.sh.is_empty() {
+            // a soft drop shadow: the card's silhouette, a little lower and larger, at the setting's strength
+            let o = (6.0 * g.scale) as i32;
+            ui.cv.image_xform(&bmp.sh, bmp.w, bmp.h, cx + o / 2, cy + o, g.angle, g.scale * 1.03, 0.6 * st.set.wall_shadow as f32 / 100.0);
+        }
+        ui.cv.image_xform(&bmp.px, bmp.w, bmp.h, cx, cy, g.angle, g.scale, st.set.wall_card_alpha.clamp(0.5, 1.0));
         let (zw, zh) = ((bmp.w as f32 * g.scale * 0.6) as i32, (bmp.h as f32 * g.scale * 0.8) as i32);
         let zr = R::new(cx - zw / 2, cy - zh / 2, zw, zh);
         // только что поставлена: кольца шагают от карты наружу и гаснут, по картинке проходит полоса света
@@ -810,6 +853,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let room = sr.x - 12 - left;
     let hint = ui.f.elide(PX, &hint, room.max(0));
     let hw = ui.f.width(PX, &hint);
+    ui.cv.fill(R::new(left + (room - hw) / 2 - 8, fy, hw + 16, 22), t.bg.alpha(0.8));
     ui.cv.text_in(ui.f, PX, R::new(left + (room - hw) / 2, fy, hw + 4, 22), &hint, t.text_dim);
     // пустая колода: что случилось и что делать (карта 0 — пиксельные из палитры — есть всегда)
     if n <= 1 {
@@ -1145,8 +1189,8 @@ impl App {
         self.st.walls.previewing = Some(i);
         self.st.walls.set_now = None;
         self.st.wall_preview = Some(if i == 0 { None } else { Some(p) });
-        // browsing melts one wallpaper into the next (the desktop's own transition; none with reduced motion)
-        self.st.wall_instant = false;
+        // trying a card shows it at once (the e2e case `walltrans` holds this); the set celebration marks the choice
+        self.st.wall_instant = true;
         self.sync_wall();
         self.dirty(&SKind::Modal);
     }
@@ -1470,6 +1514,43 @@ mod tests {
         drop(w);
         assert!(matches!(rx.recv_timeout(std::time::Duration::from_secs(5)), Err(std::sync::mpsc::RecvTimeoutError::Disconnected)));
         crate::config::rm_dir(&d);
+    }
+
+    #[test]
+    fn the_arc_is_symmetric_and_the_front_card_stands_out() {
+        let (w, h) = (1920, 1080);
+        let (l, c, r) = (fan(-1.0, w, h, 1.0), fan(0.0, w, h, 1.0), fan(1.0, w, h, 1.0));
+        assert_eq!(l.cx + r.cx, 2 * c.cx, "left and right mirror about the centre");
+        assert_eq!(l.cy, r.cy);
+        assert!((l.angle + r.angle).abs() < 1e-6 && c.angle == 0.0 && r.angle > 0.0, "cards lean outward along the arc");
+        assert!(c.cy < r.cy, "the middle is higher than the edges");
+        assert!(c.scale > r.scale, "the front card is bigger");
+        // sliding is continuous: half a card on is between the two places
+        let m = fan(0.5, w, h, 1.0);
+        assert!(m.cx > c.cx && m.cx < r.cx && m.angle > 0.0 && m.angle < r.angle);
+        assert!(fan(0.0, w, h, 1.4).scale > c.scale, "the card-size setting scales it");
+    }
+
+    #[test]
+    fn a_turned_picture_lands_where_it_should() {
+        use crate::gfx::Canvas;
+        // a 10x10 opaque square turned by a quarter turn about its centre is the same square; turned by nothing and shifted, it moves
+        let src = vec![0xffff_ffffu32; 100];
+        let mut buf = vec![0u32; 40 * 40];
+        {
+            let mut cv = Canvas::new(&mut buf, 40, 40);
+            cv.image_xform(&src, 10, 10, 20, 20, std::f32::consts::FRAC_PI_2, 1.0, 1.0);
+        }
+        assert_eq!(buf[20 * 40 + 20], 0xffff_ffff, "the centre is covered");
+        assert_eq!(buf[20 * 40 + 27], 0, "outside the square stays clear");
+        assert_eq!(buf[3 * 40 + 3], 0);
+        let mut buf = vec![0u32; 40 * 40];
+        {
+            let mut cv = Canvas::new(&mut buf, 40, 40);
+            cv.image_xform(&src, 10, 10, 10, 30, 0.0, 2.0, 1.0);
+        }
+        assert_eq!(buf[30 * 40 + 18], 0xffff_ffff, "scaled by two: 20 px wide about x = 10");
+        assert_eq!(buf[30 * 40 + 22], 0);
     }
 
     #[test]

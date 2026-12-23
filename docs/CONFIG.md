@@ -169,6 +169,9 @@ bar and widget scripts left out, the file untouched.
 | `wallCard` | `1.0` | the wallpaper deck: size of the cards, 0.6…1.4 |
 | `wallDeckDim` | `0.0` | the wallpaper deck: darken the picture behind the cards, 0…0.8, so the header and cards read on any picture |
 | `wallSlide` | `260` | the wallpaper deck: how long the hand takes to slide to the next card, in ms (0 = at once); no sliding with «reduce motion» |
+| `wallRadius` | `-1` | the wallpaper deck: corner radius of the cards in px, 0…24; -1 follows the look (pixel: square, plain: rounded) |
+| `wallCardAlpha` | `1.0` | the wallpaper deck: opacity of the cards, 0.5…1 (the floor keeps the colour rows readable) |
+| `wallShadow` | `40` | the wallpaper deck: strength of the shadow under the cards, 0…100 (0: none) |
 | `wallAccent` | `false` | take the accent from your image, again with every new one; the whole palette follows it (background, panels, borders, the 16 terminal colours, every recoloured program and template). Settings → color → «palette from the wallpaper» or `neri palette wallpaper`; picking a colour by hand (also `neri config set accent`) turns it off |
 | `accent2` | `""` | the second colour of a wallpaper palette (hex), set together with `accent` when the colours follow the wallpaper (`wallAccent`): it becomes the theme's `bright` role (focus rings, on-states), so a palette can show more than one colour. Empty: the role is derived from the accent as always. Ignored while `wallAccent` is off; a `bright` colour you set yourself in `colors` wins |
 | `wallScheme` | `tonal` | how the wallpaper's colour becomes the accent: `tonal`, `vibrant` (the most saturated hue), `content` (as in the picture), `muted`, `mono` |
