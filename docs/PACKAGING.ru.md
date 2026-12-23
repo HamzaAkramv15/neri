@@ -14,7 +14,7 @@
 ./stage.sh --prefix /usr --destdir "$pkgdir" --managed --only neri-shell
 ```
 
-`--only` берёт одну программу (`neri-shell`, с ним его службы neri-agents, `neri-files` `neri-view` `neri-play` `neri-shot` `neri-greet`), без него — все; `--managed` оставляет метку `share/neri/package-managed`, которая выключает обновления в этих же бинарниках. Службы `org.freedesktop.FileManager1` в пакете нет: в большинстве систем ею владеет Nautilus, а «показать в папке» для всех программ — личный выбор каждого (`neri-files install` спросит и положит её в домашнюю папку).
+`--only` берёт одну программу (`neri-shell`, с ним его службы neri-agents, `neri-files` `neri-view` `neri-calc` `neri-play` `neri-shot` `neri-greet`), без него — все; `--managed` оставляет метку `share/neri/package-managed`, которая выключает обновления в этих же бинарниках. Службы `org.freedesktop.FileManager1` в пакете нет: в большинстве систем ею владеет Nautilus, а «показать в папке» для всех программ — личный выбор каждого (`neri-files install` спросит и положит её в домашнюю папку).
 
 | Система | Файл |
 |---|---|

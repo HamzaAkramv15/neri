@@ -41,7 +41,7 @@ if want neri-shell; then
   install -Dm644 "$M/neri-agents/config/neri-agents.portal" "$D/share/xdg-desktop-portal/portals/neri-agents.portal"
   service "$M/neri-agents/config/org.freedesktop.impl.portal.desktop.neriagents.service" neri-agents
 fi
-for m in neri-files neri-view neri-play neri-shot; do
+for m in neri-files neri-view neri-calc neri-play neri-shot; do
   want "$m" || continue
   install -Dm755 "$HERE/bin/$m" "$D/bin/$m"
   licence "$m"

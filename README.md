@@ -106,6 +106,8 @@ first); see [Updates](#updates). Bugs that come from the Yami foundation are bes
   shell (monitors and windows); the stream itself comes from niri, through the Neri portal.
 - **neri-view.** A fast image viewer and quick editor (rotate, flip, crop, save as, wallpaper),
   real pixels when zoomed, GIF/WebP animation. Photo viewers open as floating windows.
+- **neri-calc.** A plain calculator and unit converter in the same pixels (keyboard first,
+  history, copy the answer); a module of its own, off the shell's critical path.
 - **neri-play.** A video and music player in the same pixels: every format ffmpeg knows,
   hardware decoding, subtitles and audio tracks, a cell timeline, folder playlist in natural
   order, resume where you stopped, speed, frame step, saving a frame, a «pixel» scaling mode.
@@ -334,6 +336,7 @@ this repository; they run as their own process, so restarting the shell never st
 |---|---|---|
 | [neri-files](https://github.com/HamzaAkramv15/neri-files) | file manager, the file dialog of every app, «show in folder» | any Wayland compositor |
 | [neri-view](https://github.com/HamzaAkramv15/neri-view) | image viewer and quick editor | any Wayland compositor |
+| [neri-calc](https://github.com/HamzaAkramv15/neri-calc) | calculator and unit converter | any Wayland compositor |
 | [neri-play](https://github.com/HamzaAkramv15/neri-play) | video and music player | libmpv |
 | [neri-shot](https://github.com/HamzaAkramv15/neri-shot) | screenshots: freeze, select, mark up, read text and QR | layer-shell, grim |
 | [neri-monitor](https://github.com/HamzaAkramv15/neri-monitor) | a system monitor that explains itself: processes, memory, disk, network, a check-up | egui |
