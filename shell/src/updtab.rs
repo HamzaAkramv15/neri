@@ -97,11 +97,14 @@ pub(crate) fn picker(ui: &mut Ui, st: &State, r: R) {
         }
         let rr = R::new(r.x, y, r.w, 24);
         ui.button(rr, "", "", Tone::Ghost, u.sel == *id, *can, Act::UpdSel(id.clone()));
-        let c = if !can { t.text_faint.fade(0.6) } else { t.text };
-        ui.cv.fill(R::new(rr.x + 8, rr.cy() - 3, 6, 6), if u.sel == *id { t.red } else if *can { t.border } else { t.surface });
+        // the picked row is filled with the accent: its texts take the colour made for that fill (contrast 4.5:1 and up); the dimmer roles
+        // stay readable (the installed version and a release that cannot be installed are information, not decoration)
+        let picked = u.sel == *id;
+        let c = if picked { t.on_accent } else if !can { t.text_faint } else { t.text };
+        ui.cv.fill(R::new(rr.x + 8, rr.cy() - 3, 6, 6), if picked { t.on_accent } else if *can { t.border } else { t.surface });
         ui.cv.text_in(ui.f, px, R::new(rr.x + 22, rr.y, 170, rr.h), name, c);
         let note = ui.f.elide(px, note, rr.w - 200);
-        ui.cv.text_in(ui.f, px, R::new(rr.x + 196, rr.y, rr.w - 204, rr.h), &note, if *can { t.text_dim } else { t.text_faint.fade(0.6) });
+        ui.cv.text_in(ui.f, px, R::new(rr.x + 196, rr.y, rr.w - 204, rr.h), &note, if picked { t.on_accent } else { t.text_dim });
         y += 28;
     }
     let half = (r.w - 6) / 2;

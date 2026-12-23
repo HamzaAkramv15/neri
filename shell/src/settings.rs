@@ -574,6 +574,8 @@ impl App {
                         self.settings_click(&Act::SCycle("kb_apply"));
                     } else if f == "keys_q" {
                         self.st.field_focus = None;
+                    } else if f == "key_name" {
+                        self.st.field_focus = Some("key_cmd");
                     } else if f == "key_cmd" {
                         self.settings_click(&Act::KeyAdd);
                     } else if f == "w_pass" {
@@ -594,6 +596,7 @@ impl App {
                         "notif_muted" => &mut self.st.muted_field,
                         "cast_hide" => &mut self.st.cast_field,
                         "key_cmd" => &mut self.st.keys.cmd,
+                        "key_name" => &mut self.st.keys.name,
                         "game_apps" => &mut self.st.game_field,
                         "night_geo" => &mut self.st.geo_field,
                         "weather_city" => &mut self.st.weather_field,

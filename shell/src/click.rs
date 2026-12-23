@@ -234,6 +234,8 @@ impl App {
             Act::WifiRescan => {
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
+                    // the known list first, the fresh scan when it is done
+                    let _ = tx.send(crate::app::Msg::Net(net::query_wifi(false)));
                     let _ = tx.send(crate::app::Msg::Net(net::query_wifi(true)));
                 });
             }
@@ -449,7 +451,7 @@ impl App {
                     audio::set_stream(i, (s.vol + if up { 0.05 } else { -0.05 }).clamp(0.0, 1.0));
                 }
             }
-            Act::KeyScroll | Act::KeyRec(_) | Act::KeyReset(_) | Act::KeyDel(_) => self.keys_wheel(d),
+            Act::KeyScroll | Act::KeyRec(_) | Act::KeyReset(_) | Act::KeyDel(_) | Act::KeyFold(_) => self.keys_wheel(d),
             Act::Ws(_) => {
                 self.st.niri.act(if up { serde_json::json!({"FocusWorkspaceUp": {}}) } else { serde_json::json!({"FocusWorkspaceDown": {}}) });
             }

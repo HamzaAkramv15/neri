@@ -1185,4 +1185,30 @@ def case_keyapp(e):
     first = [b for b in c if b.get("app") == "org.gnome.Calculator"]
     second = [b for b in c if b.get("app") == "org.gnome.clocks"]
     e.check(second and second[0].get("key") == "Ctrl+Alt+Shift+F" and (not first or not first[0].get("key")), "the same keys again replace the other binding")
+    # an application that is not installed: its row says so and a delete button is next to it (the shortcut is kept until deleted)
+    e.send("t:keyapp gone.app.desktop Gone App", 0.6)
+    wait_zones(e, lambda t: "KeyRec" in t)
+    e.send("t:keyrec Ctrl+Alt+Shift+G", 0.6)
+    e.settle(1.0)
+    e.check("KeyDel" in e.zones("modal"), "a row for an application that is gone has a delete button")
+    # the custom command form opens with its own button and saves a named command
+    e.click("modal", 'KeyAddCmd')
+    wait_zones(e, lambda t: "key_name" in t)
+    e.send("t:click modal key_name", 0.4)
+    e.send("t:type My monitor", 0.4)
+    e.send("t:click modal key_cmd", 0.4)
+    e.send("t:type kitty -e btop", 0.4)
+    e.click("modal", 'KeyRec("new")')
+    e.send("t:keyrec Ctrl+Alt+Shift+H", 0.6)
+    e.click("modal", 'KeyAdd')
+    e.settle(1.5)
+    named = [b for b in e.cfg().get("customBinds", []) if b.get("name") == "My monitor"]
+    e.check(len(named) == 1 and named[0].get("cmd") == "kitty -e btop" and named[0].get("key") == "Ctrl+Alt+Shift+H", f"a named custom command is saved ({named})")
+    # the grouped view folds and unfolds a group
+    e.click("modal", 'KeyCat("tree")')
+    wait_zones(e, lambda t: 'KeyFold("media")' in t)
+    before = e.zones("modal").count("KeyRec")
+    e.click("modal", 'KeyFold("shell")')
+    e.settle(0.6)
+    e.check(e.zones("modal").count("KeyRec") < before, "folding a group hides its rows")
 

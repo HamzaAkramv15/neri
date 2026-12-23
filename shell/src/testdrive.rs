@@ -72,7 +72,7 @@ impl App {
             Some("keyapp") => {
                 let id = it.next().unwrap_or("").to_string();
                 let name = it.collect::<Vec<_>>().join(" ");
-                self.keys_app_picked(&id, &name);
+                self.keys_app_picked(&id, &name, "");
             }
             // the recorder gets this combination, as if the keys were pressed: `t:keyrec Mod+Alt+F`
             Some("keyrec") => {

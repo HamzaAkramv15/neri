@@ -57,6 +57,7 @@ mod doctor;
 mod dock;
 mod fonttab;
 mod gameboost;
+mod flock;
 mod cfgguard;
 mod cfgsnap;
 mod nettab;
