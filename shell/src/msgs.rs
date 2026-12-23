@@ -226,16 +226,13 @@ impl App {
                 self.dirty(&SKind::Bar);
             }
             Msg::Ups(r) => self.on_ups(r),
-            Msg::UpsDone(r) => {
+            Msg::UpsDone(r, ok) => {
                 self.st.ups.applying = false;
                 self.st.ups.progress = None;
-                // the install runs on its own thread, so it goes on when Settings is closed: say when it ends
-                let open_here = self.st.modal == Some(crate::app::Modal::Settings) && self.st.stab == "updates";
-                let note = if open_here { None } else { Some(crate::updpage::done_note(&r)) };
+                // the install runs on its own thread, so it goes on when Settings is closed; it always says when it ends: done, or what went wrong
+                let note = crate::updpage::done_note(&r, ok);
                 self.on_ups(r);
-                if let Some(n) = note {
-                    self.on_notif(n);
-                }
+                self.on_notif(note);
             }
             Msg::SysUpd(f) => {
                 self.st.sys_upd.found = Some(f);

@@ -61,10 +61,9 @@ pub fn run(st: &mut State, tx: Sender<Msg>, args: &'static [&'static str]) {
     }
     st.ups.applying = true;
     std::thread::spawn(move || {
-        if let Some(e) = exe() {
-            let _ = std::process::Command::new(e).args(args).stdin(std::process::Stdio::null()).status();
-        }
-        let _ = tx.send(Msg::UpsDone(ask(false)));
+        // the install's own exit status: a failed job says so, it does not pass as done
+        let ok = exe().is_some_and(|e| std::process::Command::new(e).args(args).stdin(std::process::Stdio::null()).status().is_ok_and(|s| s.success()));
+        let _ = tx.send(Msg::UpsDone(ask(false), ok));
     });
 }
 
@@ -119,10 +118,8 @@ pub fn apply_apps(st: &mut State, tx: Sender<Msg>) {
     }
     st.ups.applying = true;
     std::thread::spawn(move || {
-        if let Some(e) = exe() {
-            let _ = std::process::Command::new(e).arg("apply-apps").stdin(std::process::Stdio::null()).status();
-        }
-        let _ = tx.send(Msg::UpsDone(ask(false)));
+        let ok = exe().is_some_and(|e| std::process::Command::new(e).arg("apply-apps").stdin(std::process::Stdio::null()).status().is_ok_and(|s| s.success()));
+        let _ = tx.send(Msg::UpsDone(ask(false), ok));
     });
 }
 
@@ -130,8 +127,9 @@ pub fn apply_apps(st: &mut State, tx: Sender<Msg>) {
 pub const NOTE_ID: u32 = 9_400_002;
 
 /// the card for an install that ended while the page was not open: what happened and what is left to do (the person restarts, Neri never does)
-pub fn done_note(r: &Result<UpdState, String>) -> crate::dbus::Incoming {
+pub fn done_note(r: &Result<UpdState, String>, ok: bool) -> crate::dbus::Incoming {
     let (summary, body) = match r {
+        _ if !ok => (crate::tf!("обновление не удалось", "the update did not finish", "a atualização não terminou"), crate::tf!("открой настройки → обновления: там сказано, что случилось", "open settings → updates: it says what happened", "abra configurações → atualizações: lá diz o que aconteceu")),
         Ok(s) if s.scheduled => (
             crate::tf!("обновления готовы", "updates are ready", "atualizações prontas"),
             crate::tf!("система обновится при следующем перезапуске", "the system updates at the next restart", "o sistema atualiza na próxima reinicialização"),
