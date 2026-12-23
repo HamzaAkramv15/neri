@@ -48,6 +48,9 @@ pub struct Note {
     pub progress: Option<u8>,
 }
 
+/// a snoozed card and when it comes back
+pub type Snoozed = (Instant, Note);
+
 #[derive(Default)]
 pub struct Notifs {
     pub popups: Vec<u32>,
@@ -60,6 +63,8 @@ pub struct Notifs {
     pub leave_s: f32,
     /// убранное рукой (очистить, ×): вернётся отменой (Super+Z) в течение UNDO_S
     pub undo: Option<(Instant, Vec<Note>)>,
+    /// отложенные («напомнить позже»): когда вернуть и что
+    pub snoozed: Vec<Snoozed>,
 }
 
 /// сколько секунд убранное можно вернуть
@@ -86,6 +91,24 @@ impl Notifs {
             }
         }
         n
+    }
+
+    /// «напомнить позже»: карточка уходит с экрана и из истории и возвращается через `secs` с; false, если такой нет
+    pub fn snooze(&mut self, id: u32, secs: u64) -> bool {
+        let Some(i) = self.history.iter().position(|n| n.id == id) else { return false };
+        let note = self.history.remove(i);
+        self.popups.retain(|x| *x != id);
+        self.leaving.retain(|x| x.0 != id);
+        self.snoozed.retain(|(_, n)| n.id != id);
+        self.snoozed.push((Instant::now() + std::time::Duration::from_secs(secs), note));
+        true
+    }
+
+    /// отложенные, чей срок вышел к `now`: они вынуты из списка (вернуть их — дело вызывающего)
+    pub fn wake_due(&mut self, now: Instant) -> Vec<Note> {
+        let (due, later): (Vec<Snoozed>, Vec<Snoozed>) = std::mem::take(&mut self.snoozed).into_iter().partition(|(at, _)| *at <= now);
+        self.snoozed = later;
+        due.into_iter().map(|(_, n)| n).collect()
     }
 
     /// вернуть убранное последним (если не прошло UNDO_S): в историю, на прежние места по времени прихода; сколько вернулось
@@ -596,6 +619,17 @@ impl App {
 
     /// таймер: жизнь карточек; true — что-то истекло
     pub fn notif_tick(&mut self) -> bool {
+        // a snoozed card whose time has come is shown again as a new one
+        let due = self.st.notifs.wake_due(Instant::now());
+        if !due.is_empty() {
+            let (cap, max) = (self.st.set.notif_history.clamp(10, 500) as usize, self.st.set.notif_max.max(1) as usize);
+            for mut n in due {
+                n.born = Instant::now();
+                n.left = n.life;
+                self.st.notifs.add(n, cap, true, max);
+            }
+            self.sync_notifs();
+        }
         let ns = &mut self.st.notifs;
         if ns.popups.is_empty() {
             ns.last = None;
@@ -783,6 +817,16 @@ impl App {
         self.st.notifs.remove(id, false);
         crate::dbus::notif_closed(id, 2);
         self.sync_notifs();
+    }
+
+    /// клавиша или `msg notif snooze [минут]`: самая свежая карточка на столе уходит и вернётся позже (по умолчанию через 10 минут)
+    pub fn notif_key_snooze(&mut self, minutes: u64) {
+        let Some(id) = self.st.notifs.popups.first().copied() else { return };
+        if self.st.notifs.snooze(id, minutes.clamp(1, 24 * 60) * 60) {
+            crate::dbus::notif_closed(id, 2);
+            self.sync_notifs();
+            self.toast_note(&crate::tf!("напомню через {} мин", "will remind you in {} min", "lembro em {} min", minutes), "");
+        }
     }
 
     /// клавиша: действие по умолчанию самой свежей карточки на столе (как щелчок по ней)
@@ -1086,3 +1130,38 @@ mod action_tests {
         assert_eq!(rows.iter().flatten().count(), 8);
     }
 }
+
+#[cfg(test)]
+mod snooze_tests {
+    use super::*;
+
+    fn note(id: u32) -> Note {
+        Note { id, app: "mail".into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None }
+    }
+
+    #[test]
+    fn a_snoozed_card_leaves_the_screen_and_the_history_and_comes_back_when_its_time_is_up() {
+        let mut ns = Notifs::default();
+        ns.add(note(1), 50, true, 5);
+        ns.add(note(2), 50, true, 5);
+        assert!(ns.snooze(2, 600));
+        assert!(ns.popups == vec![1] && ns.history.len() == 1, "gone from the screen and from the history");
+        assert!(ns.wake_due(Instant::now()).is_empty(), "not yet");
+        let later = Instant::now() + std::time::Duration::from_secs(601);
+        let back = ns.wake_due(later);
+        assert_eq!(back.iter().map(|n| n.id).collect::<Vec<_>>(), vec![2]);
+        assert!(ns.wake_due(later).is_empty(), "returned once");
+        assert!(!ns.snooze(99, 60), "a card that does not exist cannot be snoozed");
+    }
+
+    #[test]
+    fn snoozing_twice_keeps_one_entry() {
+        let mut ns = Notifs::default();
+        ns.add(note(1), 50, true, 5);
+        assert!(ns.snooze(1, 60));
+        ns.add(note(1), 50, true, 5);
+        assert!(ns.snooze(1, 120));
+        assert_eq!(ns.snoozed.len(), 1);
+    }
+}
+

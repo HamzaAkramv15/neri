@@ -195,6 +195,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("Power menu", "Menu de energia"),
     ("screenshot (pick is the colour picker), delay in seconds", "captura de tela (pick é o conta-gotas), atraso em segundos"),
     ("Clear notifications", "Limpar notificações"),
+    ("Snooze notification for 10 minutes", "Adiar a notificação por 10 minutos"),
     ("Open notification", "Abrir notificação"),
     ("Dismiss notification", "Dispensar notificação"),
     ("Display modes", "Modos de tela"),

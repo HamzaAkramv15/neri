@@ -122,6 +122,7 @@ impl crate::app::App {
                 crate::kbdcolor::reapply();
             }
             "notif dismiss" => self.notif_key_dismiss(),
+            c if c == "notif snooze" || c.starts_with("notif snooze ") => self.notif_key_snooze(c["notif snooze".len()..].trim().parse().unwrap_or(10)),
             "notif open" => self.notif_key_open(),
             "notif clear" => self.notif_clear_all(),
             c if c.starts_with("display ") => self.display_mode(c["display ".len()..].trim()),

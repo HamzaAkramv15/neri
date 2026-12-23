@@ -207,6 +207,7 @@ pub const BINDS: &[Bind] = &[
     b("power-2", "shell", "Ctrl+Alt+Delete", NR, r#"spawn "neri-shell" "msg" "power";"#, ("меню питания (второе)", "Power menu (second)"), false),
     b("notif-dismiss", "shell", "Mod+Backspace", NR, r#"spawn "neri-shell" "msg" "notif" "dismiss";"#, ("убрать уведомление", "Dismiss notification"), true),
     b("notif-open", "shell", "Mod+Alt+N", NR, r#"spawn "neri-shell" "msg" "notif" "open";"#, ("открыть уведомление", "Open notification"), true),
+    b("notif-snooze", "shell", "", NR, r#"spawn "neri-shell" "msg" "notif" "snooze";"#, ("отложить уведомление на 10 минут", "Snooze notification for 10 minutes"), true),
     b("notif-clear", "shell", "Mod+Shift+Backspace", NR, r#"spawn "neri-shell" "msg" "notif" "clear";"#, ("очистить уведомления", "Clear notifications"), true),
     b("undo", "shell", "Mod+Z", NR, r#"spawn "neri-shell" "msg" "undo";"#, ("отменить изменение стола", "Undo desktop change"), true),
     b("displays", "shell", "Mod+P", NR, r#"spawn "neri-shell" "msg" "displays";"#, ("режимы экранов", "Display modes"), true),
