@@ -1615,6 +1615,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("cannot undo", "não é possível desfazer"),
     ("network: Wi-Fi, networks nearby, password, connections", "rede: Wi-Fi, redes por perto, senha, conexões"),
     ("scan for networks", "procurar redes"),
+    ("searching…", "procurando…"),
     ("reading networks…", "lendo as redes…"),
     ("the check did not answer in time: try again", "a verificação não respondeu a tempo: tente de novo"),
     ("what plays does not fade", "o que toca não esmaece"),

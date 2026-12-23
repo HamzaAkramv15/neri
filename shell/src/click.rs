@@ -236,9 +236,15 @@ impl App {
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
                     // the known list first, the fresh scan when it is done
-                    let _ = tx.send(crate::app::Msg::Net(net::query_wifi(false)));
+                    // the first picture says «searching…» (scanning) until the fresh scan comes back
+                    let mut known = net::query_wifi(false);
+                    known.scanning = true;
+                    let _ = tx.send(crate::app::Msg::Net(known));
                     let _ = tx.send(crate::app::Msg::Net(net::query_wifi(true)));
                 });
+                // the button answers at once, not when the first read is back
+                self.st.net.scanning = true;
+                self.dirty(&SKind::Modal);
             }
             Act::JournalUndo(id) => {
                 self.journal_undo(Some(id));

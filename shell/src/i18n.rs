@@ -1471,6 +1471,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("не отменить", "cannot undo"),
     ("сеть: wi-fi, сети рядом, пароль, подключения", "network: Wi-Fi, networks nearby, password, connections"),
     ("искать сети", "scan for networks"),
+    ("ищу сети…", "searching…"),
     ("читаю сети…", "reading networks…"),
     ("проверка не ответила вовремя: попробуй ещё раз", "the check did not answer in time: try again"),
     ("играющее не тускнеет", "what plays does not fade"),
