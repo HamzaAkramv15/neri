@@ -1462,6 +1462,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("продлевает жизнь батареи: чаще всего 80%", "makes the battery last longer: usually 80%"),
     ("отменить", "undo"),
     ("изменение отменено", "change undone"),
+    ("не отменить", "cannot undo"),
+    ("в журнале нет изменения, которое можно вернуть (neri history)", "nothing in the journal can be undone (neri history)"),
     ("вернулось то, что было до последнего изменения", "what was there before the last change is back"),
     ("доступность", "accessibility"),
     ("зрение", "vision"),

@@ -443,6 +443,76 @@ pub fn kitty_attach() {
     }
 }
 
+/// the settings JSON with the values a journal entry replaced put back. A key that a LATER change touched (its value is no longer the one the
+/// entry set) is not overwritten: the undo refuses and names those keys, so an old undo never wipes out something newer
+pub(crate) fn undo_json(current: &str, undo: &serde_json::Value) -> Result<String, Vec<String>> {
+    let Ok(serde_json::Value::Object(mut cur)) = serde_json::from_str::<serde_json::Value>(current) else { return Err(vec!["settings".into()]) };
+    let Some(changes) = undo.get("changes").and_then(|c| c.as_array()) else { return Err(vec!["entry".into()]) };
+    let mut clash: Vec<String> = vec![];
+    for c in changes {
+        let Some(key) = c.get("key").and_then(|k| k.as_str()) else { continue };
+        let now = c.get("now").cloned().unwrap_or(serde_json::Value::Null);
+        let have = cur.get(key).cloned().unwrap_or(serde_json::Value::Null);
+        // a value that was cut for the journal (a long list) cannot be compared: such an entry is not undone from here
+        if now.as_str().is_some_and(|s| s.ends_with('…')) || have != now {
+            clash.push(key.to_string());
+        }
+    }
+    if !clash.is_empty() {
+        return Err(clash);
+    }
+    for c in changes {
+        let Some(key) = c.get("key").and_then(|k| k.as_str()) else { continue };
+        match c.get("was") {
+            Some(serde_json::Value::Null) | None => {
+                cur.remove(key);
+            }
+            Some(v) => {
+                cur.insert(key.to_string(), v.clone());
+            }
+        }
+    }
+    Ok(serde_json::to_string(&serde_json::Value::Object(cur)).unwrap_or_default())
+}
+
+impl App {
+    /// `neri undo N` (and `neri undo` for the newest): put back what a journal entry changed; says what happened
+    pub fn journal_undo(&mut self, id: Option<u64>) {
+        self.save_settings_if_changed();
+        let j = crate::txlog::default();
+        let Some(e) = id.map_or_else(|| j.newest_undoable(), |n| j.get(n)) else {
+            self.toast_note("отменять нечего", "в журнале нет изменения, которое можно вернуть (neri history)");
+            return;
+        };
+        if e.state != crate::txlog::State::Done || e.class == crate::txlog::Class::Never {
+            self.toast_note("не отменить", &crate::tf!("«{}»: это уже отменено или не отменяется", "\"{}\": already undone, or it cannot be undone", "\"{}\": já desfeito ou não pode ser desfeito", e.what));
+            return;
+        }
+        if e.undo.get("kind").and_then(|k| k.as_str()) != Some("settings") {
+            self.toast_note("не отменить", &crate::tf!("«{}»: этот вид изменений пока не отменяется отсюда", "\"{}\": this kind of change cannot be undone from here yet", "\"{}\": esse tipo de mudança ainda não pode ser desfeito daqui", e.what));
+            return;
+        }
+        match undo_json(&self.st.set.to_json(), &e.undo) {
+            Ok(text) => {
+                let Ok(mut s) = serde_json::from_str::<Settings>(&text) else { return };
+                s.sanitize();
+                self.st.set = s;
+                self.set_undoing = true;
+                self.settings_changed();
+                if let Err(err) = j.mark_undone(e.id) {
+                    eprintln!("neri: could not mark the journal entry undone: {err}");
+                }
+                self.toast_note("изменение отменено", &crate::tf!("вернулось: {}", "back as it was: {}", "voltou como era: {}", e.what));
+            }
+            Err(keys) => {
+                let body = crate::tf!("с тех пор менялось другое значение: {}", "something newer changed: {}", "algo mais novo mudou: {}", keys.join(", "));
+                self.toast_note("не отменить", &body);
+            }
+        }
+        self.dirty(&SKind::Modal);
+    }
+}
+
 /// the journal entry for a settings change: the words (areas, then up to three setting names) and the values before and after of every key that
 /// changed (at most twelve keys; a long value is cut), so the change can be read back and undone later. None when nothing differs
 pub(crate) fn settings_entry(prev: &str, new: &str) -> Option<(String, serde_json::Value)> {
@@ -506,6 +576,24 @@ pub(crate) fn undo_what(a: &str, b: &str) -> Vec<&'static str> {
 
 #[cfg(test)]
 mod undo_tests {
+
+    #[test]
+    fn an_old_undo_puts_values_back_but_never_over_something_newer() {
+        let entry = serde_json::json!({"kind": "settings", "changes": [{"key": "glass", "was": 0.3, "now": 0.5}, {"key": "dock", "was": true, "now": false}]});
+        let now = r#"{"glass":0.5,"dock":false,"clock12":true}"#;
+        let back = super::undo_json(now, &entry).expect("both values are still the ones the entry set");
+        let v: serde_json::Value = serde_json::from_str(&back).unwrap();
+        assert_eq!(v["glass"], 0.3);
+        assert_eq!(v["dock"], true);
+        assert_eq!(v["clock12"], true, "what the entry did not touch stays");
+        // a later change moved glass again: undoing the old entry would wipe it out, so it refuses and names the key
+        let newer = r#"{"glass":0.8,"dock":false,"clock12":true}"#;
+        assert_eq!(super::undo_json(newer, &entry).unwrap_err(), vec!["glass".to_string()]);
+        assert!(super::undo_json("not json", &entry).is_err());
+        let cut = serde_json::json!({"kind": "settings", "changes": [{"key": "widgets", "was": "[1…", "now": "[2…"}]});
+        assert!(super::undo_json(r#"{"widgets":[2]}"#, &cut).is_err(), "a value cut for the journal cannot be compared, so it is not undone from here");
+    }
+
 
     #[test]
     fn a_settings_change_becomes_a_journal_entry_with_the_values_before_and_after() {

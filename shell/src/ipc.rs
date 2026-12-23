@@ -115,6 +115,7 @@ impl crate::app::App {
             "settings" => self.toggle_modal(Modal::Settings, false),
             "displays" => self.open_display_modes(),
             "undo" => self.desktop_undo(),
+            c if c.starts_with("undo ") => self.journal_undo(c["undo ".len()..].trim().parse().ok()),
             "kbd-repaint" => {
                 // the keyboard lost its colour (a resume, a restarted daemon): send it again
                 self.kbd_color.forget();

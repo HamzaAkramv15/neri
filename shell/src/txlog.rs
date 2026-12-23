@@ -33,6 +33,8 @@ enum Line {
     Begin { id: u64, at: u64, actor: String, what: String, class: Class, undo: serde_json::Value },
     Commit { id: u64, at: u64 },
     Abort { id: u64, at: u64, why: String },
+    /// the change was undone (by `neri undo`, Super+Z or the Changes sheet): it is not offered again
+    Undone { id: u64, at: u64 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +43,8 @@ pub enum State {
     Pending,
     Done,
     Aborted,
+    /// it was done and then undone
+    Undone,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -102,6 +106,19 @@ impl Journal {
         self.append(&Line::Abort { id, at: now(), why: why.into() })
     }
 
+    pub fn mark_undone(&self, id: u64) -> std::io::Result<()> {
+        self.append(&Line::Undone { id, at: now() })
+    }
+
+    pub fn get(&self, id: u64) -> Option<Entry> {
+        self.entries().into_iter().rev().find(|e| e.id == id)
+    }
+
+    /// the newest change that can be undone now: done, not already undone, not a "never"
+    pub fn newest_undoable(&self) -> Option<Entry> {
+        self.entries().into_iter().rev().find(|e| e.state == State::Done && e.class != Class::Never && e.undo.get("kind").is_some())
+    }
+
     /// a change that is done in one step (the thing happens right after this call): begin and commit together
     pub fn record(&self, actor: &str, what: &str, class: Class, undo: serde_json::Value) -> std::io::Result<u64> {
         let id = self.begin(actor, what, class, undo)?;
@@ -125,6 +142,11 @@ impl Journal {
                 Line::Abort { id, .. } => {
                     if let Some(e) = v.iter_mut().rev().find(|e| e.id == id) {
                         e.state = State::Aborted;
+                    }
+                }
+                Line::Undone { id, .. } => {
+                    if let Some(e) = v.iter_mut().rev().find(|e| e.id == id) {
+                        e.state = State::Undone;
                     }
                 }
             }
@@ -161,6 +183,11 @@ impl Journal {
             let tail = match e.state {
                 State::Done => Some(Line::Commit { id: e.id, at: e.at }),
                 State::Aborted => Some(Line::Abort { id: e.id, at: e.at, why: "kept".into() }),
+                State::Undone => {
+                    text.push_str(&serde_json::to_string(&Line::Commit { id: e.id, at: e.at }).unwrap_or_default());
+                    text.push('\n');
+                    Some(Line::Undone { id: e.id, at: e.at })
+                }
                 State::Pending => None,
             };
             if let Some(t) = tail {
@@ -225,6 +252,7 @@ pub fn history_text(entries: &[Entry], limit: usize) -> Vec<String> {
                 State::Done => "",
                 State::Pending => " [pending]",
                 State::Aborted => " [stopped]",
+                State::Undone => " [undone]",
             };
             let t = neri_px::time::local_tm(e.at as i64);
             format!("{:04}-{:02}-{:02} {:02}:{:02}  {} ({}, {}){state}", t.year, t.mon, t.day, t.hour, t.min, e.what, e.actor, class)
@@ -269,6 +297,26 @@ mod tests {
         assert_eq!(e.iter().find(|x| x.id == done).unwrap().state, State::Done);
         assert_eq!(e.iter().find(|x| x.id == open).unwrap().state, State::Aborted);
         assert!(j.recover().is_empty(), "closed once, not again");
+    }
+
+    #[test]
+    fn an_undone_change_is_marked_and_not_offered_again() {
+        let j = tmp("txlog-f");
+        let a = j.record("settings", "one", Class::Reversible, serde_json::json!({"kind": "settings"})).unwrap();
+        let b = j.record("shell", "log out", Class::Never, serde_json::json!({"kind": "power"})).unwrap();
+        let c = j.record("settings", "two", Class::Reversible, serde_json::json!({"kind": "settings"})).unwrap();
+        assert_eq!(j.newest_undoable().unwrap().id, c, "the newest done reversible change");
+        j.mark_undone(c).unwrap();
+        assert_eq!(j.get(c).unwrap().state, State::Undone);
+        assert_eq!(j.newest_undoable().unwrap().id, a, "after undoing two, one is next; a log-out is never offered");
+        assert_ne!(j.newest_undoable().map(|e| e.id), Some(b));
+        j.mark_undone(a).unwrap();
+        assert!(j.newest_undoable().is_none());
+        // trimming keeps an undone entry undone
+        assert_eq!(j.prune(100, 1_000_000, now()), 0);
+        assert_eq!(j.get(a).unwrap().state, State::Undone);
+        j.prune(2, 1_000_000, now());
+        assert_eq!(j.get(c).unwrap().state, State::Undone);
     }
 
     #[test]

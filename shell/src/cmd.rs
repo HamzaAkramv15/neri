@@ -180,7 +180,8 @@ pub fn msg_ok(cmd: &str) -> bool {
     match head {
         // лаунчер с набранным текстом: любые слова
         "launcher" => true,
-        "clipboard" | "cheat" | "gallery" | "power" | "lock" | "bar" | "stacking" | "minimize" | "restore" | "edit" | "reload" | "quit" | "ping" | "restart" | "profile" | "walls" | "cast-hide" | "displays" | "undo" | "kbd-repaint" => one(&mut w),
+        "clipboard" | "cheat" | "gallery" | "power" | "lock" | "bar" | "stacking" | "minimize" | "restore" | "edit" | "reload" | "quit" | "ping" | "restart" | "profile" | "walls" | "cast-hide" | "displays" | "kbd-repaint" => one(&mut w),
+        "undo" => w.next().is_none_or(|n| n.parse::<u64>().is_ok()) && one(&mut w),
         "notif" => w.next().is_some_and(|m| matches!(m, "dismiss" | "open" | "clear")) && one(&mut w),
         "display" => w.next().is_some_and(|m| m == "settings" || crate::displays::DMode::of(m).is_some()) && one(&mut w),
         // «dock N» и «dock N new»: N — номер программы в доке (с единицы)
@@ -627,6 +628,7 @@ pub fn run(args: &[String], me: &str) -> i32 {
         Some("health") => crate::health::cli(&a[1..]),
         Some("resilience") => crate::resilience::cli(&a[1..]),
         Some("history") => crate::txlog::cli(&y),
+        Some("undo") => send(&y, &a.join(" ")),
         Some("sandbox") => crate::sandbox::cli(&y, &a[1..]),
         Some("doctor") if a.get(1) == Some(&"games") => crate::gameboost::doctor(&y),
         Some("doctor") if a.contains(&"--json") => crate::doctor::run_json(&y),

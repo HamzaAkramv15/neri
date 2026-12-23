@@ -1575,6 +1575,8 @@ const PT_BR: &[(&str, &str)] = &[
     ("makes the battery last longer: usually 80%", "prolonga a vida da bateria: geralmente 80%"),
     ("undo", "desfazer"),
     ("change undone", "alteração desfeita"),
+    ("cannot undo", "não é possível desfazer"),
+    ("nothing in the journal can be undone (neri history)", "nada no diário pode ser desfeito (neri history)"),
     ("what was there before the last change is back", "voltou o que havia antes da última alteração"),
     ("accessibility", "acessibilidade"),
     ("vision", "visão"),
