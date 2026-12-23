@@ -286,6 +286,41 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             ui.cv.opacity = prev_opacity;
 
         }
+        Pick::Osd("media") => {
+            let me = &st.media;
+            let label = if me.artist.is_empty() { me.title.clone() } else { format!("{} — {}", me.artist, me.title) };
+            let (bw, bh) = hover_buttons_size(ph);
+            let tw = ui.w(PX, &label);
+            let (px, full) = placed(inset, pill_width(22 + tw, w), span, w);
+            let r = R::new(px, py, full, ph);
+            if plated {
+                crate::bar::plate(ui, st, r);
+            } else {
+                pill(ui, r, ph / 2, t.surface, t.border);
+            }
+            let hov = ui.hover(r);
+            let x = px + 18;
+            ui.cv.icon("music", x, py + (ph - 14) / 2, 2, t.red);
+            let avail = (full - 36 - 22 - if hov { bw + 8 } else { 0 }).max(40);
+            let shown = ui.f.elide(PX, &label, avail);
+            ui.text_in(PX, R::new(x + 22, py, avail + 4, ph), &shown, t.text);
+            // a thin line along the bottom edge: how far the track is (from the player's position)
+            if me.length > 0.0 {
+                let lw = (full - 28).max(0);
+                ui.cv.fill(R::new(px + 14, py + ph - 4, lw, 2), t.border);
+                ui.cv.fill(R::new(px + 14, py + ph - 4, (lw as f64 * (me.now_pos() / me.length).clamp(0.0, 1.0)) as i32, 2), t.red);
+            }
+            if hov {
+                let b = R::new(r.right() - bw - 6, py + (ph - bh) / 2, bw, bh);
+                pill(ui, b, bh / 2, t.surface, t.border);
+                for (k, (icon, act)) in [(if me.playing() { "pause" } else { "play" }, Act::MediaPlay), ("next", Act::MediaNext)].into_iter().enumerate() {
+                    let cell = R::new(b.x + k as i32 * (bw / 2), b.y, bw / 2, bh);
+                    let hot = ui.hover(cell);
+                    ui.cv.icon(icon, cell.x + (cell.w - 14) / 2, cell.y + (cell.h - 14) / 2, 2, if hot { t.text_hi } else { t.text_dim });
+                    ui.zone(cell, act, Cur::Pointer);
+                }
+            }
+        }
         Pick::Osd(kind) => {
             let (icon, label, value, warn): (&str, String, Option<f32>, bool) = match kind {
                 "volume" => {

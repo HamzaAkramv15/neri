@@ -73,6 +73,7 @@ const TARGETS: &[&str] = &[
     "bar:island-note-notch",
     "bar:island-hover",
     "bar:island-thin",
+    "bar:island-media",
     "bar:island-progress",
     "bar:island-crowd",
     "bar:island-count",
@@ -686,6 +687,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             match arg {
                 "island-vol" => st.osd = Some(("volume", Instant::now())),
                 "island-bright" => st.osd = Some(("bright", Instant::now())),
+                "island-media" => {
+                    st.media.title = "Midnight City".into();
+                    st.media.artist = "M83".into();
+                    st.media.status = "Playing".into();
+                    st.media.length = 243.0;
+                    st.media.pos = 96.0;
+                    st.osd = Some(("media", Instant::now()));
+                }
                 _ => {
                     let mut n = mock_note();
                     n.id = 1;
@@ -1768,7 +1777,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 } else {
                     let (top, side, sh) = crate::bar::geo(&st.set, w);
                     ui.cv.ox = side;
-                    ui.cv.oy = top;
+                    // barPos bottom: the bar sits at the bottom edge of the picture, as on the screen
+                    ui.cv.oy = if crate::bar::low(&st.set) { (h - top - sh).max(0) } else { top };
                     crate::bar::draw(&mut ui, st, "", w - 2 * side, sh);
                 }
                 ui.cv.ox = 0;
