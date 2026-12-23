@@ -130,7 +130,7 @@ pub fn query_wifi(rescan: bool) -> NetState {
     }
     if s.wifi_present && s.wifi_on {
         let known = known_wifi();
-        let list = nmcli(&["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", if rescan { "yes" } else { "auto" }]);
+        let list = nmcli(&["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", if rescan { "yes" } else { "no" }]);
         let mut seen: HashMap<String, usize> = HashMap::new();
         for l in list.lines() {
             let f = fields(l);
@@ -158,7 +158,9 @@ pub fn query_wifi(rescan: bool) -> NetState {
 
 pub fn refresh_wifi(tx: Sender<Msg>) {
     std::thread::spawn(move || {
+        // the page shows the list NetworkManager already has (10 ms) and only then waits for a fresh radio scan (5-7 s here) in the background
         let _ = tx.send(Msg::Net(query_wifi(false)));
+        let _ = tx.send(Msg::Net(query_wifi(true)));
     });
 }
 

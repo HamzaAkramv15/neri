@@ -234,6 +234,8 @@ impl App {
             Act::WifiRescan => {
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
+                    // the known list first, the fresh scan when it is done
+                    let _ = tx.send(crate::app::Msg::Net(net::query_wifi(false)));
                     let _ = tx.send(crate::app::Msg::Net(net::query_wifi(true)));
                 });
             }
