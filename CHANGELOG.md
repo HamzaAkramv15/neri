@@ -9,6 +9,8 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Clipboard: the watchers are kept alive:** the shell now starts the clipboard history watchers itself, checks them every minute and restarts a dead one (before, a dead text watcher silently stopped the history until the next login). `neri clip status|pause|resume` shows and controls them; copies from password managers are still never stored.
+- **Clipboard: number keys and plain copy:** in the history, Alt+1 to Alt+9 copy the Nth row and Shift+Enter copies the selected row as plain text (trimmed, no formatting).
 - **Clipboard: kinds:** each history row now says what the copy is (link, code, colour, image, path, number, e-mail); prose in any script stays plain text.
 - **Updates always say how they ended:** when System / Apps / All finishes, a card says «updates installed», «updates are ready (the system updates at the next restart)» or «the update did not finish» with where to look. It shows whether Settings is open or not, and a failed job (non-zero exit) is no longer passed off as done.
 - **Island and cards: progress, remind-later on cards:** an island message that carries a value (download, copy) shows a thin progress line along the pill and its percentage; under the pointer the text is shortened so it does not run under the new buttons; every notification card (and the history) gets a clock button next to the cross to remind later (10 minutes).
