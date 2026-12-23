@@ -1010,7 +1010,7 @@ impl App {
             return;
         }
         if !key.is_empty() {
-            self.free_key(&key, id, name);
+            self.free_key(&key, id);
         }
         // the second key of an action
         if let Some(base) = id.strip_prefix("alt:") {
