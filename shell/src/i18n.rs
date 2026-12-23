@@ -1628,6 +1628,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("скопировать путь", "copy path"),
     ("у этого нет своих действий", "this has no actions of its own"),
     ("Enter — выполнить · Esc — назад", "Enter — run · Esc — back"),
+    ("Enter — запуск · Alt+Enter — действия · Alt+1..9 — строка · = > / ? : — режимы", "Enter — launch · Alt+Enter — actions · Alt+1..9 — row · = > / ? : — modes"),
     ("Enter — запуск · Alt+Enter — действия · = > / ? : — режимы · Tab — буфер", "Enter — launch · Alt+Enter — actions · = > / ? : — modes · Tab — clipboard"),
     ("когда блокировать и гасить экран, кофе, профили питания, подсветка клавиатуры", "when to lock and turn off the screen, caffeine, power profiles, keyboard backlight"),
     ("ночной свет: тёплые цвета вечером, по солнцу или по часам", "night light: warm colours in the evening, by the sun or by the clock"),

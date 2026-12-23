@@ -1170,7 +1170,8 @@ impl App {
             Keysym::Up => l.cur = l.cur.saturating_sub(1),
             Keysym::Page_Down => l.cur = (l.cur + 10).min(n.saturating_sub(1)),
             Keysym::Page_Up => l.cur = l.cur.saturating_sub(10),
-            Keysym::Tab | Keysym::ISO_Left_Tab if !l.pick => {
+            // TODO(remove when the clipboard surface lands): Tab leaves the old clipboard list; in the launcher itself Tab does nothing
+            Keysym::Tab | Keysym::ISO_Left_Tab if l.clip => {
                 let c = !l.clip;
                 l.set_mode(c, &self.st.apps, &self.st.niri.wins);
                 if c {
@@ -1256,6 +1257,179 @@ pub fn term() -> String {
 
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
+    if st.launcher.clip {
+        draw_clip_old(ui, st, w, h);
+    } else {
+        draw_new(ui, st, w, h);
+    }
+}
+
+fn draw_new(ui: &mut Ui, st: &State, w: i32, h: i32) {
+    let t = ui.t;
+    let l = &st.launcher;
+    let fr = R::new(0, 0, w - 8, h - 8);
+    if crate::bar::window_plate(ui, st, fr) {
+        ui.zone(fr, Act::Block, Cur::Default);
+    } else {
+        ui.frame(fr, true);
+    }
+    // шапка
+    let head = R::new(1, 1, fr.w - 2, 30);
+    let pick_title = if !l.pick {
+        String::new()
+    } else if let Some(n) = &l.actions_of {
+        crate::tf!("Что запускать: {}", "What to start: {}", "O que abrir: {}", n)
+    } else {
+        crate::tf!("Выбери программу для сочетания", "Pick an app for the shortcut", "Escolha um app para o atalho")
+    };
+    let count = l.items.len().to_string();
+    if l.pick {
+        ui.header(head, "", &pick_title, &count);
+    } else {
+        ui.header(head, "", "программы", &count);
+    }
+    let mut bx = head.right() - 6;
+    let mut btn = |ui: &mut Ui, label: &str, icon: &str, tone: Tone, sel: bool, act: Act| {
+        let bw = if label.is_empty() { 22 } else { ui.w(PX, label) + 12 + if icon.is_empty() { 0 } else { 18 } };
+        bx -= bw;
+        ui.button(R::new(bx, head.y + 5, bw, 20), label, icon, tone, sel, true, act);
+        bx -= 6;
+    };
+    btn(ui, "", "close", Tone::Danger, false, Act::CloseModal);
+    if l.pick {
+        // the way back is a button, not a hidden key: from the actions to the list, from the list to the shortcuts page
+        btn(ui, "назад", "", Tone::Plain, false, Act::LBack);
+    }
+
+    // поиск
+    let fx = 14;
+    let field = R::new(fx, head.bottom() + 13, fr.w - 28, 32);
+    ui.field(field, &l.field, if l.pick { "название программы… Enter — выбрать" } else { "напиши… Enter — запустить" }, true, false, Act::Block);
+
+    // what to mark in the rows: the typed words without the mode letter; none for = and > (a sum or a command is not searched in the list)
+    let typed = l.field.text.trim();
+    let mark_q = match typed.chars().next() {
+        Some('=') | Some('>') => String::new(),
+        Some('?') | Some('/') | Some(':') => typed[1..].trim().to_string(),
+        _ => typed.to_string(),
+    };
+
+    // список
+    let list = R::new(fx, field.bottom() + 8, fr.w - 28, fr.h - field.bottom() - 8 - 34);
+    let rows = (list.h / ROW).max(1) as usize;
+    let scroll = l.scroll.min(l.items.len().saturating_sub(rows));
+    let labw = if l.heads.is_empty() || !l.opts.labels { 0 } else { LABEL_W };
+    let isz = l.opts.icon;
+    ui.cv.push_clip(list);
+    for (vi, it) in l.items.iter().enumerate().skip(scroll).take(rows + 1) {
+        let r = R::new(list.x, list.y + (vi - scroll) as i32 * ROW, list.w, ROW);
+        let cur = vi == l.cur;
+        let hov = ui.hover(r);
+        if cur || hov {
+            ui.cv.pxbox(R::new(r.x, r.y, r.w, r.h - 2), &BoxStyle::new(if cur { t.selection } else { t.surface_hi }, if cur { t.red } else { t.border }).bevel(cur));
+        }
+        if cur {
+            ui.cv.fill(R::new(r.x, r.y + 2, 2, r.h - 6), t.ember);
+        }
+        ui.zone(r, Act::LRun(vi), Cur::Pointer);
+        // поиск v2: название группы слева у первой её строки, как в KRunner; у остальных строк группы место пустое
+        if let Some((_, title)) = l.heads.iter().find(|h| h.0 == vi).filter(|_| labw > 0) {
+            let tw = ui.w(PX, title).min(LABEL_W - 16);
+            ui.text_in(PX, R::new(r.x + LABEL_W - 12 - tw, r.y, tw + 2, r.h - 2), title, t.text);
+        }
+        let mut x = r.x + 10 + labw;
+        let cy = r.y + (r.h - 2) / 2;
+        match &it.kind {
+            Kind::Pin(_) => {
+                ui.cv.icon("pin", x, cy - 7, 2, t.red);
+                x += 24;
+            }
+            Kind::Sys(_) | Kind::Calc(_) | Kind::Emoji(_) | Kind::Setting(_) | Kind::Cmd(_) | Kind::File(_) | Kind::Act(_) | Kind::Why(_) | Kind::Msg(_) => {
+                ui.cv.icon(&it.icon, x, cy - 7, 2, t.red);
+                x += 26;
+            }
+            Kind::App(_) | Kind::Win(_) | Kind::DAct(..) => {
+                ui.app_icon(&it.icon, x, cy - isz / 2, isz, 1.0);
+                x += isz + 10;
+            }
+            Kind::Clip(_) => {}
+        }
+        let name = &it.name;
+        let maxw = {
+            // место делится с подписью: имени не меньше трети, остальное — тому, что осталось после подписи
+            let rest = list.w - (x - r.x) - if l.heads.is_empty() { 16 } else { 44 };
+            (rest - ui.w(PX, &it.sub) - 12).max(rest / 3)
+        };
+        // имена программ, окон, файлов и команды — как есть, без перевода интерфейса
+        let raw = !matches!(it.kind, Kind::Sys(_)) && !matches!(&it.kind, Kind::Act(i) if l.acts.get(*i).is_some_and(|a| a.builtin));
+        let nw = if raw { ui.f.width(PX, name) } else { ui.w(PX, name) }.min(maxw);
+        let nc = if cur { t.text_hi } else { t.text };
+        // the letters of the query are marked in the name (not for calculator and command lines)
+        let shown: String = if raw { name.to_string() } else { crate::i18n::tr(name).to_string() };
+        for (a, z) in neri_px::matchx::spans(&shown, &mark_q) {
+            let x0 = x + if raw { ui.f.width(PX, &shown[..a]) } else { ui.w(PX, &shown[..a]) };
+            let wd = if raw { ui.f.width(PX, &shown[a..z]) } else { ui.w(PX, &shown[a..z]) };
+            if x0 + wd <= x + nw {
+                ui.cv.fill(R::new(x0, r.y + 5, wd, r.h - 12), t.red.alpha(if cur { 0.45 } else { 0.30 }));
+            }
+        }
+        if raw {
+            ui.cv.text_in(ui.f, PX, R::new(x, r.y, nw, r.h - 2), name, nc);
+        } else {
+            ui.text_in(PX, R::new(x, r.y, nw, r.h - 2), name, nc);
+        }
+        if !it.sub.is_empty() {
+            let sx = x + nw + 10;
+            let sr = R::new(sx, r.y, r.right() - sx - 16 - if l.heads.is_empty() { 0 } else { 26 }, r.h - 2);
+            let sc = if cur { t.text } else { t.text_faint };
+            if matches!(it.kind, Kind::App(_) | Kind::File(_)) {
+                ui.cv.text_in(ui.f, PX, sr, &it.sub, sc);
+            } else {
+                ui.text_in(PX, sr, &it.sub, sc);
+            }
+        }
+        // Alt+1..9: номер у первых девяти строк сгруппированного поиска
+        if !l.heads.is_empty() && vi < 9 {
+            let nr = R::new(r.right() - 22, r.y + 5, 16, r.h - 12);
+            ui.cv.pxbox(nr, &BoxStyle::new(t.surface, t.border));
+            ui.text_in(PX, R::new(nr.x + 4, r.y, 12, r.h - 2), &(vi + 1).to_string(), t.text_hi);
+        }
+    }
+    ui.cv.pop_clip();
+    if l.items.is_empty() {
+        let q = l.field.text.trim();
+        let msg = if l.pick && l.actions_of.is_none() && !q.is_empty() {
+            "такой программы нет"
+        } else if l.actions_of.is_some() {
+            "у этого нет своих действий"
+        } else if q.starts_with('/') && q.len() > 1 && l.files.0 != q[1..].trim().to_lowercase() {
+            "ищу файлы…"
+        } else if q == "/" {
+            "/имя — файлы в домашней папке"
+        } else if q == ">" {
+            ">команда — выполнить в терминале"
+        } else {
+            "ничего не нашлось"
+        };
+        let help: Option<&str> = None;
+        neri_px::states::empty_lines(ui, list, msg, help);
+    }
+
+    // строка подсказок внизу
+    let hint = if l.pick && l.actions_of.is_some() {
+        "Enter — выбрать · Esc — назад к программам"
+    } else if l.pick {
+        "Enter — выбрать · стрелки — выбор · Esc — назад к сочетаниям"
+    } else if l.actions_of.is_some() {
+        "Enter — выполнить · Esc — назад"
+    } else {
+        "Enter — запуск · Alt+Enter — действия · Alt+1..9 — строка · = > / ? : — режимы"
+    };
+    ui.text_in(PX, R::new(fx, fr.h - 30, fr.w - 28, 20), hint, t.text_faint);
+}
+
+/// TODO(remove when the clipboard surface lands): the clipboard drawn the OLD way, only behind the clipboard shortcut
+fn draw_clip_old(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
     let l = &st.launcher;
     let fr = R::new(0, 0, w - 8, h - 8);

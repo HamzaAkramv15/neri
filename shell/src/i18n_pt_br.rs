@@ -1738,6 +1738,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("copy path", "copiar caminho"),
     ("this has no actions of its own", "isto não tem ações próprias"),
     ("Enter — run · Esc — back", "Enter — executar · Esc — voltar"),
+    ("Enter — launch · Alt+Enter — actions · Alt+1..9 — row · = > / ? : — modes", "Enter — abrir · Alt+Enter — ações · Alt+1..9 — linha · = > / ? : — modos"),
     ("Enter — launch · Alt+Enter — actions · = > / ? : — modes · Tab — clipboard", "Enter — abrir · Alt+Enter — ações · = > / ? : — modos · Tab — área de transferência"),
     ("when to lock and turn off the screen, caffeine, power profiles, keyboard backlight", "quando bloquear e desligar a tela, café, perfis de energia, luz do teclado"),
     ("night light: warm colours in the evening, by the sun or by the clock", "luz noturna: cores quentes à noite, pelo sol ou pelo relógio"),
