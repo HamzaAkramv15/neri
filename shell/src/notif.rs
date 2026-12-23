@@ -877,7 +877,7 @@ impl App {
         let fresh = self.st.osd.is_none();
         self.st.osd = Some((kind, Instant::now()));
         // остров: громкость и яркость — таблетка в баре, отдельной поверхности нет
-        if crate::island::on(&self.st) {
+        if crate::island::on(&self.st) && (kind == "media" || self.st.set.island_osd) {
             self.dirty(&SKind::Bar);
             return;
         }

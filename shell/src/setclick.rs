@@ -193,6 +193,7 @@ impl App {
                     "island_media" => s.island_media = !s.island_media,
                     "island_calm" => s.island_calm = !s.island_calm,
                     "island_hover" => s.island_hover = !s.island_hover,
+                    "island_osd" => s.island_osd = !s.island_osd,
                     "caffeine_auto" => s.caffeine_auto = !s.caffeine_auto,
                     "float_media" => s.float_media = !s.float_media,
                     "dock" => s.dock = !s.dock,
@@ -317,6 +318,21 @@ impl App {
                 }
             }
             Act::SCycle(k) => match *k {
+                "island_style" => {
+                    s.island_style = cycle(&[("plate", ""), ("notch", ""), ("capsule", "")], &s.island_style).into();
+                    self.settings_changed();
+                    self.dirty(&SKind::Bar);
+                }
+                "island_blur" => {
+                    s.island_blur = if s.island_blur < 0 { 1 } else if s.island_blur == 1 { 0 } else { -1 };
+                    self.settings_changed();
+                    self.dirty(&SKind::Bar);
+                }
+                "override_mode" => {
+                    s.override_mode = cycle(&[("surface", ""), ("global", "")], &s.override_mode).into();
+                    self.settings_changed();
+                    self.dirty(&SKind::Bar);
+                }
                 "cpu_style" => {
                     s.cpu_style = cycle(&[("gauge", ""), ("graph", ""), ("number", "")], &s.cpu_style).into();
                     self.settings_changed();
