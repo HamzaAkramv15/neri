@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Island and cards: progress, remind-later on cards:** an island message that carries a value (download, copy) shows a thin progress line along the pill and its percentage; under the pointer the text is shortened so it does not run under the new buttons; every notification card (and the history) gets a clock button next to the cross to remind later (10 minutes).
 - **Island: critical messages first, readable on a thin bar:** when several messages wait, a critical one is shown first (the rest are counted as +N); the island's text now follows the readability guard, so on a very transparent bar plate its ink is lifted the same way as in pop-ups.
 - **Island: remind later and close under the pointer:** hover a message on the island and two small buttons appear at its right end: a clock (remind in 10 minutes, same as `msg notif snooze`) and a cross (dismiss).
 - **Updates page: the buttons stay usable and the bar stays:** (1) a check that finished while an install was running used to end the install's state (bar gone, buttons live again); now only the install's own end does that; (2) a check in the background no longer greys out System / Apps / All; (3) a check that hangs is stopped after 90 s (5 min with a refresh) and says so, instead of leaving the page «checking» forever.

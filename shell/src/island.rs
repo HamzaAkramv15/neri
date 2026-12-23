@@ -197,6 +197,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let gone = if motion { gone } else { 0.0 };
             let icon_w = 22;
             let (count, extra) = (if n.count > 1 { format!("×{}", n.count) } else { String::new() }, if more > 0 { format!("+{more}") } else { String::new() });
+            let pct = n.progress.map(|p| format!("{}%", p.min(100))).unwrap_or_default();
+            let (extra, count) = (if pct.is_empty() { extra } else if extra.is_empty() { pct.clone() } else { format!("{pct} {extra}") }, count);
             let chips = if count.is_empty() { 0 } else { ui.w(PX, &count) + 8 } + if extra.is_empty() { 0 } else { ui.w(PX, &extra) + 8 };
             let room = (span.1 - span.0).min(520) - 36 - icon_w - chips;
             let text = ui.f.elide(PX, &line(n), room);
@@ -228,6 +230,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             } else {
                 pill(ui, r, ph / 2, t.surface, edge);
             }
+            let buttons = gone == 0.0 && cur >= full - 4 && ui.hover(r);
             // содержимое — в полном размере, раскрывается из середины
             ui.cv.push_clip(r);
             let x = cx - full / 2 + 18;
@@ -237,7 +240,22 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
                 let icon = n.icon.clone();
                 ui.app_icon(&icon, x, py + (ph - 16) / 2, 16, 1.0);
             }
-            ui.text_in(PX, R::new(x + icon_w, py, full, ph), &text, t.text);
+            // under the pointer the buttons take the right end: the text is shortened to end before them
+            let shown = if buttons {
+                let (bw, _) = hover_buttons_size(ph);
+                let avail = (full - 36 - icon_w - chips - bw - 8).max(40);
+                let tw = ui.w(PX, &text);
+                ui.f.elide(PX, &text, avail.min(tw))
+            } else {
+                text.clone()
+            };
+            ui.text_in(PX, R::new(x + icon_w, py, full, ph), &shown, t.text);
+            // a message with a value (download, copy): a thin bar along the bottom edge of the pill
+            if let Some(p) = n.progress {
+                let tw = (cur - 28).max(0);
+                ui.cv.fill(R::new(cx - cur / 2 + 14, py + ph - 4, tw, 2), t.border);
+                ui.cv.fill(R::new(cx - cur / 2 + 14, py + ph - 4, tw * p.min(100) as i32 / 100, 2), edge);
+            }
             let mut cxr = cx + full / 2 - 18;
             for (chip, col) in [(&extra, t.text_faint), (&count, t.red)] {
                 if !chip.is_empty() {
@@ -252,7 +270,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
                 ui.zone(r, Act::NotifClick(n.id), Cur::Pointer);
             }
             // под курсором на готовой таблетке справа две кнопки: отложить на 10 минут и закрыть
-            let buttons = gone == 0.0 && cur >= full - 4 && ui.hover(r);
+
             if buttons {
                 let (bw, bh) = hover_buttons_size(ph);
                 let b = R::new(r.right() - bw - 6, py + (ph - bh) / 2, bw, bh);
