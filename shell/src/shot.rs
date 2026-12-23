@@ -537,14 +537,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     let hover_ptr = HOVER_PTR.load(std::sync::atomic::Ordering::Relaxed);
     // lock screen indicators: their own keyboard and battery state for one picture only
     static IN_LOCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if kind == "lock" && !arg.is_empty() && arg != "broken" && !IN_LOCK.swap(true, std::sync::atomic::Ordering::Relaxed) {
+    if kind == "lock" && !IN_LOCK.swap(true, std::sync::atomic::Ordering::Relaxed) {
         let (bat, kb) = (st.sys.bat, (st.niri.kb_names.clone(), st.niri.kb_idx));
         let all = arg == "all";
         crate::lock::set_mods(all || arg == "caps", all || arg == "num", all || arg == "shift");
         st.niri.kb_names = if all || arg == "layout" { vec!["English (US)".into(), "Russian".into()] } else { vec![] };
         st.niri.kb_idx = 0;
         st.sys.bat = (all || arg == "battery").then(|| crate::sys::Bat { pct: 9, ..Default::default() });
-        shoot(st, res, "lock", path);
+        shoot(st, res, if arg == "broken" { "lock:broken" } else { "lock" }, path);
         IN_LOCK.store(false, std::sync::atomic::Ordering::Relaxed);
         crate::lock::set_mods(false, false, false);
         (st.sys.bat, st.niri.kb_names, st.niri.kb_idx) = (bat, kb.0, kb.1);
