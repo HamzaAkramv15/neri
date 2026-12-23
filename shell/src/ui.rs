@@ -207,6 +207,11 @@ pub enum Act {
     WifiNet(String),
     WifiRescan,
     NetEditor,
+    /// Settings > network: one action of netx.rs (saved networks, airplane mode, hotspot, VPN, metered)
+    Net(crate::netx::NetOp),
+    /// ask «forget this network?» (its uuid), and take the question back
+    NetForgetAsk(String),
+    NetForgetCancel,
     /// the Privacy page: switch one permission of a script (the script's name, "net" / "sys" / "read:PATH" / "write:PATH")
     ScriptGrant(String, String),
     /// the History page: undo this journal entry

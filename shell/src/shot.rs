@@ -114,6 +114,10 @@ const TARGETS: &[&str] = &[
     "settings:system",
     "settings:bt",
     "settings:network",
+    "settings:network-known",
+    "settings:network-vpn",
+    "settings:network-hotspot",
+    "settings:network-wired",
     "settings:privacy",
     "settings:history",
     "settings:sound",
@@ -782,7 +786,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         }
         "settings" => {
             st.modal = Some(Modal::Settings);
-            st.stab = crate::settings::find(if arg.starts_with("access") { "access" } else { arg }).map(|t| t.id).unwrap_or("color");
+            st.stab = crate::settings::find(if arg.starts_with("access") { "access" } else if arg.starts_with("network") { "network" } else { arg }).map(|t| t.id).unwrap_or("color");
             // страница выбора шрифта (список всех семейств системы) — как её видно из вкладки «шрифты»
             if arg.starts_with("fonts-pick") {
                 st.stab = "fonts";
@@ -857,7 +861,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if arg == "sound" && matches!(kind, "settings") {
                 mock_audio(st);
             }
-            if arg == "network" {
+            if arg.starts_with("network") {
                 // a sample, not this machine's networks: the connected one, a saved one, a new one that needs a password, an open one
                 let net = |ssid: &str, signal: u8, secure: bool, active: bool, known: bool| crate::net::WifiNet { ssid: ssid.into(), signal, secure, active, known, ..Default::default() };
                 st.net = crate::net::NetState {
@@ -866,8 +870,34 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     wifi_on: true,
                     nets: vec![net("Home 5G", 92, true, true, true), net("Home 2.4", 74, true, false, true), net("Cafe Guest", 55, false, false, false), net("Neighbour", 38, true, false, false)],
                     active: vec![("Home 5G".into(), "wifi".into(), "wlan0".into())],
+                    // the other pages: saved networks, VPN, the cable, a running hotspot
+                    saved: vec![
+                        crate::netx::SavedWifi { uuid: "u1".into(), name: "Home 5G".into(), auto: true, active: true },
+                        crate::netx::SavedWifi { uuid: "u2".into(), name: "Home 2.4".into(), auto: true, active: false },
+                        crate::netx::SavedWifi { uuid: "u3".into(), name: "Office guest".into(), auto: false, active: false },
+                    ],
+                    vpns: vec![
+                        crate::netx::VpnConn { uuid: "v1".into(), name: "Work".into(), kind: "vpn".into(), active: false },
+                        crate::netx::VpnConn { uuid: "v2".into(), name: "wg-home".into(), kind: "wireguard".into(), active: true },
+                    ],
+                    links: vec![
+                        crate::netx::Link { dev: "enp3s0".into(), kind: "ethernet".into(), state: "connected".into(), conn: "Wired connection 1".into(), uuid: "w1".into(), ip: "192.168.1.20".into(), speed: "1000 Mb/s".into(), metered: false },
+                        crate::netx::Link { dev: "wlan0".into(), kind: "wifi".into(), state: "connected".into(), conn: "Home 5G".into(), uuid: "u1".into(), ip: "192.168.1.31".into(), speed: String::new(), metered: true },
+                    ],
+                    wifi_dev: "wlan0".into(),
+                    hotspot: (arg == "network-hotspot").then(|| crate::netx::Hotspot { ssid: "Neri-4821".into(), pass: "kd83hf0q".into() }),
                     ..Default::default()
                 };
+                st.net_page = match arg {
+                    "network-known" => 1,
+                    "network-hotspot" => 2,
+                    "network-vpn" => 3,
+                    "network-wired" => 4,
+                    _ => 0,
+                };
+                if arg == "network-known" {
+                    st.net_forget = "u3".into();
+                }
             }
             if st.sel_widget == 0 {
                 st.sel_widget = st.set.widgets.first().map(|w| w.id).unwrap_or(0);

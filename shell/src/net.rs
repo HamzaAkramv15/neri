@@ -34,6 +34,14 @@ pub struct NetState {
     pub msg: String,
     /// сети не хватило пароля: всплывашка открывает под ней поле
     pub ask: String,
+    /// сохранённые Wi-Fi профили, VPN, кабель и другие устройства, режим «в самолёте», точка доступа: netx.rs
+    pub saved: Vec<crate::netx::SavedWifi>,
+    pub vpns: Vec<crate::netx::VpnConn>,
+    pub links: Vec<crate::netx::Link>,
+    pub airplane: bool,
+    pub hotspot: Option<crate::netx::Hotspot>,
+    /// адаптер Wi-Fi (для точки доступа)
+    pub wifi_dev: String,
 }
 
 /// nmcli всегда по-английски: разбираем его слова («enabled», «Secrets were required»),
@@ -49,7 +57,7 @@ fn nmcli(args: &[&str]) -> String {
 }
 
 /// разбор `nmcli -t`: двоеточия внутри полей экранированы обратной чертой
-fn fields(l: &str) -> Vec<String> {
+pub(crate) fn fields(l: &str) -> Vec<String> {
     let mut v = vec![String::new()];
     let mut esc = false;
     for c in l.chars() {
@@ -144,6 +152,7 @@ pub fn query_wifi(rescan: bool) -> NetState {
         s.nets.sort_by(|a, b| b.active.cmp(&a.active).then(b.known.cmp(&a.known)).then(b.signal.cmp(&a.signal)));
         s.nets.truncate(12);
     }
+    crate::netx::fill("nmcli", &mut s);
     s
 }
 
@@ -158,7 +167,15 @@ pub fn refresh_wifi(tx: Sender<Msg>) {
 pub(crate) fn nm_reason(raw: &str) -> Option<&'static str> {
     let l = raw.to_lowercase();
     let any = |ks: &[&str]| ks.iter().any(|k| l.contains(k));
-    Some(if any(&["no network with ssid", "could not be found", "network not found"]) {
+    Some(if any(&["secrets were required", "no secrets", "wrong password", "no-secrets"]) {
+        "неверный пароль или он не сохранён: введи его заново"
+    } else if any(&["no suitable device", "no device found", "device is not available", "not ready"]) {
+        "для этого подключения нет подходящего адаптера"
+    } else if any(&["carrier", "cable", "link is down"]) {
+        "кабель не подключён"
+    } else if any(&["ap mode", "ap-mode", "does not support", "not compatible with device"]) {
+        "этот адаптер не умеет раздавать Wi-Fi (режим точки доступа)"
+    } else if any(&["no network with ssid", "could not be found", "network not found", "no ssid"]) {
         "сеть не найдена: она вне зоны действия или скрыта"
     } else if any(&["timeout expired", "timed out", "activation took too long"]) {
         "сеть не ответила вовремя: попробуй ещё раз или подойди ближе"
@@ -173,7 +190,7 @@ pub(crate) fn nm_reason(raw: &str) -> Option<&'static str> {
     })
 }
 
-fn nm_err(e: &str) -> String {
+pub(crate) fn nm_err(e: &str) -> String {
     if let Some(k) = nm_reason(e) {
         return crate::i18n::tr(k).to_string();
     }

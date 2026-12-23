@@ -370,6 +370,9 @@ pub struct State {
     /// вкладка «цвет»: страница «темы», свои темы и последнее действие с ними (themetab.rs)
     /// раздел вкладки «цвет»: 0 — палитра, 1 — свои темы, 2 — программы (#17)
     pub color_page: u8,
+    /// Settings > network: the section (0 wi-fi, 1 saved, 2 hotspot, 3 vpn, 4 wired) and the saved network waiting for the «forget» confirmation (its uuid)
+    pub net_page: u8,
+    pub net_forget: String,
     /// итог перекраски программ и своих шаблонов (restyle.rs) и слепок папки шаблонов
     pub restyle: crate::restyle::Status,
     pub tpl_stamp: Option<u64>,
@@ -690,6 +693,8 @@ impl State {
             weather_try: None,
             weather_field: Field::default(),
             color_page: 0,
+            net_page: 0,
+            net_forget: String::new(),
             restyle: crate::restyle::load(),
             tpl_stamp: None,
             sets: None,
