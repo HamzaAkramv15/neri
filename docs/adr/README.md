@@ -20,6 +20,12 @@ A decision is changed by a new record that says it replaces the old one; the old
 | [0011](0011-keep-the-command-line-helpers.md) | Keep nmcli, pactl and playerctl until a measurement says otherwise | accepted |
 | [0012](0012-one-journal-for-undo.md) | One journal for every change a person could regret | accepted (not built yet) |
 | [0013](0013-rust-only-means.md) | "Rust-only" means our programs, our resident helpers and our direct dependencies | accepted |
+| [0014](0014-readability-guard.md) | Text stays readable over any wallpaper: one even plate, lifted ink, a measured ratchet | accepted |
+| [0015](0015-wallpaper-palette-engine.md) | The wallpaper palette engine is its own staged pipeline, apart from the keyboard's | accepted |
+| [0016](0016-keyboard-colour-engine.md) | The keyboard colour follows the screen, the window or the program, through one fading thread | accepted |
+| [0017](0017-game-memory-guard.md) | Every game starts in its own cgroup scope with a hard memory cap | accepted |
+| [0018](0018-niri-config-safety-net.md) | A broken niri config is never allowed to take the desktop with it | accepted |
+| [0019](0019-script-sandbox-slice.md) | Script widgets declare what they need; bubblewrap gives them only what the person granted | accepted (scripts only) |
 
 ## Format
 
