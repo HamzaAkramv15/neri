@@ -182,6 +182,11 @@ pub fn msg_ok(cmd: &str) -> bool {
         "launcher" => true,
         "clipboard" | "cheat" | "gallery" | "power" | "lock" | "bar" | "stacking" | "minimize" | "restore" | "edit" | "reload" | "quit" | "ping" | "restart" | "profile" | "walls" | "cast-hide" | "displays" | "kbd-repaint" => one(&mut w),
         "undo" => w.next().is_none_or(|n| n.parse::<u64>().is_ok()) && one(&mut w),
+        // an application shortcut: the desktop id, and optionally one of its own desktop actions (letters, digits, . _ - only)
+        "launch" => {
+            let ok = |s: &str| !s.is_empty() && s.len() <= 200 && s.chars().all(|c| c.is_alphanumeric() || "._-".contains(c));
+            w.next().is_some_and(ok) && w.next().is_none_or(ok) && one(&mut w)
+        }
         "notif" => match w.next() {
             Some("snooze") => w.next().is_none_or(|n| n.parse::<u64>().is_ok()) && one(&mut w),
             Some(m) => matches!(m, "dismiss" | "open" | "clear") && one(&mut w),

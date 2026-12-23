@@ -316,7 +316,15 @@ pub const BINDS: &[Bind] = &[
 #[serde(default)]
 pub struct Custom {
     pub key: String,
+    /// the command of a custom command shortcut; for an application shortcut the application's name (shown as "Launch NAME")
     pub cmd: String,
+    /// desktop id of the application (an application shortcut): empty for a custom command. The shortcut launches the entry itself, so it keeps
+    /// working when the command line behind it changes (a Flatpak, an update) and it never shows a command to the person
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub app: String,
+    /// one of the application's own desktop actions (new window, private window); empty: launch the application
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub action: String,
 }
 
 /// состояние вкладки: категория, прокрутка, запись сочетания, поле новой команды
@@ -334,6 +342,10 @@ pub struct KeysUi {
     pub lay: crate::ui::Field,
     /// поиск по сочетаниям: по названию, самому сочетанию и номеру; пока в нём есть текст — список по всем разделам
     pub q: crate::ui::Field,
+    /// "Add application": the launcher is open to pick one
+    pub pick_app: bool,
+    /// a key that is taken: (the key, the id being recorded): pressing the same key again replaces the other binding
+    pub pending: Option<(String, String)>,
 }
 
 /// строка подходит под запрос: каждое слово есть в названии (на языке интерфейса и по-английски), в сочетании или в номере
@@ -416,6 +428,12 @@ pub fn kdl(set: &crate::config::Settings) -> String {
             continue;
         }
         used.push(c.key.clone());
+        if !c.app.is_empty() {
+            let title = crate::tf!("Запустить {}", "Launch {}", "Abrir {}", c.cmd.trim());
+            let action = if c.action.is_empty() { String::new() } else { format!(" {}", kdl_str(&c.action)) };
+            l.push(format!("    {} hotkey-overlay-title={} {{ spawn \"neri-shell\" \"msg\" \"launch\" {}{}; }}", c.key, kdl_str(&title), kdl_str(&c.app), action));
+            continue;
+        }
         l.push(format!("    {} hotkey-overlay-title={} {{ spawn-sh {}; }}", c.key, kdl_str(c.cmd.trim()), kdl_str(c.cmd.trim())));
     }
     l.push("}".into());
@@ -674,14 +692,28 @@ fn custom_rows(ui: &mut Ui, st: &State, list: R, mut ry: i32) -> i32 {
             continue;
         }
         let kw = 210;
-        // команда — текст пользователя, не перевод
-        let cmd = ui.f.elide(PX, &c.cmd, r.w - kw - 50);
+        // команда — текст пользователя, не перевод; у программы — «Запустить NAME», а если её уже нет, так и сказано
+        let label = if c.app.is_empty() {
+            c.cmd.clone()
+        } else {
+            let gone = !st.apps.iter().any(|a| a.id == c.app || a.id.trim_end_matches(".desktop") == c.app.trim_end_matches(".desktop"));
+            let what = if c.action.is_empty() { c.cmd.clone() } else { format!("{} — {}", c.cmd, c.action) };
+            let base = crate::tf!("Запустить {}", "Launch {}", "Abrir {}", what);
+            if gone { format!("{base} ({})", crate::i18n::tr("не установлена")) } else { base }
+        };
+        let cmd = ui.f.elide(PX, &label, r.w - kw - 50);
         ui.cv.text_in(ui.f, PX, R::new(r.x + 6, r.y, r.w - kw - 50, r.h), &cmd, t.text);
         key_chip(ui, st, R::new(r.right() - kw - 34, r.y, kw, r.h), &c.key, &format!("custom:{i}"));
         ui.ghost(R::new(r.right() - 28, r.y + 1, 24, r.h - 2), "close", Act::KeyDel(i));
     }
     ry += 8;
     let k = &st.keys;
+    let ar = R::new(list.x, ry, 260, 28);
+    if inside(ar) {
+        ui.button(ar, "добавить программу", "plus", Tone::Primary, false, true, Act::KeyAddApp);
+        ui.text_in(PX, R::new(ar.right() + 12, ry, list.w - 272, 28), "выбор из списка, без команд", t.text_faint);
+    }
+    ry += 40;
     let fr = R::new(list.x, ry, list.w - 210 - 40, 26);
     if inside(fr) {
         let focused = st.field_focus == Some("key_cmd");
@@ -725,11 +757,18 @@ impl App {
                 let key = std::mem::take(&mut self.st.keys.new_key);
                 if !cmd.is_empty() && !key.is_empty() {
                     self.free_key(&key, "");
-                    self.st.set.custom_binds.push(Custom { key, cmd });
+                    self.st.set.custom_binds.push(Custom { key, cmd, ..Default::default() });
                     self.st.keys.cmd.clear();
                     self.st.field_focus = None;
                     self.binds_changed();
                 }
+            }
+            Act::KeyAddApp => {
+                self.st.keys.pending = None;
+                self.keys_capture(None);
+                self.toggle_modal(crate::app::Modal::Launcher, false);
+                // after the launcher is open (opening it closes the settings window, which clears this flag)
+                self.st.keys.pick_app = true;
             }
             Act::KeyScroll => {}
             _ => return false,
@@ -747,6 +786,31 @@ impl App {
         let max = (n as i32 - seen).max(0) * ROW_H;
         self.st.keys.scroll = self.st.keys.scroll.min(max);
         self.dirty(&SKind::Modal);
+    }
+
+    /// an application was chosen in the launcher for a new shortcut: it becomes a binding "Launch NAME" and the recorder opens on it at once
+    pub fn keys_app_picked(&mut self, id: &str, name: &str) {
+        self.st.keys.pick_app = false;
+        self.st.set.custom_binds.push(Custom { key: String::new(), cmd: name.to_string(), app: id.to_string(), action: String::new() });
+        let idx = self.st.set.custom_binds.len() - 1;
+        self.close_modal();
+        self.open_settings_tab("keys");
+        self.st.keys.cat = "custom";
+        self.st.keys.scroll = 0;
+        self.st.field_focus = None;
+        self.keys_capture(Some(format!("custom:{idx}")));
+        self.dirty(&SKind::Modal);
+    }
+
+    /// who already has this key (titles), apart from the binding being recorded
+    pub fn key_owners(&self, key: &str, except: &str) -> Vec<String> {
+        let mut v: Vec<String> = BINDS.iter().filter(|b| b.id != except && same_key(&key_of(&self.st.set, b), key)).map(|b| title_of(b).to_string()).collect();
+        for (i, c) in self.st.set.custom_binds.iter().enumerate() {
+            if format!("custom:{i}") != except && !c.key.is_empty() && same_key(&c.key, key) {
+                v.push(if c.app.is_empty() { c.cmd.clone() } else { crate::tf!("Запустить {}", "Launch {}", "Abrir {}", c.cmd) });
+            }
+        }
+        v
     }
 
     /// запись: niri отдаёт шеллу все клавиши, пока она идёт
@@ -771,6 +835,17 @@ impl App {
         } else {
             key_name(e).map(|k| combo(&m, &k))
         };
+        // a key that someone else has is not taken at once: the first press says who has it, the same keys pressed again replace it, Esc cancels
+        if let Some(k) = key.as_ref().filter(|k| !k.is_empty() && id != "new") {
+            let owners = self.key_owners(k, &id);
+            if !owners.is_empty() && self.st.keys.pending.as_ref() != Some(&(k.clone(), id.clone())) {
+                self.st.keys.note = crate::tf!("{} уже занято: {}. Нажми то же сочетание ещё раз, чтобы заменить, или Esc", "{} is already used by: {}. Press the same keys again to replace it, or Esc", "{} já é usado por: {}. Pressione as mesmas teclas de novo para substituir, ou Esc", k, owners.join(", "));
+                self.st.keys.pending = Some((k.clone(), id));
+                self.dirty(&SKind::Modal);
+                return true;
+            }
+        }
+        self.st.keys.pending = None;
         self.keys_capture(None);
         if let Some(key) = key {
             self.assign(&id, key);
@@ -861,7 +936,7 @@ mod tests {
         assert!(!super::key_ok("Mod+T { spawn \"sh\"; }\nMod+Y") && !super::key_ok("") && !super::key_ok("Mod+"));
         let mut s = crate::config::Settings::default();
         s.binds.insert(super::BINDS[0].id.into(), "Mod+X { spawn \"evil\"; }".into());
-        s.custom_binds.push(super::Custom { key: "Mod+Q\"".into(), cmd: "evil".into() });
+        s.custom_binds.push(super::Custom { key: "Mod+Q\"".into(), cmd: "evil".into(), ..Default::default() });
         let k = super::kdl(&s);
         assert!(!k.contains("evil"));
     }
@@ -878,6 +953,45 @@ mod search_tests {
         assert!(key_matches(b, "Mod+Escape", "escape"), "the key itself");
         assert!(key_matches(b, "Mod+Escape", "LOCK screen"), "several words, any case");
         assert!(!key_matches(b, "Mod+Escape", "volume"));
+    }
+}
+
+#[cfg(test)]
+mod app_bind_tests {
+    use super::*;
+
+    #[test]
+    fn an_application_shortcut_launches_the_entry_by_its_id_and_never_shows_a_command() {
+        let mut s = crate::config::Settings::default();
+        s.custom_binds = vec![
+            Custom { key: "Ctrl+Alt+Shift+F".into(), cmd: "Firefox".into(), app: "org.mozilla.firefox.desktop".into(), action: String::new() },
+            Custom { key: "Ctrl+Alt+Shift+G".into(), cmd: "Firefox".into(), app: "org.mozilla.firefox.desktop".into(), action: "new-private-window".into() },
+            Custom { key: "Mod+Alt+B".into(), cmd: "kitty -e btop".into(), ..Default::default() },
+        ];
+        let k = kdl(&s);
+        assert!(k.contains(r#"Ctrl+Alt+Shift+F hotkey-overlay-title="Launch Firefox" { spawn "neri-shell" "msg" "launch" "org.mozilla.firefox.desktop"; }"#) || k.contains(r#"hotkey-overlay-title="Запустить Firefox""#), "{k}");
+        assert!(k.contains(r#""launch" "org.mozilla.firefox.desktop" "new-private-window";"#), "the desktop action is passed by name: {k}");
+        assert!(k.contains(r#"spawn-sh "kitty -e btop""#), "a custom command keeps its own form");
+        assert!(!k.contains("firefox;") && !k.contains("/usr/bin"), "no command line of the application is written: {k}");
+        // an application shortcut with no key is not written at all
+        s.custom_binds = vec![Custom { key: String::new(), cmd: "Firefox".into(), app: "x.desktop".into(), action: String::new() }];
+        assert!(!kdl(&s).contains("x.desktop"), "an unbound entry writes nothing");
+    }
+
+    #[test]
+    fn the_launch_command_takes_a_desktop_id_and_an_action_and_nothing_else() {
+        for ok in ["launch org.mozilla.firefox.desktop", "launch firefox.desktop new-window", "launch a_b-c.d"] {
+            assert!(crate::cmd::msg_ok(ok), "{ok}");
+        }
+        for bad in ["launch", "launch a b c", "launch a;rm", "launch $(x)", "launch a/b", "launch \"x\""] {
+            assert!(!crate::cmd::msg_ok(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn old_settings_without_the_new_fields_still_load() {
+        let c: Custom = serde_json::from_str(r#"{"key":"Mod+B","cmd":"firefox"}"#).unwrap();
+        assert!(c.app.is_empty() && c.action.is_empty());
     }
 }
 

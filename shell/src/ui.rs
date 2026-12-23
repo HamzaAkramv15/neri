@@ -274,6 +274,8 @@ pub enum Act {
     KeyReset(String),
     KeyDel(usize),
     KeyAdd,
+    /// the keys page: open the launcher to pick an application for a new shortcut
+    KeyAddApp,
     KeyScroll,
 }
 

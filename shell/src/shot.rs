@@ -1101,7 +1101,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     st.keys.cat = "layout";
                 } else {
                     st.keys.cat = "custom";
-                    st.set.custom_binds = vec![crate::keys::Custom { key: "Mod+Shift+B".into(), cmd: "kitty -e btop".into() }];
+                    st.set.custom_binds = vec![crate::keys::Custom { key: "Mod+Shift+B".into(), cmd: "kitty -e btop".into(), ..Default::default() }];
                     st.keys.new_key = "Mod+Alt+M".into();
                 }
             }

@@ -701,8 +701,48 @@ impl App {
         self.dirty(&SKind::Modal);
     }
 
+    /// `msg launch ID [ACTION]` (what an application shortcut runs): the same launch as a click in the launcher, found by desktop id; the action is
+    /// the name of one of the entry's own desktop actions. An entry that is gone says so in a card instead of failing silently
+    pub fn launch_by_id(&mut self, id: &str, action: Option<&str>) {
+        let Some(ai) = self.st.apps.iter().position(|a| a.id == id || a.id.trim_end_matches(".desktop") == id.trim_end_matches(".desktop")) else {
+            self.toast_alert(&crate::tf!("программа не найдена", "application not found", "aplicativo não encontrado"), &crate::tf!("сочетание ведёт на {}, а её больше нет: удали сочетание или поставь программу", "the shortcut points to {}, which is gone: remove the shortcut or install the app", "o atalho aponta para {}, que não existe mais: remova o atalho ou instale o aplicativo", id));
+            return;
+        };
+        let j = match action {
+            Some(name) => match self.st.apps[ai].actions.iter().position(|(n, _)| n == name) {
+                Some(j) => Some(j),
+                None => {
+                    self.toast_alert(&crate::tf!("действие не найдено", "action not found", "ação não encontrada"), name);
+                    return;
+                }
+            },
+            None => None,
+        };
+        let app = self.st.apps[ai].clone();
+        *self.st.launcher.counts.entry(app.id.clone()).or_insert(0) += 1;
+        self.st.launcher.last.insert(app.id.clone(), now_secs());
+        let exec = match j {
+            Some(j) => app.actions[j].1.clone(),
+            None => app.exec.clone(),
+        };
+        let mut argv = exec_argv(&exec);
+        if app.terminal {
+            argv = in_term(argv);
+        }
+        App::spawn(&argv);
+    }
+
     pub fn launcher_run(&mut self, i: usize) {
         let Some(it) = self.st.launcher.items.get(i).cloned() else { return };
+        // "Add application" in the shortcuts page: the chosen entry becomes a shortcut named "Launch NAME" and the recorder opens on it
+        if self.st.keys.pick_app {
+            if let Kind::App(ai) = it.kind {
+                if let Some(a) = self.st.apps.get(ai).cloned() {
+                    self.keys_app_picked(&a.id, &a.name);
+                    return;
+                }
+            }
+        }
         // выбор строки (не программы) запоминается тем же счётчиком, что и запуски программ (WH7)
         if let Some(key) = pick_key(&it.kind, &self.st.launcher.acts) {
             let l = &mut self.st.launcher;

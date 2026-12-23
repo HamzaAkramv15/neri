@@ -552,6 +552,16 @@ pub(crate) fn tab_power(ui: &mut Ui, st: &State, b: R) {
                 opt_btn(ui, R::new(rx, y, half, 26), "стиль света", style, Act::SCycle("kbd_adapt_profile"));
             }
             y += 34;
+            // what the mode means, in everyday words (the names alone say little: "window" and "screen" read the same to most people)
+            let what = if s.kbd_adapt_mode == "program" || !crate::kbdcolor::screen_ok() {
+                "один цвет на вид программы: терминал, браузер, игра"
+            } else if s.kbd_adapt_mode == "window" {
+                "цвет окна, в котором ты сейчас; остальные окна не считаются"
+            } else {
+                "цвета всех открытых окон сразу, каждого по его площади: два окна — оба в цвете клавиатуры"
+            };
+            ui.text_in(PX, R::new(lx, y, b.w, 20), what, ui.t.text_faint);
+            y += 26;
             // how much it costs: how often the screen is looked at, and what to do on battery (screen modes only)
             if s.kbd_adapt_mode != "program" {
                 let rate = match s.kbd_adapt_rate.as_str() {
