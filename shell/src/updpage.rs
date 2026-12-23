@@ -5,7 +5,7 @@
 
 use crate::app::{App, Msg, SKind, State};
 use crate::font::{self, PX};
-use crate::gfx::R;
+use crate::gfx::{BoxStyle, R};
 use crate::ui::{Act, Cur, Tone, Ui};
 use neri_updates::model::{Group, Kind, UpdState};
 use calloop::channel::Sender;
@@ -198,24 +198,6 @@ mod tests {
     }
 }
 
-/// медуза (знак Neri, своя, из пикселей): купол и щупальца, 12×12 клеток; «#» — акцент, «+» — свечение, «.» — темнее
-const JELLY: [&str; 12] = ["   ######   ", "  #++++++#  ", " #++++++++# ", " #+.++++.+# ", " ########## ", "  # #  # #  ", "  # #  # #  ", "  #  # #  # ", "   # #  #   ", "   #  # #   ", "  #   #  #  ", "      #     "];
-
-fn jelly(ui: &mut Ui, x: i32, y: i32, k: i32) {
-    let t = ui.t;
-    for (j, row) in JELLY.iter().enumerate() {
-        for (i, ch) in row.chars().enumerate() {
-            let c = match ch {
-                '#' => t.red,
-                '+' => t.ember,
-                '.' => t.bg,
-                _ => continue,
-            };
-            ui.cv.fill(R::new(x + i as i32 * k, y + j as i32 * k, k, k), c);
-        }
-    }
-}
-
 const GROUPS: [(Group, &str, &str, &str); 4] = [(Group::Desktop, "Neri", "grid", "ups_open_desktop"), (Group::Apps, "программы", "tile", "ups_open_apps"), (Group::System, "система", "gear", "ups_open_system"), (Group::Firmware, "прошивки", "cpu", "ups_open_firmware")];
 
 /// сколько в группе и коротко кто: «Firefox, Discord +3»; Neri — из своего обновителя (подписанные выпуски)
@@ -290,7 +272,6 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     let desk = group_line(st, Group::Desktop).0;
     let total = waiting(st);
     // ── вверху: медуза, одна фраза и что за ней стоит ─────────────────────
-    jelly(ui, b.x, b.y + 2, 4);
     let tx0 = b.x + 64;
     let err = u.err.clone().or_else(|| u.state.as_ref().and_then(|s| s.error.clone()));
     let (checked_at, now_s) = (u.state.as_ref().map_or(0, |s| s.checked), neri_px::time::unix_now());
@@ -304,6 +285,16 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         Head::Stale(_) => (crate::i18n::tr("давно не проверялось").to_string(), t.warn),
         Head::UpToDate => (crate::i18n::tr("всё обновлено").to_string(), t.text_hi),
     };
+    // the state as an icon in a box (the jellyfish is retired): a check, an arrow down, a clock, a warning
+    let (icon, tint) = match &h {
+        Head::UpToDate => ("check", t.ok),
+        Head::Ready(_) => ("down", t.red),
+        Head::Checking | Head::NeverChecked => ("clock", t.text_dim),
+        Head::Failed(_) | Head::Stale(_) => ("close", t.warn),
+    };
+    let badge = R::new(b.x, b.y + 2, 48, 48);
+    ui.cv.pxbox(badge, &BoxStyle::new(t.surface, t.border));
+    ui.cv.icon_in(icon, badge, 4, tint);
     ui.cv.text_in(ui.f, font::px(24), R::new(tx0, b.y, b.w - 64, 30), &head, head_col);
     let mut parts: Vec<String> = vec![];
     if let Some(s) = &u.state {
