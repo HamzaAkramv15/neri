@@ -359,8 +359,13 @@ pub struct KeysUi {
 
 /// строка подходит под запрос: каждое слово есть в названии (на языке интерфейса и по-английски), в сочетании или в номере
 pub fn key_matches(b: &Bind, key: &str, q: &str) -> bool {
-    let hay = crate::searchfold::fold(&format!("{} {} {} {}", crate::i18n::tr(b.ru), b.en, key, b.id));
+    let hay = crate::searchfold::fold(&format!("{} {} {} {} {}", crate::i18n::tr(b.ru), b.en, key, show(key), b.id));
     q.split_whitespace().all(|w| hay.contains(&crate::searchfold::fold(w)))
+}
+
+/// a key combination as people read it: niri's `Mod` token is the Super key (the config keeps `Mod`)
+pub fn show(key: &str) -> String {
+    key.split('+').map(|p| if p.eq_ignore_ascii_case("mod") { "Super" } else { p }).collect::<Vec<_>>().join("+")
 }
 
 pub fn title_of(b: &Bind) -> &'static str {
@@ -771,7 +776,7 @@ fn key_chip(ui: &mut Ui, st: &State, r: R, key: &str, id: &str, label: &str) {
     } else if key.is_empty() {
         crate::i18n::tr("нет").to_string()
     } else {
-        key.to_string()
+        show(key)
     };
     // сочетание — не перевод: рисуем как есть
     let s = ui.f.elide(PX, &s, r.w - 8);
@@ -1060,7 +1065,7 @@ impl App {
         if let Some(k) = key.as_ref().filter(|k| !k.is_empty() && id != "new") {
             let owners = self.key_owners(k, &id);
             if !owners.is_empty() && self.st.keys.pending.as_ref() != Some(&(k.clone(), id.clone())) {
-                self.st.keys.note = crate::tf!("{} уже занято: {}. Нажми то же сочетание ещё раз, чтобы заменить, или Esc", "{} is already used by: {}. Press the same keys again to replace it, or Esc", "{} já é usado por: {}. Pressione as mesmas teclas de novo para substituir, ou Esc", k, owners.join(", "));
+                self.st.keys.note = crate::tf!("{} уже занято: {}. Нажми то же сочетание ещё раз, чтобы заменить, или Esc", "{} is already used by: {}. Press the same keys again to replace it, or Esc", "{} já é usado por: {}. Pressione as mesmas teclas de novo para substituir, ou Esc", show(&k), owners.join(", "));
                 self.st.keys.pending = Some((k.clone(), id));
                 self.dirty(&SKind::Modal);
                 return true;
@@ -1100,7 +1105,7 @@ impl App {
                 if !key.is_empty() && !c.app.is_empty() {
                     let what = if c.action.is_empty() { c.cmd.clone() } else { format!("{} — {}", c.cmd, c.action) };
                     let taken = std::mem::take(&mut self.st.keys.note);
-                    let line = crate::tf!("{} теперь запускает: {}", "{} now opens: {}", "{} agora abre: {}", key, what);
+                    let line = crate::tf!("{} теперь запускает: {}", "{} now opens: {}", "{} agora abre: {}", show(&key), what);
                     self.st.keys.note = if taken.is_empty() { line } else { format!("{line} · {taken}") };
                 }
             }
@@ -1134,7 +1139,7 @@ impl App {
                 freed.push(custom_label(c));
             }
         }
-        self.st.keys.note = if freed.is_empty() { String::new() } else { crate::tf!("{key} снято с: {}", "{key} taken from: {}", "{key} removido de: {}", freed.join(", ")) };
+        self.st.keys.note = if freed.is_empty() { String::new() } else { { let key = show(&key); crate::tf!("{key} снято с: {}", "{key} taken from: {}", "{key} removido de: {}", freed.join(", ")) } };
     }
 
     /// settings_changed перепишет binds.kdl
@@ -1146,6 +1151,13 @@ impl App {
 #[cfg(test)]
 mod tests {
     /// раскладки системы: оба формата, с вариантами; мусор отбрасывается
+    #[test]
+    fn the_modifier_reads_as_super() {
+        assert_eq!(show("Mod+T"), "Super+T");
+        assert_eq!(show("mod+shift+h"), "Super+shift+h");
+        assert_eq!(show("Alt+F4"), "Alt+F4");
+    }
+
     #[test]
     fn the_system_keyboard_is_read() {
         let vconsole = "KEYMAP=ara\nFONT=eurlatgr\nXKBLAYOUT=us,ara\nXKBVARIANT=,\n";

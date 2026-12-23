@@ -1,6 +1,6 @@
 // Шпаргалка по клавишам: окно со всеми биндами (свои и встроенные, с текущими сочетаниями из настроек),
-// строка поиска вверху — печатай «обои», «mod+t», «скриншот», остаётся подходящее. Открывается
-// командой `neri msg cheat` (и клавишей Mod+F1 по умолчанию), закрывается Esc. Вкладка «клавиши» в
+// строка поиска вверху — печатай «обои», «super+t», «скриншот», остаётся подходящее. Открывается
+// командой `neri msg cheat` (и клавишей Super+F1 по умолчанию), закрывается Esc. Вкладка «клавиши» в
 // настройках остаётся для переназначения; здесь — только посмотреть быстро.
 
 use crate::app::{App, SKind, State};
@@ -35,7 +35,7 @@ pub fn rows(st: &State, query: &str) -> Vec<Row> {
         let mut items: Vec<Row> = vec![];
         if *id == "custom" {
             for c in &st.set.custom_binds {
-                if !c.key.is_empty() && hit(&format!("{} {} {cat_name}", c.cmd, c.key)) {
+                if !c.key.is_empty() && hit(&format!("{} {} {} {cat_name}", c.cmd, c.key, keys::show(&c.key))) {
                     items.push(Row::Bind { title: c.cmd.clone(), key: c.key.clone() });
                 }
             }
@@ -43,7 +43,7 @@ pub fn rows(st: &State, query: &str) -> Vec<Row> {
             for b in BINDS.iter().filter(|b| b.cat == *id) {
                 let key = keys::key_of(&st.set, b);
                 let title = keys::title_of(b).to_string();
-                if !key.is_empty() && hit(&format!("{title} {} {} {key} {cat_name}", b.ru, b.en)) {
+                if !key.is_empty() && hit(&format!("{title} {} {} {key} {} {cat_name}", b.ru, b.en, keys::show(&key))) {
                     items.push(Row::Bind { title, key });
                 }
             }
@@ -62,7 +62,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     ui.frame(fr, false);
     ui.header(R::new(1, 1, fr.w - 2, 30), "keys", "шпаргалка", "");
     ui.ghost(R::new(fr.right() - 28, 5, 24, 22), "close", Act::CloseModal);
-    ui.field(R::new(14, 40, fr.w - 28, 28), &st.cheat.field, "поиск: обои, mod+t, скриншот", true, false, Act::Block);
+    ui.field(R::new(14, 40, fr.w - 28, 28), &st.cheat.field, "поиск: обои, super+t, скриншот", true, false, Act::Block);
     let list = R::new(14, 78, fr.w - 28, fr.h - 78 - 38);
     let all = rows(st, &st.cheat.field.text);
     if all.is_empty() {
@@ -87,6 +87,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
                 ui.text_in(PX, R::new(x + 10, y, colw - 10, ROW - 2), name, t.text_faint);
             }
             Row::Bind { title, key } => {
+                let key = &keys::show(key);
                 let kw = (ui.w(PX, key) + 16).min(colw / 2);
                 ui.text_in(PX, R::new(x + 6, y, colw - kw - 18, ROW - 2), title, t.text);
                 let chip = R::new(x + colw - kw, y + 2, kw, ROW - 6);

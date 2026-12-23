@@ -248,11 +248,11 @@ pub fn binds(args: &[String]) -> i32 {
     match args.first().map(|x| x.as_str()) {
         Some("list") => {
             for b in crate::keys::BINDS {
-                let k = crate::keys::key_of(&s, b);
+                let k = crate::keys::show(&crate::keys::key_of(&s, b));
                 println!("{:<16} {:<28} {}", b.id, if k.is_empty() { "-" } else { &k }, crate::keys::title_of(b));
             }
             for c in &s.custom_binds {
-                println!("{:<16} {:<28} {}", "custom", c.key, c.cmd);
+                println!("{:<16} {:<28} {}", "custom", crate::keys::show(&c.key), c.cmd);
             }
         }
         Some("print") => print!("{}", crate::keys::kdl(&s)),

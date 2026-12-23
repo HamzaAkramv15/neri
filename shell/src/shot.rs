@@ -1202,7 +1202,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     if k == "app" {
                         st.keys.capture = Some("custom:1".into());
                     } else {
-                        st.keys.note = crate::tf!("{} теперь запускает: {}", "{} now opens: {}", "{} agora abre: {}", "Mod+E", "Dolphin");
+                        st.keys.note = crate::tf!("{} теперь запускает: {}", "{} now opens: {}", "{} agora abre: {}", "Super+E", "Dolphin");
                     }
                 } else if k == "rec" {
                     st.keys.capture = Some("launcher".into());
