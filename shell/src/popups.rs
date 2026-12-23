@@ -357,18 +357,18 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
 }
 
 /// выбор устройства (выход или микрофон), когда их больше одного
-fn devices(ui: &mut Ui, st: &State, b: R, y: i32, title: &str, (list, cur): (&[crate::audio::Dev], &str), act: fn(String) -> Act) -> i32 {
+pub(crate) fn devices(ui: &mut Ui, st: &State, b: R, y: i32, title: &str, (list, cur): (&[crate::audio::Dev], &str), act: fn(String) -> Act) -> i32 {
     let rows: Vec<(&str, String)> = list.iter().map(|d| (d.name.as_str(), crate::audio::label(&st.set, d))).collect();
     pick(ui, b, y, title, &rows, cur, act)
 }
 
 /// выход по умолчанию, когда у него есть из чего выбрать разъём
-fn sink_ports(st: &State) -> Option<&crate::audio::Dev> {
+pub(crate) fn sink_ports(st: &State) -> Option<&crate::audio::Dev> {
     st.audio.sinks.iter().find(|s| s.name == st.audio.sink).filter(|s| s.ports.len() > 1)
 }
 
 /// список «одно из» (имя, подпись), когда строк больше одной: не больше пяти
-fn pick(ui: &mut Ui, b: R, mut y: i32, title: &str, rows: &[(&str, String)], cur: &str, act: impl Fn(String) -> Act) -> i32 {
+pub(crate) fn pick(ui: &mut Ui, b: R, mut y: i32, title: &str, rows: &[(&str, String)], cur: &str, act: impl Fn(String) -> Act) -> i32 {
     if rows.len() < 2 {
         return y;
     }

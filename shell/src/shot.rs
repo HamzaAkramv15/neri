@@ -112,6 +112,7 @@ const TARGETS: &[&str] = &[
     "settings:system",
     "settings:bt",
     "settings:network",
+    "settings:sound",
     "settings:bar-designs",
     "settings:mouse",
     "settings:phone",
@@ -839,6 +840,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 mock_bt(st);
                 st.bt.discovering = true;
             }
+            if arg == "sound" && matches!(kind, "settings") {
+                mock_audio(st);
+            }
             if arg == "network" {
                 // a sample, not this machine's networks: the connected one, a saved one, a new one that needs a password, an open one
                 let net = |ssid: &str, signal: u8, secure: bool, active: bool, known: bool| crate::net::WifiNet { ssid: ssid.into(), signal, secure, active, known, ..Default::default() };
@@ -1239,22 +1243,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 }
             }
             if arg == "sound" {
-                // два выхода и два микрофона: видны оба списка выбора (#10); у выхода два разъёма
-                use crate::audio::{AudioState, Dev, Port, Stream};
-                let dev = |n: &str, d: &str| Dev { name: n.into(), desc: d.into(), vol: 0.6, ..Default::default() };
-                let port = |n: &str, d: &str| Port { name: n.into(), desc: d.into() };
-                let card = Dev { ports: vec![port("analog-output-lineout", "Line Out"), port("analog-output-headphones", "Headphones")], port: "analog-output-lineout".into(), ..dev("speakers", "Built-in Audio Analog Stereo") };
-                st.audio = AudioState {
-                    ready: true,
-                    volume: 0.62,
-                    sink: "speakers".into(),
-                    sinks: vec![card, dev("hdmi", "HDMI / DisplayPort")],
-                    source: "usb-mic".into(),
-                    sources: vec![dev("built-in", "Built-in Audio Analog Stereo"), dev("usb-mic", "USB Microphone")],
-                    mic: 0.8,
-                    streams: vec![Stream { idx: 1, app: "mpv".into(), title: "Pixel Rain".into(), icon: "mpv".into(), vol: 1.0, muted: false }],
-                    ..Default::default()
-                };
+                mock_audio(st);
             }
             if arg.starts_with("media") || arg == "sound" || arg == "control-media" {
                 // играет: эквалайзер виден; за миг снимка позиция не сдвинется (во всплывашке звука
@@ -1831,6 +1820,26 @@ fn mock_tray(st: &mut State) {
         let pixmap = Some(crate::gfx::Img { w: 16, h: 16, px });
         crate::dbus::apply(&mut st.tray, crate::dbus::TrayEv::Upsert(Box::new(crate::dbus::TrayNew { service: format!(":1.{i}"), bus: format!(":1.{i}"), path: "/StatusNotifierItem".into(), id: name.to_lowercase(), title: name.into(), status: status.into(), icon: String::new(), file: None, pixmap, menu: String::new(), is_menu: false })));
     }
+}
+
+/// a sample audio state (two outputs, two microphones, one program): the sound popup and the Settings sound page pictures share it
+fn mock_audio(st: &mut State) {
+        // два выхода и два микрофона: видны оба списка выбора (#10); у выхода два разъёма
+        use crate::audio::{AudioState, Dev, Port, Stream};
+        let dev = |n: &str, d: &str| Dev { name: n.into(), desc: d.into(), vol: 0.6, ..Default::default() };
+        let port = |n: &str, d: &str| Port { name: n.into(), desc: d.into() };
+        let card = Dev { ports: vec![port("analog-output-lineout", "Line Out"), port("analog-output-headphones", "Headphones")], port: "analog-output-lineout".into(), ..dev("speakers", "Built-in Audio Analog Stereo") };
+        st.audio = AudioState {
+            ready: true,
+            volume: 0.62,
+            sink: "speakers".into(),
+            sinks: vec![card, dev("hdmi", "HDMI / DisplayPort")],
+            source: "usb-mic".into(),
+            sources: vec![dev("built-in", "Built-in Audio Analog Stereo"), dev("usb-mic", "USB Microphone")],
+            mic: 0.8,
+            streams: vec![Stream { idx: 1, app: "mpv".into(), title: "Pixel Rain".into(), icon: "mpv".into(), vol: 1.0, muted: false }],
+            ..Default::default()
+        };
 }
 
 fn mock_bt(st: &mut State) {

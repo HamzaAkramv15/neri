@@ -1579,6 +1579,8 @@ const PT_BR: &[(&str, &str)] = &[
     ("network: Wi-Fi, networks nearby, password, connections", "rede: Wi-Fi, redes por perto, senha, conexões"),
     ("scan for networks", "procurar redes"),
     ("reading networks…", "lendo as redes…"),
+    ("sound: volume, output and microphone, the volume of each program", "som: volume, saída e microfone, o volume de cada programa"),
+    ("the sound server does not answer: pipewire or pulseaudio runs the sound (systemctl --user enable --now pipewire pipewire-pulse)", "o servidor de som não responde: o pipewire ou o pulseaudio cuida do som (systemctl --user enable --now pipewire pipewire-pulse)"),
     ("no Wi-Fi adapter is visible: the machine has none, or NetworkManager is not running (systemctl enable --now NetworkManager)", "nenhum adaptador Wi-Fi visível: a máquina não tem um ou o NetworkManager não está em execução (systemctl enable --now NetworkManager)"),
     ("working…", "trabalhando…"),
     ("no networks in sight: press “scan for networks”", "nenhuma rede à vista: pressione “procurar redes”"),

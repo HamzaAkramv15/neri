@@ -1466,6 +1466,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("сеть: wi-fi, сети рядом, пароль, подключения", "network: Wi-Fi, networks nearby, password, connections"),
     ("искать сети", "scan for networks"),
     ("читаю сети…", "reading networks…"),
+    ("звук: громкость, выход и микрофон, громкость каждой программы", "sound: volume, output and microphone, the volume of each program"),
+    ("звуковой сервер не отвечает: звук ведёт pipewire или pulseaudio (systemctl --user enable --now pipewire pipewire-pulse)", "the sound server does not answer: pipewire or pulseaudio runs the sound (systemctl --user enable --now pipewire pipewire-pulse)"),
     ("адаптера wi-fi не видно: в машине его нет или NetworkManager не запущен (systemctl enable --now NetworkManager)", "no Wi-Fi adapter is visible: the machine has none, or NetworkManager is not running (systemctl enable --now NetworkManager)"),
     ("работаю…", "working…"),
     ("сетей не видно: нажми «искать сети»", "no networks in sight: press “scan for networks”"),
