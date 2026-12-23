@@ -283,6 +283,7 @@ impl App {
             }
             Msg::WallsListed(gen, dir, files, more, skipped) => self.walls_listed(gen, dir, files, more, skipped),
             Msg::WallThumb(gen, i, img) => self.walls_thumb(gen, i, img),
+            Msg::WallsColours(gen, b) => self.walls_colours(gen, b),
             Msg::WallsAsked(folder, got, back) => self.walls_asked(folder, got, back),
             Msg::WallDir(got) => self.wall_dir_picked(got),
             Msg::SkwdLayers(drawn) => self.skwd_layers(drawn),

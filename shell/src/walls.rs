@@ -18,10 +18,16 @@ use std::sync::{Arc, Condvar, Mutex};
 
 /// размер для `shot walls` (на деле колода — во весь экран)
 pub const SIZE: (i32, i32) = (1280, 720);
-/// карт по бокам от передней; рука — 2·HAND+1
-const HAND: usize = 4;
+/// карт по бокам от передней; рука — 2·hand()+1
+static HAND_N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(4);
+/// cards each side of the front one (the setting `wallHand`, read when the deck opens)
+fn hand() -> usize {
+    HAND_N.load(std::sync::atomic::Ordering::Relaxed)
+}
 /// PgUp/PgDn листают на целую руку
-const PAGE: usize = 2 * HAND + 1;
+fn page() -> usize {
+    2 * hand() + 1
+}
 /// карта 16:9
 const TW: i32 = 540;
 const TH: i32 = 310;
@@ -93,12 +99,24 @@ pub struct Walls {
     pub set_at: Option<std::time::Instant>,
     /// рука скользит: на сколько карт сдвинулась передняя и когда (рисование доводит до места за SLIDE)
     pub slide: Option<(f32, std::time::Instant)>,
+    /// the drawn cards (bitmap per card, with the signature of what it shows); redrawn only when that changes
+    pub cards: std::cell::RefCell<HashMap<usize, (u64, Rc<Bmp>)>>,
     /// когда колода открылась (рука поднимается снизу за RISE)
     pub opened: Option<std::time::Instant>,
     /// когда начали закрывать: рука уходит вниз, верх — вверх, свои обои возвращаются (LEAVE), потом окно закрывается
     pub leaving: Option<std::time::Instant>,
     /// клетка под клавиатурой
     pub cur: usize,
+    /// the accent every card would lead the desktop with, read ahead on a quiet thread (None inside: grey); feeds the ribbon
+    pub accents: HashMap<usize, Option<u32>>,
+    /// search by name (typed after `/`), whether the keys are going into it, and the favourites-only view
+    pub query: String,
+    pub typing: bool,
+    pub favs_only: bool,
+    /// the folder has been listed at least once in this opening (a new listing then does not raise the hand again)
+    pub listed: bool,
+    /// how long the hand takes to slide to the next card (the setting `wallSlide`, ms; copied when the deck opens)
+    pub slide_ms: u64,
     /// первая видимая строка
     pub top: usize,
     /// открыт из настроек: туда и вернуться
@@ -139,7 +157,7 @@ fn file_name(p: &Path) -> String {
 
 /// картинки папки, которые шелл декодирует сам (без скрытых), по имени «естественно»; сколько
 /// отброшено сверх MAX и сколько файлов в форматах, которые шелл не читает (K-11, W-3: раньше они молча не показывались)
-fn list(dir: &Path, sort: &str) -> (Vec<PathBuf>, usize, usize) {
+fn list(dir: &Path, sort: &str, f: &Filter) -> (Vec<PathBuf>, usize, usize) {
     let skipped = std::fs::read_dir(dir)
         .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| !file_name(p).starts_with('.') && p.is_file() && p.extension().is_some_and(|e| crate::wall::OTHER_IMAGES.contains(&e.to_string_lossy().to_ascii_lowercase().as_str()))).count())
         .unwrap_or(0);
@@ -147,6 +165,16 @@ fn list(dir: &Path, sort: &str) -> (Vec<PathBuf>, usize, usize) {
         .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| !file_name(p).starts_with('.') && crate::wall::decodable(p) && p.is_file()).collect())
         .unwrap_or_default();
     v.sort_by(|a, b| neri_px::paths::natural(&file_name(a), &file_name(b)));
+    if f.favs_only {
+        v.retain(|p| f.favs.iter().any(|x| Path::new(x) == p.as_path()));
+    }
+    let q = neri_px::matchx::words(&f.query);
+    if !q.is_empty() {
+        v.retain(|p| neri_px::matchx::all_words_in(&file_name(p).to_lowercase(), &q));
+    }
+    if sort == "hue" {
+        crate::wallcolour::sort_by_hue(&mut v, &f.scheme);
+    }
     if sort == "new" {
         // новые первыми: время изменения файла
         let t = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
@@ -155,6 +183,15 @@ fn list(dir: &Path, sort: &str) -> (Vec<PathBuf>, usize, usize) {
     let more = v.len().saturating_sub(MAX);
     v.truncate(MAX);
     (v, more, skipped)
+}
+
+/// what the deck shows of the folder: only the favourites, only names with the query, and the palette mode the colour sort reads
+#[derive(Clone, Default)]
+pub struct Filter {
+    pub favs: Vec<String>,
+    pub favs_only: bool,
+    pub query: String,
+    pub scheme: String,
 }
 
 /// клетки строк top.. (видимых) и по spare строк сверху и снизу
@@ -180,8 +217,8 @@ fn reach_lr(n: usize) -> (usize, usize) {
     if n == 0 {
         return (0, 0);
     }
-    let left = HAND.min((n - 1) / 2);
-    (left, HAND.min(n - 1 - left))
+    let left = hand().min((n - 1) / 2);
+    (left, hand().min(n - 1 - left))
 }
 
 /// миниатюра под клетку: обрезка по центру до 16:9 и уменьшение ровно до размера окна клетки
@@ -214,7 +251,7 @@ fn spawn(tiles: Arc<[PathBuf]>, q: Arc<(Mutex<Q>, Condvar)>, send: impl Fn(usize
                         return;
                     }
                     let (front, n) = (g.top, tiles.len());
-                    if let Some(i) = ring(front, n, HAND + SPARE).into_iter().find(|&i| !g.have[i]) {
+                    if let Some(i) = ring(front, n, hand() + SPARE).into_iter().find(|&i| !g.have[i]) {
                         g.have[i] = true;
                         break i;
                     }
@@ -253,43 +290,152 @@ fn card_theme(st: &State, acc: Option<crate::wallpal::Colours>) -> neri_px::them
     }
 }
 
-/// карта руки на смещении d от передней: прямоугольник карты (картинка — внутри с полями) и масштаб
-fn card_rect(d: i32, w: i32, h: i32) -> (R, f32) {
-    // рука по высоте экрана: на 1080 строк — как задумано, на 720 — меньше, на 4K — не больше 1.3
-    let g = (h as f32 / 1080.0).clamp(0.75, 1.3) * 0.72;
-    let s = (1.0 - 0.13 * d.unsigned_abs() as f32) * g;
-    // картинка масштабируется, место под текст — нет (буквы пиксельного шрифта одного размера)
-    let (cw, ch) = (((TW + 10) as f32 * s) as i32, ((TH - 6) as f32 * s) as i32 + 76);
-    // центр: шаг к краям короче (карты заходят одна на другую, как веер в руке)
-    let mut x = (w / 2) as f32;
-    for k in 1..=d.unsigned_abs() {
-        let sk = 1.0 - 0.13 * k as f32;
-        x += d.signum() as f32 * (TW + 10) as f32 * g * (0.5 + 0.5 * sk) * 0.62 * if k == 1 { 1.0 } else { 0.92 };
-    }
-    // дуга: середина выше, края ниже
-    let lift = if d == 0 { (28.0 * g) as i32 } else { 0 };
-    let drop = (d * d) as f32 * 6.0 * g;
-    let bottom = h - (34.0 * g) as i32 - lift + drop as i32;
-    (R::new(x as i32 - cw / 2, bottom - ch, cw, ch), s)
+/// card bitmap (drawn once upright, then turned and scaled onto the arc): size at the front card's scale
+const CARD_W: i32 = 236;
+const CARD_PAD: i32 = 8;
+const PIC_H: i32 = 124;
+const ROW_H: i32 = 22;
+const CARD_H: i32 = CARD_PAD + PIC_H + 8 + 5 * ROW_H + 6 + 20 + 18 + CARD_PAD;
+
+/// a drawn card: premultiplied ARGB, CARD_W x CARD_H
+pub struct Bmp {
+    pub w: i32,
+    pub h: i32,
+    pub px: Vec<u32>,
 }
 
-/// карта на дробном смещении (во время скольжения руки): между двумя соседними местами по той же дуге
-fn card_at(df: f32, w: i32, h: i32) -> (R, f32) {
-    let a = df.floor();
-    let t = df - a;
-    let (ra, sa) = card_rect(a as i32, w, h);
-    if t < 0.001 {
-        return (ra, sa);
+/// where one card of the hand stands: centre, turn (radians, clockwise), scale of the bitmap, and how far in front it is (0..1)
+struct Fan {
+    cx: i32,
+    cy: i32,
+    angle: f32,
+    scale: f32,
+}
+
+/// the hand: cards sit on a circle whose centre is far below the screen and are turned to face along it; the front one is
+/// bigger and lifted. `df` is the card's place relative to the front (fractional while the hand slides)
+fn fan(df: f32, w: i32, h: i32, card: f32) -> Fan {
+    let u = (w as f32 / 1920.0).min(h as f32 / 1200.0).clamp(0.55, 1.3);
+    let pivot_y = h as f32 + 1650.0 * u;
+    let hand_r = 1846.0 * u;
+    let ad = df.abs();
+    let near = (1.0 - ad).max(0.0);
+    let theta = df.signum() * (ad.min(1.0) * 204.0 * u + (ad - 1.0).max(0.0) * 132.0 * u) / hand_r;
+    let r = hand_r + 66.0 * u * near;
+    Fan {
+        cx: (w as f32 / 2.0 + r * theta.sin()).round() as i32,
+        cy: (pivot_y - r * theta.cos()).round() as i32,
+        angle: theta,
+        scale: 0.9 * u * card / (CARD_W as f32 / 212.0) * (1.0 + 0.22 * near),
     }
-    let (rb, sb) = card_rect(a as i32 + 1, w, h);
-    let l = |x: i32, y: i32| x + ((y - x) as f32 * t).round() as i32;
-    (R::new(l(ra.x, rb.x), l(ra.y, rb.y), l(ra.w, rb.w), l(ra.h, rb.h)), sa + (sb - sa) * t)
+}
+
+/// one flat plate under a card's contents (the single place that decides how a card surface is drawn)
+fn plate(cv: &mut crate::gfx::Canvas, r: R, th: &neri_px::theme::Theme) {
+    cv.fill(r, crate::gfx::C(0xff00_0000 | th.surface.0 & 0xff_ffff));
+    cv.outline(r, th.border, 1);
+}
+
+/// the card's bitmap, from the cache while nothing it shows has changed
+#[allow(clippy::too_many_arguments)]
+fn card_bmp(wl: &Walls, i: usize, f: &mut crate::font::Fonts, tr: fn(&str) -> &str, th: &neri_px::theme::Theme, name: &str, thumb: Option<Option<&Img>>, on: bool, fav: bool) -> Rc<Bmp> {
+    use std::hash::{Hash, Hasher};
+    let mut hs = std::collections::hash_map::DefaultHasher::new();
+    (name, thumb.is_some(), thumb.flatten().is_some(), on, fav, tr("фон"), th.bg.0, th.surface.0, th.red.0, th.ember.0, th.text.0, th.border.0).hash(&mut hs);
+    let sig = hs.finish();
+    if let Some((s, b)) = wl.cards.borrow().get(&i) {
+        if *s == sig {
+            return b.clone();
+        }
+    }
+    let mut px = vec![0u32; (CARD_W * CARD_H) as usize];
+    {
+        let mut cv = crate::gfx::Canvas::new(&mut px, CARD_W, CARD_H);
+        let face = PX;
+        plate(&mut cv, R::new(0, 0, CARD_W, CARD_H), th);
+        let pic = R::new(CARD_PAD, CARD_PAD, CARD_W - 2 * CARD_PAD, PIC_H);
+        match thumb {
+            Some(Some(img)) => cv.image_scaled(img, pic, 1.0),
+            Some(None) => {
+                // the picture could not be read: said on the card, not left as a blank
+                cv.fill(pic, th.bg);
+                cv.icon_in("image", R::new(pic.x, pic.y, pic.w, pic.h - 20), 2, th.text_faint);
+                cv.text_in(f, face, R::new(pic.x + 4, pic.bottom() - 22, pic.w - 8, 20), tr("не читается"), th.warn);
+            }
+            None => cv.fill(pic, th.bg),
+        }
+        if on {
+            let label = tr("сейчас").to_string();
+            let lw = f.width(face, &label) + 14;
+            let br = R::new(pic.x + 6, pic.bottom() - 24, lw, 18);
+            cv.fill(br, th.red);
+            cv.text_in(f, face, R::new(br.x + 7, br.y, lw, 18), &label, th.on_accent);
+        }
+        if fav {
+            const H: [&str; 6] = [" ## ## ", "#######", "#######", " ##### ", "  ###  ", "   #   "];
+            for (j, row) in H.iter().enumerate() {
+                for (k, ch) in row.chars().enumerate() {
+                    if ch == '#' {
+                        cv.fill(R::new(pic.right() - 22 + k as i32 * 2, pic.y + 6 + j as i32 * 2, 2, 2), th.red);
+                    }
+                }
+            }
+        }
+        // the colours this wallpaper gives the desktop, named, with the code on each
+        let rows = [("фон", th.bg), ("панель", th.surface), ("акцент", th.red), ("второй", th.ember), ("буквы", th.text)];
+        let mut y = pic.bottom() + 8;
+        for (label, c) in rows {
+            let c = crate::gfx::C(0xff00_0000 | c.0 & 0xff_ffff);
+            let rr = R::new(pic.x, y, pic.w, ROW_H - 2);
+            cv.fill(rr, c);
+            let (r, g, b) = c.rgbf();
+            let ink = if 0.299 * r + 0.587 * g + 0.114 * b > 0.55 { th.bg.alpha(1.0) } else { th.text_hi };
+            let hex = format!("#{:06x}", c.0 & 0xff_ffff);
+            let hw = f.width(face, &hex);
+            cv.text_in(f, face, R::new(rr.x + 6, rr.y, rr.w - hw - 12, rr.h), tr(label), ink);
+            cv.text_in(f, face, R::new(rr.right() - hw - 6, rr.y, hw + 2, rr.h), &hex, ink);
+            y += ROW_H;
+        }
+        y += 6;
+        let el = f.elide(face, name, pic.w);
+        cv.text_in(f, face, R::new(pic.x, y, pic.w, 20), &el, th.text_hi);
+        let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_uppercase()).unwrap_or_default();
+        cv.text_in(f, face, R::new(pic.x, y + 20, pic.w, 18), &ext, th.text_dim);
+    }
+    let b = Rc::new(Bmp { w: CARD_W, h: CARD_H, px });
+    wl.cards.borrow_mut().insert(i, (sig, b.clone()));
+    b
+}
+
+fn slide_secs(wl: &Walls) -> f32 {
+    wl.slide_ms.clamp(60, 800) as f32 / 1000.0
+}
+
+/// the offset of the hand at this moment (for a slide that starts before the last one ended)
+fn hand_offset_now(wl: &Walls) -> f32 {
+    match wl.slide {
+        Some((k, at)) => k * (1.0 - ease(at.elapsed().as_secs_f32() / slide_secs(wl))),
+        None => 0.0,
+    }
+}
+
+/// how far the hand still is from resting on the front card, in cards (it slides over SLIDE); keeps the frame loop going
+fn hand_offset(wl: &Walls, live: bool, ui: &mut Ui) -> f32 {
+    match wl.slide {
+        Some((k, at)) if live => {
+            let e = ease(at.elapsed().as_secs_f32() / slide_secs(wl));
+            if e < 1.0 {
+                ui.anim = true;
+            }
+            k * (1.0 - e)
+        }
+        _ => 0.0,
+    }
 }
 
 /// скольжение руки к новой передней карте и подъём руки при открытии
 /// празднование поставленной карты
 pub const SET_FX: std::time::Duration = std::time::Duration::from_millis(700);
-pub const SLIDE: std::time::Duration = std::time::Duration::from_millis(180);
 pub const RISE: std::time::Duration = std::time::Duration::from_millis(240);
 /// уход колоды: рука опускается, шапка и примерка уезжают вверх
 pub const LEAVE: std::time::Duration = std::time::Duration::from_millis(300);
@@ -373,18 +519,6 @@ fn desk_preview(ui: &mut Ui, st: &State, th: &neri_px::theme::Theme, r: R, w: i3
     let _ = h;
 }
 
-/// маленькое пиксельное сердце (избранное): 7×6 клеток
-fn heart(ui: &mut Ui, x: i32, y: i32, k: i32, c: crate::gfx::C) {
-    const H: [&str; 6] = [" ## ## ", "#######", "#######", " ##### ", "  ###  ", "   #   "];
-    for (j, row) in H.iter().enumerate() {
-        for (i, ch) in row.chars().enumerate() {
-            if ch == '#' {
-                ui.cv.fill(R::new(x + i as i32 * k, y + j as i32 * k, k, k), c);
-            }
-        }
-    }
-}
-
 /// колода (DH1, по мотивам swatch deck из оболочки dhrruvsharma, нарисовано по-своему): во весь экран; сверху — шапка и лента
 /// цветов всей папки, внизу — рука карт веером; передняя карта — на самом столе (примерка), каждая карта — в цветах,
 /// которые её картинка дала бы рабочему столу
@@ -422,6 +556,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
             }
         }
     }
+    // the person's own darkening of the backdrop, so the cards and the header read on any picture
+    if leave.is_none() && st.set.wall_deck_dim > 0.0 {
+        ui.cv.fill(R::new(0, 0, w, h), t.bg.alpha(st.set.wall_deck_dim.clamp(0.0, 0.8)));
+    }
     // верх (шапка, лента, примерка) уезжает вверх, всё быстрее; всё рисуется со сдвигом холста
     ui.cv.oy = -(leave.map_or(0.0, |k| k * k * k * (h as f32 * 0.6)) as i32);
     // шапка читается на любых обоях: полупрозрачная полоса сверху
@@ -449,7 +587,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         ui.cv.text_in(ui.f, PX, R::new(64, 61, 660, 14), &line, t.warn);
     }
     // справа: кому, порядок, цвета, папка, файл, закрыть — одной плашкой
-    let sort = if st.set.wall_sort == "new" { "новые первыми" } else { "по имени" };
+    let sort = match st.set.wall_sort.as_str() {
+        "new" => "новые первыми",
+        "hue" => "по цвету",
+        _ => "по имени",
+    };
     let chips = [("стол", "target_desktop", Target::Desktop), ("логин", "target_login", Target::Login), ("оба", "target_both", Target::Both)];
     let cw: Vec<i32> = chips.iter().map(|c| ui.w(PX, c.0) + 24).collect();
     let (sw, aw) = (ui.w(PX, sort) + 44, ui.w(PX, "цвета по обоям") + 44);
@@ -482,8 +624,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         ui.cv.fill(rb, t.bg.alpha(0.7));
         for i in 0..n {
             let (x0, x1) = (rb.x + (rb.w as i64 * i as i64 / n as i64) as i32, rb.x + (rb.w as i64 * (i + 1) as i64 / n as i64) as i32);
-            let c = match chosen(wl, i) {
-                Some((a, _)) => crate::gfx::C(0xff00_0000 | a),
+            let c = match (chosen(wl, i), wl.accents.get(&i)) {
+                (Some((a, _)), _) | (None, Some(&Some(a))) => crate::gfx::C(0xff00_0000 | a),
                 _ => t.border,
             };
             ui.cv.fill(R::new(x0, rb.y, (x1 - x0).max(1), rb.h), c);
@@ -518,7 +660,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     if let Some(img) = front_img {
         let pw = (w as f32 * if live { 0.38 } else { 0.27 }) as i32;
         let ph = pw * h.max(1) / w.max(1);
-        let pr = R::new((w - pw) / 2, rb.bottom() + 22, pw, ph);
+        let pr = R::new((w - pw) / 2, rb.bottom() + 36, pw, ph);
         ui.cv.fill(R::new(pr.x - 4, pr.y - 4, pr.w + 8, pr.h + 8), t.bg.alpha(0.7));
         crate::wall::cover_in(ui, img, pr);
         if !live {
@@ -562,7 +704,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         }
     }
     ui.cv.oy = 0;
-    // ── рука: от краёв к середине, передняя — последней (сверху) ──
+    // ── рука: веер по дуге огромного круга, центр которого далеко под экраном; карта повёрнута по дуге, передняя крупнее и выше ──
     // под рукой — лёгкая тень, чтобы карты читались на любых обоях
     let vh = (300.0 * (h as f32 / 1080.0).clamp(0.55, 1.3)) as i32;
     for k in 0..6 {
@@ -570,16 +712,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
     // движение руки (не при «меньше движения»): скольжение к новой передней карте и подъём при открытии
     let live = st.set.anim();
-    let off = match wl.slide {
-        Some((k, at)) if live => {
-            let e = ease(at.elapsed().as_secs_f32() / SLIDE.as_secs_f32());
-            if e < 1.0 {
-                ui.anim = true;
-            }
-            k * (1.0 - e)
-        }
-        _ => 0.0,
-    };
+    let off = hand_offset(wl, live, ui);
     let rise = match wl.opened {
         Some(at) if live => {
             let e = ease(at.elapsed().as_secs_f32() / RISE.as_secs_f32());
@@ -592,93 +725,113 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     } + leave.map_or(0, |k| (k * k * (h as f32 * 0.45 + 160.0)) as i32);
     // по кругу: за последней картой — первая, без конца в обе стороны
     let (rl, rr) = reach_lr(n);
-    let mut order: Vec<i32> = (1..=HAND as i32 + 1).rev().flat_map(|d| [-d, d]).collect();
+    let mut order: Vec<i32> = (1..=hand() as i32 + 1).rev().flat_map(|d| [-d, d]).collect();
     order.push(0);
+    // a small folder has fewer cards than the hand has places: each card is drawn once
+    let mut seen: Vec<usize> = vec![];
     for d in order {
         if (d < 0 && d.unsigned_abs() as usize > rl + 1) || (d > 0 && d as usize > rr + 1) || n == 0 {
             continue;
         }
         let i = (wl.cur as i64 + d as i64).rem_euclid(n as i64) as usize;
-        let df = d as f32 + off;
-        if df.abs() > HAND as f32 + 0.5 {
+        if seen.contains(&i) {
             continue;
         }
-        let (mut r, s) = card_at(df, w, h);
-        r.y += rise;
+        seen.push(i);
+        let df = d as f32 + off;
+        if df.abs() > hand() as f32 + 0.5 {
+            continue;
+        }
+        let g = fan(df, w, h, st.set.wall_card.clamp(0.6, 1.4));
+        let (cx, mut cy) = (g.cx, g.cy + rise);
+        // the card under the pointer steps out of the hand a little (the front one already stands out)
+        let (zw0, zh0) = (((CARD_W as f32) * g.scale * 0.6) as i32, ((CARD_H as f32) * g.scale * 0.8) as i32);
+        if d != 0 && live && ui.hover(R::new(cx - zw0 / 2, cy - zh0 / 2, zw0, zh0)) {
+            cy -= (CARD_H as f32 * g.scale * 0.07) as i32;
+        }
         let acc = chosen(wl, i);
         let th = card_theme(st, acc);
-        let front = d == 0;
-        // тело карты — «поверхность» той темы; передняя — в рамке её акцента
-        ui.cv.fill(r, th.surface);
-        ui.cv.outline(r, if front { th.red } else { th.border }, if front { 2 } else { 1 });
-        let pad = (8.0 * s) as i32;
-        let pic = R::new(r.x + pad, r.y + pad, r.w - 2 * pad, ((TH - 6) as f32 * s) as i32);
-        match wl.thumbs.get(&i) {
-            Some(Some(img)) => ui.cv.image_scaled(img, pic, 1.0),
-            Some(None) => ui.cv.icon_in("image", pic, 2, th.text_faint),
-            None => ui.cv.fill(pic, th.bg),
-        }
+        let name = if i == 0 { crate::i18n::tr("пиксельные из палитры").to_string() } else { file_name(&wl.tiles[i]) };
+        let bmp = card_bmp(wl, i, ui.f, ui.tr, &th, &name, wl.thumbs.get(&i).map(|t| t.as_deref()), is_on(i), fav(i));
+        // дальние карты притемнены, как карты позади в руке
+        ui.cv.image_xform(&bmp.px, bmp.w, bmp.h, cx, cy, g.angle, g.scale, 1.0);
+        let (zw, zh) = ((bmp.w as f32 * g.scale * 0.6) as i32, (bmp.h as f32 * g.scale * 0.8) as i32);
+        let zr = R::new(cx - zw / 2, cy - zh / 2, zw, zh);
         // только что поставлена: кольца шагают от карты наружу и гаснут, по картинке проходит полоса света
-        if front && wl.set_now == Some(i) && st.set.anim() {
+        if d == 0 && wl.set_now == Some(i) && st.set.anim() {
             if let Some(at) = wl.set_at {
                 let e = at.elapsed().as_secs_f32() / SET_FX.as_secs_f32();
                 if e < 1.0 {
                     ui.anim = true;
+                    let (bw, bh) = ((bmp.w as f32 * g.scale) as i32, (bmp.h as f32 * g.scale) as i32);
+                    let r = R::new(cx - bw / 2, cy - bh / 2, bw, bh);
                     for ring in 0..3 {
                         let k = (e * 1.4 - ring as f32 * 0.18).clamp(0.0, 1.0);
                         if k <= 0.0 || k >= 1.0 {
                             continue;
                         }
                         // шаг в 4 точки — пиксельно, без плавного размытия
-                        let g = ((k * 28.0) as i32 / 4) * 4 + 4;
-                        ui.cv.outline(R::new(r.x - g, r.y - g, r.w + 2 * g, r.h + 2 * g), th.red.alpha(1.0 - k), 2);
+                        let gg = ((k * 28.0) as i32 / 4) * 4 + 4;
+                        ui.cv.outline(R::new(r.x - gg, r.y - gg, r.w + 2 * gg, r.h + 2 * gg), th.red.alpha(1.0 - k), 2);
                     }
+                    let pic = R::new(r.x + (CARD_PAD as f32 * g.scale) as i32, r.y + (CARD_PAD as f32 * g.scale) as i32, ((CARD_W - 2 * CARD_PAD) as f32 * g.scale) as i32, (PIC_H as f32 * g.scale) as i32);
                     let bx = pic.x + ((pic.w + 80) as f32 * ease(e)) as i32 - 60;
                     ui.cv.push_clip(pic);
-                    ui.cv.fill(R::new(bx, pic.y, 24, pic.h), crate::gfx::C(0xffff_ffff).alpha(0.22 * (1.0 - e)));
-                    ui.cv.fill(R::new(bx + 28, pic.y, 8, pic.h), crate::gfx::C(0xffff_ffff).alpha(0.14 * (1.0 - e)));
+                    ui.cv.fill(R::new(bx, pic.y, 24, pic.h), th.text_hi.alpha(0.22 * (1.0 - e)));
+                    ui.cv.fill(R::new(bx + 28, pic.y, 8, pic.h), th.text_hi.alpha(0.14 * (1.0 - e)));
                     ui.cv.pop_clip();
                 }
             }
         }
-        if is_on(i) {
-            ui.cv.fill(R::new(pic.right() - 18, pic.y + 2, 16, 16), th.red);
-            ui.cv.icon("check", pic.right() - 14, pic.y + 6, 1, th.on_accent);
-        }
-        if fav(i) {
-            heart(ui, pic.x + 6, pic.y + 6, 2, th.red);
-        }
-        // имя и полоса тонов; у передней — ещё и коды цветов
-        let ly = pic.bottom() + (6.0 * s) as i32;
-        let name = if i == 0 { crate::i18n::tr("пиксельные из палитры").to_string() } else { file_name(&wl.tiles[i]) };
-        // имя — только у передней: боковые карты наполовину закрыты соседями, подписи там налезали бы одна на другую
-        if front {
-            let name = ui.f.elide(PX, &name, pic.w);
-            ui.cv.text_in(ui.f, PX, R::new(pic.x, ly, pic.w, 18), &name, th.text_hi);
-        }
-        let tones = [th.bg, th.surface, th.red, th.ember, th.text];
-        let cw = pic.w / 5;
-        for (k, c) in tones.iter().enumerate() {
-            let cr = R::new(pic.x + k as i32 * cw, ly + 22, cw - 2, 12);
-            ui.cv.fill(cr, *c);
-            ui.cv.outline(cr, th.border, 1);
-            // коды цветов — у передней карты и только если влезают целиком
-            let hex = format!("{:06x}", c.0 & 0xffffff);
-            if front && ui.f.width(PX, &hex) <= cw {
-                ui.cv.text_in(ui.f, PX, R::new(cr.x, cr.bottom() + 2, cw, 16), &hex, th.text_dim);
-            }
-        }
-        if !front {
-            ui.zone(r, Act::WallFront(i), Cur::Pointer);
+        if d == 0 {
+            ui.zone(zr, Act::WallPick(i), Cur::Pointer);
         } else {
-            ui.zone(r, Act::WallPick(i), Cur::Pointer);
+            ui.zone(zr, Act::WallFront(i), Cur::Pointer);
         }
     }
-    // подсказка — внизу поверх руки, мелко, на своей подложке
-    let hint = (ui.tr)("← → листать · Enter — поставить · F — избранное · пробел — взглянуть · Esc — закрыть").to_string();
-    let hw = ui.f.width(PX, &hint) + 20;
-    ui.cv.fill(R::new((w - hw) / 2, h - 24, hw, 22), t.bg.alpha(0.8));
-    ui.cv.text_in(ui.f, PX, R::new((w - hw) / 2 + 10, h - 22, hw, 18), &hint, t.text_dim);
+    // строка под лентой: слева — все / избранное, справа — поиск по имени, между ними подсказка (сколько влезет)
+    let fy = rb.bottom() + 6;
+    let nf = st.set.wall_favs.len();
+    let all_l = ui.w(PX, "все") + 20;
+    let fav_l = format!("{} {nf}", (ui.tr)("избранное"));
+    let fav_w = ui.w(PX, &fav_l) + 20;
+    ui.button(R::new(rb.x, fy, all_l, 22), "все", "", Tone::Plain, !wl.favs_only, true, Act::SWall("view_all"));
+    ui.button(R::new(rb.x + all_l + 4, fy, fav_w, 22), &fav_l, "", Tone::Plain, wl.favs_only, true, Act::SWall("view_favs"));
+    let sw = 190;
+    let sr = R::new(rb.right() - sw, fy, sw, 22);
+    ui.cv.fill(sr, t.bg.alpha(0.85));
+    ui.cv.outline(sr, if wl.typing { t.red } else { t.border }, 1);
+    let q = if wl.query.is_empty() && !wl.typing { (ui.tr)("/ — поиск по имени").to_string() } else { format!("{}{}", wl.query, if wl.typing { "_" } else { "" }) };
+    let q = ui.f.elide(PX, &q, sw - 16);
+    ui.cv.text_in(ui.f, PX, R::new(sr.x + 8, sr.y, sw - 12, 22), &q, if wl.query.is_empty() && !wl.typing { t.text_faint } else { t.text_hi });
+    ui.zone(sr, Act::SWall("search"), Cur::Pointer);
+    let hint = (ui.tr)("← → листать · Enter — поставить · F — избранное · S — порядок · Tab — источник · пробел — взглянуть · Esc — закрыть").to_string();
+    let left = rb.x + all_l + fav_w + 16;
+    let room = sr.x - 12 - left;
+    let hint = ui.f.elide(PX, &hint, room.max(0));
+    let hw = ui.f.width(PX, &hint);
+    ui.cv.text_in(ui.f, PX, R::new(left + (room - hw) / 2, fy, hw + 4, 22), &hint, t.text_dim);
+    // пустая колода: что случилось и что делать (карта 0 — пиксельные из палитры — есть всегда)
+    if n <= 1 {
+        let (title, sub) = if n == 0 {
+            ((ui.tr)("читаю папку…").to_string(), String::new())
+        } else if !wl.query.is_empty() {
+            (crate::tf!("нет обоев с «{}» в названии", "no wallpaper has “{}” in its name", "nenhum papel de parede com “{}” no nome", wl.query), (ui.tr)("Esc стирает поиск").to_string())
+        } else if wl.favs_only {
+            ((ui.tr)("в избранном пусто").to_string(), (ui.tr)("F отмечает обои сердцем").to_string())
+        } else {
+            (crate::tf!("в папке {} нет картинок, которые шелл читает", "no readable pictures in {}", "nenhuma imagem legível em {}", neri_px::paths::pretty(&wl.dir)), (ui.tr)("выберите другую папку кнопкой «папка…»").to_string())
+        };
+        let mw = (ui.f.width(PX, &title).max(ui.f.width(PX, &sub)) + 40).min(w - 40);
+        let mh = if sub.is_empty() { 36 } else { 56 };
+        let mr = R::new((w - mw) / 2, h / 2 - 90, mw, mh);
+        ui.cv.fill(mr, t.bg.alpha(0.88));
+        ui.cv.outline(mr, t.border, 1);
+        ui.cv.text_in(ui.f, PX, R::new(mr.x + 20, mr.y + 6, mw - 24, 22), &title, t.text_hi);
+        if !sub.is_empty() {
+            ui.cv.text_in(ui.f, PX, R::new(mr.x + 20, mr.y + 30, mw - 24, 20), &sub, t.text_dim);
+        }
+    }
     let _ = (Tone::Danger, MAX);
 }
 
@@ -695,6 +848,7 @@ impl App {
     /// открыть (уже открытый — заново, на новой папке): папку читает нить, клетки придут в
     /// walls_listed. Wayland-нить диск не ждёт: в ~/Pictures бывают тысячи фото, папка — сетевой
     pub(crate) fn walls_start(&mut self, back: bool) {
+        HAND_N.store(self.st.set.wall_hand.clamp(2, 6) as usize, std::sync::atomic::Ordering::Relaxed);
         if self.st.modal != Some(Modal::Walls) {
             self.toggle_modal(Modal::Walls, false);
             if self.st.modal != Some(Modal::Walls) {
@@ -702,11 +856,20 @@ impl App {
             }
         }
         let gen = self.st.walls.gen + 1;
-        self.st.walls = Walls { gen, back, target: self.st.walls.target, pick: crate::proc::have("neri-files"), ..Default::default() };
+        if self.st.walls.listed {
+            // the deck stays on screen until the new listing arrives (typing in the search must not flash an empty hand)
+            self.st.walls.gen = gen;
+            self.st.walls.back = back;
+            self.st.walls.slide_ms = self.st.set.wall_slide.max(0) as u64;
+        } else {
+            let o = std::mem::take(&mut self.st.walls);
+            self.st.walls = Walls { gen, back, target: o.target, pick: crate::proc::have("neri-files"), query: o.query, typing: o.typing, favs_only: o.favs_only, cards: o.cards, slide_ms: self.st.set.wall_slide.max(0) as u64, ..Default::default() };
+        }
+        let f = Filter { favs: self.st.set.wall_favs.clone(), favs_only: self.st.walls.favs_only, query: self.st.walls.query.clone(), scheme: self.st.set.wall_scheme.clone() };
         let (wd, cur, tx, sort) = (self.st.set.wall_dir.clone(), crate::wall::own(&self.st.set), self.tx.clone(), self.st.set.wall_sort.clone());
         let _ = std::thread::Builder::new().name("walls-list".into()).spawn(move || {
             let d = dir(&wd, cur.as_deref());
-            let (files, more, skipped) = list(&d, &sort);
+            let (files, more, skipped) = list(&d, &sort, &f);
             let _ = tx.send(Msg::WallsListed(gen, d, files, more, skipped));
             // кеш миниатюр общий с neri-files: убрать старое (раз в сутки), уже после списка
             crate::icons::thumbs_tidy();
@@ -726,8 +889,12 @@ impl App {
         let q = Arc::new((Mutex::new(Q { top, have: vec![false; tiles.len()], stop: false }), Condvar::new()));
         let tx = self.tx.clone();
         spawn(tiles.clone(), q.clone(), move |i, img| tx.send(Msg::WallThumb(gen, i, img)).is_ok());
-        let back = self.st.walls.back;
-        self.st.walls = Walls { gen, dir, tiles, cur, top, back, more, skipped, worker: Some(Worker(q)), opened: Some(std::time::Instant::now()), ..Default::default() };
+        let o = std::mem::take(&mut self.st.walls);
+        let opened = if o.listed { None } else { Some(std::time::Instant::now()) };
+        let scheme = self.st.set.wall_scheme.clone();
+        let tx = self.tx.clone();
+        crate::wallcolour::pass(tiles.clone(), cur, scheme, move |b| tx.send(Msg::WallsColours(gen, b)).is_ok());
+        self.st.walls = Walls { gen, dir, tiles, cur, top, back: o.back, more, skipped, query: o.query, typing: o.typing, favs_only: o.favs_only, target: o.target, pick: o.pick, listed: true, slide_ms: o.slide_ms, cards: o.cards, worker: Some(Worker(q)), opened, ..Default::default() };
         self.dirty(&SKind::Modal);
     }
 
@@ -777,13 +944,13 @@ impl App {
         }
         // рука — кольцо (после последней карты первая): то же окно, что у нити миниатюр. Прежняя проверка по окну сетки
         // выбрасывала карты слева от передней, и нить делала их снова и снова (≈100 мс процессора на каждую карту)
-        if ring(wl.top, wl.tiles.len(), HAND + SPARE).contains(&i) {
+        if ring(wl.top, wl.tiles.len(), hand() + SPARE).contains(&i) {
             if let Some(im) = &img {
                 wl.pals.insert(i, crate::wallpal::palette_of_img(im, &self.st.set.wall_scheme));
             }
             wl.thumbs.insert(i, img.map(Rc::new));
             // запасные карты не видны: перерисовывать нечего
-            if ring(wl.top, wl.tiles.len(), HAND).contains(&i) {
+            if ring(wl.top, wl.tiles.len(), hand()).contains(&i) {
                 self.dirty(&SKind::Modal);
             }
         } else if let Some(w) = &wl.worker {
@@ -796,7 +963,7 @@ impl App {
 
     /// прокрутить так, чтобы клетка i была видна
     fn walls_show(&mut self, i: usize) {
-        // миниатюры — у руки: передняя и по HAND с каждой стороны (и запасные)
+        // миниатюры — у руки: передняя и по hand() с каждой стороны (и запасные)
         self.st.walls.top = i;
         self.walls_sync();
     }
@@ -804,7 +971,7 @@ impl App {
     /// окно сдвинулось: лишние миниатюры — отпустить, нити — новое окно
     fn walls_sync(&mut self) {
         let wl = &mut self.st.walls;
-        let win = ring(wl.top, wl.tiles.len(), HAND + SPARE);
+        let win = ring(wl.top, wl.tiles.len(), hand() + SPARE);
         let gone: Vec<usize> = wl.thumbs.keys().copied().filter(|i| !win.contains(i)).collect();
         for i in &gone {
             wl.thumbs.remove(i);
@@ -843,7 +1010,8 @@ impl App {
         } else if k < -n / 2.0 {
             k += n;
         }
-        let k = k.clamp(-3.0, 3.0);
+        // a new step during a slide carries on from where the hand is now
+        let k = (k + hand_offset_now(&self.st.walls)).clamp(-(hand() as f32), hand() as f32);
         if k != 0.0 {
             self.st.walls.slide = Some((k, std::time::Instant::now()));
         }
@@ -977,7 +1145,8 @@ impl App {
         self.st.walls.previewing = Some(i);
         self.st.walls.set_now = None;
         self.st.wall_preview = Some(if i == 0 { None } else { Some(p) });
-        self.st.wall_instant = true;
+        // browsing melts one wallpaper into the next (the desktop's own transition; none with reduced motion)
+        self.st.wall_instant = false;
         self.sync_wall();
         self.dirty(&SKind::Modal);
     }
@@ -1065,13 +1234,23 @@ impl App {
         }
         let n = self.st.walls.tiles.len();
         let cur = self.st.walls.cur;
+        if self.st.walls.typing {
+            return self.walls_type(e);
+        }
         let to = match e.keysym {
             Keysym::Escape if self.st.walls.peek => {
                 self.st.walls.peek = false;
                 self.dirty(&SKind::Modal);
                 return;
             }
+            Keysym::Escape if !self.st.walls.query.is_empty() => return self.walls_query(String::new()),
             Keysym::Escape => return self.walls_back(),
+            Keysym::Tab | Keysym::ISO_Left_Tab => return self.walls_view(!self.st.walls.favs_only),
+            Keysym::slash => {
+                self.st.walls.typing = true;
+                self.dirty(&SKind::Modal);
+                return;
+            }
             Keysym::Return | Keysym::KP_Enter => return self.walls_choose(cur),
             Keysym::space => {
                 self.st.walls.peek = !self.st.walls.peek;
@@ -1079,10 +1258,10 @@ impl App {
                 return;
             }
             // по кругу: за последней — первая, перед первой — последняя
-            Keysym::Right | Keysym::Down | Keysym::Tab => (cur + 1) % n.max(1),
-            Keysym::Left | Keysym::Up | Keysym::ISO_Left_Tab => (cur + n.max(1) - 1) % n.max(1),
-            Keysym::Page_Down => (cur + PAGE) % n.max(1),
-            Keysym::Page_Up => (cur + n.max(1) * PAGE - PAGE) % n.max(1),
+            Keysym::Right | Keysym::Down => (cur + 1) % n.max(1),
+            Keysym::Left | Keysym::Up => (cur + n.max(1) - 1) % n.max(1),
+            Keysym::Page_Down => (cur + page()) % n.max(1),
+            Keysym::Page_Up => (cur + n.max(1) * page() - page()) % n.max(1),
             Keysym::Home => 0,
             Keysym::End => n.saturating_sub(1),
             _ => match crate::keys::latin_letter(e) {
@@ -1095,9 +1274,67 @@ impl App {
         self.walls_front(to.min(n.saturating_sub(1)));
     }
 
+    /// keys while the search box has them: letters go into the name, Backspace takes one out, Enter or Esc hand the keys back
+    fn walls_type(&mut self, e: &KeyEvent) {
+        let mut q = self.st.walls.query.clone();
+        match e.keysym {
+            Keysym::Return | Keysym::KP_Enter => self.st.walls.typing = false,
+            Keysym::Escape => {
+                self.st.walls.typing = false;
+                if !q.is_empty() {
+                    return self.walls_query(String::new());
+                }
+            }
+            Keysym::BackSpace => {
+                q.pop();
+                return self.walls_query(q);
+            }
+            _ => {
+                let Some(t) = e.utf8.as_deref().filter(|t| t.chars().all(|c| !c.is_control())) else { return };
+                if t.is_empty() || q.chars().count() >= 40 {
+                    return;
+                }
+                q.push_str(t);
+                return self.walls_query(q);
+            }
+        }
+        self.dirty(&SKind::Modal);
+    }
+
+    /// a new search text: the deck is listed again with only the names that contain it
+    pub fn walls_query(&mut self, q: String) {
+        self.st.walls.query = q;
+        let back = self.st.walls.back;
+        self.walls_start(back);
+    }
+
+    /// favourites only (true) or everything (false)
+    pub fn walls_view(&mut self, favs: bool) {
+        if self.st.walls.favs_only == favs {
+            return;
+        }
+        self.st.walls.favs_only = favs;
+        let back = self.st.walls.back;
+        self.walls_start(back);
+    }
+
+    /// the colours of the cards read ahead on the quiet thread arrived: they paint the ribbon
+    pub fn walls_colours(&mut self, gen: u64, b: Vec<(usize, Option<u32>)>) {
+        if gen != self.st.walls.gen || self.st.modal != Some(Modal::Walls) {
+            return;
+        }
+        self.st.walls.accents.extend(b);
+        self.dirty(&SKind::Modal);
+    }
+
     /// S или кнопка: по имени ↔ новые первыми (колода перечитывается в новом порядке)
     pub fn walls_sort(&mut self) {
-        self.st.set.wall_sort = if self.st.set.wall_sort == "new" { String::new() } else { "new".into() };
+        self.st.set.wall_sort = match self.st.set.wall_sort.as_str() {
+            "" => "new",
+            "new" => "hue",
+            _ => "",
+        }
+        .into();
         self.settings_changed();
         let back = self.st.walls.back;
         self.walls_start(back);
@@ -1109,12 +1346,12 @@ pub fn mock(st: &mut State) {
     // показ на своих обоях (offscreen, не снимок экрана): NERI_SHOT_WALLDIR — папка с картинками
     if let Some(d) = std::env::var_os("NERI_SHOT_WALLDIR") {
         let d = PathBuf::from(d);
-        let (files, _, _) = list(&d, "");
+        let (files, _, _) = list(&d, "", &Filter::default());
         let tiles: Arc<[PathBuf]> = std::iter::once(PathBuf::from("/shot/wallpaper.png")).chain(files).collect();
         let cur = 4.min(tiles.len().saturating_sub(1));
         let mut thumbs = HashMap::new();
         let mut pals = HashMap::new();
-        for i in 1..tiles.len().min(cur + HAND + 1) {
+        for i in 1..tiles.len().min(cur + hand() + 1) {
             let img = make(&tiles[i]);
             if let Some(im) = &img {
                 pals.insert(i, crate::wallpal::palette_of_img(im, &st.set.wall_scheme));
@@ -1127,7 +1364,7 @@ pub fn mock(st: &mut State) {
             let px = f.pixels().map(|p| 0xff00_0000 | (p.0[0] as u32) << 16 | (p.0[1] as u32) << 8 | p.0[2] as u32).collect();
             st.wall = Some(Rc::new(Img { w: f.width() as i32, h: f.height() as i32, px }));
         }
-        st.walls = Walls { gen: 1, dir: d, tiles, thumbs, pals, cur, top: cur.saturating_sub(HAND), back: true, pick: true, previewing: Some(cur), ..Default::default() };
+        st.walls = Walls { gen: 1, dir: d, tiles, thumbs, pals, cur, top: cur.saturating_sub(hand()), back: true, pick: true, previewing: Some(cur), ..Default::default() };
         return;
     }
     // walls-accent: солнца разных цветов и акцент из обоев — на карточках видны разные полосы палитры (DH1)
@@ -1190,7 +1427,7 @@ mod tests {
         std::fs::write(d.join("photo.avif"), b"x").unwrap();
         std::fs::write(d.join("scan.TIFF"), b"x").unwrap();
         std::fs::write(d.join(".hidden.heic"), b"x").unwrap();
-        let (v, more, skipped) = list(&d, "");
+        let (v, more, skipped) = list(&d, "", &Filter::default());
         assert_eq!(skipped, 2, "the avif and the tiff (any case); not the hidden one, not the text");
         let names: Vec<String> = v.iter().map(|p| file_name(p)).collect();
         assert_eq!(names, ["A1.png", "b2.jpg", "b10.png", "broken.png"]);
@@ -1220,7 +1457,7 @@ mod tests {
         let w = Worker(q.clone());
         let got = |n: usize| -> Vec<usize> { (0..n).map(|_| rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap()).collect() };
         // передняя — первой, потом по кругу: у первой карты соседи слева — последние в папке
-        let want = ring(0, 60, HAND + SPARE);
+        let want = ring(0, 60, hand() + SPARE);
         let a = got(want.len());
         assert_eq!(a[0], 0, "the front card first");
         let (mut a, mut want) = (a, want);
@@ -1241,7 +1478,7 @@ mod tests {
         assert_eq!(ring(9, 10, 1), vec![9, 0, 8]);
         assert_eq!(ring(0, 3, 4), vec![0, 1, 2], "a small folder shows each card once");
         assert_eq!(reach_lr(3), (1, 1));
-        assert_eq!(reach_lr(100), (HAND, HAND));
+        assert_eq!(reach_lr(100), (hand(), hand()));
         assert_eq!(reach_lr(1), (0, 0));
     }
 }

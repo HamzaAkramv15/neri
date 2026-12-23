@@ -1,7 +1,11 @@
 # file CONSTANT class reason. class: allow (kept in code, with the reason) or "expose" (a work item: it becomes a schema row or a token).
 # Every constant in the surface code must be here (tools/exposure.sh fails on one that is not); the number of "expose" rows may only fall.
 animtab.rs HOLD allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
-walls.rs HAND allow cards on each side of the front one in the wallpaper deck (the hand is 2*HAND+1); a layout count, not a look
+walls.rs HAND_N allow cards on each side of the front one in the wallpaper deck; a setting (wallHand) holds the value, this is its default
+walls.rs CARD_W allow the drawn size of a deck card before it is scaled onto the arc (the card size is the wallCard setting)
+walls.rs CARD_PAD allow inner margin of a deck card, part of the card drawing
+walls.rs PIC_H allow height of the picture on a deck card, part of the card drawing
+walls.rs ROW_H allow height of one colour row on a deck card, part of the card drawing
 bar.rs PAD_IN allow inner margin of the split bar's plates (the pixel rhythm of the bar); was a local literal 8
 app.rs BAR_H expose the height of the bar (also dock/bar size settings exist for part of it)
 app.rs TITLE_H expose the height of window title strips
@@ -68,7 +72,6 @@ titles.rs MIN_H allow internal layout of one screen (the pixel rhythm); moves wi
 titles.rs MIN_W allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
 wall.rs PARK allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
 walls.rs MAX allow a limit, a protocol or a measurement constant, not a look
-walls.rs PAGE allow how far PgUp/PgDn move in the wallpaper deck (one hand of cards); a count, not a look
 walls.rs SPARE allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
 walls.rs TH allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
 walls.rs TW expose the size of wallpaper thumbnails

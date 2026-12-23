@@ -348,6 +348,12 @@ pub struct Settings {
     pub wall_tone: String,
     /// затемнение обоев к фону темы: 0 — нет, 0.8 — почти фон
     pub wall_dim: f32,
+    /// the wallpaper deck (walls.rs): cards each side of the front one (2..6), their size (0.6..1.4), the darkening of the picture behind them
+    /// (0..0.8) and how long the hand takes to slide to the next card (ms)
+    pub wall_hand: i32,
+    pub wall_card: f32,
+    pub wall_deck_dim: f32,
+    pub wall_slide: i32,
     /// акцент (а с ним вся палитра) берётся из своих обоев
     pub wall_accent: bool,
     /// the second colour of a wallpaper palette (the theme's `bright` role: focus, on-states), set together with the accent when the colours follow the
@@ -771,7 +777,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "access" => &["highContrast", "reduceMotion"],
         "power" => &["lockAfter", "screenOffAfter", "lockSleep", "profileBattery", "profileAc", "kbdLight", "kbdIdleSecs", "caffeineMinutes", "caffeineAuto"],
         "anim" => &["animations", "animSpeed", "animClose", "reveal", "revealGrain", "anims"],
-        "wall" => &["wallDir", "wallFit", "wallPixel", "wallTone", "wallDim", "wallKanji"],
+        "wall" => &["wallDir", "wallFit", "wallPixel", "wallTone", "wallDim", "wallHand", "wallCard", "wallDeckDim", "wallSlide", "wallKanji"],
         "bar" => &["bar*", "taskWidth", "cpuStyle", "tempStyle", "trayMode", "trayPixel", "batHideFull", "privacyMic", "privacyCam", "privacyScreen", "mediaViz", "mediaView", "controlTiles"],
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow"],
         "dock" => &["dock*"],
@@ -1032,6 +1038,10 @@ impl Default for Settings {
             wall_fit: "fill".into(),
             wall_tone: String::new(),
             wall_dim: 0.0,
+            wall_hand: 4,
+            wall_card: 1.0,
+            wall_deck_dim: 0.0,
+            wall_slide: 260,
             wall_accent: false,
             accent2: String::new(),
             wall_scheme: "tonal".into(),
