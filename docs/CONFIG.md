@@ -411,7 +411,7 @@ installer writes them to `~/.local/state/neri/packages-needed`; `neri update nee
 
 | Key | Default | Meaning |
 |---|---|---|
-| `widgetAutoBack` | `true` | a bare widget whose wallpaper is too uneven for readable text (neither the light nor the dark ink would reach 4.5:1) gets a soft plate by itself; calm wallpapers keep the clean bare look |
+| `widgetAutoPlate` | `false` | opt-in (replaces the old `widgetAutoBack`, which is ignored): a bare widget whose wallpaper is too uneven for readable text (neither the light nor the dark ink would reach 4.5:1) gets a soft plate by itself; calm wallpapers keep the clean bare look |
 | `keepPlayingOpaque` | `true` | a program that is making sound keeps full opacity while it is not focused (no fade over a browser video or a game); the shell writes a generated window rule while it plays |
 | `updateCheck`, `updateEvery` | `true`, `6` | check by itself at login and every N hours (only a check and a card: installing is your click) |
 | `updateChannel` | `"release"` | `release` (tags) or `main` (every commit) |
@@ -568,6 +568,8 @@ passes extra mpv options. The look (palette, language, font) is the viewer's (`f
 | `recordAudio` | `off` | sound of screen recordings: `off`, `mic` (default microphone), `system` (what is playing) |
 | `recordDir` | `""` | folder of screen recordings; empty: the Videos folder of your home (separate from the screenshot folder) |
 | `recordFps` | `0` | frames per second of recordings: `0` as the screen, or `30` / `60` |
+| `recordQuality` | `normal` | recording quality: `normal`, `high` (larger files), `small` |
+| `recordShare` | `false` | also make a copy under 16 MB for WhatsApp after every recording (`name-share.mp4`) |
 
 ## neri-agents
 

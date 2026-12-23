@@ -17,7 +17,7 @@ The guard (setting `readabilityGuard`) works in three parts, none of which chang
 - **Lifted ink.** The text roles are raised (`lift_ink`) until they reach 8, 7 and 6:1 (text, dim, faint) against the worst backdrop that still
   shows through the plate: white behind a dark theme, black behind a light one. Accent colours and fills are not touched. The roles keep their order.
 - **Widgets on the bare wallpaper.** `wall_needs_backing` samples the picture under the widget and asks for a soft plate when the ink (white on a
-  dark wallpaper, black on a light one) would fall below 4.5:1 against the 5th or 95th percentile of the luminance behind it (`widgetAutoBack`).
+  dark wallpaper, black on a light one) would fall below 4.5:1 against the 5th or 95th percentile of the luminance behind it (`widgetAutoPlate`).
 
 `tools/readability.py` is the proof and a ratchet. It renders each surface twice offscreen (with and without text), lays it over a bright, a dark,
 a busy and a two-tone wallpaper, each also blurred, and takes the worst WCAG ratio per text run; a run fails below 4.5:1. The per-surface result is

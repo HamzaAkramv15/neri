@@ -249,7 +249,7 @@
   "updateVerify": "auto",
   "updateCheck": true,
   "keepPlayingOpaque": true,
-  "widgetAutoBack": true,
+  "widgetAutoPlate": false,
   "updateEvery": 6,
   "updateRepo": "",
   "binds": {},

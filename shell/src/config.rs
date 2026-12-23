@@ -748,7 +748,7 @@ pub struct Settings {
     /// K-16: a program that is making sound keeps full opacity while it is not focused (no fade over a video or a game)
     pub keep_playing_opaque: bool,
     /// a bare widget on a wallpaper too uneven for readable text gets a soft plate by itself (the readability guard for widgets)
-    pub widget_auto_back: bool,
+    pub widget_auto_plate: bool,
     pub update_every: u32,
     /// "release" — выпуски (теги vX.Y.Z), "main" — каждый коммит ветки
     pub update_channel: String,
@@ -1248,7 +1248,7 @@ impl Default for Settings {
             portal_files: true,
             update_check: true,
             keep_playing_opaque: true,
-            widget_auto_back: true,
+            widget_auto_plate: false,
             update_every: 6,
             update_channel: "release".into(),
             update_verify: "auto".into(),
@@ -2114,6 +2114,15 @@ mod tests {
         assert!(k.contains(r##"match app-id=r#"^steam"#"##), "{k}");
         assert!(k.contains(r##"match app-id=r#"^a\+b$"#"##), "{k}");
         assert!(!k.contains(r##"r#"^"#"##) && !k.contains(r##"^*$"##), "{k}");
+    }
+
+    #[test]
+    fn a_bare_widget_gets_no_plate_by_itself_unless_the_owner_opts_in() {
+        assert!(!Settings::default().widget_auto_plate, "off by default");
+        // a file written by an older build carried widgetAutoBack: true; it loads, and nobody keeps a plate they never chose
+        let s = load(r#"{"widgetAutoBack": true, "widgetContrast": true}"#);
+        assert!(!s.widget_auto_plate);
+        assert!(load(r#"{"widgetAutoPlate": true}"#).widget_auto_plate, "the owner's own choice is kept");
     }
 
     #[test]
