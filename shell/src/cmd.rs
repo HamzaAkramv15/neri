@@ -322,7 +322,7 @@ fn version(y: &Sty) -> i32 {
     row("neri", neri_px::brand::VERSION.into());
     row("neri base", format!("{}{}", if st.version.is_empty() { env!("CARGO_PKG_VERSION") } else { &st.version }, if commit.is_empty() { String::new() } else { format!("  {}", y.dim(&commit)) }));
     row("neri-shell", env!("CARGO_PKG_VERSION").into());
-    for b in ["neri-files", "neri-view", "neri-play", "neri-shot", "neri-agents", "neri-greet"] {
+    for b in ["neri-files", "neri-view", "neri-calc", "neri-play", "neri-shot", "neri-agents", "neri-greet"] {
         // каждое из них ставится по выбору (компоненты установщика): нет — не беда
         let found = out(b).map(|v| v.split_whitespace().last().unwrap_or("").to_string());
         row(b, match found {

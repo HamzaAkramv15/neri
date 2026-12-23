@@ -1,0 +1,2 @@
+{ "api": 1, "id": "neri-calc", "name": "Neri Calculator", "requires": "neri-calc",
+  "actions": [ { "title": "калькулятор", "keywords": "calculator calc math convert units", "icon": "grid", "command": ["neri-calc"] } ] }

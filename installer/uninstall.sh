@@ -29,11 +29,11 @@ uninstall() {
   rm -f "$BIN/neri-fedora-update" "$BIN/neri-setup" "$BIN/neri-shot" "$BIN/neri-monitor" "$BIN/neri-monitor-px" "$data/applications/neri-monitor.desktop" "$BIN/neri-agents" "$BIN/neri-game" "$BIN/neri-updates" "$data/xdg-desktop-portal/portals/neri-agents.portal" "$data/dbus-1/services/org.freedesktop.impl.portal.desktop.neriagents.service" "$STATE/first-run" "$STATE/source"
   # ~/.config/neri: its niri part goes, the settings (*.json), themes, templates and scripts stay
   rm -rf "$HOME/.local/share/neri/modules" "$CFG/neri/niri"
-  rm -f "$BIN/neri-files" "$BIN/neri-view" "$BIN/neri-play" "$data/applications/neri-files.desktop" "$data/applications/neri-view.desktop" "$data/applications/neri-play.desktop" "$data/xdg-desktop-portal/portals/neri.portal" \
+  rm -f "$BIN/neri-files" "$BIN/neri-view" "$BIN/neri-calc" "$BIN/neri-play" "$data/applications/neri-files.desktop" "$data/applications/neri-view.desktop" "$data/applications/neri-calc.desktop" "$data/applications/neri-play.desktop" "$data/xdg-desktop-portal/portals/neri.portal" \
     "$data/dbus-1/services/org.freedesktop.impl.portal.desktop.neri.service" "$data/dbus-1/services/org.freedesktop.FileManager1.service" \
     "$CFG/xdg-desktop-portal/niri-portals.conf" "$CFG/btop/themes/neri.theme"
   # the apps' own icons recolor drew in the palette
-  rm -f "$data/icons/hicolor/scalable/apps/neri-files.svg" "$data/icons/hicolor/scalable/apps/neri-view.svg" "$data/icons/hicolor/scalable/apps/neri-play.svg"
+  rm -f "$data/icons/hicolor/scalable/apps/neri-files.svg" "$data/icons/hicolor/scalable/apps/neri-view.svg" "$data/icons/hicolor/scalable/apps/neri-calc.svg" "$data/icons/hicolor/scalable/apps/neri-play.svg"
   # pixel cursors: neri-<accent>, and neri-<accent>-l for the light theme
   find "$data/icons" -maxdepth 1 -type d -regextype posix-extended -regex '.*/neri-[0-9a-f]{6}(-l)?' -exec rm -rf {} + 2>/dev/null
   # the MangoHud config recolor wrote (one without its mark is the user's own)
@@ -46,6 +46,7 @@ uninstall() {
   rm -rf -- "$STATE/built" "$STATE/snapshots"
   mime_forget neri-files.desktop
   mime_forget neri-view.desktop
+  mime_forget neri-calc.desktop
   mime_forget neri-play.desktop
   # the build cache (gigabytes); neri-niri sources only without patch work in them
   rm -rf -- "$CACHE/target" "$CACHE/sddm-neri" "$CACHE/neri-cursor" "$CACHE/update.log" "$CACHE/update.lock"

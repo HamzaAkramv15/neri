@@ -185,8 +185,9 @@ pub const CURSOR_ALIASES: [(&str, &[&str]); 14] = [
 ];
 
 /// 16×16: o обводка, d/a/b тёмный, акцент, светлый, w знак на акценте
-pub const APP_ART: [(&str, [&str; 16]); 3] = [
+pub const APP_ART: [(&str, [&str; 16]); 4] = [
     ("neri-files", ["................", ".ooooo..........", "oaaaaao.........", "oaaaaaaoooooooo.", "oaaaaaaaaaaaaaao", "oaaaaaaaaaaaaaao", "oooooooooooooooo", "obbbbbbbbbbbbbbo", "obwwbbbbbbbbbbbo", "obbbbbbbbbbbbbbo", "obbbbbbbbbbbbbbo", "obbbbbbbbbbbbbbo", "obbbbbbbbbbbbbbo", "oddddddddddddddo", "oooooooooooooooo", "................"]),
     ("neri-view", ["................", "................", ".oooooooooooooo.", "owwwwwwwwwwwwwwo", "owddddddddddddwo", "owddddddddbbddwo", "owddddddddbbddwo", "owdddaddddddddwo", "owddaaaddddaddwo", "owdaaaaaddaaadwo", "owaaaaaaaaaaaawo", "owaaaaaaaaaaaawo", "owwwwwwwwwwwwwwo", ".oooooooooooooo.", "................", "................"]),
     ("neri-play", ["................", ".oooooooooooooo.", "obbaaaaaaaaaaaao", "obaaaaaaaaaaaaao", "oaaaaawaaaaaaaao", "oaaaaawwaaaaaaao", "oaaaaawwwaaaaaao", "oaaaaawwwwaaaaao", "oaaaaawwwwwaaaao", "oaaaaawwwwaaaaao", "oaaaaawwwaaaaaao", "oaaaaawwaaaaaaao", "oaaaaawaaaaaaaao", "oddddddddddddddo", ".oooooooooooooo.", "................"]),
+    ("neri-calc", ["................", ".oooooooooooooo.", "obbbbbbbbbbbbbbo", "obddddddddddddbo", "obddddddddddddbo", "obbbbbbbbbbbbbbo", "oaaaoaaaoaaaoaao", "oaaaoaaaoaaaoaao", "oooooooooooooooo", "oaaaoaaaoaaaowwo", "oaaaoaaaoaaaowwo", "oooooooooooooooo", "oaaaoaaaoaaaowwo", "oddddddddddddddo", ".oooooooooooooo.", "................"]),
 ];
