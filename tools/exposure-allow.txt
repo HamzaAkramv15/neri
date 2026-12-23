@@ -124,3 +124,4 @@ search/files.rs TTL allow cache lifetime of the file list, a measurement not a l
 search/files.rs BUDGET allow time limit of the file walk
 search/files.rs MAX_ENTRIES allow limit on file walk size
 search/files.rs MAX_DEPTH allow limit on file walk depth
+render.rs HANDOFF_SKIP allow animation: how much of its reveal a window that takes over from another has already done (no dip between two windows)

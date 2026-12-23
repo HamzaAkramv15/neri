@@ -102,7 +102,13 @@ pub fn reset() {
 
 /// a custom row was added at `i`: it fades in
 pub fn row_added(i: usize) {
-    STORE.with(|s| s.borrow_mut().born = Some((i, now())));
+    row_added_after(i, 0.0);
+}
+
+/// the same, starting `delay` seconds from now: the row is added while another window is still handing over to the settings,
+/// so its motion starts when the page is on screen and not underneath the window's own reveal
+pub fn row_added_after(i: usize, delay: f32) {
+    STORE.with(|s| s.borrow_mut().born = Some((i, now() + delay.max(0.0))));
 }
 
 /// a custom row was removed at `i`: the rows after it slide up
@@ -133,7 +139,7 @@ pub fn appear(i: usize, animate: bool) -> f32 {
         return 1.0;
     }
     STORE.with(|s| match s.borrow().born {
-        Some((b, t0)) if b == i => row_in(now() - t0),
+        Some((b, t0)) if b == i => row_in((now() - t0).max(0.0)),
         _ => 1.0,
     })
 }
@@ -250,6 +256,15 @@ mod tests {
         assert_eq!(appear(1, true), 1.0);
         row_removed(0);
         assert!(gone_shift(4, 30, true) > 0);
+        reset();
+    }
+
+    #[test]
+    fn a_row_added_after_a_delay_waits_then_moves() {
+        reset();
+        row_added_after(1, 0.5);
+        assert_eq!(appear(1, true), 0.0, "before its start it sits at the start of the motion, not mid-way");
+        assert!(busy(true), "the page keeps drawing frames while it waits");
         reset();
     }
 }

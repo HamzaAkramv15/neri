@@ -24,6 +24,7 @@ pub enum Act {
     // лаунчер
     LRun(usize),
     LTab(bool),
+    LBack,
     LPin(usize),
     LDel(usize),
     LWipe,

@@ -171,6 +171,7 @@ impl App {
                 }
             }
             Act::LTab(clip) => self.toggle_modal(Modal::Launcher, clip),
+            Act::LBack => self.launcher_back(),
             Act::LPin(i) => self.launcher_pin(i),
             Act::LDel(i) => self.launcher_del(i),
             Act::LWipe => self.launcher_wipe(),
