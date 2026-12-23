@@ -925,6 +925,31 @@ impl App {
         true
     }
 
+    /// clipboard: put the row's text on the clipboard as plain text (trimmed, no rich formats); images and pins of images copy as they are
+    pub fn launcher_run_plain(&mut self, i: usize) {
+        let Some(it) = self.st.launcher.items.get(i).cloned() else { return };
+        let path = match &it.kind {
+            Kind::Pin(id) => self.st.launcher.pins.iter().find(|p| p.id == *id).map(|p| clip_dir().join(&p.file)),
+            Kind::Clip(_) => None,
+            _ => return,
+        };
+        let line = if let Kind::Clip(l) = it.kind { Some(l) } else { None };
+        std::thread::spawn(move || {
+            let data = match (&line, &path) {
+                (Some(l), _) => cliphist(&["decode"], l),
+                (_, Some(p)) => std::fs::read(p).unwrap_or_default(),
+                _ => vec![],
+            };
+            let (mime, _) = mime_of(&data);
+            if mime.starts_with("image/") {
+                wl_copy(data, mime);
+            } else {
+                wl_copy(crate::clipui::plain_text(&data).into_bytes(), "text/plain;charset=utf-8");
+            }
+        });
+        self.close_modal();
+    }
+
     pub fn launcher_pin(&mut self, i: usize) {
         let Some(it) = self.st.launcher.items.get(i).cloned() else { return };
         match it.kind {
@@ -1004,6 +1029,15 @@ impl App {
             Keysym::Return | Keysym::KP_Enter if self.mods.alt && !l.clip && !l.pick && l.actions_of.is_none() => {
                 let c = l.cur;
                 l.show_actions(c, &self.st.apps);
+            }
+            // clipboard: Alt+1..9 copies the Nth row, Shift+Enter copies the selected row as plain text (clipui.rs)
+            _ if l.clip && self.mods.alt && crate::clipui::digit_row(e.keysym.raw()).is_some_and(|d| d < n) => {
+                let d = crate::clipui::digit_row(e.keysym.raw()).unwrap_or(0);
+                self.launcher_run(d);
+            }
+            Keysym::Return | Keysym::KP_Enter if l.clip && self.mods.shift => {
+                let c = l.cur;
+                self.launcher_run_plain(c);
             }
             Keysym::Return | Keysym::KP_Enter => {
                 let c = l.cur;
@@ -1299,21 +1333,12 @@ pub(crate) fn all_words(text: &str, q: &str) -> bool {
 
 /// what a clipboard text is, in one word, and how long when it is long (the Russian text is the translation key)
 pub(crate) fn clip_tag(text: &str) -> String {
-    let t = text.trim();
-    let n = t.chars().count();
-    let kind = if t.starts_with("http://") || t.starts_with("https://") || t.starts_with("www.") {
-        Some("ссылка")
-    } else if (t.starts_with('/') || t.starts_with("~/")) && !t.contains(' ') && n > 2 {
-        Some("путь")
-    } else if t.contains('@') && !t.contains(' ') && t.split('@').nth(1).is_some_and(|d| d.contains('.')) {
-        Some("почта")
-    } else {
-        None
-    };
-    match (kind, n > 90) {
-        (Some(k), _) => crate::i18n::tr(k).to_string(),
-        (None, true) => crate::tf!("{} знаков", "{} chars", "{} caracteres", n),
-        (None, false) => String::new(),
+    use crate::clipkind::{classify, ClipKind};
+    let n = text.trim().chars().count();
+    match (classify(text), n > 90) {
+        (ClipKind::Text, true) => crate::tf!("{} знаков", "{} chars", "{} caracteres", n),
+        (ClipKind::Text, false) => String::new(),
+        (k, _) => k.label(),
     }
 }
 
