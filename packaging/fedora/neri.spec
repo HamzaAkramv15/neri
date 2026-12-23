@@ -18,7 +18,7 @@ The neri shell for niri and its modules, each its own package.
 %package shell
 Summary:        Bar, launcher, dock, lock screen, notifications and widgets for niri
 Requires:       niri pam polkit libxkbcommon
-Recommends:     neri-files neri-view neri-play neri-shot udisks2 gvfs grim wl-clipboard cliphist playerctl brightnessctl
+Recommends:     neri-files neri-view neri-calc neri-play neri-shot udisks2 gvfs grim wl-clipboard cliphist playerctl brightnessctl
 %description shell
 The neri shell.
 
@@ -34,6 +34,12 @@ Summary:        Image viewer with quick edits
 Requires:       libxkbcommon
 %description view
 neri-view.
+
+%package calc
+Summary:        Plain calculator and unit converter
+Requires:       libxkbcommon
+%description calc
+neri-calc.
 
 %package play
 Summary:        Video and music player
@@ -82,6 +88,11 @@ neri-greet.
 %{_bindir}/neri-view
 %{_datadir}/applications/neri-view.desktop
 %{_datadir}/licenses/neri-view
+
+%files calc
+%{_bindir}/neri-calc
+%{_datadir}/applications/neri-calc.desktop
+%{_datadir}/licenses/neri-calc
 
 %files play
 %{_bindir}/neri-play

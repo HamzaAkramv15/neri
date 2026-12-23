@@ -17,6 +17,16 @@ use smithay_client_toolkit::{
 use wayland_client::protocol::wl_shm;
 
 
+thread_local! {
+    /// Caps Lock, Num Lock and Shift as the keyboard reports them (wayland.rs): shown beside the field
+    static KEYS: std::cell::Cell<(bool, bool, bool)> = const { std::cell::Cell::new((false, false, false)) };
+}
+
+/// the modifier state from the keyboard; true when it changed (the lock screen is drawn again)
+pub fn set_mods(caps: bool, num: bool, shift: bool) -> bool {
+    KEYS.with(|k| k.replace((caps, num, shift))) != (caps, num, shift)
+}
+
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     let t = ui.t;
     // то же лицо, что у экрана входа (neri-greet): обои под вуалью, часы, дата, 闇
@@ -40,9 +50,48 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     let user = std::env::var("USER").unwrap_or_default();
     ui.cv.icon("lock", fx, fy - 26, 2, t.red);
     ui.text_in(PX, R::new(fx + 22, fy - 30, fw - 22, 20), &user, t.text);
+    // what a person needs to know before typing: Caps Lock, Shift held, Num Lock, the layout; right end of the name row
+    let (caps, num, shift) = KEYS.with(|k| k.get());
+    // the keyboard layout, quiet, at the right end of the name row
+    if st.niri.kb_names.len() > 1 {
+        let l = st.niri.kb_short();
+        let lw = ui.w(PX, &l);
+        ui.text(PX, fx + fw - lw, fy - 30, &l, t.text_dim);
+    }
     let fr = R::new(fx, fy, fw, 36);
     ui.cv.pxbox(R::new(fr.x - 6, fr.y - 6, fr.w + 12, fr.h + 12), &BoxStyle::new(t.glass_panel(), t.border).shadow(4));
     ui.field(fr, &st.lock_field, "пароль", true, true, Act::LockField);
+    // key states inside the field, at its right end (as on a phone or a Mac): Caps Lock arrow, outlined Shift arrow only while held, "123" for Num Lock;
+    // a plate in the field's colour keeps a long password from running under them
+    {
+        let cell = 2;
+        let gw = 7 * cell;
+        let mut items: Vec<(i32, Option<bool>, &str, crate::gfx::C)> = vec![];
+        if num {
+            items.push((ui.w(PX, "123"), None, "123", t.text_faint));
+        }
+        if shift {
+            items.push((gw, Some(false), "", t.text));
+        }
+        if caps {
+            items.push((gw, Some(true), "", t.warn));
+        }
+        let total: i32 = items.iter().map(|i| i.0 + 10).sum();
+        if total > 0 {
+            ui.cv.fill(R::new(fr.right() - total - 8, fr.y + 3, total + 5, fr.h - 6), t.code_bg);
+            let mut x = fr.right() - 8;
+            for (w0, glyph, text, col) in items {
+                x -= w0;
+                match glyph {
+                    Some(c) => key_glyph(&mut ui.cv, c, x, fr.y + (fr.h - 8 * cell) / 2, cell, col),
+                    None => {
+                        ui.text(PX, x, fr.y + (fr.h - 18) / 2, text, col);
+                    }
+                }
+                x -= 10;
+            }
+        }
+    }
     let waiting = st.lock_wait.and_then(|t| t.checked_duration_since(std::time::Instant::now()));
     let status = if !st.lock_status.is_empty() {
         st.lock_status.clone()
@@ -51,16 +100,38 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
         crate::tf!("неверно ×{}: подождите {} с", "wrong ×{}: wait {} s", "incorreta ×{}: aguarde {} s", st.lock_fails, left.as_secs() + 1)
     } else if st.lock_fails > 0 {
         crate::tf!("неверно ×{}", "wrong ×{}", "incorreta ×{}", st.lock_fails)
+    } else if caps {
+        // Caps Lock is the usual reason for a wrong password: say it in words before the first try
+        crate::tf!("включён Caps Lock", "Caps Lock is on", "Caps Lock ativado")
     } else {
         "enter — войти".to_string()
     };
-    let sc = if (st.lock_fails > 0 && st.lock_status.is_empty()) || (!st.lock_status.is_empty() && st.lock_status != "проверяю…") { t.ember } else { t.text_faint };
+    let sc = if caps && st.lock_status.is_empty() && st.lock_fails == 0 && waiting.is_none() { t.warn } else if (st.lock_fails > 0 && st.lock_status.is_empty()) || (!st.lock_status.is_empty() && st.lock_status != "проверяю…") { t.ember } else { t.text_faint };
     // a message of two lines (the reason, then what to do: pam.rs) takes two rows
     for (i, line) in status.lines().enumerate() {
         ui.text_center(PX, R::new(fx, fy + 48 + 20 * i as i32, fw, 20), line, sc);
     }
+    // a low battery: a person who walks away should know the laptop may die under the lock
+    if let Some(b) = st.sys.bat.filter(|b| b.pct <= 15 && !b.charging && !b.plugged) {
+        let s = crate::tf!("батарея {}%: подключите питание", "battery {}%: plug in the charger", "bateria {}%: conecte o carregador", b.pct);
+        ui.text_center(PX, R::new(0, h - 40, w, 20), &s, t.ember);
+    }
     ui.zone(R::new(0, 0, w, h), Act::Block, Cur::Default);
     ui.zone(fr, Act::LockField, Cur::Text);
+}
+
+
+/// a key-state glyph in cells of `c` px (7 wide, 8 tall): the Caps Lock arrow over its bar, the outlined Shift arrow
+fn key_glyph(cv: &mut crate::gfx::Canvas, caps: bool, x: i32, y: i32, c: i32, col: crate::gfx::C) {
+    const CAPS: [&str; 8] = ["...#...", "..###..", ".#####.", "..###..", "..###..", "..###..", ".......", "..###.."];
+    const SHIFT: [&str; 8] = ["...#...", "..#.#..", ".#...#.", "##...##", ".#...#.", ".#...#.", ".#####.", "......."];
+    for (j, row) in (if caps { CAPS } else { SHIFT }).iter().enumerate() {
+        for (i, ch) in row.bytes().enumerate() {
+            if ch == b'#' {
+                cv.fill(R::new(x + i as i32 * c, y + j as i32 * c, c, c), col);
+            }
+        }
+    }
 }
 
 /// K-18 (C-06): seconds the lock refuses a new attempt after `fails` wrong passwords in a row: none for the first two (a typo), then 1, 2, 4, 8
