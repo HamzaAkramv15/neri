@@ -1,0 +1,5 @@
+HomeNet:uuid-home:802-11-wireless:yes:yes:wlo1
+lo:uuid-lo:loopback:yes:yes:lo
+PhoneSpot:uuid-phone:802-11-wireless:yes:no:
+CafeNet:uuid-cafe:802-11-wireless:yes:no:
+Wired connection 1:uuid-wired:802-3-ethernet:yes:no:

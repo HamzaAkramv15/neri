@@ -8,6 +8,8 @@ use crate::net::{fields, nm_err, NetState};
 use calloop::channel::Sender;
 use std::collections::HashMap;
 use std::process::Command;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 /// the profile the shell's hotspot lives in (it is not listed among the saved networks)
 pub const HOTSPOT_CON: &str = "neri-hotspot";
@@ -122,7 +124,7 @@ pub fn parse_device_show(out: &str) -> Vec<Link> {
         match k.as_str() {
             "GENERAL.TYPE" => cur.kind = val,
             // «100 (connected)»
-            "GENERAL.STATE" => cur.state = val.split_once('(').map(|(_, r)| r.trim_end_matches(')').to_string()).unwrap_or(val),
+            "GENERAL.STATE" => cur.state = val.split_once('(').map(|(_, r)| r.strip_suffix(')').unwrap_or(r).to_string()).unwrap_or(val),
             "GENERAL.CONNECTION" => cur.conn = if val == "--" { String::new() } else { val },
             "CAPABILITIES.SPEED" => cur.speed = if val.is_empty() || val == "unknown" || val == "--" { String::new() } else { val },
             // the first address only; the prefix length is noise on a page like this
@@ -187,42 +189,91 @@ fn nmx(bin: &str) -> Command {
     c
 }
 
-fn out(bin: &str, args: &[&str]) -> String {
-    nmx(bin).args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default()
+/// what one call took: «args», duration
+pub type Timings = Mutex<Vec<(String, Duration)>>;
+
+fn out(bin: &str, args: &[&str], t: &Timings) -> String {
+    let start = Instant::now();
+    let r = nmx(bin).args(args).output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+    if let Ok(mut v) = t.lock() {
+        v.push((args.join(" "), start.elapsed()));
+    }
+    r
 }
 
-/// everything this file adds to a NetState; a handful of nmcli calls, always off the event loop
-pub fn fill(bin: &str, s: &mut NetState) {
-    let conns = parse_conns(&out(bin, &["-t", "-f", "NAME,UUID,TYPE,AUTOCONNECT,ACTIVE,DEVICE", "connection", "show"]));
+/// everything the Network page shows. Round one: the calls that need nothing from each other, one thread each. Round two: the ones that
+/// need round one (the profiles' SSIDs, the metered values, the hotspot password). The page costs about the two slowest calls, not the sum
+pub fn gather(bin: &str, rescan: bool) -> (NetState, Vec<(String, Duration)>) {
+    let t: Timings = Mutex::new(Vec::new());
+    let mut s = NetState { loaded: true, ..Default::default() };
+    let rs = if rescan { "yes" } else { "no" };
+    let (general, devtype, active, conns_t, radio, devshow, list) = std::thread::scope(|sc| {
+        let tr = &t;
+        let h = |args: &'static [&'static str]| sc.spawn(move || out(bin, args, tr));
+        let a = h(&["-t", "-f", "WIFI", "general"]);
+        let b = h(&["-t", "-f", "TYPE", "device"]);
+        let c = h(&["-t", "-f", "NAME,TYPE,DEVICE", "connection", "show", "--active"]);
+        let d = h(&["-t", "-f", "NAME,UUID,TYPE,AUTOCONNECT,ACTIVE,DEVICE", "connection", "show"]);
+        let e = h(&["-t", "-f", "WIFI,WWAN", "radio"]);
+        let f = h(&["-t", "-f", "GENERAL.DEVICE,GENERAL.TYPE,GENERAL.STATE,GENERAL.CONNECTION,CAPABILITIES.SPEED,IP4.ADDRESS", "device", "show"]);
+        // the list is asked even with Wi-Fi off: it is empty then, and asking now saves a round
+        let g = sc.spawn(|| out(bin, &["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", rs], &t));
+        let j = |x: std::thread::ScopedJoinHandle<'_, String>| x.join().unwrap_or_default();
+        (j(a), j(b), j(c), j(d), j(e), j(f), j(g))
+    });
+    s.wifi_on = general.trim() == "enabled";
+    s.wifi_present = devtype.lines().any(|l| l == "wifi");
+    s.active = crate::net::parse_active(&active);
+    let conns = parse_conns(&conns_t);
     s.saved = saved_wifi(&conns);
     s.vpns = vpns(&conns);
-    let (wifi, wwan) = parse_radio(&out(bin, &["-t", "-f", "WIFI,WWAN", "radio"]));
+    let (wifi, wwan) = parse_radio(&radio);
     s.airplane = !wifi && !wwan;
-    let devs = parse_device_show(&out(bin, &["-t", "-f", "GENERAL.DEVICE,GENERAL.TYPE,GENERAL.STATE,GENERAL.CONNECTION,CAPABILITIES.SPEED,IP4.ADDRESS", "device", "show"]));
+    let devs = parse_device_show(&devshow);
     s.wifi_dev = devs.iter().find(|d| d.kind == "wifi").map(|d| d.dev.clone()).unwrap_or_default();
     let mut links: Vec<Link> = devs.into_iter().filter(|d| !matches!(d.kind.as_str(), "loopback" | "wifi-p2p" | "wireguard" | "tun" | "bridge" | "") && d.state != "unmanaged").collect();
-    // the connection behind each link, then one call for all their metered values
+    // the connection behind each link
     for l in &mut links {
         if let Some(c) = conns.iter().find(|c| c.active && c.dev == l.dev && c.name != HOTSPOT_CON) {
             l.uuid = c.uuid.clone();
         }
     }
     let ids: Vec<&str> = links.iter().filter(|l| !l.uuid.is_empty()).map(|l| l.uuid.as_str()).collect();
-    if !ids.is_empty() {
-        let mut a = vec!["-t", "-f", "connection.uuid,connection.metered", "connection", "show"];
-        for i in &ids {
-            a.extend(["uuid", i]);
-        }
-        let m = parse_metered(&out(bin, &a));
-        for l in &mut links {
-            l.metered = m.get(&l.uuid).copied().unwrap_or(false);
-        }
+    let profile_ids: Vec<&str> = if s.wifi_present && s.wifi_on { s.saved.iter().map(|w| w.uuid.as_str()).collect() } else { vec![] };
+    let hot = conns.iter().any(|c| c.active && c.name == HOTSPOT_CON);
+    let (known_t, metered_t, hot_t) = std::thread::scope(|sc| {
+        let known = sc.spawn(|| {
+            if profile_ids.is_empty() {
+                return String::new();
+            }
+            let mut a = vec!["-t", "-f", "connection.uuid,802-11-wireless.ssid,802-11-wireless-security.key-mgmt", "connection", "show"];
+            a.extend(profile_ids.iter().copied());
+            out(bin, &a, &t)
+        });
+        let metered = sc.spawn(|| {
+            if ids.is_empty() {
+                return String::new();
+            }
+            let mut a = vec!["-t", "-f", "connection.uuid,connection.metered", "connection", "show"];
+            for i in &ids {
+                a.extend(["uuid", i]);
+            }
+            out(bin, &a, &t)
+        });
+        let hotspot = sc.spawn(|| if hot { out(bin, &["-t", "-s", "-f", "802-11-wireless.ssid,802-11-wireless-security.psk", "connection", "show", "id", HOTSPOT_CON], &t) } else { String::new() });
+        (known.join().unwrap_or_default(), metered.join().unwrap_or_default(), hotspot.join().unwrap_or_default())
+    });
+    if s.wifi_present && s.wifi_on {
+        s.nets = crate::net::parse_wifi_list(&list, &crate::net::parse_known(&known_t));
+    }
+    let m = parse_metered(&metered_t);
+    for l in &mut links {
+        l.metered = m.get(&l.uuid).copied().unwrap_or(false);
     }
     s.links = links;
-    s.hotspot = None;
-    if conns.iter().any(|c| c.active && c.name == HOTSPOT_CON) {
-        s.hotspot = parse_hotspot(&out(bin, &["-t", "-s", "-f", "802-11-wireless.ssid,802-11-wireless-security.psk", "connection", "show", "id", HOTSPOT_CON]));
-    }
+    s.hotspot = if hot { parse_hotspot(&hot_t) } else { None };
+    let timings = t.into_inner().unwrap_or_default();
+    (s, timings)
 }
 
 /// a generated name for the hotspot: «Neri-4821»
@@ -376,6 +427,116 @@ mod tests {
         assert!(nm_reason("Error: Connection activation failed: IP configuration could not be reserved (no available address, timeout, etc.)").unwrap().contains("адрес")); // i18n-ok
         assert!(nm_reason("Error: Connection activation failed: Wi-Fi device does not support AP mode").unwrap().contains("точки доступа")); // i18n-ok
         assert!(nm_reason("Error: No suitable device found for this connection.").unwrap().contains("адаптера")); // i18n-ok
+    }
+
+    // fixtures: `fixtures/nm/*.txt` are real outputs of this machine's nmcli 1.x (names, addresses and uuids replaced by placeholders);
+    // `synthetic-*` are written by hand in the same format for what the machine has no profile of (vpn, wireguard, hotspot, ethernet up)
+    const CONNS: &str = include_str!("fixtures/nm/connections.txt");
+    const DEVSHOW: &str = include_str!("fixtures/nm/device-show.txt");
+    const WIFILIST: &str = include_str!("fixtures/nm/wifi-list.txt");
+    const METERED: &str = include_str!("fixtures/nm/metered.txt");
+    const KNOWN: &str = include_str!("fixtures/nm/known.txt");
+    const ACTIVE: &str = include_str!("fixtures/nm/active.txt");
+    const S_CONNS: &str = include_str!("fixtures/nm/synthetic-connections.txt");
+    const S_DEVSHOW: &str = include_str!("fixtures/nm/synthetic-device-show.txt");
+    const S_WIFILIST: &str = include_str!("fixtures/nm/synthetic-wifi-list.txt");
+
+    #[test]
+    fn real_connection_list() {
+        let c = parse_conns(CONNS);
+        assert_eq!(c.len(), 5);
+        let w = saved_wifi(&c);
+        assert_eq!(w.iter().map(|x| (x.name.as_str(), x.auto, x.active)).collect::<Vec<_>>(), [("HomeNet", true, true), ("PhoneSpot", true, false), ("CafeNet", true, false)]);
+        assert!(vpns(&c).is_empty());
+        assert_eq!(c[1].kind, "loopback");
+        assert_eq!(c[4].dev, "");
+    }
+
+    #[test]
+    fn real_device_show() {
+        let d = parse_device_show(DEVSHOW);
+        assert_eq!(d.iter().map(|x| x.dev.as_str()).collect::<Vec<_>>(), ["wlo1", "lo", "p2p-dev-wlo1", "enp55s0"]);
+        assert_eq!((d[0].state.as_str(), d[0].conn.as_str(), d[0].speed.as_str(), d[0].ip.as_str()), ("connected", "HomeNet", "400 Mb/s", "192.0.2.17"));
+        // «connected (externally)» used to lose its first word
+        assert_eq!(d[1].state, "connected (externally)");
+        assert_eq!((d[1].speed.as_str(), d[1].conn.as_str()), ("", "lo"));
+        // an empty connection (not «--») on a down device
+        assert_eq!((d[3].state.as_str(), d[3].conn.as_str(), d[3].kind.as_str()), ("unavailable", "", "ethernet"));
+    }
+
+    #[test]
+    fn real_metered_known_and_active() {
+        let m = parse_metered(METERED);
+        assert_eq!((m.get("uuid-home"), m.get("uuid-wired")), (Some(&false), Some(&false)));
+        let k = crate::net::parse_known(KNOWN);
+        assert_eq!(k.get("HomeNet"), Some(&("uuid-home".to_string(), "wpa-psk".to_string())));
+        assert_eq!(k.get("CafeNet").map(|x| x.1.as_str()), Some("wpa-psk"));
+        assert_eq!(crate::net::parse_active(ACTIVE), [("HomeNet".to_string(), "wi-fi".to_string(), "wlo1".to_string())]);
+        // the real wifi list
+        let n = crate::net::parse_wifi_list(WIFILIST, &k);
+        assert_eq!(n.len(), 1);
+        assert!(n[0].active && n[0].known && n[0].secure && n[0].signal == 62 && n[0].sec == "WPA1 WPA2" && n[0].mgmt == "wpa-psk");
+    }
+
+    #[test]
+    fn synthetic_vpn_wireguard_wifi_list_and_states() {
+        let c = parse_conns(S_CONNS);
+        let v = vpns(&c);
+        assert_eq!(v.iter().map(|x| (x.name.as_str(), x.kind.as_str(), x.active)).collect::<Vec<_>>(), [("Office VPN", "vpn", false), ("wg-home", "wireguard", true)]);
+        assert_eq!(saved_wifi(&c).len(), 1, "the hotspot profile is not saved network");
+        let d = parse_device_show(S_DEVSHOW);
+        assert_eq!((d[0].ip.as_str(), d[0].speed.as_str()), ("192.0.2.40", "1000 Mb/s"));
+        assert_eq!(d[1].state, "connected (externally)");
+        let n = crate::net::parse_wifi_list(S_WIFILIST, &Default::default());
+        // one row per name, in use first, the hidden network (empty SSID) skipped, OWE is not a password network
+        assert_eq!(n.iter().map(|x| (x.ssid.as_str(), x.signal)).collect::<Vec<_>>(), [("HomeNet", 62), ("Cafe: Guest", 70), ("CafeNet", 55), ("OpenOwe", 30)].map(|(a, b)| (a, b as u8)));
+        assert!(!n[1].secure && !n[3].secure && n[2].secure);
+    }
+
+    /// a stand-in nmcli that answers from the fixtures after a pause, so the test can tell parallel from one after another
+    fn slow_stub(dir: &std::path::Path, ms: u32) -> String {
+        use std::os::unix::fs::PermissionsExt;
+        let fx = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/fixtures/nm");
+        let body = format!(
+            "#!/bin/sh\nsleep {s}\ncase \"$*\" in\n*\"-f NAME,UUID,TYPE\"*) cat {d}/synthetic-connections.txt;;\n*device\\ show*) cat {d}/synthetic-device-show.txt;;\n*\"-f WIFI general\"*) echo enabled;;\n*\"-f TYPE device\"*) echo wifi;;\n*\"-f WIFI,WWAN\"*) echo enabled:enabled;;\n*\"wifi list\"*) cat {d}/synthetic-wifi-list.txt;;\n*\"--active\"*) echo 'HomeNet:802-11-wireless:wlo1';;\n*connection.metered*) cat {d}/metered.txt;;\n*802-11-wireless.ssid*) cat {d}/known.txt;;\nesac\n",
+            s = ms as f32 / 1000.0,
+            d = fx.display()
+        );
+        let p = dir.join("nmcli");
+        std::fs::write(&p, body).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p.display().to_string()
+    }
+
+    /// the page-open path: every call timed, independent calls in parallel (two rounds, so about two calls, not eleven)
+    #[test]
+    fn page_open_runs_calls_in_parallel_and_times_them() {
+        let d = tmp("par");
+        let bin = slow_stub(&d, 250);
+        // another test writing its own stub while this one forks can make exec fail once with «text file busy»: ask again
+        let (mut t0, mut run) = (Instant::now(), gather(&bin, false));
+        for _ in 0..4 {
+            if run.1.len() >= 9 {
+                break;
+            }
+            t0 = Instant::now();
+            run = gather(&bin, false);
+        }
+        let (s, t) = run;
+        let wall = t0.elapsed();
+        let total: Duration = t.iter().map(|x| x.1).sum();
+        for (a, dur) in &t {
+            eprintln!("nmcli {:>5} ms  {a}", dur.as_millis());
+        }
+        eprintln!("page open: wall {} ms, sum of calls {} ms, {} calls", wall.as_millis(), total.as_millis(), t.len());
+        assert!(t.len() >= 9, "{t:?}");
+        assert!(wall < total / 2, "calls ran one after another: wall {wall:?}, sum {total:?}");
+        assert!(wall < Duration::from_millis(250 * 3 + 400), "{wall:?}");
+        assert!(s.loaded && s.wifi_present && s.wifi_on && !s.airplane);
+        assert_eq!(s.vpns.len(), 1 + 1);
+        assert_eq!(s.nets.first().map(|n| n.ssid.as_str()), Some("HomeNet"));
+        assert_eq!(s.wifi_dev, "");
+        let _ = std::fs::remove_dir_all(&d); // ignore-ok: test cleanup
     }
 
     /// a stand-in nmcli: logs its arguments, fails for the words in FAIL

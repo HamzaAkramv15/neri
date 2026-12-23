@@ -107,18 +107,29 @@ pub fn label(set: &crate::config::Settings, d: &Dev) -> String {
 }
 
 fn defaults() -> (String, String) {
-    let info = pactl_json(&["info"]);
+    defaults_of(&pactl_json(&["info"]))
+}
+fn defaults_of(info: &Value) -> (String, String) {
     (info["default_sink_name"].as_str().unwrap_or("").to_string(), info["default_source_name"].as_str().unwrap_or("").to_string())
 }
 fn sinks() -> Vec<Dev> {
-    pactl_json(&["list", "sinks"]).as_array().map(|a| a.iter().map(dev).collect()).unwrap_or_default()
+    sinks_of(&pactl_json(&["list", "sinks"]))
+}
+fn sinks_of(v: &Value) -> Vec<Dev> {
+    v.as_array().map(|a| a.iter().map(dev).collect()).unwrap_or_default()
 }
 fn sources() -> Vec<Dev> {
-    pactl_json(&["list", "sources"]).as_array().map(|a| a.iter().map(dev).filter(|d| !d.name.ends_with(".monitor")).collect()).unwrap_or_default()
+    sources_of(&pactl_json(&["list", "sources"]))
+}
+/// microphones: the «monitor of …» sources are the outputs listened to, not inputs
+fn sources_of(v: &Value) -> Vec<Dev> {
+    v.as_array().map(|a| a.iter().map(dev).filter(|d| !d.name.ends_with(".monitor")).collect()).unwrap_or_default()
 }
 fn streams() -> Vec<Stream> {
-    pactl_json(&["list", "sink-inputs"])
-        .as_array()
+    streams_of(&pactl_json(&["list", "sink-inputs"]))
+}
+fn streams_of(v: &Value) -> Vec<Stream> {
+    v.as_array()
         .map(|a| {
             a.iter()
                 .map(|x| {
@@ -514,5 +525,40 @@ mod tests {
         assert_eq!(names(sink("available", "analog-output-speaker")), ["Speakers", "Headphones", "hdmi-output-0"]);
         assert_eq!(names(sink("not available", "analog-output-headphones")), ["Speakers", "Headphones", "hdmi-output-0"]);
         assert!(super::ports(&serde_json::json!({})).is_empty());
+    }
+
+    // fixtures: `fixtures/pa/{sinks,sources,info}.json` are this machine's real `pactl -f json` (properties trimmed); sink-inputs.json is
+    // written by hand in the same shape (nothing was playing)
+    fn fx(name: &str) -> serde_json::Value {
+        let t = match name {
+            "sinks" => include_str!("fixtures/pa/sinks.json"),
+            "sources" => include_str!("fixtures/pa/sources.json"),
+            "info" => include_str!("fixtures/pa/info.json"),
+            _ => include_str!("fixtures/pa/sink-inputs.json"),
+        };
+        serde_json::from_str(t).unwrap()
+    }
+
+    #[test]
+    fn real_pactl_json() {
+        let (s, m) = super::defaults_of(&fx("info"));
+        assert_eq!((s.as_str(), m.as_str()), ("alsa_output.pci-0000_00_1f.3.analog-stereo", "alsa_input.pci-0000_00_1f.3.analog-stereo"));
+        let sinks = super::sinks_of(&fx("sinks"));
+        assert_eq!(sinks.len(), 1);
+        assert_eq!((sinks[0].desc.as_str(), sinks[0].vol, sinks[0].muted, sinks[0].port.as_str()), ("Built-in Audio Analog Stereo", 0.0, false, "analog-output-speaker"));
+        // the headphones port is «not available»: only the speakers are offered
+        assert_eq!(sinks[0].ports.iter().map(|p| p.desc.as_str()).collect::<Vec<_>>(), ["Speakers"]);
+        let src = super::sources_of(&fx("sources"));
+        assert_eq!(src.len(), 1, "the monitor is not a microphone");
+        assert!(src[0].muted && src[0].name.starts_with("alsa_input"));
+        assert_eq!(src[0].ports.len(), 1);
+    }
+
+    #[test]
+    fn streams_with_and_without_app_name() {
+        let s = super::streams_of(&fx("sink-inputs"));
+        assert_eq!((s[0].idx, s[0].app.as_str(), s[0].vol, s[0].muted, s[0].icon.as_str()), (120, "Firefox", 0.5, false, "firefox"));
+        assert_eq!((s[1].app.as_str(), s[1].muted, s[1].vol), ("mpv", true, 1.0));
+        assert!(super::streams_of(&serde_json::Value::Null).is_empty(), "no sound server: an empty list, not a crash");
     }
 }

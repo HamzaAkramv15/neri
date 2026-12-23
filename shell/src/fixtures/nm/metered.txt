@@ -1,0 +1,5 @@
+connection.uuid:uuid-home
+connection.metered:unknown
+
+connection.uuid:uuid-wired
+connection.metered:unknown
