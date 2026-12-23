@@ -90,6 +90,7 @@ mod media;
 mod menu;
 mod msgs;
 mod net;
+mod netx;
 mod niri;
 mod niricfg;
 mod notif;

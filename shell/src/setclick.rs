@@ -378,6 +378,17 @@ impl App {
                     }
                     self.dirty(&SKind::Modal);
                 }
+                "net_page_wifi" | "net_page_known" | "net_page_hotspot" | "net_page_vpn" | "net_page_wired" => {
+                    self.st.net_page = match *k {
+                        "net_page_known" => 1,
+                        "net_page_hotspot" => 2,
+                        "net_page_vpn" => 3,
+                        "net_page_wired" => 4,
+                        _ => 0,
+                    };
+                    self.st.net_forget.clear();
+                    self.dirty(&SKind::Modal);
+                }
                 "theme_rerun" => self.theme_rerun(),
                 "templates_open" => {
                     let d = crate::config::config_dir().join("neri/templates");

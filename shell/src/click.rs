@@ -214,6 +214,22 @@ impl App {
             Act::MediaPlayer => self.media_step(if button == RMB { -1 } else { 1 }),
             Act::MediaView => self.media_view_next(),
             Act::Wifi(on) => net::wifi_cmd(vec!["radio".into(), "wifi".into(), if on { "on" } else { "off" }.into()], self.tx.clone(), self.st.net.clone()),
+            Act::Net(op) => {
+                if matches!(op, crate::netx::NetOp::Forget(_)) {
+                    self.st.net_forget.clear();
+                }
+                if !self.st.net.busy {
+                    crate::netx::start(op, self.tx.clone(), self.st.net.clone());
+                }
+            }
+            Act::NetForgetAsk(u) => {
+                self.st.net_forget = u;
+                self.dirty(&SKind::Modal);
+            }
+            Act::NetForgetCancel => {
+                self.st.net_forget.clear();
+                self.dirty(&SKind::Modal);
+            }
             Act::WifiNet(ssid) => self.wifi_connect(&ssid),
             Act::WifiRescan => {
                 let tx = self.tx.clone();
