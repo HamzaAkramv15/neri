@@ -736,11 +736,28 @@ impl App {
         let Some(it) = self.st.launcher.items.get(i).cloned() else { return };
         // "Add application" in the shortcuts page: the chosen entry becomes a shortcut named "Launch NAME" and the recorder opens on it
         if self.st.keys.pick_app {
-            if let Kind::App(ai) = it.kind {
-                if let Some(a) = self.st.apps.get(ai).cloned() {
-                    self.keys_app_picked(&a.id, &a.name);
-                    return;
+            match it.kind {
+                Kind::App(ai) => {
+                    if let Some(a) = self.st.apps.get(ai).cloned() {
+                        // an application with desktop actions: the next list offers "Launch NAME" and each action, one of them is the shortcut
+                        if !a.actions.is_empty() && self.st.launcher.actions_of.is_none() {
+                            self.st.launcher.show_actions(i, &self.st.apps);
+                            let all = Item { kind: Kind::App(ai), name: crate::tf!("Запустить {}", "Launch {}", "Abrir {}", a.name), sub: crate::tf!("программа целиком", "the application itself", "o aplicativo em si"), icon: a.icon.clone() };
+                            self.st.launcher.items.insert(0, all);
+                            self.dirty(&SKind::Modal);
+                            return;
+                        }
+                        self.keys_app_picked(&a.id, &a.name, "");
+                        return;
+                    }
                 }
+                Kind::DAct(ai, j) => {
+                    if let Some((a, act)) = self.st.apps.get(ai).and_then(|a| a.actions.get(j).map(|x| (a.clone(), x.0.clone()))) {
+                        self.keys_app_picked(&a.id, &a.name, &act);
+                        return;
+                    }
+                }
+                _ => {}
             }
         }
         // выбор строки (не программы) запоминается тем же счётчиком, что и запуски программ (WH7)

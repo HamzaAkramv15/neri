@@ -324,6 +324,7 @@ const TARGETS: &[&str] = &[
     "settings:fonts-pick",
     "settings:keys-rec",
     "settings:keys-custom",
+    "settings:keys-tree",
     "settings:keys-layout",
     "settings:agents",
     "settings:login",
@@ -1146,6 +1147,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     st.keys.capture = Some("launcher".into());
                 } else if k == "layout" {
                     st.keys.cat = "layout";
+                } else if k == "tree" {
+                    // the grouped view: most groups folded, a custom command and an application that is not installed
+                    st.keys.cat = "tree";
+                    st.keys.folded = vec!["shell", "windows", "focus", "move", "ws", "dock", "shots", "media"];
+                    st.set.custom_binds = vec![
+                        crate::keys::Custom { key: "Mod+Shift+B".into(), name: "System monitor".into(), cmd: "kitty -e btop".into(), ..Default::default() },
+                        crate::keys::Custom { key: "Mod+Alt+G".into(), cmd: "Gone App".into(), app: "gone.app.desktop".into(), ..Default::default() },
+                    ];
                 } else {
                     st.keys.cat = "custom";
                     st.set.custom_binds = vec![crate::keys::Custom { key: "Mod+Shift+B".into(), cmd: "kitty -e btop".into(), ..Default::default() }];

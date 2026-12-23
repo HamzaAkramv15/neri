@@ -15,6 +15,7 @@ use crate::ui::{Act, Cur, Tone, Ui};
 use serde::{Deserialize, Serialize};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym, Modifiers};
 
+#[derive(PartialEq, Debug)]
 pub struct Bind {
     pub id: &'static str,
     pub cat: &'static str,
@@ -316,6 +317,9 @@ pub const BINDS: &[Bind] = &[
 #[serde(default)]
 pub struct Custom {
     pub key: String,
+    /// a name the person gave to a custom command (shown instead of the command line); empty: the command itself
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
     /// the command of a custom command shortcut; for an application shortcut the application's name (shown as "Launch NAME")
     pub cmd: String,
     /// desktop id of the application (an application shortcut): empty for a custom command. The shortcut launches the entry itself, so it keeps
@@ -346,6 +350,11 @@ pub struct KeysUi {
     pub pick_app: bool,
     /// a key that is taken: (the key, the id being recorded): pressing the same key again replaces the other binding
     pub pending: Option<(String, String)>,
+    /// the grouped view: the groups that are folded
+    pub folded: Vec<&'static str>,
+    /// the "add a custom command" form is open (name, command, keys)
+    pub add_cmd: bool,
+    pub name: crate::ui::Field,
 }
 
 /// строка подходит под запрос: каждое слово есть в названии (на языке интерфейса и по-английски), в сочетании или в номере
@@ -454,7 +463,8 @@ pub fn kdl(set: &crate::config::Settings) -> String {
             l.push(format!("    {} hotkey-overlay-title={} {{ spawn \"neri-shell\" \"msg\" \"launch\" {}{}; }}", c.key, kdl_str(&title), kdl_str(&c.app), action));
             continue;
         }
-        l.push(format!("    {} hotkey-overlay-title={} {{ spawn-sh {}; }}", c.key, kdl_str(c.cmd.trim()), kdl_str(c.cmd.trim())));
+        let title = if c.name.trim().is_empty() { c.cmd.trim() } else { c.name.trim() };
+        l.push(format!("    {} hotkey-overlay-title={} {{ spawn-sh {}; }}", c.key, kdl_str(title), kdl_str(c.cmd.trim())));
     }
     l.push("}".into());
     // раскладки (settings → keys → layout); input сливается с config.kdl, user.kdl — позже и главнее
@@ -568,6 +578,51 @@ pub fn combo(m: &Modifiers, key: &str) -> String {
     s + key
 }
 
+/// does this action differ from the factory setting (its key or its second key is the person's own)
+pub fn is_custom(set: &crate::config::Settings, b: &Bind) -> bool {
+    key_of(set, b) != b.key || !alt_of(set, b).is_empty()
+}
+
+/// an application shortcut whose entry is no longer installed (the shortcut would only say so when pressed)
+pub fn app_missing(apps: &[neri_px::icons::App], c: &Custom) -> bool {
+    !c.app.is_empty() && !apps.iter().any(|a| a.id == c.app || a.id.trim_end_matches(".desktop") == c.app.trim_end_matches(".desktop"))
+}
+
+/// the name of a custom binding as the lists show it
+pub fn custom_label(c: &Custom) -> String {
+    if !c.app.is_empty() {
+        let what = if c.action.is_empty() { c.cmd.clone() } else { format!("{} — {}", c.cmd, c.action) };
+        crate::tf!("Запустить {}", "Launch {}", "Abrir {}", what)
+    } else if c.name.trim().is_empty() {
+        c.cmd.clone()
+    } else {
+        c.name.trim().to_string()
+    }
+}
+
+/// one line of the grouped view
+#[derive(Debug, PartialEq)]
+pub enum Line {
+    /// a group header: (group id, rows in it, folded)
+    Head(&'static str, usize, bool),
+    Bind(&'static Bind),
+    Custom(usize),
+}
+
+/// the grouped view: every group (the categories, then the custom bindings) with its rows; a folded group shows its header only
+pub fn tree(set: &crate::config::Settings, folded: &[&'static str]) -> Vec<Line> {
+    let mut v = vec![];
+    for (id, _, _) in CATS.iter().filter(|c| c.0 != "layout") {
+        let rows: Vec<Line> = if *id == "custom" { (0..set.custom_binds.len()).map(Line::Custom).collect() } else { BINDS.iter().filter(|b| b.cat == *id).map(Line::Bind).collect() };
+        let fold = folded.contains(id);
+        v.push(Line::Head(id, rows.len(), fold));
+        if !fold {
+            v.extend(rows);
+        }
+    }
+    v
+}
+
 // ── вкладка ─────────────────────────────────────────────────────────────────
 
 const ROW_H: i32 = 30;
@@ -608,12 +663,13 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     let longest = CATS.iter().map(|(_, ru, en)| ui.f.width(PX, crate::i18n::select(ru, en))).max().unwrap_or(0);
     let per = (3..=5).rev().find(|p| (b.w - (p - 1) * 6) / p >= longest + 16).unwrap_or(3);
     let cw = (b.w - (per - 1) * 6) / per;
-    for (i, (id, ru, en)) in CATS.iter().enumerate() {
+    // the CATS buttons, then the grouped (tree) view
+    let tabs: Vec<(&'static str, String)> = CATS.iter().map(|(id, ru, en)| (*id, crate::i18n::select(ru, en).to_string())).chain(std::iter::once(("tree", crate::tf!("по группам", "grouped", "agrupado")))).collect();
+    for (i, (id, name)) in tabs.iter().enumerate() {
         let r = R::new(b.x + (i as i32 % per) * (cw + 6), b.y + (i as i32 / per) * 32, cw, 26);
-        let name = crate::i18n::select(ru, en);
         ui.button(r, name, "", Tone::Plain, cat == *id, true, Act::KeyCat(id));
     }
-    let mut y = b.y + ((CATS.len() as i32 + per - 1) / per) * 32 + 8;
+    let mut y = b.y + ((tabs.len() as i32 + per - 1) / per) * 32 + 8;
     let hint = if k.capture.is_some() {
         "нажми сочетание… Esc — отмена, Backspace — снять"
     } else if !k.note.is_empty() {
@@ -636,12 +692,9 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
             any = true;
             let r = R::new(list.x, ry, list.w, ROW_H - 4);
             ry += ROW_H;
-            if r.y < list.y || r.bottom() > list.bottom() {
-                continue;
+            if r.y >= list.y && r.bottom() <= list.bottom() {
+                row(ui, st, r, bind);
             }
-            let key = key_of(&st.set, bind);
-            let changed = key != bind.key;
-            row(ui, st, r, title_of(bind), &key, bind.id, changed);
         }
         if !any {
             neri_px::states::empty_lines(ui, list, "ничего не нашлось", None);
@@ -650,16 +703,29 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         ry = custom_rows(ui, st, list, ry);
     } else if cat == "layout" {
         ry = layout_rows(ui, st, list, ry);
-    } else {
-        for bind in BINDS.iter().filter(|x| x.cat == cat) {
+    } else if cat == "tree" {
+        for line in tree(&st.set, &k.folded) {
             let r = R::new(list.x, ry, list.w, ROW_H - 4);
             ry += ROW_H;
             if r.y < list.y || r.bottom() > list.bottom() {
                 continue;
             }
-            let key = key_of(&st.set, bind);
-            let changed = key != bind.key;
-            row(ui, st, r, title_of(bind), &key, bind.id, changed);
+            match line {
+                Line::Head(id, n, fold) => {
+                    let name = CATS.iter().find(|c| c.0 == id).map(|(_, ru, en)| crate::i18n::select(ru, en)).unwrap_or(id);
+                    ui.button(r, &format!("{} {name} ({n})", if fold { "+" } else { "-" }), "", Tone::Plain, false, true, Act::KeyFold(id));
+                }
+                Line::Bind(bind) => row(ui, st, R::new(r.x + 14, r.y, r.w - 14, r.h), bind),
+                Line::Custom(i) => custom_row(ui, st, R::new(r.x + 14, r.y, r.w - 14, r.h), i),
+            }
+        }
+    } else {
+        for bind in BINDS.iter().filter(|x| x.cat == cat) {
+            let r = R::new(list.x, ry, list.w, ROW_H - 4);
+            ry += ROW_H;
+            if r.y >= list.y && r.bottom() <= list.bottom() {
+                row(ui, st, r, bind);
+            }
         }
     }
     let total = ry + k.scroll - list.y;
@@ -685,58 +751,85 @@ fn key_chip(ui: &mut Ui, st: &State, r: R, key: &str, id: &str) {
         key.to_string()
     };
     // сочетание — не перевод: рисуем как есть
+    let s = ui.f.elide(PX, &s, r.w - 8);
     ui.cv.text_center(ui.f, PX, r, &s, if key.is_empty() && !rec { t.text_faint } else { t.text });
     ui.zone(r, Act::KeyRec(id.to_string()), Cur::Pointer);
 }
 
-fn row(ui: &mut Ui, st: &State, r: R, name: &str, key: &str, id: &str, changed: bool) {
+/// a small label: "default" / "yours" / "app missing"
+fn chip(ui: &mut Ui, r: R, text: &str, warn: bool) {
     let t = ui.t;
+    ui.cv.pxbox(r, &BoxStyle::new(if warn { t.red.alpha(0.25) } else { t.surface }, if warn { t.red } else { t.border }));
+    ui.cv.text_center(ui.f, PX, r, text, if warn { t.text } else { t.text_faint });
+}
+
+fn row(ui: &mut Ui, st: &State, r: R, bind: &Bind) {
+    let t = ui.t;
+    let (name, id) = (title_of(bind), bind.id);
+    let key = key_of(&st.set, bind);
+    let changed = is_custom(&st.set, bind);
     if ui.hover(r) {
         ui.cv.fill(r, t.surface.alpha(0.5));
     }
-    // two chips: the key and, beside it, a second key for the same action (an alternative; "none" until one is recorded)
-    let kw = 150;
+    // a mark of which one is active: filled is the person's own key, hollow the factory key; then the key and, beside it, a second key
+    let kw = 140;
     let alt = st.set.binds_alt.get(id).cloned().unwrap_or_default();
-    ui.text_in(PX, R::new(r.x + 6, r.y, r.w - 2 * kw - 50, r.h), name, if changed { t.text } else { t.text_dim });
-    key_chip(ui, st, R::new(r.right() - 2 * kw - 40, r.y, kw, r.h), key, id);
+    ui.text_in(PX, R::new(r.x + 20, r.y, r.w - 2 * kw - 70, r.h), name, if changed { t.text } else { t.text_dim });
+    let m = R::new(r.x + 6, r.y + r.h / 2 - 4, 8, 8);
+    ui.cv.pxbox(m, &BoxStyle::new(if changed { t.red } else { t.surface }, if changed { t.red } else { t.border }));
+    key_chip(ui, st, R::new(r.right() - 2 * kw - 40, r.y, kw, r.h), &key, id);
     key_chip(ui, st, R::new(r.right() - kw - 34, r.y, kw, r.h), &alt, &format!("alt:{id}"));
     if changed {
         ui.ghost(R::new(r.right() - 28, r.y + 1, 24, r.h - 2), "reboot", Act::KeyReset(id.to_string()));
     }
 }
 
+fn custom_row(ui: &mut Ui, st: &State, r: R, i: usize) {
+    let t = ui.t;
+    let Some(c) = st.set.custom_binds.get(i) else { return };
+    let kw = 210;
+    let gone = app_missing(&st.apps, c);
+    let cw = if gone { 110 } else { 0 };
+    // команда — текст пользователя, не перевод; у программы — «Запустить NAME», а если её уже нет, так и сказано
+    let label = ui.f.elide(PX, &custom_label(c), r.w - kw - cw - 50);
+    ui.cv.text_in(ui.f, PX, R::new(r.x + 6, r.y, r.w - kw - cw - 50, r.h), &label, if gone { t.text_faint } else { t.text });
+    if gone {
+        chip(ui, R::new(r.right() - kw - cw - 40, r.y + 3, cw, r.h - 6), &crate::tf!("программы нет", "app missing", "app ausente"), true);
+    }
+    key_chip(ui, st, R::new(r.right() - kw - 34, r.y, kw, r.h), &c.key, &format!("custom:{i}"));
+    ui.ghost(R::new(r.right() - 28, r.y + 1, 24, r.h - 2), "close", Act::KeyDel(i));
+}
+
 fn custom_rows(ui: &mut Ui, st: &State, list: R, mut ry: i32) -> i32 {
     let t = ui.t;
     let inside = |r: R| r.y >= list.y && r.bottom() <= list.bottom();
-    for (i, c) in st.set.custom_binds.iter().enumerate() {
+    for i in 0..st.set.custom_binds.len() {
         let r = R::new(list.x, ry, list.w, ROW_H - 4);
         ry += ROW_H;
-        if !inside(r) {
-            continue;
+        if inside(r) {
+            custom_row(ui, st, r, i);
         }
-        let kw = 210;
-        // команда — текст пользователя, не перевод; у программы — «Запустить NAME», а если её уже нет, так и сказано
-        let label = if c.app.is_empty() {
-            c.cmd.clone()
-        } else {
-            let gone = !st.apps.iter().any(|a| a.id == c.app || a.id.trim_end_matches(".desktop") == c.app.trim_end_matches(".desktop"));
-            let what = if c.action.is_empty() { c.cmd.clone() } else { format!("{} — {}", c.cmd, c.action) };
-            let base = crate::tf!("Запустить {}", "Launch {}", "Abrir {}", what);
-            if gone { format!("{base} ({})", crate::i18n::tr("не установлена")) } else { base }
-        };
-        let cmd = ui.f.elide(PX, &label, r.w - kw - 50);
-        ui.cv.text_in(ui.f, PX, R::new(r.x + 6, r.y, r.w - kw - 50, r.h), &cmd, t.text);
-        key_chip(ui, st, R::new(r.right() - kw - 34, r.y, kw, r.h), &c.key, &format!("custom:{i}"));
-        ui.ghost(R::new(r.right() - 28, r.y + 1, 24, r.h - 2), "close", Act::KeyDel(i));
     }
     ry += 8;
     let k = &st.keys;
-    let ar = R::new(list.x, ry, 260, 28);
+    let ar = R::new(list.x, ry, 220, 28);
     if inside(ar) {
         ui.button(ar, "добавить программу", "plus", Tone::Primary, false, true, Act::KeyAddApp);
-        ui.text_in(PX, R::new(ar.right() + 12, ry, list.w - 272, 28), "выбор из списка, без команд", t.text_faint);
+        ui.button(R::new(ar.right() + 8, ry, 240, 28), &crate::tf!("добавить команду", "add a command", "adicionar comando"), "plus", Tone::Plain, k.add_cmd, true, Act::KeyAddCmd);
     }
-    ry += 40;
+    ry += 36;
+    if inside(R::new(list.x, ry, list.w, 20)) {
+        ui.text_in(PX, R::new(list.x, ry, list.w, 20), &if k.add_cmd { crate::tf!("название, команда и сочетание", "name, command and keys", "nome, comando e atalho") } else { crate::tf!("программа — выбором из списка, без команд", "an application: pick it from the list, no commands", "aplicativo: escolha na lista, sem comandos") }, t.text_faint);
+    }
+    ry += 28;
+    if !k.add_cmd {
+        return ry;
+    }
+    let nr = R::new(list.x, ry, list.w - 210 - 40, 26);
+    if inside(nr) {
+        ui.field(nr, &k.name, &crate::tf!("название (необязательно)", "name (optional)", "nome (opcional)"), st.field_focus == Some("key_name"), false, Act::SField("key_name"));
+    }
+    ry += 32;
     let fr = R::new(list.x, ry, list.w - 210 - 40, 26);
     if inside(fr) {
         let focused = st.field_focus == Some("key_cmd");
@@ -776,13 +869,30 @@ impl App {
                     self.binds_changed();
                 }
             }
+            Act::KeyFold(id) => {
+                let f = &mut self.st.keys.folded;
+                match f.iter().position(|x| x == id) {
+                    Some(p) => {
+                        f.remove(p);
+                    }
+                    None => f.push(id),
+                }
+            }
+            Act::KeyAddCmd => {
+                self.st.keys.add_cmd = !self.st.keys.add_cmd;
+                self.st.field_focus = None;
+                self.keys_capture(None);
+            }
             Act::KeyAdd => {
                 let cmd = self.st.keys.cmd.text.trim().to_string();
+                let name = self.st.keys.name.text.trim().to_string();
                 let key = std::mem::take(&mut self.st.keys.new_key);
                 if !cmd.is_empty() && !key.is_empty() {
                     self.free_key(&key, "");
-                    self.st.set.custom_binds.push(Custom { key, cmd, ..Default::default() });
+                    self.st.set.custom_binds.push(Custom { key, cmd, name, ..Default::default() });
                     self.st.keys.cmd.clear();
+                    self.st.keys.name.clear();
+                    self.st.keys.add_cmd = false;
                     self.st.field_focus = None;
                     self.binds_changed();
                 }
@@ -804,7 +914,11 @@ impl App {
     pub fn keys_wheel(&mut self, d: i32) {
         self.st.keys.scroll = (self.st.keys.scroll + d * ROW_H).clamp(0, 2000);
         let cat = if self.st.keys.cat.is_empty() { "shell" } else { self.st.keys.cat };
-        let n = if cat == "custom" { self.st.set.custom_binds.len() + 3 } else { BINDS.iter().filter(|b| b.cat == cat).count() };
+        let n = match cat {
+            "custom" => self.st.set.custom_binds.len() + 7,
+            "tree" => tree(&self.st.set, &self.st.keys.folded).len(),
+            _ => BINDS.iter().filter(|b| b.cat == cat).count(),
+        };
         // видно строк: высота окна минус шапка, категории и подсказка
         let seen = (crate::settings::SIZE.1 - 64 - 100) / ROW_H;
         let max = (n as i32 - seen).max(0) * ROW_H;
@@ -813,9 +927,9 @@ impl App {
     }
 
     /// an application was chosen in the launcher for a new shortcut: it becomes a binding "Launch NAME" and the recorder opens on it at once
-    pub fn keys_app_picked(&mut self, id: &str, name: &str) {
+    pub fn keys_app_picked(&mut self, id: &str, name: &str, action: &str) {
         self.st.keys.pick_app = false;
-        self.st.set.custom_binds.push(Custom { key: String::new(), cmd: name.to_string(), app: id.to_string(), action: String::new() });
+        self.st.set.custom_binds.push(Custom { key: String::new(), cmd: name.to_string(), app: id.to_string(), action: action.to_string(), ..Default::default() });
         let idx = self.st.set.custom_binds.len() - 1;
         self.close_modal();
         self.open_settings_tab("keys");
@@ -831,7 +945,7 @@ impl App {
         let mut v: Vec<String> = BINDS.iter().filter(|b| (b.id != except && same_key(&key_of(&self.st.set, b), key)) || (format!("alt:{}", b.id) != except && same_key(&alt_of(&self.st.set, b), key))).map(|b| title_of(b).to_string()).collect();
         for (i, c) in self.st.set.custom_binds.iter().enumerate() {
             if format!("custom:{i}") != except && !c.key.is_empty() && same_key(&c.key, key) {
-                v.push(if c.app.is_empty() { c.cmd.clone() } else { crate::tf!("Запустить {}", "Launch {}", "Abrir {}", c.cmd) });
+                v.push(custom_label(c));
             }
         }
         v
@@ -932,7 +1046,7 @@ impl App {
         for (i, c) in self.st.set.custom_binds.iter_mut().enumerate() {
             if format!("custom:{i}") != except && same_key(&c.key, key) {
                 c.key.clear();
-                freed.push(c.cmd.clone());
+                freed.push(custom_label(c));
             }
         }
         self.st.keys.note = if freed.is_empty() { String::new() } else { crate::tf!("{key} снято с: {}", "{key} taken from: {}", "{key} removido de: {}", freed.join(", ")) };
@@ -1008,8 +1122,8 @@ mod app_bind_tests {
     fn an_application_shortcut_launches_the_entry_by_its_id_and_never_shows_a_command() {
         let mut s = crate::config::Settings::default();
         s.custom_binds = vec![
-            Custom { key: "Ctrl+Alt+Shift+F".into(), cmd: "Firefox".into(), app: "org.mozilla.firefox.desktop".into(), action: String::new() },
-            Custom { key: "Ctrl+Alt+Shift+G".into(), cmd: "Firefox".into(), app: "org.mozilla.firefox.desktop".into(), action: "new-private-window".into() },
+            Custom { key: "Ctrl+Alt+Shift+F".into(), cmd: "Firefox".into(), app: "org.mozilla.firefox.desktop".into(), action: String::new(), ..Default::default() },
+            Custom { key: "Ctrl+Alt+Shift+G".into(), cmd: "Firefox".into(), app: "org.mozilla.firefox.desktop".into(), action: "new-private-window".into(), ..Default::default() },
             Custom { key: "Mod+Alt+B".into(), cmd: "kitty -e btop".into(), ..Default::default() },
         ];
         let k = kdl(&s);
@@ -1018,7 +1132,7 @@ mod app_bind_tests {
         assert!(k.contains(r#"spawn-sh "kitty -e btop""#), "a custom command keeps its own form");
         assert!(!k.contains("firefox;") && !k.contains("/usr/bin"), "no command line of the application is written: {k}");
         // an application shortcut with no key is not written at all
-        s.custom_binds = vec![Custom { key: String::new(), cmd: "Firefox".into(), app: "x.desktop".into(), action: String::new() }];
+        s.custom_binds = vec![Custom { key: String::new(), cmd: "Firefox".into(), app: "x.desktop".into(), action: String::new(), ..Default::default() }];
         assert!(!kdl(&s).contains("x.desktop"), "an unbound entry writes nothing");
     }
 
@@ -1066,6 +1180,61 @@ mod alt_tests {
     fn old_settings_without_alternates_load() {
         let s: crate::config::Settings = serde_json::from_str("{}").unwrap();
         assert!(s.binds_alt.is_empty());
+    }
+
+    #[test]
+    fn a_row_says_whether_the_key_is_the_default_or_the_persons_own() {
+        let mut s = crate::config::Settings::default();
+        let b = BINDS.iter().find(|b| b.id == "files").unwrap();
+        assert!(!is_custom(&s, b));
+        s.binds.insert("files".into(), "Ctrl+Alt+Shift+E".into());
+        assert!(is_custom(&s, b));
+        // back to default: one removal clears both keys
+        s.binds.remove("files");
+        s.binds_alt.insert("files".into(), "Ctrl+Alt+Shift+R".into());
+        assert!(is_custom(&s, b), "a second key is the person's own too");
+        s.binds_alt.remove("files");
+        assert!(!is_custom(&s, b));
+    }
+
+    #[test]
+    fn the_grouped_view_lists_every_group_and_a_folded_one_only_by_its_header() {
+        let mut s = crate::config::Settings::default();
+        s.custom_binds.push(Custom { key: "Mod+Alt+B".into(), cmd: "kitty -e btop".into(), ..Default::default() });
+        let all = tree(&s, &[]);
+        let heads: Vec<&str> = all.iter().filter_map(|l| if let Line::Head(id, ..) = l { Some(*id) } else { None }).collect();
+        assert_eq!(heads, CATS.iter().map(|c| c.0).filter(|c| *c != "layout").collect::<Vec<_>>());
+        assert_eq!(all.iter().filter(|l| matches!(l, Line::Bind(_))).count(), BINDS.len(), "every action is in some group");
+        assert!(all.contains(&Line::Custom(0)));
+        let folded = tree(&s, &["media", "custom"]);
+        assert!(folded.len() < all.len());
+        assert!(!folded.iter().any(|l| matches!(l, Line::Bind(b) if b.cat == "media")) && !folded.contains(&Line::Custom(0)));
+        assert!(folded.iter().any(|l| matches!(l, Line::Head("custom", 1, true))), "the header keeps its count");
+    }
+
+    #[test]
+    fn a_shortcut_whose_application_is_gone_is_marked_missing() {
+        let app = |id: &str| neri_px::icons::App { id: id.into(), ..Default::default() };
+        let c = Custom { key: "Mod+Alt+F".into(), cmd: "Firefox".into(), app: "firefox.desktop".into(), ..Default::default() };
+        assert!(!app_missing(&[app("firefox.desktop")], &c));
+        assert!(!app_missing(&[app("firefox")], &c), "with or without .desktop");
+        assert!(app_missing(&[app("kitty.desktop")], &c), "uninstalled");
+        assert!(app_missing(&[], &c));
+        let cmd = Custom { key: "Mod+Alt+B".into(), cmd: "btop".into(), ..Default::default() };
+        assert!(!app_missing(&[], &cmd), "a custom command has no app to miss");
+    }
+
+    #[test]
+    fn a_custom_command_can_have_a_name_and_an_application_action_is_named_in_the_row() {
+        let mut s = crate::config::Settings::default();
+        s.custom_binds = vec![Custom { key: "Ctrl+Alt+Shift+B".into(), name: "System monitor".into(), cmd: "kitty -e btop".into(), ..Default::default() }];
+        let k = kdl(&s);
+        assert!(k.contains("hotkey-overlay-title=\"System monitor\" { spawn-sh \"kitty -e btop\"; }"), "{k}");
+        assert_eq!(custom_label(&s.custom_binds[0]), "System monitor");
+        let a = Custom { key: "Ctrl+Alt+Shift+P".into(), cmd: "Firefox".into(), app: "firefox.desktop".into(), action: "Private Window".into(), ..Default::default() };
+        assert!(custom_label(&a).contains("Firefox — Private Window"));
+        let old: Custom = serde_json::from_str(r#"{"key":"Mod+B","cmd":"firefox"}"#).unwrap();
+        assert!(old.name.is_empty());
     }
 }
 
