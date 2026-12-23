@@ -690,6 +690,27 @@ pub struct Settings {
     pub game_gamemode: bool,
     /// дискретная видеокарта выключена прошивкой намеренно (экономия батареи): не напоминать об этом как о проблеме
     pub game_gpu_eco_ok: bool,
+    // clipboard history (clipui.rs, clipwatch.rs)
+    pub clip_width: i32,
+    pub clip_rows: i32,
+    pub clip_max_items: i32,
+    pub clip_auto_clear_days: i32,
+    pub clip_compact: bool,
+    pub clip_kind_tiles: bool,
+    pub clip_show_source: bool,
+    pub clip_show_age: bool,
+    pub clip_show_badges: bool,
+    pub clip_show_footer: bool,
+    pub clip_preview: bool,
+    pub clip_digits_plain: bool,
+    pub clip_skip_passwords: bool,
+    pub clip_tab_pinned: bool,
+    pub clip_tab_text: bool,
+    pub clip_tab_links: bool,
+    pub clip_tab_code: bool,
+    pub clip_tab_images: bool,
+    /// clipboard history: app-ids whose copies are never kept (comma separated)
+    pub clip_exclude: String,
     /// the shell is started by systemd as a user service (`neri session enable`) instead of niri's loop
     pub session_units: bool,
     /// открыть при входе программы, что были открыты (session.rs)
@@ -781,6 +802,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
         "system" => &["sessionRestore"],
         "games" => &["game*"],
+        "clipboard" => &["clip*"],
         "login" => &["greet*"],
         _ => &[],
     }
@@ -1217,6 +1239,25 @@ impl Default for Settings {
             game_profile: true,
             game_ntsync: true,
             game_gpu_eco_ok: false,
+            clip_width: 420,
+            clip_rows: 8,
+            clip_max_items: 500,
+            clip_auto_clear_days: 0,
+            clip_compact: false,
+            clip_kind_tiles: true,
+            clip_show_source: true,
+            clip_show_age: true,
+            clip_show_badges: true,
+            clip_show_footer: true,
+            clip_preview: true,
+            clip_digits_plain: false,
+            clip_skip_passwords: true,
+            clip_tab_pinned: true,
+            clip_tab_text: true,
+            clip_tab_links: true,
+            clip_tab_code: true,
+            clip_tab_images: true,
+            clip_exclude: String::new(),
             session_units: false,
             game_gamemode: true,
             session_restore: false,
@@ -1387,6 +1428,11 @@ impl Settings {
             self.tray_mode = "icons".into();
         }
         self.blur_strength = self.blur_strength.clamp(1, 8);
+        self.clip_width = self.clip_width.clamp(320, 640);
+        self.clip_rows = self.clip_rows.clamp(4, 12);
+        self.clip_max_items = self.clip_max_items.clamp(50, 2000);
+        self.clip_auto_clear_days = self.clip_auto_clear_days.clamp(0, 365);
+        self.clip_exclude = self.clip_exclude.chars().filter(|c| !c.is_control()).take(400).collect();
         if !["", "12", "24"].contains(&self.greet_hour.as_str()) {
             self.greet_hour.clear();
         }
@@ -1994,7 +2040,7 @@ mod tests {
     fn every_page_key_exists() {
         let d = serde_json::to_value(Settings::default()).unwrap();
         let keys: Vec<&String> = d.as_object().unwrap().keys().collect();
-        for tab in ["color", "look", "fonts", "anim", "wall", "bar", "widgets", "dock", "windows", "notif", "comfort", "region", "system", "games", "login"] {
+        for tab in ["color", "look", "fonts", "anim", "wall", "bar", "widgets", "dock", "windows", "notif", "comfort", "region", "system", "games", "clipboard", "login"] {
             let list = super::page_keys(tab);
             assert!(!list.is_empty(), "{tab}");
             for p in list {

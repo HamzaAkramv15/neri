@@ -162,13 +162,13 @@ pub(crate) fn ws_query(q: &str) -> Option<u32> {
     b.parse().ok()
 }
 
-fn clip_dir() -> std::path::PathBuf {
+pub(crate) fn clip_dir() -> std::path::PathBuf {
     config::data_dir().join("neri-clip")
 }
 
 /// папка закреплённого: только своя (0700) — там бывают пароли и ключи; старая папка с правами
 /// по умолчанию закрывается при первой записи
-fn clip_dir_private() -> std::path::PathBuf {
+pub(crate) fn clip_dir_private() -> std::path::PathBuf {
     use std::os::unix::fs::DirBuilderExt;
     let d = clip_dir();
     let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&d);

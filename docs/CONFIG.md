@@ -356,6 +356,25 @@ monitors to `/var/lib/neri-greet/look`; the login screen reads them at its next 
 | `gameApps` | `""` | your games' app-ids, comma separated; `name*` matches the start |
 | `gameNtsync` | `true` | `PROTON_USE_NTSYNC=1` for Proton when the kernel has `/dev/ntsync` (from the next login) |
 | `gameGpuEcoOk` | `false` | the dedicated graphics card is switched off by the laptop on purpose (battery): the games page stops treating it as a problem and says so quietly |
+| `clipWidth` | `420` | width of the clipboard history window in pixels |
+| `clipRows` | `8` | how many history entries are visible at once; this sets the height of the window |
+| `clipMaxItems` | `500` | how many entries the clipboard history keeps; the oldest are dropped first (applies when the watchers next start) |
+| `clipAutoClearDays` | `0` | erase history entries older than this many days (0 = never); pinned items always stay |
+| `clipCompact` | `false` | use shorter rows in the clipboard history |
+| `clipKindTiles` | `true` | show a tile with the kind icon (text, link, code, image, colour, path) at the left of each row |
+| `clipShowSource` | `true` | show the app a copy came from under each row (nothing is shown when it is not known) |
+| `clipShowAge` | `true` | show how long ago an entry was copied |
+| `clipShowBadges` | `true` | show the numbers 1 to 9 at the right of the first rows |
+| `clipShowFooter` | `true` | show the line of key hints at the bottom of the clipboard window |
+| `clipPreview` | `true` | let Space open a large preview of the selected entry (image zoom, find in text) |
+| `clipDigitsPlain` | `false` | 1 to 9 copy the Nth entry without Alt while the search field is empty |
+| `clipSkipPasswords` | `true` | never store a copy that a password manager marks as secret (x-kde-passwordManagerHint); on by default. Applies when the watchers next start |
+| `clipTabPinned` | `true` | show the Pinned tab in the clipboard filter strip |
+| `clipTabText` | `true` | show the Text tab in the clipboard filter strip |
+| `clipTabLinks` | `true` | show the Links tab in the clipboard filter strip |
+| `clipTabCode` | `true` | show the Code tab in the clipboard filter strip |
+| `clipTabImages` | `true` | show the Images tab in the clipboard filter strip |
+| `clipExclude` | `""` | app-ids (comma separated) whose copies are never kept in the clipboard history; `neri clip exclude add|remove|list` |
 | `sessionUnits` | `false` | the shell is started by systemd as a user service (`neri session enable`) instead of niri's start loop: restart on failure, a watchdog, the reason of every exit in `journalctl --user -u neri-shell` (from the next login) |
 | `gameGamemode` | `true` | the focused game is registered with gamemoded (no `gamemoderun %command%` needed) |
 

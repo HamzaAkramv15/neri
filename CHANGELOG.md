@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Clipboard settings page and notes:** a new Settings page "clipboard" (window width and rows, compact list, kind icons, source app, age, number badges, key hints, filter tabs, preview, plain digits, password-manager skip, entries kept, auto-erase after N days). The history now remembers when and from which app each entry was copied (never the content) and can skip excluded apps: `neri clip exclude add|remove|list APP-ID`.
 - **Clipboard: the watchers are kept alive:** the shell now starts the clipboard history watchers itself, checks them every minute and restarts a dead one (before, a dead text watcher silently stopped the history until the next login). `neri clip status|pause|resume` shows and controls them; copies from password managers are still never stored.
 - **Clipboard: number keys and plain copy:** in the history, Alt+1 to Alt+9 copy the Nth row and Shift+Enter copies the selected row as plain text (trimmed, no formatting).
 - **Clipboard: kinds:** each history row now says what the copy is (link, code, colour, image, path, number, e-mail); prose in any script stays plain text.

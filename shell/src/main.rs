@@ -9,6 +9,7 @@ pub use neri_px::{font, gfx, icons, theme};
 
 mod a11y;
 mod clipkind;
+mod clipset;
 mod clipui;
 mod clipwatch;
 mod agents;
