@@ -105,9 +105,6 @@ pub struct LState {
     pub pick: bool,
     /// рабочие столы niri (id, номер) на момент набора: для «workspace 2»
     pub ws_idx: Vec<(u64, u32)>,
-    /// the list is open to pick an application for a shortcut (Settings > keys > add an application): only applications and
-    /// their desktop actions are listed, so Enter can never lock the screen or open the calendar instead
-    pub pick: bool,
 }
 
 /// откуда взять картинку для миниатюры
