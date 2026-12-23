@@ -572,6 +572,8 @@ printf '{"text":"%s","icon":"temp","color":"accent","click":"xdg-open https://wt
 | `recordAudio` | `off` | звук записи экрана: `off`, `mic` (микрофон по умолчанию), `system` (то, что играет) |
 | `recordDir` | `""` | папка записей экрана; пусто — домашняя папка Videos, отдельно от папки снимков |
 | `recordFps` | `0` | кадров в секунду у записи: `0` — как у экрана, или `30` / `60` |
+| `recordQuality` | `normal` | качество записи: `normal`, `high` (файлы больше), `small` |
+| `recordShare` | `false` | после каждой записи делать ещё копию до 16 МБ для WhatsApp (`имя-share.mp4`) |
 
 ## neri-agents
 
