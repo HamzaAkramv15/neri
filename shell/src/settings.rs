@@ -435,6 +435,8 @@ impl App {
                 crate::games::load_async(self.tx.clone());
             }
             "system" => self.st.niri_link = crate::niricfg::status(),
+            // страница «сеть» сама просит данные при любом входе (клик, поиск, `neri open`, плашка Wi-Fi): без этого она вечно «читает»
+            "network" => crate::net::refresh_wifi(self.tx.clone()),
             "wall" => self.st.skwd_here = crate::skwd::installed(),
             "updates" => {
                 // новая страница: что ждёт (neri-updates) и, как раньше, выпуски самого Neri
