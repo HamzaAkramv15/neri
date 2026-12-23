@@ -9,6 +9,8 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **`neri doctor` names the sound server:** a new row says whether PipeWire (the supported one), PulseAudio (works, older) or nothing answers, so an empty Sound page has an explanation.
+- **The Viewer opens TIFF pictures** (pure Rust decoder, no new system library).
 - **Settings groups follow what you are looking for:** the old "devices" group is split into **Connections** (network, sound, bluetooth, phone and now notifications) and **Hardware** (screens, night light, power and sleep, pointer, keys). Nothing was removed; search finds every page as before.
 - **Settings has a History page:** under System, the journal of changes as a page: when, what was changed or done, how reversible it was, and an **undo** button on every settings change that can still be undone (it refuses, saying so, if something newer changed the same value). This is the start of the "Changes" sheet.
 - **Settings has a Privacy page, and it is the consent screen of the script sandbox:** under System, it lists every network use of Neri (update check, lyrics, covers, weather) with where it goes and a switch, and every script of yours with what it may do. A script that says what it needs in its header (`# neri-needs: net, sys, read:/path`) now runs in the sandbox with exactly the permissions you switch on here; a script written before the sandbox has no such line, keeps running as it always did and is listed as unrestricted.

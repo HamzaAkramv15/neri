@@ -353,8 +353,35 @@ fn services(y: &Sty, problems: &mut u32) {
             }
         }
     }
+    sound_server_row(y);
     if !which("neri-agents") {
         line(y, &y.dim("·"), "neri-agents", &crate::tf!("нет: окон пароля polkit и автоподключения нет — это часть шелла, вернёт ./install.sh", "missing: no polkit password window and no automount; it is part of the shell, ./install.sh brings it back", "ausente: sem janela de senha do polkit e sem montagem automática; faz parte do shell, o ./install.sh traz de volta"));
+    }
+}
+
+/// which sound server answers, from the text of `pactl info` (the supported stack is PipeWire; PulseAudio works but is the older way)
+pub(crate) fn sound_server(info: &str) -> &'static str {
+    let name = info.lines().find_map(|l| l.strip_prefix("Server Name:")).unwrap_or("").to_ascii_lowercase();
+    if name.contains("pipewire") {
+        "pipewire"
+    } else if name.contains("pulseaudio") {
+        "pulseaudio"
+    } else {
+        "none"
+    }
+}
+
+fn sound_server_row(y: &Sty) {
+    // pictures (NERI_FROZEN_NOW) do not depend on the machine they are made on
+    if std::env::var_os("NERI_FROZEN_NOW").is_some() || !which("pactl") {
+        return;
+    }
+    let out = std::process::Command::new("pactl").arg("info").env("LC_ALL", "C").output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+    let label = &crate::tf!("звуковой сервер", "sound server", "servidor de som");
+    match sound_server(&out) {
+        "pipewire" => line(y, &y.ok("✓"), label, "PipeWire"),
+        "pulseaudio" => line(y, &y.warn("·"), label, &crate::tf!("PulseAudio: работает, но поддерживается PipeWire", "PulseAudio: it works, but PipeWire is the supported one", "PulseAudio: funciona, mas o PipeWire é o suportado")),
+        _ => line(y, &y.dim("·"), label, &crate::tf!("не отвечает: страница звука будет пустой", "does not answer: the sound page will be empty", "não responde: a página de som ficará vazia")),
     }
 }
 
@@ -724,5 +751,18 @@ mod sleep_tests {
         assert!(sleep_trap(true, "ignore", "suspend"));
         assert!(!sleep_trap(true, "lock", "ignore"), "the lid only locks: no retry loop");
         assert!(!sleep_trap(false, "suspend", "suspend"), "sleep is allowed: the lid works");
+    }
+}
+
+#[cfg(test)]
+mod sound_tests {
+    use super::sound_server;
+
+    #[test]
+    fn the_sound_server_is_read_from_pactl_info() {
+        assert_eq!(sound_server("Server String: /run/user/1000/pulse/native\nServer Name: PulseAudio (on PipeWire 1.4.9)\n"), "pipewire");
+        assert_eq!(sound_server("Server Name: pulseaudio\nServer Version: 17.0\n"), "pulseaudio");
+        assert_eq!(sound_server(""), "none");
+        assert_eq!(sound_server("Connection failure: Connection refused\n"), "none");
     }
 }
