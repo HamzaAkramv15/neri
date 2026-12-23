@@ -88,7 +88,7 @@ pub fn ensure() -> usize {
 // ── what the history knows about each entry: when, and from which app (never the content) ──
 
 fn meta_path() -> std::path::PathBuf {
-    crate::launcher::clip_dir().join("meta.tsv")
+    crate::clipui::clip_dir().join("meta.tsv")
 }
 
 /// `id<TAB>unix seconds<TAB>app-id` lines; a later line for the same id wins
@@ -148,7 +148,7 @@ pub fn note() {
     }
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
-    let _ = crate::launcher::clip_dir_private();
+    let _ = crate::clipui::clip_dir_private();
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(meta_path()) {
         let _ = writeln!(f, "{id}\t{}\t{}", now(), app.replace(['\t', '\n'], " "));
     }

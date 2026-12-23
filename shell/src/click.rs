@@ -7,7 +7,7 @@ use crate::ui::Act;
 use crate::{audio, net};
 
 const LMB: u32 = 0x110;
-const RMB: u32 = 0x111;
+pub(crate) const RMB: u32 = 0x111;
 const MMB: u32 = 0x112;
 
 impl App {
@@ -175,6 +175,7 @@ impl App {
             Act::LPin(i) => self.launcher_pin(i),
             Act::LDel(i) => self.launcher_del(i),
             Act::LWipe => self.launcher_wipe(),
+            Act::Clip(op, i) => self.clip_click(op, i, button),
             Act::PowerDo(i) => self.power_do(i),
             // ── меню ────────────────────────────────────────────────────────
             Act::Menu(i) => self.menu_pick(i),
@@ -463,6 +464,7 @@ impl App {
                 self.st.cal_month += if up { -1 } else { 1 };
                 self.dirty(&SKind::Popup);
             }
+            Act::Clip(..) => self.clip_scroll(up),
             Act::LRun(_) => {
                 let n = self.st.launcher.items.len();
                 if n > 0 {

@@ -63,6 +63,8 @@ pub enum Modal {
     Gallery,
     /// режимы экранов (displaymode.rs): Super+P
     Displays,
+    /// the clipboard history window (clipui.rs): its own surface, not a tab of the launcher
+    Clipboard,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -199,6 +201,10 @@ pub enum Msg {
     Pam(crate::pam::Verdict),
     Prof(crate::profile::Prof),
     Clip(Vec<String>),
+    /// the clipboard window: the history list, a thumbnail or a preview image (full = true), a preview text (clipui.rs)
+    CList(Vec<String>),
+    CImg(String, Option<crate::gfx::Img>, bool),
+    CText(String, String),
     /// миниатюра картинки из буфера (launcher.rs thumbs_start)
     ClipThumb(String, Option<crate::gfx::Img>),
     /// строка модуля-скрипта бара (plugins.rs)
@@ -271,6 +277,7 @@ pub struct State {
     pub menu: Option<menu::MenuState>,
     pub bar_hidden: bool,
     pub launcher: launcher::LState,
+    pub clip: crate::clipui::ClipState,
     pub power_cur: usize,
     /// панель режимов экранов (Super+P)
     pub dm: crate::displaymode::Dm,
@@ -635,6 +642,7 @@ impl State {
             menu: None,
             bar_hidden: false,
             launcher: launcher::LState::default(),
+            clip: Default::default(),
             power_cur: 0,
             dm: Default::default(),
             stab: "color",
