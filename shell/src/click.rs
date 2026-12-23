@@ -221,6 +221,10 @@ impl App {
                     let _ = tx.send(crate::app::Msg::Net(net::query_wifi(true)));
                 });
             }
+            Act::JournalUndo(id) => {
+                self.journal_undo(Some(id));
+                self.dirty(&SKind::Modal);
+            }
             Act::ScriptGrant(name, what) => {
                 crate::sandbox::toggle_grant(&name, &what);
                 self.dirty(&SKind::Modal);
