@@ -229,7 +229,13 @@ impl App {
             Msg::UpsDone(r) => {
                 self.st.ups.applying = false;
                 self.st.ups.progress = None;
+                // the install runs on its own thread, so it goes on when Settings is closed: say when it ends
+                let open_here = self.st.modal == Some(crate::app::Modal::Settings) && self.st.stab == "updates";
+                let note = if open_here { None } else { Some(crate::updpage::done_note(&r)) };
                 self.on_ups(r);
+                if let Some(n) = note {
+                    self.on_notif(n);
+                }
             }
             Msg::SysUpd(f) => {
                 self.st.sys_upd.found = Some(f);

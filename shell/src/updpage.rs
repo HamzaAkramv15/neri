@@ -129,6 +129,19 @@ pub fn apply_apps(st: &mut State, tx: Sender<Msg>) {
 /// карточка «готовы обновления» (своя, не карточка выпуска Neri)
 pub const NOTE_ID: u32 = 9_400_002;
 
+/// the card for an install that ended while the page was not open: what happened and what is left to do (the person restarts, Neri never does)
+pub fn done_note(r: &Result<UpdState, String>) -> crate::dbus::Incoming {
+    let (summary, body) = match r {
+        Ok(s) if s.scheduled => (
+            crate::tf!("обновления готовы", "updates are ready", "atualizações prontas"),
+            crate::tf!("система обновится при следующем перезапуске", "the system updates at the next restart", "o sistema atualiza na próxima reinicialização"),
+        ),
+        Ok(_) => (crate::tf!("обновления установлены", "updates installed", "atualizações instaladas"), String::new()),
+        Err(_) => (crate::tf!("обновление не удалось", "the update did not finish", "a atualização não terminou"), crate::tf!("открой настройки → обновления: там сказано, что случилось", "open settings → updates: it says what happened", "abra configurações → atualizações: lá diz o que aconteceu")),
+    };
+    crate::dbus::Incoming { id: NOTE_ID + 1, app: "neri-update".into(), icon: String::new(), summary, body, actions: vec![("default".into(), crate::i18n::tr("подробнее").to_string())], urgency: 1, image: None, timeout: -1, progress: None }
+}
+
 /// когда была последняя карточка (секунды): не чаще раза в сутки, и это переживает перезапуск шелла
 fn noted_path() -> std::path::PathBuf {
     neri_px::paths::state_dir().join("updates-noted")
