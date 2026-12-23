@@ -140,6 +140,14 @@ const TARGETS: &[&str] = &[
     "reply",
     "clipboard",
     "clipboard:search",
+    "clip",
+    "clip:search",
+    "clip:select",
+    "clip:preview",
+    "clip:zoom",
+    "clip:empty",
+    "clip:paused",
+    "clip:compact",
     "power",
     "displays",
     "power-armed",
@@ -326,6 +334,7 @@ const TARGETS: &[&str] = &[
     "settings:screens",
     "settings:bar-drag",
     "settings:keys",
+    "settings:clipboard",
     "settings:games",
     "settings:games-eco",
     "settings:games-eco-ok",
@@ -1238,6 +1247,11 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             crate::welcome::mock(st, arg);
             crate::settings::SIZE
         }
+        "clip" => {
+            st.modal = Some(Modal::Clipboard);
+            crate::clipui::mock(st, arg);
+            crate::clipui::size(&st.set)
+        }
         "launcher" | "clipboard" => {
             st.modal = Some(Modal::Launcher);
             st.keys.pick_app = false;
@@ -1801,7 +1815,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         {
             use crate::bar::PlateClass::{Glass, Panel, Window};
             let class = match kind {
-                "launcher" | "clipboard" | "power" | "power-armed" | "cheat" => Some(Window),
+                "launcher" | "clipboard" | "clip" | "power" | "power-armed" | "cheat" => Some(Window),
                 "popup" | "tip" | "menu" | "notif" | "osd" => Some(Panel),
                 "settings" | "welcome" | "reply" | "displays" => Some(Glass),
                 _ => None,
@@ -1847,6 +1861,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             }
             "settings" | "welcome" => crate::settings::draw(&mut ui, st, w, h),
             "launcher" | "clipboard" => crate::launcher::draw(&mut ui, st, w, h),
+            "clip" => crate::clipui::draw(&mut ui, st, w, h),
             "reply" => crate::reply::draw(&mut ui, st, w, h),
             "power" | "power-armed" => crate::power::draw(&mut ui, st, w, h),
             "displays" => crate::displaymode::draw(&mut ui, st, w, h),

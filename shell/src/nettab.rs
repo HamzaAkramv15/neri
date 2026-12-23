@@ -58,7 +58,7 @@ fn wifi_page(ui: &mut Ui, st: &State, b: R) {
     } else {
         ui.toggle(R::new(b.x, y, half, 40), "wi-fi", if s.wifi_on { "включён" } else { "выключен" }, s.wifi_on, Act::Wifi(!s.wifi_on));
         if s.wifi_on {
-            ui.button(R::new(b.x + half + 20, y + 6, 180, 28), if s.busy { "работаю…" } else { "искать сети" }, "search", Tone::Plain, s.busy, !s.busy, Act::WifiRescan);
+            ui.button(R::new(b.x + half + 20, y + 6, 180, 28), if s.scanning { "ищу сети…" } else if s.busy { "работаю…" } else { "искать сети" }, "search", Tone::Plain, s.busy || s.scanning, !(s.busy || s.scanning), Act::WifiRescan);
         }
         y += 46;
         if !s.msg.is_empty() {

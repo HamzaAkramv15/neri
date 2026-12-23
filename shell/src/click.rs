@@ -7,7 +7,7 @@ use crate::ui::Act;
 use crate::{audio, net};
 
 const LMB: u32 = 0x110;
-const RMB: u32 = 0x111;
+pub(crate) const RMB: u32 = 0x111;
 const MMB: u32 = 0x112;
 
 impl App {
@@ -175,6 +175,7 @@ impl App {
             Act::LPin(i) => self.launcher_pin(i),
             Act::LDel(i) => self.launcher_del(i),
             Act::LWipe => self.launcher_wipe(),
+            Act::Clip(op, i) => self.clip_click(op, i, button),
             Act::PowerDo(i) => self.power_do(i),
             // ── меню ────────────────────────────────────────────────────────
             Act::Menu(i) => self.menu_pick(i),
@@ -236,9 +237,15 @@ impl App {
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
                     // the known list first, the fresh scan when it is done
-                    let _ = tx.send(crate::app::Msg::Net(net::query_wifi(false)));
+                    // the first picture says «searching…» (scanning) until the fresh scan comes back
+                    let mut known = net::query_wifi(false);
+                    known.scanning = true;
+                    let _ = tx.send(crate::app::Msg::Net(known));
                     let _ = tx.send(crate::app::Msg::Net(net::query_wifi(true)));
                 });
+                // the button answers at once, not when the first read is back
+                self.st.net.scanning = true;
+                self.dirty(&SKind::Modal);
             }
             Act::JournalUndo(id) => {
                 self.journal_undo(Some(id));
@@ -463,6 +470,7 @@ impl App {
                 self.st.cal_month += if up { -1 } else { 1 };
                 self.dirty(&SKind::Popup);
             }
+            Act::Clip(..) => self.clip_scroll(up),
             Act::LRun(_) => {
                 let n = self.st.launcher.items.len();
                 if n > 0 {
