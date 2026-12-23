@@ -11,7 +11,7 @@ How the project is laid out and why. The reasons matter more than the rules: whe
 | The drawing library every program shares | `shell/px/` (`neri-px`) | one look; released with its own tag `px-vX.Y.Z` |
 | Background services (polkit agent, automount, screencast, notifications bridge) | `shell/agents/` (`neri-agents`) | they run apart from the shell and must survive its restart |
 | Developer tools (docs checks, i18n checks, snapshots, flake lock) | `shell/dev/` (`neri-dev`) | not shipped to users |
-| Apps (files, view, play, shot, greet, minnow) | their own repositories, pinned in `modules.lock` | they release and break independently of the shell |
+| Apps (files, view, calc, play, shot, greet, minnow) | their own repositories, pinned in `modules.lock` | they release and break independently of the shell |
 | niri configuration Neri writes | `config/niri/` (templates), the user's `~/.config/neri/niri/` (output) | written files are generated, never edited by hand |
 | Install, update, release, packaging | `install.sh`, `installer/`, `tools/release.sh`, `packaging/`, `nix/`, `flake.nix` | the installer stays bash with an install receipt |
 | Checks and measurements | `tools/` (`check.sh`, `golden.sh`, `budget.sh`, `e2e.sh`, `widget-audit.sh`, `lint.sh`) | one command before every commit: `tools/check.sh --fast` |

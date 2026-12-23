@@ -14,6 +14,8 @@ plan_apps() {
   elif may_drop && app_here neri-files; then add "$(t "файлы: убрать neri-files (не выбран)" "files: remove neri-files (not chosen)" "arquivos: remover o neri-files (não escolhido)")" drop_files; fi
   if on view; then add "$(t "картинки: neri-view" "images: neri-view" "imagens: neri-view")" do_view
   elif may_drop && app_here neri-view; then add "$(t "картинки: убрать neri-view (не выбран)" "images: remove neri-view (not chosen)" "imagens: remover o neri-view (não escolhido)")" drop_app neri-view; fi
+  if on calc; then add "$(t "калькулятор: neri-calc" "calculator: neri-calc" "calculadora: neri-calc")" do_calc
+  elif may_drop && app_here neri-calc; then add "$(t "калькулятор: убрать neri-calc (не выбран)" "calculator: remove neri-calc (not chosen)" "calculadora: remover o neri-calc (não escolhido)")" drop_app neri-calc; fi
   if on play; then add "$(t "плеер: neri-play" "player: neri-play" "player: neri-play")" do_play
   elif may_drop && app_here neri-play; then add "$(t "плеер: убрать neri-play (не выбран)" "player: remove neri-play (not chosen)" "player: remover o neri-play (não escolhido)")" drop_app neri-play; fi
   # K-33: the system monitor is a component of its own (it was never installed by the installer: nobody could find it)
@@ -41,12 +43,17 @@ app_desktop() {
   src="$(m_src "$1")" || return 1
   install -Dm644 "$src/config/$1.desktop" "$data/applications/$1.desktop" || return 1
   command -v xdg-mime >/dev/null || return 0
-  # shellcheck disable=SC2046 # one argument per MIME type
-  xdg-mime default "$1.desktop" $(sed -n 's/^MimeType=//p' "$src/config/$1.desktop" | tr ';' ' ')
+  # an app with no MimeType (the calculator) is a launcher entry only: no default to set
+  local types
+  types="$(sed -n 's/^MimeType=//p' "$src/config/$1.desktop" | tr ';' ' ')"
+  [[ -n $types ]] || return 0
+  # shellcheck disable=SC2086 # one argument per MIME type
+  xdg-mime default "$1.desktop" $types
 }
 # pictures open in neri-view, video and music in neri-play
 do_view() { app_desktop neri-view; }
 do_play() { app_desktop neri-play; }
+do_calc() { app_desktop neri-calc; }
 # an app that is no longer chosen: its binary, .desktop and the defaults pointing at it
 drop_app() {
   local data="${XDG_DATA_HOME:-$HOME/.local/share}"

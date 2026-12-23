@@ -76,6 +76,7 @@ fn modules() -> Vec<Module> {
     vec![
         m("files", "neri-files", "файлы, диалоги, флешки"),
         m("view", "neri-view", "картинки с быстрыми правками"),
+        m("calc", "neri-calc", "калькулятор и единицы"),
         m("play", "neri-play", "видео и музыка (libmpv)"),
         m("shot", "neri-shot", "скриншоты, текст и QR"),
         m("monitor", "neri-monitor", "системный монитор с объяснениями"),
@@ -91,6 +92,7 @@ fn modules() -> Vec<Module> {
 pub struct Here {
     pub files: bool,
     pub view: bool,
+    pub calc: bool,
     pub play: bool,
     pub shot: bool,
     pub monitor: bool,
@@ -101,12 +103,12 @@ pub struct Here {
 impl Here {
     pub fn probe() -> Here {
         let h = crate::proc::have;
-        Here { files: h("neri-files"), view: h("neri-view"), play: h("neri-play"), shot: h("neri-shot"), monitor: h("neri-monitor"), agents: h("neri-agents"), greet: crate::login::installed() }
+        Here { files: h("neri-files"), view: h("neri-view"), calc: h("neri-calc"), play: h("neri-play"), shot: h("neri-shot"), monitor: h("neri-monitor"), agents: h("neri-agents"), greet: crate::login::installed() }
     }
 
     /// всё стоит: снимки панелей (`shot`) одинаковы на любой машине
     pub fn all() -> Here {
-        Here { files: true, view: true, play: true, shot: true, monitor: true, agents: true, greet: true }
+        Here { files: true, view: true, calc: true, play: true, shot: true, monitor: true, agents: true, greet: true }
     }
 
     /// вкладку настроек (или шаг) показывать: её модуль стоит
@@ -190,6 +192,7 @@ fn probe_mods(mods: &mut [Module]) {
         m.have = match m.id {
             "files" => here.files,
             "view" => here.view,
+            "calc" => here.calc,
             "play" => here.play,
             "shot" => here.shot,
             "monitor" => here.monitor,
@@ -699,7 +702,7 @@ pub fn mock(st: &mut State, arg: &str) {
     st.niri_note = String::new();
     st.stab = ALL[steps[step]].id;
     st.sscroll = (0, st.stab);
-    st.mods_here = Here { files: true, view: false, play: false, shot: true, monitor: false, agents: true, greet: false };
+    st.mods_here = Here { files: true, view: false, calc: false, play: false, shot: true, monitor: false, agents: true, greet: false };
     let more = (state == "more").then_some(0);
     st.welcome = Some(Welcome { step, seen: step, steps, mods, inst, pass: Field::default(), others, more, since: Instant::now().checked_sub(Duration::from_secs(9)).unwrap_or_else(Instant::now), ask: state == "leave", finished: false });
     if state == "more" {

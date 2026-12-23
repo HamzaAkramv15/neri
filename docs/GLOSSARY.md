@@ -7,7 +7,7 @@
 | **neri-niri** | the small niri fork with the patches Neri needs (tearing, screencast-only layers) |
 | **shell** (`neri-shell`) | the program that draws the bar, dock, popups, launcher, settings, lock screen and notifications; also the `neri` command line |
 | **agents** (`neri-agents`) | background services next to the shell: polkit agent, automount, screencast portal, notification bridge |
-| **module** | an app or component with its own repository, pinned in `modules.lock` (`neri-files`, `neri-view`, `neri-play`, `neri-shot`, `neri-greet`, `neri-niri`, `neri-minnow`) |
+| **module** | an app or component with its own repository, pinned in `modules.lock` (`neri-files`, `neri-view`, `neri-calc`, `neri-play`, `neri-shot`, `neri-greet`, `neri-niri`, `neri-minnow`) |
 | **neri-px** | the drawing library (canvas, fonts, icons, `Ui`, themes) every Neri program uses |
 | **surface** | anything the shell draws: a bar, a popup, a widget, the lock screen |
 | **registry** | the one list of actions and providers that the bar, dock, launcher, search and settings share |

@@ -675,7 +675,12 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         ui.button(r, name, "", Tone::Plain, cat == *id, true, Act::KeyCat(id));
     }
     let mut y = b.y + ((tabs.len() as i32 + per - 1) / per) * 32 + 8;
-    let hint = if k.capture.is_some() {
+    let custom_rec = k.capture.as_deref().and_then(|c| c.strip_prefix("custom:")).and_then(|n| n.parse::<usize>().ok()).and_then(|i| st.set.custom_binds.get(i)).filter(|c| !c.app.is_empty());
+    let rec_hint;
+    let hint = if let Some(c) = custom_rec {
+        rec_hint = crate::tf!("Нажми сочетание, которое запустит: {} · Esc — отмена, Backspace — снять", "Press the keys that will start: {} · Esc cancels, Backspace clears", "Pressione as teclas que vão abrir: {} · Esc cancela, Backspace limpa", if c.action.is_empty() { c.cmd.clone() } else { format!("{} — {}", c.cmd, c.action) });
+        rec_hint.as_str()
+    } else if k.capture.is_some() {
         "нажми сочетание… Esc — отмена, Backspace — снять"
     } else if !k.note.is_empty() {
         k.note.as_str()
@@ -942,6 +947,8 @@ impl App {
                 self.keep_dim = false;
                 // after the launcher is open (opening it closes the settings window, which clears this flag)
                 self.st.keys.pick_app = true;
+                self.st.launcher.pick = true;
+                self.st.launcher.refresh(&self.st.apps, &self.st.niri.wins);
             }
             Act::KeyScroll => {}
             _ => return false,
@@ -968,9 +975,17 @@ impl App {
     /// an application was chosen in the launcher for a new shortcut: it becomes a binding "Launch NAME" and the recorder opens on it at once
     pub fn keys_app_picked(&mut self, id: &str, name: &str, action: &str) {
         self.st.keys.pick_app = false;
+        self.st.launcher.pick = false;
+        // the application already has a shortcut: this one is a second key for it, and the page says so
+        let had = self.st.set.custom_binds.iter().find(|c| c.app == id && c.action == action && !c.key.is_empty()).map(|c| c.key.clone());
+        self.st.keys.note = match had {
+            Some(k) => crate::tf!("{} уже на {}: это будет второе сочетание", "{} already has {}: this will be a second shortcut", "{} já tem {}: este será um segundo atalho", name, k),
+            None => String::new(),
+        };
         self.st.set.custom_binds.push(Custom { key: String::new(), cmd: name.to_string(), app: id.to_string(), action: action.to_string(), ..Default::default() });
         let idx = self.st.set.custom_binds.len() - 1;
-        crate::keysanim::row_added(idx);
+        // the page is on screen after the window's own reveal (the part the hand-over skips is not waited for)
+        crate::keysanim::row_added_after(idx, 0.4 * self.st.set.anim_ms("windows") / 1000.0);
         // the launcher hands over to the settings window: the dim behind stays (no dip between the two)
         self.keep_dim = true;
         self.close_modal();
@@ -978,6 +993,7 @@ impl App {
         self.keep_dim = false;
         self.st.keys.cat = "custom";
         self.st.keys.scroll = 0;
+        self.keys_wheel(i32::MAX / ROW_H);
         self.st.field_focus = None;
         self.keys_capture(Some(format!("custom:{idx}")));
         self.dirty(&SKind::Modal);
@@ -1079,7 +1095,14 @@ impl App {
         }
         if let Some(i) = id.strip_prefix("custom:").and_then(|n| n.parse::<usize>().ok()) {
             if let Some(c) = self.st.set.custom_binds.get_mut(i) {
-                c.key = key;
+                c.key = key.clone();
+                // one plain line that says what the key does now (not for a cleared key)
+                if !key.is_empty() && !c.app.is_empty() {
+                    let what = if c.action.is_empty() { c.cmd.clone() } else { format!("{} — {}", c.cmd, c.action) };
+                    let taken = std::mem::take(&mut self.st.keys.note);
+                    let line = crate::tf!("{} теперь запускает: {}", "{} now opens: {}", "{} agora abre: {}", key, what);
+                    self.st.keys.note = if taken.is_empty() { line } else { format!("{line} · {taken}") };
+                }
             }
         } else if let Some(b) = BINDS.iter().find(|b| b.id == id) {
             if same_key(&key, b.key) {
