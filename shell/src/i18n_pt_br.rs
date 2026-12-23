@@ -942,6 +942,8 @@ const PT_BR: &[(&str, &str)] = &[
     ("to remove", "a remover"),
     ("files, dialogs, drives", "arquivos, diálogos, pendrives"),
     ("pictures with quick edits", "imagens com edições rápidas"),
+    ("calculator and units", "calculadora e unidades"),
+    ("calculator", "calculadora"),
     ("video and music (libmpv)", "vídeo e música (libmpv)"),
     ("screenshots, text and QR", "capturas, texto e QR"),
     ("passwords, sharing, automount", "senhas, compartilhar tela, montagem"),

@@ -45,7 +45,7 @@ NAME="neri-$VER-$ARCH-linux"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/neri"
 TARGET="$CACHE/dist-target"
 # the modules, each from its own repository; the shell and its services (neri-agents) come from this tree
-PROGS=(neri-files neri-view neri-play neri-shot neri-greet)
+PROGS=(neri-files neri-view neri-calc neri-play neri-shot neri-greet)
 say() { printf '\e[1m── %s\e[0m\n' "$*"; }
 ver_gt() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" == "$1" && $1 != "$2" ]]; }
 
@@ -169,7 +169,7 @@ cp -a "$ROOT/config" "$ROOT/fonts" "$T/"
 install -m644 "$ROOT/LICENSE" "$ROOT/VERSION" "$ROOT/modules.lock" "$T/"
 install -m755 "$ROOT/packaging/stage.sh" "$T/stage.sh"
 # what each module keeps next to its binary: .desktop files, portals, D-Bus services, the login screen's scripts
-for m in neri-files neri-view neri-play; do
+for m in neri-files neri-view neri-calc neri-play; do
   mkdir -p "$T/modules/$m"
   cp -a "$MODS/$m/config" "$T/modules/$m/"
 done
@@ -207,9 +207,10 @@ make_deb() { # package, stage.sh target
 if ((DEB)); then
   say ".deb"
   base="libc6 (>= $GLIBC_MAX), libgcc-s1, libxkbcommon0"
-  make_deb neri-shell "$base, libpam0g, polkitd | policykit-1" "niri, neri-files, neri-view, neri-play, neri-shot, udisks2, gvfs-backends, gvfs-fuse, grim, wl-clipboard, cliphist, playerctl, brightnessctl, kitty"
+  make_deb neri-shell "$base, libpam0g, polkitd | policykit-1" "niri, neri-files, neri-view, neri-calc, neri-play, neri-shot, udisks2, gvfs-backends, gvfs-fuse, grim, wl-clipboard, cliphist, playerctl, brightnessctl, kitty"
   make_deb neri-files "$base" "ffmpegthumbnailer, libarchive-tools, udisks2, gvfs-backends, gvfs-fuse"
   make_deb neri-view "$base"
+  make_deb neri-calc "$base"
   make_deb neri-play "$base, libmpv2"
   make_deb neri-shot "$base, grim" "tesseract-ocr, tesseract-ocr-eng, zbar-tools"
   make_deb neri-greet "$base, greetd"
@@ -236,9 +237,10 @@ make_rpm() { # package, requires, recommends
 }
 if ((RPM)); then
   say ".rpm"
-  make_rpm neri-shell "niri pam polkit libxkbcommon" "neri-files neri-view neri-play neri-shot udisks2 gvfs grim wl-clipboard cliphist playerctl brightnessctl"
+  make_rpm neri-shell "niri pam polkit libxkbcommon" "neri-files neri-view neri-calc neri-play neri-shot udisks2 gvfs grim wl-clipboard cliphist playerctl brightnessctl"
   make_rpm neri-files "libxkbcommon" "ffmpegthumbnailer bsdtar udisks2 gvfs"
   make_rpm neri-view "libxkbcommon"
+  make_rpm neri-calc "libxkbcommon"
   make_rpm neri-play "mpv-libs libxkbcommon"
   make_rpm neri-shot "grim libxkbcommon" "tesseract zbar"
   make_rpm neri-greet "greetd niri libxkbcommon"
@@ -263,9 +265,10 @@ make_arch() { # package, depends (space separated), optdepends (space separated 
 }
 if ((ARCHPKG)); then
   say "Arch packages"
-  make_arch neri-shell "niri pam polkit libxkbcommon gcc-libs glibc" "neri-files neri-view neri-play neri-shot udisks2 gvfs grim wl-clipboard cliphist playerctl brightnessctl"
+  make_arch neri-shell "niri pam polkit libxkbcommon gcc-libs glibc" "neri-files neri-view neri-calc neri-play neri-shot udisks2 gvfs grim wl-clipboard cliphist playerctl brightnessctl"
   make_arch neri-files "libxkbcommon gcc-libs glibc" "ffmpegthumbnailer libarchive udisks2 gvfs"
   make_arch neri-view "libxkbcommon gcc-libs glibc"
+  make_arch neri-calc "libxkbcommon gcc-libs glibc"
   make_arch neri-play "mpv libxkbcommon gcc-libs glibc"
   make_arch neri-shot "grim libxkbcommon gcc-libs glibc" "tesseract zbar"
   make_arch neri-greet "greetd niri libxkbcommon gcc-libs glibc"
@@ -274,7 +277,7 @@ fi
 # ── checksums and the signature ─────────────────────────────────────────────
 LOOSE_FILES=()
 if ((LOOSE)); then
-  for m in neri-files neri-view neri-play neri-shot; do install -m755 "$T/bin/$m" "$OUT/$m"; LOOSE_FILES+=("$m"); done
+  for m in neri-files neri-view neri-calc neri-play neri-shot; do install -m755 "$T/bin/$m" "$OUT/$m"; LOOSE_FILES+=("$m"); done
 fi
 (cd "$OUT" && rm -f SHA256SUMS SHA256SUMS.sig && sha256sum "$ARCHIVE" $( ((DEB)) && printf '%s ' ./*_"$VER"_amd64.deb) $( ((RPM)) && printf '%s ' ./*-"$VER"-1.x86_64.rpm) $( ((ARCHPKG)) && printf '%s ' ./*-"$VER"-1-x86_64.pkg.tar.zst) ${LOOSE_FILES[@]+"${LOOSE_FILES[@]}"} >SHA256SUMS)
 if [[ -n $KEY ]]; then

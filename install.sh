@@ -15,12 +15,12 @@
 #   ./install.sh --uninstall      remove Neri, restore what it replaced
 #   ./install.sh --snapshots      set up system snapshots before updates (snapper, btrfs root)
 #   ./install.sh --update         rebuild from this tree, keep every setting, no sudo (`neri update`)
-#   ./install.sh --apply "files view …"   install exactly these modules (what the first-run setup runs)
+#   ./install.sh --apply "files view calc …"   install exactly these modules (what the first-run setup runs)
 #
 # Choices: --lang en|ru|pt-BR|es|de|fr|uk|pl  --palette blood|ash|sakura|amber|venom|ice|dusk  --theme dark|light
 #   --look matte|glass|light|solid  --font sans|pixel  --fetch mini|full
 #   --restyle LIST (all, none, or: gtk qt cursor kitty fastfetch btop firefox mangohud foot cava starship)
-# Modules (with --full or --apply): files view play shot monitor login games fork (the services, neri-agents, come with the shell)
+# Modules (with --full or --apply): files view calc play shot monitor login games fork (the services, neri-agents, come with the shell)
 #   --no-ID leaves one out, --ID takes it. --no-sudo: the home folder only, no packages.
 # Rarely needed: --no-monocraft, --no-count, --keep-build, --no-anim, --print-packages,
 #   --prebuilt DIR|URL  (a folder or address with the release's archive and SHA256SUMS).

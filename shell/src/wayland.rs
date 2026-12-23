@@ -202,6 +202,11 @@ impl KeyboardHandler for App {
     fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
     fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, m: Modifiers, _: RawModifiers, _: u32) {
         self.mods = m;
+        if self.st.locked && crate::lock::set_mods(m.caps_lock, m.num_lock, m.shift) {
+            for l in self.lock_surfs.iter_mut() {
+                l.dirty = true;
+            }
+        }
     }
 }
 
