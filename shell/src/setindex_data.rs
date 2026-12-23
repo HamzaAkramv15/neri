@@ -71,6 +71,7 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "widgets", label: "расставить", kw: "" },
     Entry { tab: "widgets", label: "на место", kw: "" },
     Entry { tab: "widgets", label: "в тон обоям", kw: "" },
+    Entry { tab: "widgets", label: "подложка там, где нужно", kw: "подложка читаемость пёстрые обои фон plate readability busy wallpaper backing fundo legibilidade" }, // i18n-ok
     Entry { tab: "widgets", label: "вид подложек", kw: "" },
     Entry { tab: "widgets", label: "стиль подложки", kw: "" },
     Entry { tab: "widgets", label: "обзор", kw: "" },

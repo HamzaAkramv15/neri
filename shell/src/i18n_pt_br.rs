@@ -1579,6 +1579,8 @@ const PT_BR: &[(&str, &str)] = &[
     ("network: Wi-Fi, networks nearby, password, connections", "rede: Wi-Fi, redes por perto, senha, conexões"),
     ("scan for networks", "procurar redes"),
     ("reading networks…", "lendo as redes…"),
+    ("a plate where it is needed", "fundo onde for preciso"),
+    ("when the wallpaper is busy and the text would not read, a soft plate appears by itself", "se o papel de parede for agitado e o texto não ler bem, um fundo suave aparece sozinho"),
     ("history: what was changed and done, with undo where it is possible", "histórico: o que foi mudado e feito, com desfazer onde é possível"),
     ("what was changed and done", "o que foi mudado e feito"),
     ("nothing yet: changes you could regret are written here", "nada ainda: as mudanças de que você poderia se arrepender são escritas aqui"),

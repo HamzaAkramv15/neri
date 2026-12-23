@@ -639,10 +639,47 @@ pub fn wall_luma(img: &crate::gfx::Img, ow: i32, oh: i32, r: R) -> Option<f32> {
     (n > 0).then(|| sum / n as f32)
 }
 
+/// the wallpaper under a bare widget is too uneven for either ink: the text colour the contrast pass chose (light on a dark picture, dark on a
+/// light one) would fall below 4.5:1 against some of the pixels behind it, so the widget gets a soft plate (the readability guard for widgets).
+/// Samples the picture the way `wall_luma` does and compares the ink with the worst of the 5th and 95th percentile of the luminance.
+pub fn wall_needs_backing(img: &crate::gfx::Img, ow: i32, oh: i32, r: R, light_wall: bool) -> bool {
+    if img.w <= 0 || img.h <= 0 || r.w <= 0 || r.h <= 0 {
+        return false;
+    }
+    let k = (ow as f32 / img.w as f32).max(oh as f32 / img.h as f32);
+    let (offx, offy) = ((ow as f32 - img.w as f32 * k) / 2.0, (oh as f32 - img.h as f32 * k) / 2.0);
+    let (sx, sy) = ((r.w / 48).max(1), (r.h / 24).max(1));
+    let mut lum: Vec<f32> = vec![];
+    for y in (r.y..r.bottom()).step_by(sy as usize) {
+        for x in (r.x..r.right()).step_by(sx as usize) {
+            let ix = (((x as f32 - offx) / k) as i32).clamp(0, img.w - 1);
+            let iy = (((y as f32 - offy) / k) as i32).clamp(0, img.h - 1);
+            lum.push(luminance(C(0xff000000 | (img.px[(iy * img.w + ix) as usize] & 0x00ffffff))));
+        }
+    }
+    if lum.is_empty() {
+        return false;
+    }
+    lum.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let at = |p: f32| lum[((lum.len() - 1) as f32 * p).round() as usize];
+    // the ink is near white on a dark wallpaper and near black on a light one (see `draw`); the pixel closest to the ink's luminance is the worst
+    let (ink, worst) = if light_wall { (0.0f32, at(0.05)) } else { (1.0f32, at(0.95)) };
+    let ratio = (ink.max(worst) + 0.05) / (ink.min(worst) + 0.05);
+    ratio < 4.5
+}
+
 /// виджет прямо на обоях: тема под их яркость (светлая — тёмный текст) и тень у букв в
 /// противоположный тон. Решает замер App::widget_contrast; с подложкой — тема шелла как есть
 pub fn draw(ui: &mut Ui, st: &State, id: u32, sw: i32, sh: i32) {
     let Some(w) = st.set.widgets.iter().find(|x| x.id == id) else { return };
+    // a bare widget whose wallpaper would make its text fail gets the frame (plate and padding) by itself
+    let backed;
+    let w = if !w.frame && st.set.widget_auto_back && st.widget_back.contains(&id) {
+        backed = Widget { frame: true, ..w.clone() };
+        &backed
+    } else {
+        w
+    };
     let (saved, bright) = (ui.t, st.widget_bg.get(&id).copied().filter(|_| !w.frame && st.set.widget_contrast));
     if let Some(light) = bright {
         let s = &st.set;
@@ -1339,6 +1376,7 @@ impl App {
         let out = self.focus_out();
         let (ow, oh) = self.output_size(&out);
         let mut res = std::collections::HashMap::new();
+        let mut back = std::collections::HashSet::new();
         for s in self.surfs.values() {
             let SKind::Widget(id) = s.kind else { continue };
             let r = R::new(s.margin.0, s.margin.1, s.w, s.h);
@@ -1354,9 +1392,15 @@ impl App {
                 None => l > 0.52,
             };
             res.insert(id, light);
+            if let Some(img) = &self.st.wall {
+                if self.st.set.widget_auto_back && wall_needs_backing(img, ow, oh, r, light) {
+                    back.insert(id);
+                }
+            }
         }
-        if res != self.st.widget_bg {
+        if res != self.st.widget_bg || back != self.st.widget_back {
             self.st.widget_bg = res;
+            self.st.widget_back = back;
             self.dirty_where(|k| matches!(k, SKind::Widget(_)));
         }
     }
@@ -1719,5 +1763,36 @@ mod size_tests {
             }
         }
         assert!(short.is_empty(), "{short:?}");
+    }
+}
+
+#[cfg(test)]
+mod backing_tests {
+    use super::*;
+    use crate::gfx::Img;
+
+    fn flat(c: u32) -> Img {
+        Img { w: 64, h: 64, px: vec![c; 64 * 64] }
+    }
+
+    /// a checkerboard of two colours, cells of 4 px: busy at the scale of text
+    fn busy(a: u32, b: u32) -> Img {
+        Img { w: 64, h: 64, px: (0..64 * 64).map(|i| if ((i % 64) / 4 + (i / 64) / 4) % 2 == 0 { a } else { b }).collect() }
+    }
+
+    const R: R = R { x: 8, y: 8, w: 48, h: 48 };
+
+    #[test]
+    fn a_calm_wallpaper_needs_no_plate_and_a_busy_or_middling_one_does() {
+        // calm and dark under light ink, calm and bright under dark ink: readable by themselves
+        assert!(!wall_needs_backing(&flat(0xff101018), 64, 64, R, false));
+        assert!(!wall_needs_backing(&flat(0xffeeeeee), 64, 64, R, true));
+        // black and white cells: whichever ink is chosen, half the pixels are its own colour
+        assert!(wall_needs_backing(&busy(0xff000000, 0xffffffff), 64, 64, R, false));
+        assert!(wall_needs_backing(&busy(0xff000000, 0xffffffff), 64, 64, R, true));
+        // a flat mid-grey: neither white nor black ink reaches 4.5:1 on it
+        assert!(wall_needs_backing(&flat(0xff808080), 64, 64, R, false));
+        // degenerate inputs never ask for a plate
+        assert!(!wall_needs_backing(&Img { w: 0, h: 0, px: vec![] }, 64, 64, R, false));
     }
 }

@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **A bare widget gets a plate only where the wallpaper needs one:** the shell samples the picture under each widget that has no plate, and if neither the light nor the dark text would reach 4.5:1 against it (a busy or mid-grey wallpaper), the widget is drawn with its plate and padding by itself. Calm wallpapers keep the clean bare look. Switch: widgets > without a plate > "a plate where it is needed" (`widgetAutoBack`, on).
 - **The updates page no longer draws the retired jellyfish:** the headline now has a state icon in a box (a check when up to date, an arrow when updates are ready, a clock while checking, a warning when a check failed).
 - **A video or game that is playing no longer fades when you look elsewhere (K-16):** the unfocused-window fade now skips any program that is making sound, such as a video in a browser tab. The shell writes a generated window rule while the sound plays and takes it out when it stops. Switch: `keepPlayingOpaque` (on).
 - **`neri doctor` names the sound server:** a new row says whether PipeWire (the supported one), PulseAudio (works, older) or nothing answers, so an empty Sound page has an explanation.

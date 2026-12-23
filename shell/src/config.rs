@@ -738,6 +738,8 @@ pub struct Settings {
     pub update_check: bool,
     /// K-16: a program that is making sound keeps full opacity while it is not focused (no fade over a video or a game)
     pub keep_playing_opaque: bool,
+    /// a bare widget on a wallpaper too uneven for readable text gets a soft plate by itself (the readability guard for widgets)
+    pub widget_auto_back: bool,
     pub update_every: u32,
     /// "release" — выпуски (теги vX.Y.Z), "main" — каждый коммит ветки
     pub update_channel: String,
@@ -1236,6 +1238,7 @@ impl Default for Settings {
             portal_files: true,
             update_check: true,
             keep_playing_opaque: true,
+            widget_auto_back: true,
             update_every: 6,
             update_channel: "release".into(),
             update_verify: "auto".into(),

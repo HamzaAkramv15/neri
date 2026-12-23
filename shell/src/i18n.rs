@@ -1466,6 +1466,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("сеть: wi-fi, сети рядом, пароль, подключения", "network: Wi-Fi, networks nearby, password, connections"),
     ("искать сети", "scan for networks"),
     ("читаю сети…", "reading networks…"),
+    ("подложка там, где нужно", "a plate where it is needed"),
+    ("если обои пёстрые и текст не читается — мягкая подложка сама", "when the wallpaper is busy and the text would not read, a soft plate appears by itself"),
     ("журнал: что менялось и что делали, с отменой там, где она возможна", "history: what was changed and done, with undo where it is possible"),
     ("что менялось и что делали", "what was changed and done"),
     ("пока пусто: сюда пишутся изменения, о которых можно пожалеть", "nothing yet: changes you could regret are written here"),

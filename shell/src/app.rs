@@ -454,6 +454,8 @@ pub struct State {
     pub login_probe: crate::login::Probe,
     /// виджет без подложки стоит на светлых обоях (widgets.rs, widget_contrast)
     pub widget_bg: HashMap<u32, bool>,
+    /// bare widgets whose wallpaper is too uneven for readable text: they get a plate by themselves (widgets::wall_needs_backing)
+    pub widget_back: std::collections::HashSet<u32>,
     pub game_field: Field,
     /// окно ответа из уведомления
     pub reply: crate::reply::Reply,
@@ -745,6 +747,7 @@ impl State {
             skwd_here: false,
             login_probe: Default::default(),
             widget_bg: HashMap::new(),
+            widget_back: Default::default(),
             game_field: Field::default(),
             reply: Default::default(),
             geo_field: Field::default(),

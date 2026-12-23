@@ -392,6 +392,8 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
     // для всех виджетов без подложки: читаемы на любых обоях
     y = title(ui, px, y, pw, "без подложки");
     ui.toggle(R::new(px, y, pw, 40), "в тон обоям", "на светлом — тёмный текст с тенью", s.widget_contrast, Act::SBool("widget_contrast"));
+    y += 46;
+    ui.toggle(R::new(px, y, pw, 40), "подложка там, где нужно", "если обои пёстрые и текст не читается — мягкая подложка сама", s.widget_auto_back, Act::SBool("widget_auto_back"));
 }
 
 /// пиксельность одним ползунком: 0 — гладко, 1 — мягче, 2 — только neri, 3 — всё пиксельное (по умолчанию)

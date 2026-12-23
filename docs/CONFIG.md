@@ -411,6 +411,7 @@ installer writes them to `~/.local/state/neri/packages-needed`; `neri update nee
 
 | Key | Default | Meaning |
 |---|---|---|
+| `widgetAutoBack` | `true` | a bare widget whose wallpaper is too uneven for readable text (neither the light nor the dark ink would reach 4.5:1) gets a soft plate by itself; calm wallpapers keep the clean bare look |
 | `keepPlayingOpaque` | `true` | a program that is making sound keeps full opacity while it is not focused (no fade over a browser video or a game); the shell writes a generated window rule while it plays |
 | `updateCheck`, `updateEvery` | `true`, `6` | check by itself at login and every N hours (only a check and a card: installing is your click) |
 | `updateChannel` | `"release"` | `release` (tags) or `main` (every commit) |
