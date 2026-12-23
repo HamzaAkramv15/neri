@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Updates page: the buttons stay usable and the bar stays:** (1) a check that finished while an install was running used to end the install's state (bar gone, buttons live again); now only the install's own end does that; (2) a check in the background no longer greys out System / Apps / All; (3) a check that hangs is stopped after 90 s (5 min with a refresh) and says so, instead of leaving the page «checking» forever.
 - **The Network page opens at once:** it shows the Wi-Fi list NetworkManager already has (10 ms) and looks for new networks in the background (the scan takes 5–7 s on this laptop and used to block the page every time).
 - **A switch for "what plays does not fade":** settings > windows now has the switch (`keepPlayingOpaque`, on) that keeps a window with sound fully bright when it is not focused.
 - **Notch plate eases for a message:** when an island message appears inside the notch, the plate now widens (and narrows back) over about a sixth of a second instead of jumping, and the clock slides to the left margin with it; with animations off it is instant.

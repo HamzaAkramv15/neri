@@ -155,6 +155,8 @@ pub enum Msg {
     SysUpd(crate::sysupd::Found),
     /// ответ neri-updates (updpage.rs): что ждёт обновления, или почему не вышло спросить
     Ups(Result<neri_updates::model::UpdState, String>),
+    /// an install job (system, apps, all) ended: only this one clears «applying» and the progress bar; a plain check that finishes meanwhile must not
+    UpsDone(Result<neri_updates::model::UpdState, String>),
     /// what the health service found (health.rs): every five minutes and on request
     Health(Vec<crate::health::Finding>),
     /// список устройств KDE Connect (phone.rs)

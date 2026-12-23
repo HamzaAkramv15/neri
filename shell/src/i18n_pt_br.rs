@@ -1610,6 +1610,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("network: Wi-Fi, networks nearby, password, connections", "rede: Wi-Fi, redes por perto, senha, conexões"),
     ("scan for networks", "procurar redes"),
     ("reading networks…", "lendo as redes…"),
+    ("the check did not answer in time: try again", "a verificação não respondeu a tempo: tente de novo"),
     ("what plays does not fade", "o que toca não esmaece"),
     ("a window with sound stays bright when you look elsewhere", "uma janela com som continua nítida quando você olha para outro lugar"),
     ("updating the apps", "atualizando os aplicativos"),

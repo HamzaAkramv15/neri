@@ -64,7 +64,7 @@ pub fn run(st: &mut State, tx: Sender<Msg>, args: &'static [&'static str]) {
         if let Some(e) = exe() {
             let _ = std::process::Command::new(e).args(args).stdin(std::process::Stdio::null()).status();
         }
-        let _ = tx.send(Msg::Ups(ask(false)));
+        let _ = tx.send(Msg::UpsDone(ask(false)));
     });
 }
 
@@ -93,7 +93,22 @@ fn ask(refresh: bool) -> Result<UpdState, String> {
     if !refresh {
         args.push("--no-refresh");
     }
-    let o = std::process::Command::new(e).args(&args).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().map_err(|e| e.to_string())?;
+    let child = std::process::Command::new(e).args(&args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    let pid = child.id();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(child.wait_with_output());
+    });
+    // a check that hangs (a package manager stuck on a lock) must not leave the page «checking» forever
+    let limit = if refresh { 300 } else { 90 };
+    let o = match rx.recv_timeout(std::time::Duration::from_secs(limit)) {
+        Ok(r) => r.map_err(|e| e.to_string())?,
+        Err(_) => {
+            // SAFETY: SIGKILL to the neri-updates process started just above
+            unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+            return Err(crate::i18n::tr("проверка не ответила вовремя: попробуй ещё раз").to_string());
+        }
+    };
     serde_json::from_slice(&o.stdout).map_err(|e| e.to_string())
 }
 
@@ -107,7 +122,7 @@ pub fn apply_apps(st: &mut State, tx: Sender<Msg>) {
         if let Some(e) = exe() {
             let _ = std::process::Command::new(e).arg("apply-apps").stdin(std::process::Stdio::null()).status();
         }
-        let _ = tx.send(Msg::Ups(ask(false)));
+        let _ = tx.send(Msg::UpsDone(ask(false)));
     });
 }
 
@@ -134,7 +149,6 @@ impl App {
         let before = self.st.ups.state.clone();
         let u = &mut self.st.ups;
         u.checking = false;
-        u.applying = false;
         match r {
             Ok(s) => {
                 let last: u64 = std::fs::read_to_string(noted_path()).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
@@ -342,7 +356,8 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     // ── главная кнопка и «проверить» ─────────────────────────────────────
     let by = b.y + 62;
     let has = |g: Group| u.state.as_ref().is_some_and(|s| s.summary.by_group.iter().any(|x| x.0 == g));
-    let busy = u.checking || u.applying || st.upd.busy.is_some();
+    // only a running install blocks the buttons; a check in the background (it can take a while) must not leave them dead
+    let busy = u.applying || st.upd.busy.is_some();
     let bw = (b.w - 12) / 2;
     let (prepared, scheduled) = u.state.as_ref().map(|s| (s.prepared, s.scheduled)).unwrap_or((false, false));
     if scheduled {

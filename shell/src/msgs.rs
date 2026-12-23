@@ -226,6 +226,11 @@ impl App {
                 self.dirty(&SKind::Bar);
             }
             Msg::Ups(r) => self.on_ups(r),
+            Msg::UpsDone(r) => {
+                self.st.ups.applying = false;
+                self.st.ups.progress = None;
+                self.on_ups(r);
+            }
             Msg::SysUpd(f) => {
                 self.st.sys_upd.found = Some(f);
                 self.st.sys_upd.checking = false;
