@@ -80,6 +80,8 @@ fn record_rejection(path: &Path, why: &str, rejected: &Path) {
 
 /// запись части с проверкой. `validate` — проверка всего конфига; `store` и `rejected` — где копия и пометка (в тестах — своя папка)
 pub fn write_with(path: &Path, text: &str, cfg: &Path, validate: &dyn Fn() -> Result<(), String>, store: &Path, rejected: &Path) -> io::Result<()> {
+    // one writer at a time (the shell and a `neri` command): two could otherwise interleave the write with the other's put-back
+    let _lock = crate::flock::exclusive(store);
     let before = std::fs::read(path).ok();
     if before.as_deref() == Some(text.as_bytes()) {
         return Ok(());
@@ -125,6 +127,7 @@ pub fn write(path: &Path, text: &str) -> io::Result<()> {
 
 /// вернуть последнюю рабочую копию, если конфиг сломан. Ответ — что сделано (или почему нет); Err — нечего возвращать или не вышло
 pub fn guard_with(cfg: &Path, parts_dir: &Path, validate: &dyn Fn() -> Result<(), String>, store: &Path, now: u64) -> Result<String, String> {
+    let _lock = crate::flock::exclusive(store);
     let Err(why) = validate() else {
         save_last_good(cfg, parts_dir, store);
         return Ok(crate::tf!("конфиг niri в порядке", "the niri config is fine", "a configuração do niri está em ordem"));
@@ -226,6 +229,34 @@ mod tests {
         // the next good write clears the record
         write_with(&binds, "binds { x }\n", &f.cfg, &v, &f.store, &f.rej).unwrap();
         assert!(!f.rej.exists());
+    }
+
+    #[test]
+    fn two_writers_cannot_interleave_a_write_and_the_put_back() {
+        let f = std::sync::Arc::new(fx("cfgguard-race"));
+        let binds = f.parts.join("binds.kdl");
+        std::fs::write(&binds, "binds {}\n").unwrap();
+        let inner = checker(vec![f.cfg.clone(), binds.clone()]);
+        let slow = move || {
+            std::thread::sleep(std::time::Duration::from_millis(3));
+            inner()
+        };
+        let slow = std::sync::Arc::new(slow);
+        let mut hs = vec![];
+        for t in 0..2 {
+            let (f, binds, v) = (f.clone(), binds.clone(), slow.clone());
+            hs.push(std::thread::spawn(move || {
+                for i in 0..12 {
+                    let text = if t == 0 { format!("binds {{ good {i} }}\n") } else { "binds { BAD }\n".to_string() };
+                    drop(write_with(&binds, &text, &f.cfg, &*v, &f.store, &f.rej));
+                }
+            }));
+        }
+        for h in hs {
+            h.join().unwrap();
+        }
+        let end = std::fs::read_to_string(&binds).unwrap();
+        assert!(!end.contains("BAD"), "a rejected write is never left behind by an interleaved put-back: {end}");
     }
 
     #[test]

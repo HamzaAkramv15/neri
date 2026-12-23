@@ -298,8 +298,10 @@ fn commit(b: &Value, p: Plan, yes: bool, y: Option<&Sty>) -> Result<PathBuf, Str
                     }
                     Value::Object(o) => {
                         if let Some(data) = o.get("data").and_then(|d| d.as_str()).and_then(unb64) {
-                            if std::fs::write(&dst, data).is_ok() && o.get("exec").and_then(|e| e.as_bool()) == Some(true) {
-                                crate::config::chmod(&dst, 0o755);
+                            // only a bar script (the one place the bundle puts programs) may be executable, and only when the entry says so
+                            let exec = rel.starts_with("neri/scripts/") && o.get("exec").and_then(|e| e.as_bool()) == Some(true);
+                            if let Err(e) = write_imported(&dst, &data, exec) {
+                                eprintln!("neri: could not write {}: {e}", dst.display());
                             }
                         }
                     }
@@ -315,6 +317,20 @@ fn commit(b: &Value, p: Plan, yes: bool, y: Option<&Sty>) -> Result<PathBuf, Str
     merged.sanitize();
     write_atomic(&settings_path(), &merged.to_json()).map_err(|_| crate::tf!("не могу записать настройки", "cannot write the settings", "não foi possível salvar as configurações"))?;
     Ok(backup)
+}
+
+/// an imported binary file: whatever is at the destination (a link too) is replaced, never written through; mode 0755 only for a script
+/// the bundle declares executable, 0644 otherwise
+fn write_imported(dst: &Path, data: &[u8], exec: bool) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    match std::fs::symlink_metadata(dst) {
+        Ok(m) if m.is_dir() => return Err(std::io::Error::other("a folder is in the way")),
+        Ok(_) => std::fs::remove_file(dst)?,
+        Err(_) => {}
+    }
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(if exec { 0o755 } else { 0o644 }).open(dst)?;
+    f.write_all(data)
 }
 
 pub fn import(y: &Sty, file: &str, theme_only: bool, yes: bool, dry: bool) -> i32 {
@@ -683,6 +699,23 @@ pub fn run(y: &Sty, cmd: &str, args: &[&str]) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_imported_file_is_never_written_through_a_link_and_only_a_declared_script_is_executable() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = neri_px::paths::private_tmp("bundle-write").unwrap();
+        let victim = d.join("victim");
+        std::fs::write(&victim, "mine").unwrap();
+        let dst = d.join("script.sh");
+        std::os::unix::fs::symlink(&victim, &dst).unwrap();
+        super::write_imported(&dst, b"new", true).unwrap();
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "mine", "the link's target is untouched");
+        assert!(!std::fs::symlink_metadata(&dst).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::metadata(&dst).unwrap().permissions().mode() & 0o777, 0o755);
+        let plain = d.join("plain");
+        super::write_imported(&plain, b"x", false).unwrap();
+        assert_eq!(std::fs::metadata(&plain).unwrap().permissions().mode() & 0o777, 0o644);
+    }
+
         /// тема «High contrast»: ключи вида, и текст на фоне читается по WCAG: основной не ниже 7:1 (AAA), приглушённый и акцент — 4,5:1
     #[test]
     fn builtin_high_contrast_theme_really_is_high_contrast() {

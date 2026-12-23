@@ -1342,7 +1342,7 @@ impl Settings {
         self.dnd_from = self.dnd_from.clamp(0, 23);
         self.dnd_to = self.dnd_to.clamp(0, 23);
         self.binds.retain(|_, k| k.is_empty() || crate::keys::key_ok(k));
-        self.custom_binds.retain(|c| c.key.is_empty() || crate::keys::key_ok(&c.key));
+        self.custom_binds.retain(|c| (c.key.is_empty() || crate::keys::key_ok(&c.key)) && crate::keys::ident_ok(&c.app) && crate::keys::ident_ok(&c.action));
         // модули-скрипты: только имя файла в ~/.config/neri/scripts; «rec» (повтор) убран
         for l in [&mut self.bar_left, &mut self.bar_center, &mut self.bar_right, &mut self.bar_notch_mods] {
             l.retain(|m| m != "rec" && m.strip_prefix("x:").is_none_or(crate::plugins::name_ok));
@@ -1964,6 +1964,21 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_custom_bind_with_a_bad_app_or_action_is_dropped_on_load() {
+        let ok = |app: &str, action: &str| {
+            let j = serde_json::json!({"customBinds": [{"key": "Mod+F1", "cmd": "x", "app": app, "action": action}]});
+            let mut s = super::Settings::lenient(&j.to_string());
+            s.sanitize();
+            s.custom_binds.len() == 1
+        };
+        assert!(ok("org.mozilla.firefox.desktop", "new-private-window"));
+        assert!(ok("", ""));
+        assert!(!ok("a\" b", ""), "a quote is dropped");
+        assert!(!ok("app", "x; rm -rf ~"));
+        assert!(!ok(&"a".repeat(201), ""));
+    }
+
     #[test]
     fn safe_mode_never_writes_over_the_settings_file() {
         let s = std::path::Path::new("/x/shell.json");

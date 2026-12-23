@@ -28,15 +28,18 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         ui.text_in(PX, R::new(b.x, y, b.w, 20), "своих скриптов нет", t.text_faint);
         return;
     }
-    for name in names {
-        let path = crate::plugins::dir().join(&name);
-        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+    let texts: Vec<(String, Option<String>)> = names.into_iter().filter_map(|n| std::fs::read(crate::plugins::dir().join(&n)).ok().map(|b| (n, String::from_utf8(b).ok()))).collect();
+    if texts.iter().any(|(_, t)| t.as_deref().is_none_or(|t| !crate::sandbox::has_header(t))) {
+        ui.wrap(PX, R::new(b.x, y, b.w, 40), "скрипты без заголовка neri-needs (или не текстовые) песочница не держит: у них нет ограничений", t.text_dim, 2);
+        y += 44;
+    }
+    for (name, text) in texts {
         ui.text_in(PX, R::new(b.x, y, b.w / 2, 22), &name, t.text);
-        if !crate::sandbox::has_header(&text) {
+        let Some(text) = text.filter(|t| crate::sandbox::has_header(t)) else {
             ui.text_right(PX, R::new(b.x, y, b.w, 22), "без ограничений: написан до песочницы", t.text_faint);
             y += 26;
             continue;
-        }
+        };
         let rows = crate::sandbox::rows(&crate::sandbox::declared(&text), &crate::sandbox::granted_for(&name, &text));
         if rows.is_empty() {
             ui.text_right(PX, R::new(b.x, y, b.w, 22), "в песочнице, ничего не просит", t.text_dim);

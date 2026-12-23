@@ -371,6 +371,11 @@ pub fn alt_of(set: &crate::config::Settings, b: &Bind) -> String {
     set.binds_alt.get(b.id).cloned().unwrap_or_default()
 }
 
+/// a desktop id or an action name that goes into a command line: letters, digits, dot, underscore, dash; at most 200 characters
+pub fn ident_ok(s: &str) -> bool {
+    s.len() <= 200 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
 pub fn key_ok(k: &str) -> bool {
     !k.is_empty() && k.len() <= 64 && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '_') && !k.starts_with('+') && !k.ends_with('+')
 }

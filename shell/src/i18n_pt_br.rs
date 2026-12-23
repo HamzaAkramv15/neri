@@ -1636,6 +1636,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("the player gives the address", "o próprio player dá o endereço"),
     ("weather uses the network only while a weather widget is on; Neri sends nothing else, and nothing without your word", "o clima usa a rede só enquanto o widget de clima está ligado; o Neri não envia mais nada, e nada sem a sua palavra"),
     ("scripts and what they may do", "scripts e o que podem fazer"),
+    ("scripts with no neri-needs header (or that are not text) are not held by the sandbox: they have no limits", "scripts sem cabeçalho neri-needs (ou que não são texto) não são limitados pelo sandbox: não têm restrições"),
     ("unrestricted: written before the sandbox", "sem restrições: escrito antes do sandbox"),
     ("in the sandbox, asks for nothing", "no sandbox, não pede nada"),
     ("in the sandbox", "no sandbox"),

@@ -259,6 +259,11 @@ pub fn command(script: &Path, perms: &Perms, cache: &Path) -> std::process::Comm
     c
 }
 
+/// the one line for a script the sandbox does not hold (no header, or not readable as text)
+pub fn unrestricted_note() -> String {
+    crate::tf!("без ограничений: у скрипта нет заголовка neri-needs или он не текст, песочница его не держит", "unrestricted: the script has no neri-needs header or is not text, so the sandbox does not hold it", "sem restrições: o script não tem cabeçalho neri-needs ou não é texto, então o sandbox não o limita")
+}
+
 /// `neri sandbox check NAME` and `neri sandbox run NAME`
 pub fn cli(y: &crate::cmd::Sty, args: &[&str]) -> i32 {
     let (Some(sub), Some(name)) = (args.first().copied(), args.get(1).copied()) else {
@@ -270,16 +275,22 @@ pub fn cli(y: &crate::cmd::Sty, args: &[&str]) -> i32 {
         return 2;
     }
     let script = crate::plugins::dir().join(name);
-    let Ok(text) = std::fs::read_to_string(&script) else {
+    let Ok(bytes) = std::fs::read(&script) else {
         eprintln!("{} {}", crate::tf!("нет скрипта", "no such script", "script inexistente"), script.display());
         return 1;
     };
+    // a script that is not text, or has no header, is not held by the sandbox: `check` says so instead of showing an empty list of wishes
+    let unrestricted = std::str::from_utf8(&bytes).map_or(true, |t| !has_header(t));
+    let text = String::from_utf8_lossy(&bytes).into_owned();
     let want = declared(&text);
     let got = granted_for(name, &text);
     let eff = effective(&want, &got);
     match sub {
         "check" => {
             y.section(name);
+            if unrestricted {
+                println!("   {}", y.warn(&unrestricted_note()));
+            }
             let line = |what: &str, asked: bool, ok: bool| println!("   {} {what:<14} {}", if !asked { y.dim("·") } else if ok { y.ok("✓") } else { y.warn("✕") }, y.dim(&if !asked { crate::tf!("не просит", "not asked", "não pede") } else if ok { crate::tf!("разрешено", "allowed", "permitido") } else { crate::tf!("просит, но не разрешено", "asked, not granted", "pedido, não concedido") }));
             line("network", want.net, eff.net);
             line("/sys", want.sys, eff.sys);
@@ -317,6 +328,14 @@ pub fn cli(y: &crate::cmd::Sty, args: &[&str]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_script_without_a_header_or_not_text_is_unrestricted() {
+        assert!(std::str::from_utf8(b"#!/bin/sh\necho\n").map_or(true, |t| !has_header(t)));
+        assert!(std::str::from_utf8(&[0xff, 0xfe, 0x00]).map_or(true, |t| !has_header(t)));
+        assert!(!std::str::from_utf8(b"#!/bin/sh\n# neri-needs: net\n").map_or(true, |t| !has_header(t)));
+        assert!(unrestricted_note().contains("neri-needs"));
+    }
 
     #[test]
     fn a_script_says_what_it_needs_in_its_header() {
