@@ -281,6 +281,10 @@ pub enum Act {
     KeyAdd,
     /// the keys page: open the launcher to pick an application for a new shortcut
     KeyAddApp,
+    /// the keys page: show or hide the form of a custom command
+    KeyAddCmd,
+    /// the grouped view: fold or unfold a group
+    KeyFold(&'static str),
     KeyScroll,
 }
 
