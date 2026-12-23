@@ -25,7 +25,7 @@ pub fn exclusive(path: &Path) -> Option<Guard> {
     use std::os::unix::fs::OpenOptionsExt;
     let lp = lock_path(path);
     if let Some(d) = lp.parent() {
-        crate::config::mkdirs(d.to_path_buf());
+        crate::config::mkdirs(d);
     }
     let f = match std::fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(&lp) {
         Ok(f) => f,
