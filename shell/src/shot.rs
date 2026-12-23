@@ -71,6 +71,8 @@ const TARGETS: &[&str] = &[
     "bar:privacy",
     "bar:island-note",
     "bar:island-note-notch",
+    "bar:island-hover",
+    "bar:island-thin",
     "bar:island-crowd",
     "bar:island-count",
     "bar:island-vol",
@@ -515,6 +517,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     crate::bar::reset_event_widen();
     st.jelly = std::env::var("NERI_SHOT_JELLY").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let (kind, arg) = target.split_once(':').unwrap_or((target, ""));
+    // the bar pictures call this function again with the bare kind: the pointer choice is made by the first call
+    static HOVER_PTR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if target.contains(':') {
+        HOVER_PTR.store(target == "bar:island-hover", std::sync::atomic::Ordering::Relaxed);
+    }
+    let hover_ptr = HOVER_PTR.load(std::sync::atomic::Ordering::Relaxed);
     // образцы формы бара: свои настройки — только на этот снимок
     if kind == "bar" && !arg.is_empty() {
         let (set, media, wins) = (st.set.clone(), st.media.title.clone(), st.niri.wins.clone());
@@ -654,6 +662,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.set.island = true;
             st.set.bar_width_pc = 100;
             // the owner's report: a message in the notch of a split, pill, pixel bar (the clock touched the island and it sat off centre)
+            if arg == "island-thin" {
+                st.set.bar_alpha = 0.25;
+            }
             if arg == "island-note-notch" {
                 (st.set.bar_notch, st.set.bar_split, st.set.bar_pills, st.set.bar_panel) = (true, true, true, "pixel".into());
                 crate::bar::set_notch_frame(None);
@@ -1694,7 +1705,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             ic: &mut res.icons,
             t: st.t,
             zones: vec![],
-            ptr: None,
+            ptr: if hover_ptr { Some((w as f64 / 2.0, 20.0)) } else { None },
             down: false,
             anim: false,
             blink: true,
