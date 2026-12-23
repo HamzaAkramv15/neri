@@ -42,6 +42,15 @@ pub fn span_pill(full: i32, (x0, x1): (i32, i32), bar_w: i32) -> (i32, i32) {
     (x, w)
 }
 
+/// где таблетка: на баре — по середине свободного отрезка; внутри выемки — на весь отведённый ей отрезок
+pub fn placed(inset: bool, full: i32, span: (i32, i32), bar_w: i32) -> (i32, i32) {
+    if inset {
+        (span.0, (span.1 - span.0).max(0))
+    } else {
+        span_pill(full, span, bar_w)
+    }
+}
+
 /// у уведомления есть что показать кроме строки: картинка, кнопки, длинный или многострочный текст
 pub fn rich(n: &Note) -> bool {
     n.image.is_some() || n.actions.iter().any(|a| a.0 != "default") || n.body.contains('\n') || n.body.chars().count() > 70
@@ -134,13 +143,18 @@ pub fn pill_width(inner: i32, bar_w: i32) -> i32 {
     (inner + 36).clamp(150, 520.min((bar_w - 40).max(150)))
 }
 
-pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32)) {
+/// просвет между содержимым выемки (часы) и таблеткой острова внутри неё
+pub const NOTCH_GAP: i32 = 10;
+
+/// `inset`: таблетка стоит внутри плашки выемки, а не прямо на баре: она заполняет отведённый ей отрезок целиком (место под неё
+/// выемка отвела сама), без второй рамки плашки поверх рамки выемки
+pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset: bool) {
     if !on(st) {
         return;
     }
     let t = ui.t;
     // у плавающего и раздельного бара таблетка — такая же плашка, как соседние: той же высоты и стиля (раньше была ниже и капсулой)
-    let plated = st.set.bar_float || st.set.bar_split;
+    let plated = (st.set.bar_float || st.set.bar_split) && !inset;
     let ph = if plated { bar_h } else { bar_h - 10 };
     let py = (bar_h - ph) / 2;
     match pick(st) {
@@ -152,7 +166,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32)) {
             let room = (span.1 - span.0).min(520) - 36 - icon_w - chips;
             let text = ui.f.elide(PX, &line(n), room);
             let inner = icon_w + ui.w(PX, &text) + chips;
-            let (px, full) = span_pill(pill_width(inner, w), span, w);
+            let (px, full) = placed(inset, pill_width(inner, w), span, w);
             let cx = px + full / 2;
             let age = n.born.elapsed().as_secs_f32();
             let e = ease(age);
@@ -224,7 +238,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32)) {
             let gauge_w = if value.is_some() { 120 } else { 0 };
             let lw = ui.w(PX, &label);
             let inner = 22 + if gauge_w > 0 { gauge_w + 10 } else { 0 } + lw;
-            let (px, full) = span_pill(pill_width(inner, w), span, w);
+            let (px, full) = placed(inset, pill_width(inner, w), span, w);
             let cx = px + full / 2;
             let r = R::new(cx - full / 2, py, full, ph);
             if plated {
@@ -263,6 +277,19 @@ mod tests {
         assert!(x >= 700 && x + w <= 1500, "{x} {w}");
         let (x, w) = super::span_pill(900, (700, 1000), 1920);
         assert_eq!((x, w), (700, 300), "never wider than the free span");
+    }
+
+    #[test]
+    fn inside_the_notch_the_pill_fills_its_slot_and_never_touches_the_clock() {
+        // слот отведён выемкой после содержимого и просвета: таблетка занимает его целиком, а не ползёт к краю
+        let (x, w) = super::placed(true, 236, (1100, 1400), 1920);
+        assert_eq!((x, w), (1100, 300));
+        // на баре — по середине свободного отрезка
+        assert_eq!(super::placed(false, 300, (0, 1920), 1920), (810, 300));
+        // содержимое прижато к левому полю, таблетка — правее на просвет: часы и рамка не соприкасаются
+        let (pad, content) = (14, 120);
+        let slot_x0 = pad + content + super::NOTCH_GAP;
+        assert!(super::placed(true, 150, (slot_x0, slot_x0 + 300), 1920).0 >= pad + content + 8);
     }
 
     use super::*;

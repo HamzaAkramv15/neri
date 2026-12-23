@@ -70,6 +70,7 @@ const TARGETS: &[&str] = &[
     "bar:tasks-crowd",
     "bar:privacy",
     "bar:island-note",
+    "bar:island-note-notch",
     "bar:island-crowd",
     "bar:island-count",
     "bar:island-vol",
@@ -512,9 +513,13 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     if kind == "bar" && !arg.is_empty() {
         let (set, media, wins) = (st.set.clone(), st.media.title.clone(), st.niri.wins.clone());
         let v = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        st.set.bar_float = true;
-        st.set.bar_split = arg == "split" || arg == "pills";
-        st.set.bar_pills = arg == "pills";
+        // NERI_SHOT_SET with a bar option keeps the owner's float/split/pills choice (matrix pictures of one style)
+        let keep = std::env::var("NERI_SHOT_SET").is_ok_and(|t| t.contains("barSplit") || t.contains("barFloat") || t.contains("barPills"));
+        if !keep {
+            st.set.bar_float = true;
+            st.set.bar_split = arg == "split" || arg == "pills";
+            st.set.bar_pills = arg == "pills";
+        }
         st.set.bar_center_align = "center".into();
         // свой вид бара: шрифт, цвет текста, акцент и прозрачность плашки (настройки → бар → плашка)
         if arg == "styled" {
@@ -524,7 +529,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         // выемка: самостоятельная (notch, notch-music, notch-event, notch-openN, notch-frameNN) и внутри бара другой формы (emb-<форма>[-musicб-openN])
         let notch_mods = v(&["launcher", "workspaces", "sep", "notchdyn", "sep", "net", "vol", "bat", "control"]);
         if arg.starts_with("notch-music") || arg.starts_with("notch-note") || arg.starts_with("notch-event") || arg.starts_with("notch-open") || arg.starts_with("notch-frame") || arg.starts_with("emb-") {
-            st.set.bar_split = false;
+            st.set.bar_split = keep && st.set.bar_split;
             st.set.bar_left = v(&["launcher", "workspaces"]);
             st.set.bar_center = v(&["clock"]);
             st.set.bar_right = v(&["net", "vol", "bat", "control"]);
@@ -642,6 +647,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             // остров в баре: таблетка по середине поверх часов
             st.set.island = true;
             st.set.bar_width_pc = 100;
+            // the owner's report: a message in the notch of a split, pill, pixel bar (the clock touched the island and it sat off centre)
+            if arg == "island-note-notch" {
+                (st.set.bar_notch, st.set.bar_split, st.set.bar_pills, st.set.bar_panel) = (true, true, true, "pixel".into());
+                crate::bar::set_notch_frame(None);
+                crate::bar::set_notch_state(false, 0);
+            }
             st.set.bar_left = v(&["workspaces", "sep", "media"]);
             st.set.bar_center = v(&["clock"]);
             st.set.bar_right = v(&["tray", "net", "vol", "sep", "settings", "power"]);
