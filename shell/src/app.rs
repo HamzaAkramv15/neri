@@ -994,6 +994,15 @@ pub fn run() {
             })
             .expect("timer");
     }
+    // the clipboard watchers belong to the shell (clipwatch.rs): a look 3 s after the start, then every minute; a thread starts what is missing
+    handle
+        .insert_source(Timer::from_duration(Duration::from_secs(3)), |_, _, _app: &mut App| {
+            std::thread::spawn(|| {
+                crate::clipwatch::ensure();
+            });
+            TimeoutAction::ToDuration(Duration::from_secs(60))
+        })
+        .expect("timer");
     // the health service: a first look 20 s after the start, then every five minutes; a thread does the looking (a few small programs),
     // the shell only receives the findings
     handle
