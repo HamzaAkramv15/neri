@@ -160,7 +160,15 @@ def case_bar(e):
 def case_record(e):
     print("recording: the bar shows a dot while a recording runs and the dot stops it")
     run = e.RUN
-    p = subprocess.Popen(["sleep", "300"])
+    # the Screenshot app only signals a process whose name is wf-recorder (a recycled pid must never get a stop signal): the stand-in is a copy of
+    # `sleep` under that name
+    fake = os.path.join(run, "wf-recorder")
+    try:
+        os.remove(fake)
+    except OSError:
+        pass
+    subprocess.run(["cp", "/usr/bin/sleep", fake], check=True)
+    p = subprocess.Popen([fake, "300"])
     pidf = os.path.join(run, "neri-record.pid")
     open(pidf, "w").write(f"{p.pid} /tmp/e2e-fake.mp4")
     e.settle(2.5)
@@ -171,10 +179,11 @@ def case_record(e):
     e.check(p.poll() is not None, "clicking the dot stops the recording process")
     e.settle(2.5)
     e.check("RecordStop" not in e.zones("bar"), "the dot is gone after the recording ended")
-    try:
-        os.remove(pidf)
-    except OSError:
-        pass
+    for f in (pidf, fake):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
     p.kill()
 
 
@@ -1137,7 +1146,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which
@@ -1145,3 +1154,35 @@ def run(e, which):
         cases[n](e)
     print(f"\n{'all checks passed' if not e.fails else str(len(e.fails)) + ' check(s) failed'}")
     return 1 if e.fails else 0
+
+
+def case_keyapp(e):
+    print("shortcuts: an application shortcut is made from the picker's choice, with no command typed; a taken key asks twice")
+    open_settings(e, "keys")
+    e.click("modal", 'KeyCat("custom")')
+    wait_zones(e, lambda t: "KeyAddApp" in t)
+    e.check("KeyAddApp" in e.zones("modal"), "the page offers 'add an application'")
+    # what the launcher's pick mode does once an entry is chosen: the entry becomes a binding and the recorder opens on it
+    e.send("t:keyapp org.gnome.Calculator Calculator", 0.6)
+    wait_zones(e, lambda t: "KeyRec" in t)
+    e.send("t:keyrec Ctrl+Alt+Shift+F", 0.6)
+    e.settle(1.5)
+    c = e.cfg().get("customBinds", [])
+    mine = [b for b in c if b.get("app") == "org.gnome.Calculator"]
+    e.check(len(mine) == 1 and mine[0].get("key") == "Ctrl+Alt+Shift+F", f"the shortcut is saved with the entry's id, not a command ({mine})")
+    e.check(not any("calculator" in (b.get("cmd") or "").lower() and not b.get("app") for b in c), "no command line was stored for it")
+    # a second application on the same key: the first press only warns, the same keys again replace
+    e.send("t:keyapp org.gnome.clocks Clocks", 0.6)
+    wait_zones(e, lambda t: "KeyRec" in t)
+    e.send("t:keyrec Ctrl+Alt+Shift+F", 0.6)
+    e.settle(1.0)
+    c = e.cfg().get("customBinds", [])
+    first = [b for b in c if b.get("app") == "org.gnome.Calculator"]
+    e.check(first and first[0].get("key") == "Ctrl+Alt+Shift+F", "a taken key is not taken at the first press")
+    e.send("t:keyrec Ctrl+Alt+Shift+F", 0.6)
+    e.settle(1.5)
+    c = e.cfg().get("customBinds", [])
+    first = [b for b in c if b.get("app") == "org.gnome.Calculator"]
+    second = [b for b in c if b.get("app") == "org.gnome.clocks"]
+    e.check(second and second[0].get("key") == "Ctrl+Alt+Shift+F" and (not first or not first[0].get("key")), "the same keys again replace the other binding")
+

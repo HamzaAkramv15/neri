@@ -68,6 +68,19 @@ impl App {
                 }
             }
             Some("close") => self.close_all(),
+            // an application chosen for a shortcut (what the launcher's pick mode does): `t:keyapp ID NAME`
+            Some("keyapp") => {
+                let id = it.next().unwrap_or("").to_string();
+                let name = it.collect::<Vec<_>>().join(" ");
+                self.keys_app_picked(&id, &name);
+            }
+            // the recorder gets this combination, as if the keys were pressed: `t:keyrec Mod+Alt+F`
+            Some("keyrec") => {
+                let combo = it.next().unwrap_or("").to_string();
+                if let Some(id) = self.st.keys.capture.clone() {
+                    self.keys_got(id, Some(combo));
+                }
+            }
             Some("type") => {
                 let text = c.trim_start().strip_prefix("type").unwrap_or("").strip_prefix(' ').unwrap_or("").replace("\\n", "\n");
                 for ch in text.chars() {

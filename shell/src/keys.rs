@@ -835,7 +835,12 @@ impl App {
         } else {
             key_name(e).map(|k| combo(&m, &k))
         };
-        // a key that someone else has is not taken at once: the first press says who has it, the same keys pressed again replace it, Esc cancels
+        self.keys_got(id, key)
+    }
+
+    /// the recorder got its answer (None: cancelled): a key that someone else has is not taken at once; the first press says who has it, the same
+    /// keys pressed again replace it. Shared by the real key path and the test driver
+    pub fn keys_got(&mut self, id: String, key: Option<String>) -> bool {
         if let Some(k) = key.as_ref().filter(|k| !k.is_empty() && id != "new") {
             let owners = self.key_owners(k, &id);
             if !owners.is_empty() && self.st.keys.pending.as_ref() != Some(&(k.clone(), id.clone())) {
