@@ -27,6 +27,10 @@ Nothing else is online by default. The wallpaper deck's online sources (planned)
 | do not disturb | off, schedule 22:00–07:00 only when switched on | |
 | night light | off; 4000 K when switched on, 20:00–07:00 | |
 | caffeine | off; no automatic keep-awake except when asked | `caffeineAuto` |
+| widgets without a plate | `widgetAutoBack` on: a plate only where the wallpaper makes the text unreadable | settings → widgets |
+| windows that make sound | `keepPlayingOpaque` on: they do not fade when unfocused | `shell.json` key, no settings page |
+| second keys | `bindsAlt` empty: no action has a second key until you record one | settings → keys |
+| keyboard colour from the screen | `kbdAdaptive` off; when switched on, follows the focused window (`kbdAdaptMode` `window`) | settings → devices → power |
 | shutdown, restart, log out | need a second press within four seconds | |
 
 ## Comfort
