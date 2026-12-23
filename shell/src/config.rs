@@ -516,6 +516,11 @@ pub struct Settings {
     pub popup_follow_bar: bool,
     /// их своя прозрачность: 0 — как у бара (не ниже 60 %), иначе 0,2..1
     pub popup_alpha: f32,
+    /// скругление, рамка (-1 — как у бара), сила тени в % и размытие всплывашек и дока
+    pub popup_radius: i32,
+    pub popup_border: i32,
+    pub popup_shadow: i32,
+    pub popup_blur: bool,
     /// своя прозрачность лаунчера, шпаргалки и меню питания: 0 — как «плотность панелей», иначе 0,2..1
     pub window_alpha: f32,
     /// радиус скругления плашек бара, px (-1 — как задумано стилем или темой)
@@ -1098,6 +1103,10 @@ impl Default for Settings {
             bar_alpha: 0.0,
             popup_follow_bar: true,
             popup_alpha: 0.0,
+            popup_radius: -1,
+            popup_border: -1,
+            popup_shadow: 100,
+            popup_blur: true,
             window_alpha: 0.0,
             personality: "quiet".into(),
             caffeine_auto: false,
@@ -1449,6 +1458,9 @@ impl Settings {
         self.widget_shadow = self.widget_shadow.clamp(-1, 100);
         self.bar_radius = self.bar_radius.clamp(-1, 24);
         self.bar_shadow = self.bar_shadow.clamp(0, 150);
+        self.popup_radius = self.popup_radius.clamp(-1, 24);
+        self.popup_border = self.popup_border.clamp(-1, 5);
+        self.popup_shadow = self.popup_shadow.clamp(0, 150);
         self.bar_shadow_size = self.bar_shadow_size.clamp(0, 24);
         self.bar_shadow_dy = self.bar_shadow_dy.clamp(0, 12);
         for (v, ok, d) in [

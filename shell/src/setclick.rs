@@ -433,6 +433,18 @@ impl App {
                     s.bar_sep = cycle(&[("dots", ""), ("line", ""), ("blocks", ""), ("gap", "")], &s.bar_sep).into();
                     self.settings_changed();
                 }
+                "bar_ws_style" => {
+                    s.bar_ws_style = cycle(&[("boxes", ""), ("dots", ""), ("numbers", ""), ("circles", "")], &s.bar_ws_style).into();
+                    self.settings_changed();
+                }
+                "bar_hover" => {
+                    s.bar_hover = cycle(&[("module", ""), ("soft", ""), ("line", ""), ("none", "")], &s.bar_hover).into();
+                    self.settings_changed();
+                }
+                "bar_pill_unit" => {
+                    s.bar_pill_unit = if s.bar_pill_unit == "module" { "group" } else { "module" }.into();
+                    self.settings_changed();
+                }
                 "bar_sep_color" => {
                     s.bar_sep_color = cycle(&[("border", ""), ("accent", ""), ("dim", "")], &s.bar_sep_color).into();
                     self.settings_changed();

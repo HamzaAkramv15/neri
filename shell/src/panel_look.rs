@@ -19,11 +19,70 @@ pub fn shade(s: &Settings) -> i32 {
     s.bar_shadow_size.max(s.bar_shadow_dy).clamp(0, 24)
 }
 
+/// who wins when a surface has its own value and there is a global one: "surface" (own value wins; -1 follows the global) or "global".
+/// The shared resolver (`overrides::effective`, the master `overrideMode`) replaces these two when it lands; the signature is the same
+const OVERRIDE_MODE: &str = "surface";
+
+pub fn effective(surface: i32, global: i32, mode: &str) -> i32 {
+    if mode == "global" || surface < 0 { global } else { surface }
+}
+
 /// ask for blur under `r` unless the bar's blur is off
 pub fn blur(ui: &mut Ui, s: &Settings, r: R, n: i32) {
-    if s.bar_blur {
+    if s.bar_blur && !previewing() {
         ui.cv.blur_rect(r, n);
     }
+}
+
+thread_local! {
+    /// the bar is being drawn as a sample inside the settings window: no blur behind it, no traces on the real bar
+    static PREVIEW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn previewing() -> bool {
+    PREVIEW.with(|p| p.get())
+}
+
+/// a live sample of the bar with the current settings, drawn by the same code as the real one over a two-tone backdrop (so transparency shows).
+/// Returns its height. Clicks on it do nothing; hover and workspace styles react to the pointer like the real bar. Side and notch bars
+/// are shown by the pictures only: their sample would need a surface of their own
+pub fn preview(ui: &mut Ui, st: &State, r: R) {
+    let s = &st.set;
+    let t = ui.t;
+    ui.cv.fill(r, t.surface_hi);
+    let half = r.w * 55 / 100;
+    ui.cv.fill(R::new(r.x + half, r.y, r.w - half, r.h), t.red.lerp(t.bg, 0.55));
+    for j in 0..r.h {
+        ui.cv.fill(R::new(r.x + half - 3 + (j % 6), r.y + j, 1, 1), t.text_faint.alpha(0.25));
+    }
+    if crate::bar::vert(s) || crate::bar::embedded(s) || crate::bar::shape(s) == "notch" {
+        ui.text_center(crate::font::PX, r, "образец — на картинках: боковой бар и выемка рисуются отдельной поверхностью", t.text_faint);
+        return;
+    }
+    let (m, side, th) = crate::bar::geo(s, r.w);
+    let sw = (r.w - 2 * side).max(40);
+    let y0 = if crate::bar::low(s) { r.bottom() - m - th } else { r.y + m };
+    let out = st.niri.ws.first().map(|w| w.output.clone()).unwrap_or_default();
+    PREVIEW.with(|p| p.set(true));
+    crate::widgetpanel::set_preview(true);
+    ui.cv.push_clip(r);
+    let (ox, oy) = (r.x + side, y0);
+    ui.cv.ox += ox;
+    ui.cv.oy += oy;
+    let n = ui.zones.len();
+    crate::bar::draw_preview(ui, st, &out, sw, th);
+    ui.zones.truncate(n);
+    ui.cv.ox -= ox;
+    ui.cv.oy -= oy;
+    ui.cv.pop_clip();
+    crate::widgetpanel::set_preview(false);
+    PREVIEW.with(|p| p.set(false));
+}
+
+/// the height the sample needs for these settings
+pub fn preview_height(s: &Settings) -> i32 {
+    let (m, _, th) = crate::bar::geo(s, 600);
+    (m + th + 14).max(58)
 }
 
 /// one plate of the bar: the chosen plate style, or the theme's classic box. `r` is the plate, the shadow falls outside it
@@ -66,12 +125,19 @@ pub fn popup_fill(ui: &mut Ui, st: &State, r: R, alpha: f32, window: bool) {
     if crate::widgetpanel::valid_style(&s.bar_panel) {
         let mut o = crate::widgetpanel::Opts::bar(s);
         o.spread_cap = o.spread_cap.max(6);
+        // the pop-up's own choices; -1 follows the bar
+        o.radius = effective(s.popup_radius, o.radius, OVERRIDE_MODE);
+        o.border = effective(s.popup_border, o.border, OVERRIDE_MODE);
+        o.shadow = s.popup_shadow;
+        o.blur = s.popup_blur;
         crate::widgetpanel::paint_opts(ui, st, &s.bar_panel, alpha, o, r);
     } else {
         let t = ui.t;
-        blur(ui, s, r, 0);
+        if s.popup_blur {
+            ui.cv.blur_rect(r, 0);
+        }
         let fill = if window { t.glass_bg() } else if alpha > 0.0 { t.panel.alpha(alpha) } else { t.glass_bg() };
-        ui.cv.pxbox(r, &BoxStyle::new(fill, t.border).shadow(6));
+        ui.cv.pxbox(r, &BoxStyle::new(fill, t.border).shadow(if s.popup_shadow == 0 { 0 } else { 6 }));
     }
 }
 

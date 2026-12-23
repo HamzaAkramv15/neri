@@ -15,7 +15,7 @@ pub const SCHEMA: u32 = 1;
 pub const KEYS: &[&str] = &[
     "barLeft", "barCenter", "barRight", "barPos", "barFloat", "barSplit", "barPills", "barPillUnit", "barBlur", "barHighlight", "barShadow", "barShadowSize", "barShadowDy", "barWsStyle", "barHover", "barPanel", "barRadius", "barBorder", "barSplitGap", "barWidthPc",
     "barMargin", "barCenterAlign", "barSep", "barSepW", "barSepColor", "barGap", "barPadL", "barPadR", "barMid", "barTaskGap", "barFont", "barInk",
-    "barAccent", "barAlpha", "barShape", "barNotchFit", "barNotchDynamic", "barNotchOpen", "barNotch", "barNotchMods", "barNotchShow", "barNotchPlate", "barNotchWidth", "barNotchPad", "barNotchAlpha", "barNotchBlur", "barNotchBorder", "barNotchShadow", "barNotchColor", "barNotchPanel", "popupFollowBar", "popupAlpha", "barNotchInk", "barNotchAccent", "barNotchSpeed", "barNotchRadius", "clockDate", "clockSeconds", "dateStyle", "barFree", "barDx", "barDy",
+    "barAccent", "barAlpha", "barShape", "barNotchFit", "barNotchDynamic", "barNotchOpen", "barNotch", "barNotchMods", "barNotchShow", "barNotchPlate", "barNotchWidth", "barNotchPad", "barNotchAlpha", "barNotchBlur", "barNotchBorder", "barNotchShadow", "barNotchColor", "barNotchPanel", "popupFollowBar", "popupAlpha", "popupRadius", "popupBorder", "popupShadow", "popupBlur", "barNotchInk", "barNotchAccent", "barNotchSpeed", "barNotchRadius", "clockDate", "clockSeconds", "dateStyle", "barFree", "barDx", "barDy",
 ];
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

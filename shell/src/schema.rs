@@ -72,6 +72,8 @@ pub const ROWS: &[Row] = &[
     Row { field: "bar_shadow", key: "barShadow", tab: "bar", label: "сила тени", hint: "how dark the plate's shadow is; 0 is none, 100 is the style's own", words: "bar shadow strength dark drop", kind: Kind::Int { min: 0, max: 150, step: 10, unit: "%" }, level: Area },
     Row { field: "bar_shadow_size", key: "barShadowSize", tab: "bar", label: "размер тени", hint: "how far the shadow spreads around the plate", words: "bar shadow size spread blur radius", kind: Kind::Int { min: 0, max: 24, step: 1, unit: "px" }, level: Area },
     Row { field: "bar_shadow_dy", key: "barShadowDy", tab: "bar", label: "сдвиг тени вниз", hint: "how far below the plate the shadow sits", words: "bar shadow offset down", kind: Kind::Int { min: 0, max: 12, step: 1, unit: "px" }, level: Area },
+    Row { field: "popup_blur", key: "popupBlur", tab: "bar", label: "размытие под всплывашками", hint: "blur behind the drop-downs from the bar and the dock", words: "popup dropdown blur frosted glass background", kind: Kind::Bool, level: Area },
+    Row { field: "popup_shadow", key: "popupShadow", tab: "bar", label: "сила тени всплывашек", hint: "how dark the drop-downs' shadow is; 0 is none", words: "popup dropdown shadow strength dark", kind: Kind::Int { min: 0, max: 150, step: 10, unit: "%" }, level: Area },
     Row { field: "dock_margin", key: "dockMargin", tab: "dock", label: "отступ от края экрана", hint: "the gap between the dock and the screen edge, in pixels", words: "dock margin gap edge distance", kind: Kind::Int { min: 0, max: 24, step: 2, unit: "px" }, level: Area },
 ];
 

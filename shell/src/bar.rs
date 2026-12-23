@@ -444,6 +444,15 @@ fn plate_for(ui: &mut Ui, st: &State, r: R, window: bool) -> bool {
     true
 }
 
+/// бар для образца в настройках (panel_look::preview): тот же рисунок, но без следов на настоящем баре (места щелчков, ширина, остров)
+pub(crate) fn draw_preview(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
+    let saved = (INPUT.with(|i| i.borrow().clone()), INPUT_EXTRA.with(|x| x.borrow().clone()), BAR_W.with(|b| b.get()));
+    with_look(ui, &st.set, |ui| draw_bar(ui, st, out, w, h));
+    INPUT.with(|i| *i.borrow_mut() = saved.0);
+    INPUT_EXTRA.with(|x| *x.borrow_mut() = saved.1);
+    BAR_W.with(|b| b.set(saved.2));
+}
+
 /// свои цвета и шрифт бара (настройки → бар → вид): на всё, что бар рисует
 pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let s = &st.set;
@@ -974,7 +983,9 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     // по центру бара, как часы в большинстве шеллов; длинная левая группа (трек в «музыке»)
     // сдвигает середину ровно настолько, чтобы не наехать; after-left — сразу за левыми
     let cx = if set.bar_center_align == "after-left" { x0 } else { (w / 2 - gw / 2).clamp(x0, (x1 - gw).max(x0)) };
-    crate::island::set_span(x0, x1);
+    if !crate::panel_look::previewing() {
+        crate::island::set_span(x0, x1);
+    }
     // пока на баре остров, середина (часы) под ним не рисуется: таблетка занимает её место
     if !island_covers(st) {
         // выемке внутри бара клип по высоте бара не нужен: её карточка раскрывается вниз
@@ -985,7 +996,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     }
     // остров (island.rs): таблетка поверх середины бара, пока есть что показать
     // выемка внутри бара показывает события сама: вторую таблетку острова поверх неё не рисуем
-    if !(embedded(set) && set.bar_notch_dynamic) {
+    if !(embedded(set) && set.bar_notch_dynamic) && !crate::panel_look::previewing() {
         crate::island::draw(ui, st, w, H, (x0, x1), false);
     }
 }

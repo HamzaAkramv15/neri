@@ -357,6 +357,8 @@ pub fn settings_set_f32(s: &mut Settings, key: &str, v: f32) {
         "widget_border" => s.widget_border = (v * 5.0).round() as i32 - 1,
         "widget_shadow" => s.widget_shadow = { let n = (v * 11.0).round() as i32 - 1; if n < 0 { -1 } else { n * 10 } },
         "bar_radius" => s.bar_radius = (v * 25.0).round() as i32 - 1,
+        "popup_radius" => s.popup_radius = (v * 25.0).round() as i32 - 1,
+        "popup_border" => s.popup_border = (v * 5.0).round() as i32 - 1,
         "bar_split_gap" => s.bar_split_gap = 2 + (v * 30.0).round() as i32,
         "bar_border" => s.bar_border = (v * 5.0).round() as i32 - 1,
         // ползунок 0..1: крайнее левое — «как задумано стилем», дальше от 20% до 100% шагом 5%
@@ -401,6 +403,8 @@ pub fn settings_get_f32(s: &Settings, key: &str) -> f32 {
         "widget_border" => (s.widget_border + 1) as f32 / 5.0,
         "widget_shadow" => if s.widget_shadow < 0 { 0.0 } else { (s.widget_shadow / 10 + 1) as f32 / 11.0 },
         "bar_radius" => (s.bar_radius + 1) as f32 / 25.0,
+        "popup_radius" => (s.popup_radius + 1) as f32 / 25.0,
+        "popup_border" => (s.popup_border + 1) as f32 / 5.0,
         "bar_split_gap" => (s.bar_split_gap - 2) as f32 / 30.0,
         "bar_border" => (s.bar_border + 1) as f32 / 5.0,
         "bar_notch_alpha" => if s.bar_notch_alpha == 0.0 { 0.0 } else { (s.bar_notch_alpha - 0.2) / 0.8 },

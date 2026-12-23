@@ -59,6 +59,23 @@ const TARGETS: &[&str] = &[
     "bar:emb-pills-dark-open1",
     "bar:emb-hug-a60-open0",
     "bar:styled",
+    "bar:d-flat-strip",
+    "bar:d-island-plate",
+    "bar:d-capsules",
+    "bar:d-glass-strip",
+    "bar:d-three-islands",
+    "bar:d-thin-strip",
+    "bar:d-bottom-bar",
+    "bar:d-skin-cosmos",
+    "bar:d-skin-zen",
+    "bar:d-skin-xianxia",
+    "bar:d-skin-wabisabi",
+    "bar:d-skin-wasteland",
+    "bar:d-skin-terminal",
+    "bar:d-skin-hud",
+    "bar:d-ml4w",
+    "bar:d-macos-like",
+    "bar:d-windows-like",
     "bar:compact",
     "bar:updates",
     "bar:sys",
@@ -555,7 +572,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         let (set, media, wins) = (st.set.clone(), st.media.title.clone(), st.niri.wins.clone());
         let v = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         // NERI_SHOT_SET with a bar option keeps the owner's float/split/pills choice (matrix pictures of one style)
-        let keep = std::env::var("NERI_SHOT_SET").is_ok_and(|t| t.contains("barSplit") || t.contains("barFloat") || t.contains("barPills"));
+        let design = arg.strip_prefix("d-");
+        let keep = design.is_some() || std::env::var("NERI_SHOT_SET").is_ok_and(|t| t.contains("barSplit") || t.contains("barFloat") || t.contains("barPills"));
+        // a built-in bar design (panel_designs.rs and the older ones) applied to the settings, as the designs list does
+        if let Some(d) = design.and_then(|id| crate::barlib::builtin().into_iter().find(|d| d.id == id)) {
+            crate::barlib::apply(&mut st.set, &d);
+            st.media.title = "Midnight City".into();
+            mock_weather(st, true);
+        }
         if !keep {
             st.set.bar_float = true;
             st.set.bar_split = arg == "split" || arg == "pills";

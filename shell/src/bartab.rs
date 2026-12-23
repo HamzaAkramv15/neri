@@ -370,8 +370,13 @@ fn tab_bar_notch(ui: &mut Ui, st: &State, b: R) {
 fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let s = &st.set;
+    // образец сверху: настоящий бар по текущим настройкам, пока меняешь ниже
+    let mut y = title(ui, b.x, b.y + 24, b.w, "образец");
+    let ph = crate::panel_look::preview_height(s);
+    crate::panel_look::preview(ui, st, R::new(b.x, y, b.w, ph));
+    y += ph + 12;
     // где и какой: слева схема экрана (край — щелчком прямо по ней), справа форма
-    let mut y = title(ui, b.x, b.y + 24, b.w, "где бар и какой");
+    y = title(ui, b.x, y, b.w, "где бар и какой");
     let cw = (b.w - 24) / 3;
     let col = |i: i32| b.x + i * (cw + 12);
     let mw = cw + 12 + cw / 2;
@@ -455,9 +460,23 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     let frac = if s.bar_alpha == 0.0 { 0.0 } else { (s.bar_alpha - 0.2) / 0.8 };
     ui.slider(R::new(b.x + half + 20, y - 7, half, 40), "прозрачность плашки", frac, &alpha, 20, Act::SSlider("bar_alpha", 0.0, 1.0, 20));
     y += 44;
+    // размытие, блик, тень: каждое своей настройкой (размытие у niri — только вкл/выкл, силу задаёт он на весь стол)
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "bar_blur", None);
+    crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "bar_highlight", None);
+    y += 46;
+    crate::schema::slider(ui, st, R::new(b.x, y - 7, half, 40), "bar_shadow");
+    crate::schema::slider(ui, st, R::new(b.x + half + 20, y - 7, half, 40), "bar_shadow_size");
+    y += 44;
+    crate::schema::slider(ui, st, R::new(b.x, y - 7, half, 40), "bar_shadow_dy");
+    y += 44;
+    y += ui.wrap(PX, R::new(b.x, y, b.w, 40), "размытие делает niri: здесь оно включается или нет, а силу он задаёт для всего стола", t.text_faint, 2) + 6;
     // таблетки (BN1): только у раздельного бара сверху или снизу
     if crate::bar::split(s) {
         crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "bar_pills", None);
+        if s.bar_pills {
+            let unit = if s.bar_pill_unit == "module" { "каждый модуль" } else { "каждая группа" };
+            opt_btn(ui, R::new(b.x + half + 20, y + 7, half, 26), "капсула на", unit, Act::SCycle("bar_pill_unit"));
+        }
         y += 50;
     }
     y = title(ui, b.x, y, b.w, "всплывающие панели и док");
@@ -467,6 +486,13 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
         let frac = if s.popup_alpha == 0.0 { 0.0 } else { (s.popup_alpha - 0.2) / 0.8 };
         y += 44;
         ui.slider(R::new(b.x, y - 7, b.w, 40), "прозрачность всплывающих", frac, &alpha, 20, Act::SSlider("popup_alpha", 0.0, 1.0, 20));
+        y += 44;
+        let like_bar = |v: i32| if v < 0 { crate::i18n::tr("как у бара").to_string() } else { format!("{v} px") };
+        ui.slider(R::new(b.x, y - 7, half, 40), "скругление всплывающих", (s.popup_radius + 1) as f32 / 25.0, &like_bar(s.popup_radius), 25, Act::SSlider("popup_radius", 0.0, 1.0, 25));
+        ui.slider(R::new(b.x + half + 20, y - 7, half, 40), "рамка всплывающих", (s.popup_border + 1) as f32 / 5.0, &like_bar(s.popup_border), 5, Act::SSlider("popup_border", 0.0, 1.0, 5));
+        y += 44;
+        crate::schema::slider(ui, st, R::new(b.x, y - 7, half, 40), "popup_shadow");
+        crate::schema::toggle(ui, st, R::new(b.x + half + 20, y - 7, half, 40), "popup_blur", None);
     }
     y += 50;
     y = title(ui, b.x, y, b.w, "отступы и разделители");
@@ -508,6 +534,20 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     num_btn(ui, cell(&mut y), "зазор окон", s.num("bar_task_gap"), "bar_task_gap");
     num_btn(ui, cell(&mut y), "кнопка окна", s.num("task_width"), "task_width");
     opt_btn(ui, cell(&mut y), "цп/память", cpu, Act::SCycle("cpu_style"));
+    let ws = match s.bar_ws_style.as_str() {
+        "dots" => "точки",
+        "numbers" => "цифры",
+        "circles" => "кружки",
+        _ => "клетки",
+    };
+    let hover = match s.bar_hover.as_str() {
+        "soft" => "подсветка",
+        "line" => "линия",
+        "none" => "нет",
+        _ => "как у модуля",
+    };
+    opt_btn(ui, cell(&mut y), "столы", ws, Act::SCycle("bar_ws_style"));
+    opt_btn(ui, cell(&mut y), "наведение", hover, Act::SCycle("bar_hover"));
     // #11: трей одной стрелкой, температура столбиком
     opt_btn(ui, cell(&mut y), "трей", if s.tray_mode == "arrow" { "стрелкой" } else { "значки" }, Act::SCycle("tray_mode"));
     opt_btn(ui, cell(&mut y), "температура", if s.temp_style == "compact" { "коротко" } else { "как цп" }, Act::SCycle("temp_style"));
