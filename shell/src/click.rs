@@ -221,6 +221,10 @@ impl App {
                     let _ = tx.send(crate::app::Msg::Net(net::query_wifi(true)));
                 });
             }
+            Act::ScriptGrant(name, what) => {
+                crate::sandbox::toggle_grant(&name, &what);
+                self.dirty(&SKind::Modal);
+            }
             Act::NetEditor => {
                 self.close_popup();
                 App::open_tool(&["nm-connection-editor"], &["nmtui"]);

@@ -207,6 +207,8 @@ pub enum Act {
     WifiNet(String),
     WifiRescan,
     NetEditor,
+    /// the Privacy page: switch one permission of a script (the script's name, "net" / "sys" / "read:PATH" / "write:PATH")
+    ScriptGrant(String, String),
     BtPower(bool),
     BtDev(String),
     /// телефон (KDE Connect): позвонить, сопрячь; id устройства

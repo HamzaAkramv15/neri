@@ -78,6 +78,82 @@ pub fn declared(script_text: &str) -> Perms {
     p
 }
 
+/// does the script say what it needs at all? A script with a `neri-needs:` line (even an empty one) is run in the sandbox; one written before the
+/// sandbox existed has no such line and keeps running as it always did (the Privacy page lists these as unrestricted)
+pub fn has_header(script_text: &str) -> bool {
+    script_text.lines().take(20).any(|l| l.trim().trim_start_matches('#').trim().starts_with("neri-needs:"))
+}
+
+/// the permissions of a script that has a header, the way a person can see and change them: (what, asked, granted)
+pub fn rows(declared: &Perms, granted: &Perms) -> Vec<(String, bool)> {
+    let eff = effective(declared, granted);
+    let mut v = vec![];
+    if declared.net {
+        v.push(("net".to_string(), eff.net));
+    }
+    if declared.sys {
+        v.push(("sys".to_string(), eff.sys));
+    }
+    for r in &declared.read {
+        v.push((format!("read:{r}"), eff.read.contains(r)));
+    }
+    for w in &declared.write {
+        v.push((format!("write:{w}"), eff.write.contains(w)));
+    }
+    v
+}
+
+/// one permission switched on or off in a grant: "net", "sys", "read:/path", "write:/path"
+pub fn flip(p: &mut Perms, what: &str) {
+    let toggle = |v: &mut Vec<String>, x: &str| {
+        if let Some(i) = v.iter().position(|y| y == x) {
+            v.remove(i);
+        } else {
+            v.push(x.to_string());
+        }
+    };
+    match what {
+        "net" => p.net = !p.net,
+        "sys" => p.sys = !p.sys,
+        w => {
+            if let Some(x) = w.strip_prefix("read:") {
+                toggle(&mut p.read, x);
+            } else if let Some(x) = w.strip_prefix("write:") {
+                toggle(&mut p.write, x);
+            }
+        }
+    }
+}
+
+/// the Privacy page's switch: flip one permission of a script and keep the grant file (private, in the scripts folder)
+pub fn toggle_grant(name: &str, what: &str) {
+    if !crate::plugins::name_ok(name) {
+        return;
+    }
+    let mut g = granted(name);
+    flip(&mut g, what);
+    let path = grant_path(name);
+    if let Some(d) = path.parent() {
+        crate::config::mkdirs(d);
+    }
+    let _ = crate::config::write_state(&path, &serde_json::to_string_pretty(&g).unwrap_or_default(), "the permissions of a script");
+}
+
+/// the command for a script of the bar or a widget: sandboxed when it has a header, None (run as before) when it has none. A script that asks to
+/// be sandboxed on a machine without bubblewrap does not run at all: failing closed is the point
+pub fn for_script(name: &str, script: &Path) -> Option<std::process::Command> {
+    let text = std::fs::read_to_string(script).ok()?;
+    if !has_header(&text) {
+        return None;
+    }
+    if !bwrap_present() {
+        eprintln!("neri: the script {name} asks for the sandbox and bubblewrap is not installed: it is not run");
+        return Some(std::process::Command::new("/bin/false"));
+    }
+    let eff = effective(&declared(&text), &granted(name));
+    Some(command(script, &eff, &crate::config::state_dir().join("script-cache").join(name)))
+}
+
 /// what a script may do: declared AND granted, and never a forbidden path
 pub fn effective(declared: &Perms, granted: &Perms) -> Perms {
     let keep = |d: &[String], g: &[String]| -> Vec<String> { d.iter().filter(|x| g.contains(x) && path_ok(x)).cloned().collect() };
@@ -222,6 +298,24 @@ mod tests {
         assert_eq!(p.write, vec!["~/.cache/x"]);
         assert_eq!(declared("#!/bin/sh\necho hi\n"), Perms::default(), "no header, no permission");
         assert_eq!(declared(&format!("{}# neri-needs: net\n", "\n".repeat(30))), Perms::default(), "only the first lines count");
+    }
+
+    #[test]
+    fn a_header_decides_who_is_sandboxed_and_a_grant_flips_one_permission() {
+        assert!(has_header("#!/bin/sh\n# neri-needs: net\n"));
+        assert!(has_header("#!/bin/sh\n# neri-needs:\n"), "an empty header still asks for the sandbox: nothing is allowed");
+        assert!(!has_header("#!/bin/sh\n# yami-script: old\necho hi\n"), "a script from before the sandbox runs as it did");
+        let d = declared("# neri-needs: net, sys, read:/opt/a\n");
+        let mut g = Perms::default();
+        let none: Vec<(String, bool)> = rows(&d, &g);
+        assert_eq!(none, vec![("net".to_string(), false), ("sys".to_string(), false), ("read:/opt/a".to_string(), false)]);
+        flip(&mut g, "net");
+        flip(&mut g, "read:/opt/a");
+        assert_eq!(rows(&d, &g), vec![("net".to_string(), true), ("sys".to_string(), false), ("read:/opt/a".to_string(), true)]);
+        flip(&mut g, "net");
+        assert!(!g.net, "a second flip takes it back");
+        flip(&mut g, "write:/never-declared");
+        assert!(rows(&d, &g).iter().all(|(w, _)| w != "write:/never-declared"), "a grant for something it never asked for shows nowhere and counts for nothing");
     }
 
     #[test]

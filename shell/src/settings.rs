@@ -92,6 +92,7 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
             tab("region", "язык и время", "clock", "язык и время часы 12 24 формат дата неделя выходные пятница суббота хиджра арабские цифры календарь language time clock 12 24 hour format date week start weekend friday saturday hijri arabic digits calendar idioma horário relógio formato data semana fim de semana", tab_region), // i18n-ok
             tab("system", "сеанс", "gear", "система язык сон блокировка ожидание ночной свет system language idle sleep lock night light sistema idioma língua português brasileiro brasil suspender bloqueio inatividade luz noturna", tab_system), // i18n-ok
             tab("login", "экран входа", "lock", "экран входа вход логин greetd пользователи пароль numlock вуаль менеджер входа login screen greeter display manager users password numlock veil tela de login entrada greetd usuários senha numlock véu gerenciador de login", crate::login::tab), // i18n-ok
+            tab("privacy", "приватность", "lock", "приватность конфиденциальность что уходит в сеть интернет обновления тексты песен обложки погода скрипты песочница разрешения доступ privacy network lyrics covers weather scripts sandbox permissions access privacidade rede letras capas scripts permissões", crate::privtab::tab), // i18n-ok
             tab("agents", "службы", "bolt", "службы трей polkit порталы флешки телефоны автоподключение обложки тексты погода services tray portals automount drives phones covers lyrics weather serviços serviço bandeja portais discos telefones montagem capas letras clima", crate::agents::tab), // i18n-ok
             tab("updates", "обновления", "down", "обновления версия откат updates version rollback atualizações atualizar versão reverter система софт дистрибутив пакеты fedora dnf arch pacman debian ubuntu apt opensuse zypper безопасные удержано ядро system software distribution packages upgrade held back kernel safe sistema atualizações do sistema pacotes flatpak apps firmware прошивки приложения", crate::updpage::tab), // i18n-ok
             tab("diag", "состояние", "gauge", "состояние диагностика здоровье память процессы версии журнал отчёт проверка зависимости diagnostics health status memory processes versions log report doctor dependencies", crate::diagtab::tab_diag), // i18n-ok
@@ -127,6 +128,7 @@ pub fn desc(id: &str) -> &'static str {
         "login" => "экран входа: вид, пользователи, numlock, менеджер входа",
         "mouse" => "скорость и ускорение указателя, тачпад: касание и прокрутка",
         "network" => "сеть: wi-fi, сети рядом, пароль, подключения",
+        "privacy" => "приватность: что уходит в сеть, что можно скриптам",
         "sound" => "звук: громкость, выход и микрофон, громкость каждой программы",
         "bt" => "bluetooth: устройства, сопряжение, заряд",
         "agents" => "службы: окна паролей, трей, порталы, диски, погода",

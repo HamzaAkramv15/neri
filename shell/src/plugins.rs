@@ -187,8 +187,14 @@ fn spawn(id: String, stop: Arc<AtomicBool>, pid: Arc<AtomicU32>, done: Arc<Atomi
             let started = std::time::Instant::now();
             // не исполняемый — значок ошибки в баре (запуск через sh сам бы не упал)
             let runnable = std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
-            let mut cmd = Command::new("/bin/sh");
-            cmd.arg("-c").arg(LEADER).arg(&path).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).process_group(0);
+            // a script with a `neri-needs:` header runs in the sandbox with the permissions the person granted (ADR 0009, K-17); one without it
+            // is from before the sandbox and runs as it always did
+            let mut cmd = crate::sandbox::for_script(&id[2..], &path).unwrap_or_else(|| {
+                let mut c = Command::new("/bin/sh");
+                c.arg("-c").arg(LEADER).arg(&path);
+                c
+            });
+            cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).process_group(0);
             // шелл упал или перезапустился — лидер получает SIGTERM и гасит группу
             crate::proc::owned(&mut cmd);
             let child = if runnable { cmd.spawn().ok() } else { None };

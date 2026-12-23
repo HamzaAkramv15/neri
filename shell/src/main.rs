@@ -60,6 +60,7 @@ mod gameboost;
 mod cfgguard;
 mod cfgsnap;
 mod nettab;
+mod privtab;
 mod soundtab;
 mod sandbox;
 mod txlog;

@@ -112,6 +112,7 @@ const TARGETS: &[&str] = &[
     "settings:system",
     "settings:bt",
     "settings:network",
+    "settings:privacy",
     "settings:sound",
     "settings:bar-designs",
     "settings:mouse",
