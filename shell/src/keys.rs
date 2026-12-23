@@ -683,7 +683,11 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         "щелчок по сочетанию — записать новое, стрелка справа — как было"
     };
     if cat != "layout" {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), hint, if k.capture.is_some() { t.red } else { t.text_faint });
+        let anim = st.set.anim();
+        if crate::keysanim::busy(anim) {
+            ui.anim = true;
+        }
+        ui.text_in(PX, R::new(b.x, y, b.w, 20), hint, t.text_faint.lerp(t.red, crate::keysanim::amount("\u{0}hint", k.capture.is_some(), anim)));
         y += 28;
     }
     let _ = b0;
@@ -746,8 +750,17 @@ fn key_chip(ui: &mut Ui, st: &State, r: R, key: &str, id: &str, label: &str) {
     let t = ui.t;
     let rec = st.keys.capture.as_deref() == Some(id);
     let hov = ui.hover(r);
-    let fill = if rec { t.red.alpha(0.25) } else if hov { t.surface_hi } else { t.surface };
-    ui.cv.pxbox(r, &BoxStyle::new(fill, if rec || hov { t.red } else { t.border }).bevel(true));
+    // the chip eases into and out of "recording" (one amount 0..1) and its border breathes while it waits for a key
+    let anim = st.set.anim();
+    let a = crate::keysanim::amount(id, rec, anim);
+    let idle = if hov { t.surface_hi } else { t.surface };
+    let fill = idle.lerp(t.red.alpha(0.25), a);
+    let edge = if hov { t.red } else { t.border }.lerp(t.red, a);
+    let breathe = if rec && anim { crate::keysanim::border_breath() } else { 1.0 };
+    ui.cv.pxbox(r, &BoxStyle::new(fill, edge.fade(breathe)).bevel(true));
+    if rec && anim {
+        ui.anim = true;
+    }
     let s = if rec {
         "…".to_string()
     } else if key.is_empty() {
@@ -810,14 +823,28 @@ fn custom_row(ui: &mut Ui, st: &State, r: R, i: usize) {
 fn custom_rows(ui: &mut Ui, st: &State, list: R, mut ry: i32) -> i32 {
     let t = ui.t;
     let inside = |r: R| r.y >= list.y && r.bottom() <= list.bottom();
+    let anim = st.set.anim();
+    if crate::keysanim::busy(anim) {
+        ui.anim = true;
+    }
+    let mut shift = 0;
     for i in 0..st.set.custom_binds.len() {
-        let r = R::new(list.x, ry, list.w, ROW_H - 4);
+        // a removed row above: this one still sits a little lower and rises into the gap; a new row slides in from below with a fading glow
+        shift = crate::keysanim::gone_shift(i, ROW_H, anim);
+        let born = crate::keysanim::appear(i, anim);
+        let r = R::new(list.x, ry + shift + ((1.0 - born) * 8.0).round() as i32, list.w, ROW_H - 4);
         ry += ROW_H;
         if inside(r) {
             custom_row(ui, st, r, i);
         }
+        if born < 1.0 {
+            ui.cv.fill(r, t.red.alpha(0.16 * (1.0 - born)));
+        }
     }
     ry += 8;
+    // the add controls follow the rows: the same shift while a removal settles
+    shift = crate::keysanim::gone_shift(st.set.custom_binds.len(), ROW_H, anim).max(shift);
+    ry += shift;
     let k = &st.keys;
     let ar = R::new(list.x, ry, 220, 28);
     if inside(ar) {
@@ -848,7 +875,8 @@ fn custom_rows(ui: &mut Ui, st: &State, list: R, mut ry: i32) -> i32 {
     if inside(br) {
         ui.button(br, "добавить", "plus", Tone::Plain, false, !k.new_key.is_empty() && !k.cmd.text.trim().is_empty(), Act::KeyAdd);
     }
-    ry + 32
+    // the layout below is not shifted: the scroll length does not jump
+    ry - shift + 32
 }
 
 impl App {
@@ -873,6 +901,7 @@ impl App {
             Act::KeyDel(i) => {
                 if *i < self.st.set.custom_binds.len() {
                     self.st.set.custom_binds.remove(*i);
+                    crate::keysanim::row_removed(*i);
                     self.binds_changed();
                 }
             }
@@ -897,6 +926,7 @@ impl App {
                 if !cmd.is_empty() && !key.is_empty() {
                     self.free_key(&key, "");
                     self.st.set.custom_binds.push(Custom { key, cmd, name, ..Default::default() });
+                    crate::keysanim::row_added(self.st.set.custom_binds.len() - 1);
                     self.st.keys.cmd.clear();
                     self.st.keys.name.clear();
                     self.st.keys.add_cmd = false;
@@ -907,7 +937,9 @@ impl App {
             Act::KeyAddApp => {
                 self.st.keys.pending = None;
                 self.keys_capture(None);
+                self.keep_dim = true;
                 self.toggle_modal(crate::app::Modal::Launcher, false);
+                self.keep_dim = false;
                 // after the launcher is open (opening it closes the settings window, which clears this flag)
                 self.st.keys.pick_app = true;
             }
@@ -938,12 +970,35 @@ impl App {
         self.st.keys.pick_app = false;
         self.st.set.custom_binds.push(Custom { key: String::new(), cmd: name.to_string(), app: id.to_string(), action: action.to_string(), ..Default::default() });
         let idx = self.st.set.custom_binds.len() - 1;
+        crate::keysanim::row_added(idx);
+        // the launcher hands over to the settings window: the dim behind stays (no dip between the two)
+        self.keep_dim = true;
         self.close_modal();
         self.open_settings_tab("keys");
+        self.keep_dim = false;
         self.st.keys.cat = "custom";
         self.st.keys.scroll = 0;
         self.st.field_focus = None;
         self.keys_capture(Some(format!("custom:{idx}")));
+        self.dirty(&SKind::Modal);
+    }
+
+    /// Esc or a click outside: closes the window; from the launcher's "add application" pick it goes back to the shortcuts page
+    /// (same tab, same scroll) instead of dropping the user on the desktop
+    pub fn modal_back(&mut self) {
+        let pick = self.st.keys.pick_app;
+        if !pick {
+            self.close_modal();
+            return;
+        }
+        let (cat, scroll) = (self.st.keys.cat, self.st.keys.scroll);
+        self.keep_dim = true;
+        self.close_modal();
+        self.open_settings_tab("keys");
+        self.keep_dim = false;
+        self.st.keys.cat = cat;
+        self.st.keys.scroll = scroll;
+        self.st.field_focus = None;
         self.dirty(&SKind::Modal);
     }
 

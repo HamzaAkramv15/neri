@@ -974,7 +974,7 @@ impl App {
                 l.scroll = 0;
                 l.refresh(&self.st.apps, &self.st.niri.wins);
             }
-            Keysym::Escape => self.close_modal(),
+            Keysym::Escape => self.modal_back(),
             // Alt+Enter: действия выбранной строки вместо запуска (Y1)
             Keysym::Return | Keysym::KP_Enter if self.mods.alt && !l.clip && l.actions_of.is_none() => {
                 let c = l.cur;

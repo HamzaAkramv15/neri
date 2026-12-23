@@ -93,7 +93,7 @@ impl App {
         }
         // колода обоев — во весь экран и без затемнения: за ней на самом столе примеряется передняя карта
         let deck = m == Modal::Walls;
-        if !deck {
+        if !deck && !(self.keep_dim && !self.find(&SKind::Dim).is_empty()) {
             self.mk(SKind::Dim, &out, Layer::Overlay, "neri-dim", Anchor::all(), (0, 0), (0, 0, 0, 0), -1, KeyboardInteractivity::None);
         }
         let (anchor, size) = if deck { (Anchor::all(), (0, 0)) } else { (Anchor::empty(), (w, h + 12)) };
@@ -176,7 +176,9 @@ impl App {
         self.st.modal = None;
         self.st.field_focus = None;
         self.close_kind(&SKind::Modal);
-        self.close_kind(&SKind::Dim);
+        if !self.keep_dim {
+            self.close_kind(&SKind::Dim);
+        }
     }
 
     // ── всплывашки бара ─────────────────────────────────────────────────────

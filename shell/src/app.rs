@@ -613,6 +613,8 @@ pub struct App {
     /// окно настроек сдвинуто за заголовок: его поверхность и левый верхний угол; mdrag —
     /// угол в начале текущего перетаскивания
     pub modal_at: Option<(u32, (i32, i32))>,
+    /// one window hands over to another (settings <-> launcher pick): the dim behind stays, it does not fade out and in again
+    pub keep_dim: bool,
     pub mdrag: Option<(i32, i32)>,
     /// ползунок пиксельности сменил шрифт программ / курсор, recolor ещё не звали
     pub look_pending: (bool, bool),
@@ -923,6 +925,7 @@ pub fn run() {
         tdrag: None,
         look_pending: (false, false),
         modal_at: None,
+        keep_dim: false,
         mdrag: None,
     };
 

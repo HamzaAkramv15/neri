@@ -82,6 +82,7 @@ mod control;
 mod curtain;
 mod ipc;
 mod keys;
+mod keysanim;
 mod launcher;
 mod lite;
 mod lyrics;

@@ -104,3 +104,7 @@ bar.rs INK_TARGET allow a contrast ratio aimed at (a measured limit), not a look
 txlog.rs KEEP_ENTRIES allow how many journal entries are kept (a retention limit, not a look)
 txlog.rs KEEP_SECS allow how long journal entries are kept (a retention limit, not a look)
 island.rs NOTCH_GAP allow spacing between the notch content and the island pill (layout measure)
+keysanim.rs ROW_IN_S allow animation duration, inside the 120-200 ms rule, the same as the shell's other easing times
+keysanim.rs CHIP_S allow animation duration, inside the 120-200 ms rule
+keysanim.rs ROW_GONE_S allow animation duration, inside the 120-200 ms rule
+keysanim.rs BREATH_S allow period of the recording border breath

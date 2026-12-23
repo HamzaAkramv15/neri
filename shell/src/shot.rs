@@ -1154,6 +1154,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if let Some(k) = arg.strip_prefix("keys-") {
                 // запись сочетания в разгаре; свои команды с одной записью
                 st.stab = "keys";
+                // every picture starts from settled chips (the easing state is per process)
+                crate::keysanim::reset();
+                crate::keysanim::still();
                 if k == "rec" {
                     st.keys.capture = Some("launcher".into());
                 } else if k == "layout" {
