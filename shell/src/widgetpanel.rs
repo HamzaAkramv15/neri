@@ -101,7 +101,7 @@ struct Recipe {
     bw: i32,
     shade: Shade,
     sheen: bool,
-    scan: bool,
+    scan: Option<neri_px::gfx::Crt>,
 }
 
 /// акцент, читаемый на подложке (widgets::readable)
@@ -149,9 +149,9 @@ fn base_recipe(ui: &Ui, st: &State, style: &str, alpha: f32) -> Recipe {
     let amp = |v: f32| if t.light { v * 0.5 } else { v };
     match style {
         // flat: a calm, almost opaque card, no border and no shadow
-        "flat" => Recipe { shape: Shape::Round(8), fill: t.surface.alpha(a(0.94)), border: t.border, bw: 0, shade: Shade::None, sheen: false, scan: false },
-        "frost" => Recipe { shape: Shape::Round(10), fill: t.surface.alpha(a(0.62)), border: hi.alpha(0.22), bw: 1, shade: Shade::Soft(amp(0.28), 10, 2), sheen: true, scan: false },
-        "solid" => Recipe { shape: Shape::Round(5), fill: t.panel.alpha(a(1.0)), border: t.border.lerp(hi, 0.10), bw: 1, shade: Shade::Soft(amp(0.30), 6, 2), sheen: false, scan: false },
+        "flat" => Recipe { shape: Shape::Round(8), fill: t.surface.alpha(a(0.94)), border: t.border, bw: 0, shade: Shade::None, sheen: false, scan: None },
+        "frost" => Recipe { shape: Shape::Round(10), fill: t.surface.alpha(a(0.62)), border: hi.alpha(0.22), bw: 1, shade: Shade::Soft(amp(0.28), 10, 2), sheen: true, scan: None },
+        "solid" => Recipe { shape: Shape::Round(5), fill: t.panel.alpha(a(1.0)), border: t.border.lerp(hi, 0.10), bw: 1, shade: Shade::Soft(amp(0.30), 6, 2), sheen: false, scan: None },
         "pixel" => Recipe {
             shape: Shape::Hard(3),
             fill: t.surface.alpha(a(1.0)),
@@ -159,15 +159,15 @@ fn base_recipe(ui: &Ui, st: &State, style: &str, alpha: f32) -> Recipe {
             bw: 2,
             shade: Shade::Hard(3),
             sheen: false,
-            scan: st.set.scanlines,
+            scan: st.set.crt(t.light, false),
         },
-        "outline" => Recipe { shape: Shape::Brackets, fill: t.bg.alpha(a(0.26)), border: accent(ui), bw: 2, shade: Shade::None, sheen: false, scan: false },
+        "outline" => Recipe { shape: Shape::Brackets, fill: t.bg.alpha(a(0.26)), border: accent(ui), bw: 2, shade: Shade::None, sheen: false, scan: None },
         "glow" => {
             let ac = accent(ui);
-            Recipe { shape: Shape::Round(8), fill: t.bg.alpha(a(0.88)), border: ac.alpha(0.85), bw: 1, shade: Shade::Glow(ac.alpha(0.5), 9), sheen: false, scan: false }
+            Recipe { shape: Shape::Round(8), fill: t.bg.alpha(a(0.88)), border: ac.alpha(0.85), bw: 1, shade: Shade::Glow(ac.alpha(0.5), 9), sheen: false, scan: None }
         }
         // glass
-        _ => Recipe { shape: Shape::Round(10), fill: t.bg.alpha(a(0.72)), border: hi.alpha(0.16), bw: 1, shade: Shade::Soft(amp(0.34), 12, 3), sheen: false, scan: false },
+        _ => Recipe { shape: Shape::Round(10), fill: t.bg.alpha(a(0.72)), border: hi.alpha(0.16), bw: 1, shade: Shade::Soft(amp(0.34), 12, 3), sheen: false, scan: None },
     }
 }
 
@@ -457,10 +457,9 @@ fn paint_with(ui: &mut Ui, st: &State, style: &str, alpha: f32, o: Opts, r: R, b
                 ui.cv.blur_round(r, rad);
             }
             hard_fill(ui, r, rad, rc.fill);
-            if rc.scan {
-                let k = if ui.t.light { 0.06 } else { 0.22 };
-                // scanlines_in считает в координатах буфера и сдвиг холста (ox, oy) не применяет: прибавляем сами, иначе полосы уезжают влево-вверх
-                ui.cv.scanlines_in(R::new(r.x + rc.bw + ui.cv.ox, r.y + rc.bw + ui.cv.oy, r.w - 2 * rc.bw, r.h - 2 * rc.bw), k);
+            if let Some(crt) = rc.scan {
+                // crt_in works in buffer coordinates and does not apply the canvas shift (ox, oy): added here, else the lines slide up and left
+                ui.cv.crt_in(R::new(r.x + rc.bw + ui.cv.ox, r.y + rc.bw + ui.cv.oy, r.w - 2 * rc.bw, r.h - 2 * rc.bw), &crt);
             }
             hard_ring(ui, r, rad, rc.bw, rc.border);
         }

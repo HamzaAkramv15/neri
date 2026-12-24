@@ -345,6 +345,22 @@ pub struct Settings {
     pub anims: std::collections::BTreeMap<String, Anim>,
     /// строки развёртки поверх панелей шелла
     pub scanlines: bool,
+    /// CRT: how dark the dark lines are, percent (22 = the classic look; on a light theme it is scaled down as before)
+    pub crt_strength: i32,
+    /// CRT: logical rows (or columns) in one line, 1-4
+    pub crt_pitch: i32,
+    /// CRT: RGB aperture grille, percent (0 = off)
+    pub crt_grille: i32,
+    /// CRT: darkening of the corners of a panel, percent (0 = off)
+    pub crt_vignette: i32,
+    /// CRT: vertical lines instead of horizontal ones
+    pub crt_vertical: bool,
+    /// CRT on the bar
+    pub crt_bar: bool,
+    /// CRT on windows, menus and popups
+    pub crt_panels: bool,
+    /// CRT lines are weaker on a light theme (the old behaviour)
+    pub crt_auto: bool,
     /// лёгкий режим для слабых и виртуальных машин (lite.rs): без размытия, без анимаций шелла
     /// и niri, неактивные окна непрозрачные; свои настройки эффектов при этом не меняются
     pub lite: bool,
@@ -992,7 +1008,7 @@ const LOOK_CUSTOM_KEYS: [&str; 24] = [
 pub fn page_keys(tab: &str) -> &'static [&'static str] {
     match tab {
         "color" => &["palette", "accent", "tint", "light", "glass", "readabilityGuard", "windowAlpha", "lift", "inner", "dim", "wallAccent", "wallScheme", "wallSkwd", "wallSkwdColors", "themeGtk4", "themeApps", "templatesOff"],
-        "look" => &["look", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
+        "look" => &["look", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "crtStrength", "crtPitch", "crtGrille", "crtVignette", "crtVertical", "crtBar", "crtPanels", "crtAuto", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
         "fonts" => &["fontShell", "fontFiles", "fontView", "fontUi", "fontPt", "fontSize", "fontMono", "browserMenus", "browserFont", "terminalFish", "fetchFull"],
         "access" => &["highContrast", "reduceMotion"],
         "power" => &["lockAfter", "screenOffAfter", "lockSleep", "profileBattery", "profileAc", "kbdLight", "kbdIdleSecs", "caffeineMinutes", "caffeineAuto"],
@@ -1237,6 +1253,14 @@ impl Default for Settings {
             anim_close: true,
             anims: Default::default(),
             scanlines: false,
+            crt_strength: 22,
+            crt_pitch: 1,
+            crt_grille: 0,
+            crt_vignette: 0,
+            crt_vertical: false,
+            crt_bar: true,
+            crt_panels: true,
+            crt_auto: true,
             lite: false,
             niri_look: true,
             niri_keys: true,
@@ -2076,6 +2100,26 @@ impl Settings {
     }
 
     /// модуль m есть в баре (с любой стороны)
+    /// the CRT effect for a surface (`bar`: the bar, else windows/menus/popups/dock/widgets): None when it is off or not wanted there.
+    /// The defaults are the classic look: 22% dark lines, 6% on a light theme
+    pub fn crt(&self, light: bool, bar: bool) -> Option<neri_px::gfx::Crt> {
+        if !self.scanlines || (bar && !self.crt_bar) || (!bar && !self.crt_panels) {
+            return None;
+        }
+        let pitch = self.crt_pitch.clamp(1, 4);
+        let mut k = self.crt_strength.clamp(5, 60) as f32 / 100.0;
+        let mut grille = self.crt_grille.clamp(0, 40) as f32 / 100.0;
+        if self.crt_auto {
+            // text must stay readable: thick lines are weaker (a line crossing a letter hides more of it), the colour mask is capped, and a light theme gets the old 6 percent
+            k = k.min(0.30 / pitch as f32);
+            grille = grille.min(0.25);
+            if light {
+                k *= 6.0 / 22.0;
+            }
+        }
+        Some(neri_px::gfx::Crt { k, pitch, vertical: self.crt_vertical, grille, vignette: self.crt_vignette.clamp(0, 60) as f32 / 100.0 })
+    }
+
     pub fn on_bar(&self, m: &str) -> bool {
         self.bar_left.iter().chain(&self.bar_center).chain(&self.bar_right).any(|x| x == m)
     }
@@ -2903,3 +2947,43 @@ mod guard_route_tests {
     }
 }
 
+#[cfg(test)]
+mod crt_tests {
+    use super::Settings;
+
+    #[test]
+    fn the_defaults_are_the_classic_scanlines_and_off_means_nothing() {
+        let mut s = Settings::default();
+        assert!(s.crt(false, true).is_none(), "off by default");
+        s.scanlines = true;
+        let c = s.crt(false, false).expect("on");
+        assert!((c.k - 0.22).abs() < 1e-6 && c.pitch == 1 && !c.vertical && c.grille == 0.0 && c.vignette == 0.0);
+        let l = s.crt(true, false).expect("on");
+        assert!((l.k - 0.06).abs() < 0.002, "a light theme is the old 6 percent: {}", l.k);
+        s.crt_auto = false;
+        assert!((s.crt(true, false).unwrap().k - 0.22).abs() < 1e-6, "auto off keeps the full strength");
+        s.crt_auto = true;
+        s.crt_pitch = 2;
+        s.crt_strength = 40;
+        assert!((s.crt(false, false).unwrap().k - 0.15).abs() < 1e-6, "thick lines are capped at 0.30 / pitch while auto is on");
+    }
+
+    #[test]
+    fn the_places_and_the_limits_are_respected() {
+        let mut s = Settings::default();
+        s.scanlines = true;
+        s.crt_bar = false;
+        assert!(s.crt(false, true).is_none() && s.crt(false, false).is_some());
+        s.crt_bar = true;
+        s.crt_panels = false;
+        assert!(s.crt(false, true).is_some() && s.crt(false, false).is_none());
+        s.crt_strength = 999;
+        s.crt_pitch = 99;
+        s.crt_grille = -4;
+        s.crt_vignette = 900;
+        let c = s.crt(false, true).unwrap();
+        assert!(c.k <= 0.075 + 1e-6 && c.pitch == 4 && c.grille == 0.0 && c.vignette <= 0.6, "auto keeps thick lines weak: {c:?}");
+        s.crt_auto = false;
+        assert!(s.crt(false, true).unwrap().k <= 0.6 + 1e-6 && s.crt(false, true).unwrap().k > 0.5, "without auto the strength is the person's own");
+    }
+}
