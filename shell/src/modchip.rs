@@ -1,5 +1,5 @@
 // Module designs of the bar: what stands behind (or around) every module. Eleven shapes that differ at a glance: none, a round pill, a thin
-// outline, a sharp square, an accent plate, glass, an underline, a dot, corner brackets, a side tag and a hatch. One per bar (`barModuleStyle`)
+// outline, a sharp square, an accent plate, an underline, a dot, corner brackets and a side tag. One per bar (`barModuleStyle`)
 // or one per module (`barModuleStyles`); each reacts to the pointer (rest, hover, press) through the shared 140 ms tween, and all of them are
 // drawn with low-alpha fills and strokes under the module's own ink, so text and icons keep their contrast.
 
@@ -8,13 +8,16 @@ use crate::config::Settings;
 use crate::gfx::{C, R};
 use crate::ui::Ui;
 
-pub const IDS: [&str; 11] = ["none", "pill", "outline", "square", "accent", "glass", "underline", "dot", "bracket", "tag", "hatch"];
+pub const IDS: [&str; 9] = ["none", "pill", "outline", "square", "accent", "underline", "dot", "bracket", "tag"];
+
+/// plates that are no longer offered (too close to another one) and the plate an old settings file gets instead
+const RENAMED: [(&str, &str); 2] = [("glass", "square"), ("hatch", "underline")];
 
 /// the density choices: the gap between modules
 pub const DENSITIES: [&str; 3] = ["compact", "", "roomy"];
 
 pub fn valid(id: &str) -> bool {
-    IDS.contains(&id)
+    IDS.contains(&id) || RENAMED.iter().any(|r| r.0 == id)
 }
 
 pub fn valid_density(id: &str) -> bool {
@@ -28,12 +31,10 @@ pub fn label(id: &str) -> &'static str {
         "outline" => "рамка",
         "square" => "квадрат",
         "accent" => "акцент",
-        "glass" => "стекло",
         "underline" => "подчёркивание",
         "dot" => "точка",
         "bracket" => "скобки",
         "tag" => "метка",
-        "hatch" => "штриховка",
         _ => "без плашки",
     }
 }
@@ -57,7 +58,8 @@ pub fn density_gap(s: &Settings) -> i32 {
 
 /// the design of a module: its own, else the bar's, else none
 pub fn pick<'a>(s: &'a Settings, module: &str) -> &'a str {
-    s.bar_module_styles.get(module).map(String::as_str).filter(|i| valid(i)).or(Some(s.bar_module_style.as_str()).filter(|i| valid(i))).unwrap_or("none")
+    let id = s.bar_module_styles.get(module).map(String::as_str).filter(|i| valid(i)).or(Some(s.bar_module_style.as_str()).filter(|i| valid(i))).unwrap_or("none");
+    RENAMED.iter().find(|r| r.0 == id).map(|r| r.1).unwrap_or(id)
 }
 
 /// the click keys are static strings: one leaked copy per distinct key
@@ -123,13 +125,6 @@ pub fn draw(ui: &mut Ui, st: &State, id: &str, r: R, hov: bool, down: bool, twee
             crate::widgetpanel::round_fill(ui, r, 7, acc.alpha((0.30 + 0.16 * k).min(0.6)));
             crate::widgetpanel::round_ring(ui, r, 7, 2, acc.alpha((0.75 + 0.25 * k).min(1.0)));
         }
-        "glass" => {
-            crate::widgetpanel::round_fill(ui, r, 5, C(0xffff_ffff).alpha((0.07 + 0.05 * k).min(0.2)));
-            // the lit upper half and the bright edge on top: a pane of glass
-            ui.cv.fill(R::new(r.x + 2, r.y + 2, (r.w - 4).max(2), (r.h / 2 - 2).max(1)), C(0xffff_ffff).alpha(0.10));
-            ui.cv.fill(R::new(r.x + 4, r.y + 1, (r.w - 8).max(2), 1), C(0xffff_ffff).alpha(0.55));
-            crate::widgetpanel::round_ring(ui, r, 5, 1, C(0xffff_ffff).alpha(0.22));
-        }
         "underline" => {
             let w = r.w - 8;
             ui.cv.fill(R::new(r.x + 4, r.bottom() - 2, w.max(2), 2), if k > 0.02 { acc } else { ink.alpha(0.30) });
@@ -151,17 +146,6 @@ pub fn draw(ui: &mut Ui, st: &State, id: &str, r: R, hov: bool, down: bool, twee
                 ui.cv.fill(r, ink.alpha((0.06 * k).min(0.12)));
             }
             ui.cv.fill(R::new(r.x, r.y + 2, if k > 0.02 { 3 } else { 2 }, (r.h - 4).max(2)), acc);
-        }
-        "hatch" => {
-            let a = ink.alpha((0.12 + 0.10 * k).min(0.35));
-            for j in 0..r.h {
-                let mut i = (4 - j.rem_euclid(4)) % 4;
-                while i < r.w {
-                    ui.cv.fill(R::new(r.x + i, r.y + j, 1, 1), a);
-                    i += 4;
-                }
-            }
-            ui.cv.fill(R::new(r.x, r.bottom() - 1, r.w, 1), ink.alpha(0.45));
         }
         _ => {}
     }
@@ -215,7 +199,7 @@ mod tests {
             assert!(valid(id));
             assert!(seen.insert(label(id)), "two module designs are called «{}»", label(id));
         }
-        assert_eq!(IDS.len(), 11, "at least ten module designs are promised");
+        assert_eq!(IDS.len(), 9, "nine module designs, each unmistakably different");
     }
 
     #[test]

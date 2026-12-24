@@ -278,13 +278,13 @@ pub fn coverage_design(name: &str, size: i32, st: St, d: Design) -> Option<Vec<u
 }
 
 /// the container shapes of an icon, in the order the settings list them (0 is none)
-pub const SHAPES: [&str; 6] = ["none", "circle", "squircle", "rounded", "capsule", "square"];
+pub const SHAPES: [&str; 8] = ["none", "circle", "ring", "squircle", "rounded", "capsule", "square", "hexagon"];
 
 /// the size of the box a container needs around an icon of `size` px: (width, height); the glyph stays centred in it. A capsule is wider
 pub fn container_box(shape: usize, size: i32) -> (i32, i32) {
     let m = (size / 4).max(2);
     match shape {
-        4 => (size + 2 * m + 8, size + 2 * m - 2),
+        5 => (size + 2 * m + 8, size + 2 * m - 2),
         _ => (size + 2 * m, size + 2 * m),
     }
 }
@@ -294,10 +294,10 @@ pub fn container_masks(shape: usize, w: i32, h: i32) -> (Vec<u8>, Vec<u8>) {
     let (wf, hf) = (w as f32, h as f32);
     let m = wf.min(hf);
     let r = match shape {
-        1 => m / 2.0,
-        2 => m * 0.36,
-        3 => m * 0.22,
-        4 => hf / 2.0,
+        1 | 2 => m / 2.0,
+        3 => m * 0.36,
+        4 => m * 0.22,
+        5 => hf / 2.0,
         _ => (m * 0.08).max(1.0),
     };
     let k = (w.max(h) as f32 / 20.0).max(1.0);
@@ -305,7 +305,15 @@ pub fn container_masks(shape: usize, w: i32, h: i32) -> (Vec<u8>, Vec<u8>) {
     let mut edge = vec![0u8; (w * h) as usize];
     for j in 0..h {
         for i in 0..w {
-            let d = rrect(i as f32 + 0.5, j as f32 + 0.5, 0.0, 0.0, wf, hf, r);
+            let d = if shape == 7 {
+                // a regular hexagon with vertical sides (pointed top and bottom), inscribed in the box
+                let (px, py) = (i as f32 + 0.5 - wf / 2.0, j as f32 + 0.5 - hf / 2.0);
+                let a = m / 2.0 * 0.97;
+                let (c, sn) = (0.866_025_4_f32, 0.5_f32);
+                (px.abs()).max((px * sn + py * c).abs()).max((px * sn - py * c).abs()) - a
+            } else {
+                rrect(i as f32 + 0.5, j as f32 + 0.5, 0.0, 0.0, wf, hf, r)
+            };
             fill[(j * w + i) as usize] = ((0.5 - d).clamp(0.0, 1.0) * 255.0).round() as u8;
             // a line of `k` px just inside the outline
             let e = (d + k / 2.0).abs() - k / 2.0;
@@ -635,8 +643,8 @@ mod tests {
             let (w, h) = container_box(sh, 16);
             container_masks(sh, w, h).0.iter().map(|v| *v as u32).sum::<u32>() as f32 / (w * h) as f32
         };
-        assert!(area(1) < area(2) && area(2) < area(3) && area(3) < area(5), "circle < squircle < rounded < square");
-        let (w, h) = container_box(4, 16);
+        assert!(area(7) < area(6) && area(1) < area(3) && area(3) < area(4) && area(4) < area(6), "circle < squircle < rounded < square, hexagon under square");
+        let (w, h) = container_box(5, 16);
         assert!(w > h);
     }
 

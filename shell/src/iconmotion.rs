@@ -16,12 +16,21 @@ thread_local! {
     static RINGS: RefCell<HashMap<&'static str, (u32, Option<Instant>)>> = RefCell::new(HashMap::new());
 }
 
+/// pictures and the e2e runs use frozen clocks: motion is drawn settled
+fn frozen() -> bool {
+    std::env::var_os("NERI_FROZEN_NOW").is_some()
+}
+
 fn motion(st: &State) -> Motion {
     Motion::new(st.set.anim(), st.set.anim_speed.max(0.1), false)
 }
 
 /// the level to draw now for a target: it glides from where it was when the target changed
 pub fn level(ui: &mut Ui, st: &State, key: &'static str, target: f32) -> f32 {
+    // pictures (NERI_FROZEN_NOW) show the settled level, not whatever frame of the glide the machine reached
+    if frozen() {
+        return target;
+    }
     let m = motion(st);
     let now = Instant::now();
     LEVELS.with(|l| {
@@ -40,6 +49,9 @@ pub fn level(ui: &mut Ui, st: &State, key: &'static str, target: f32) -> f32 {
 
 /// the swing of a bell in degrees: it rings when `count` grows (never on the first look)
 pub fn swing(ui: &mut Ui, st: &State, key: &'static str, count: u32) -> f32 {
+    if frozen() {
+        return 0.0;
+    }
     let m = motion(st);
     let now = Instant::now();
     RINGS.with(|r| {
