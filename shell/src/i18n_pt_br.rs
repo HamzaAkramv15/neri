@@ -177,7 +177,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("Orbit", "Orbit"),
     ("Hybrid", "Híbrido"),
     ("spring motion", "movimento com mola"),
-    ("pop-ups bounce a little and settle, instead of easing out", "os pop-ups saltam um pouco e se acomodam, em vez de frear suavemente"),
+    ("pop-ups bounce a little and then settle", "os pop-ups saltam um pouco e se acomodam"),
     ("style", "estilo"),
     ("style of all modules", "estilo de todos os módulos"),
     ("screenshots are not installed", "as capturas de tela não estão instaladas"),

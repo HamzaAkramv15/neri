@@ -146,7 +146,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("орбита", "Orbit"),
     ("гибрид", "Hybrid"),
     ("пружинное движение", "spring motion"),
-    ("всплывающее чуть отскакивает и успокаивается, вместо плавного торможения", "pop-ups bounce a little and settle, instead of easing out"),
+    ("всплывающие окна чуть отскакивают и успокаиваются", "pop-ups bounce a little and then settle"),
     ("стиль", "style"),
     ("стиль всех модулей", "style of all modules"),
     ("скриншоты не установлены", "screenshots are not installed"),

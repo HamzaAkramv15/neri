@@ -15,6 +15,8 @@ use neri_px::tokens::{self, Plate, Roles, Tokens};
 pub const W: i32 = 920;
 pub const H: i32 = 720;
 
+type Curve = fn(f32) -> f32;
+
 fn caption(ui: &mut Ui, t: &Tokens, x: i32, y: i32, w: i32, text: &str) -> i32 {
     let r = &t.roles;
     ui.cv.fill(R::new(x, y + 6, 6, 6), r.accent);
@@ -69,7 +71,7 @@ pub fn draw(ui: &mut Ui, st: &State, variant: &str, w: i32, h: i32) {
     let ground = R::new(m, y, cw, 150);
     let steps = 24;
     for i in 0..steps {
-        let c = r.accent.lerp(r.accent2, i as f32 / (steps - 1) as f32).lerp(C::hex(0x000000), if light { 0.0 } else { 0.35 });
+        let c = r.accent.lerp(r.accent2, i as f32 / (steps - 1) as f32).lerp(r.background, if light { 0.0 } else { 0.35 });
         ui.cv.fill(R::new(ground.x + i * ground.w / steps, ground.y, ground.w / steps + 1, ground.h), c);
     }
     ui.cv.fill(R::new(ground.x, ground.y + 70, ground.w, 6), r.text.alpha(0.4));
@@ -113,12 +115,12 @@ pub fn draw(ui: &mut Ui, st: &State, variant: &str, w: i32, h: i32) {
     ui.cv.pxbox(R::new(tx + 250, y, 96, tokens::size::BUTTON_H), &BoxStyle::new(r.accent, r.accent));
     ui.text_center(PX, R::new(tx + 250, y, 96, tokens::size::BUTTON_H), &crate::tf!("кнопка", "button", "botão"), t.on_accent);
     ui.cv.style.radius = 11;
-    let chip_y = y + tokens::size::BUTTON_H + 6;
-    let mut chip_x = tx + 250;
-    for (name, c) in [("ok", r.success), ("warn", r.warning), ("err", r.error)] {
-        ui.cv.pxbox(R::new(chip_x, chip_y, 40, tokens::size::CHIP_H), &BoxStyle::new(c.alpha(0.18), c));
-        ui.text_center(PX, R::new(chip_x, chip_y, 40, tokens::size::CHIP_H), name, c);
-        chip_x += 44;
+    let chip_y = y + 50;
+    let mut chip_x = tx + 124;
+    for (name, c) in [("OK", r.success), ("WARN", r.warning), ("ERR", r.error)] {
+        ui.cv.pxbox(R::new(chip_x, chip_y, 52, tokens::size::CHIP_H), &BoxStyle::new(c.alpha(0.18), c));
+        ui.text_center(PX, R::new(chip_x, chip_y, 52, tokens::size::CHIP_H), name, c);
+        chip_x += 58;
     }
     y += 62;
     // the spacing scale
@@ -132,7 +134,7 @@ pub fn draw(ui: &mut Ui, st: &State, variant: &str, w: i32, h: i32) {
 
     // motion: the three curves and the duration tokens
     y = caption(ui, &t, m, y, cw, &crate::tf!("движение: кривые и длительности", "motion: curves and durations", "movimento: curvas e durações"));
-    let curves: [(&str, fn(f32) -> f32); 3] = [("out_cubic", motion::ease_out_cubic), ("out_back 1.1", |t| motion::out_back(t, motion::OVERSHOOT_BUTTON)), ("spring", |t| motion::spring_unit(t, motion::SPRING_STIFFNESS, motion::SPRING_DAMPING))];
+    let curves: [(&str, Curve); 3] = [("out_cubic", motion::ease_out_cubic), ("out_back 1.1", |t| motion::out_back(t, motion::OVERSHOOT_BUTTON)), ("spring", |t| motion::spring_unit(t, motion::SPRING_STIFFNESS, motion::SPRING_DAMPING))];
     let (pw, ph) = (150, 80);
     for (i, (name, f)) in curves.iter().enumerate() {
         let px = m + i as i32 * (pw + 40);
