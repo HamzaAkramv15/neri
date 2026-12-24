@@ -23,7 +23,7 @@ pub const MARGIN: i32 = 12;
 /// the gap between stacked cards
 pub const STACK_GAP: i32 = 8;
 /// the header row (app name, time) and the largest image in a card
-const HEAD_H: i32 = 16;
+const HEAD_H: i32 = ok::BTN;
 const IMG_MAX: (i32, i32) = (84, 64);
 const BODY_LINES: usize = 3;
 
@@ -194,8 +194,8 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
     let tx = x0 + ok::HOLDER + GAP;
     let tw = r.right() - PADX - tx;
     // header: app name, time, repeat count; the two ghost buttons take the right end
-    let btn = 22;
-    let head_w = if close { tw - 2 * btn - 6 } else { tw };
+    let btn = ok::BTN;
+    let head_w = if close { tw - 4 * (btn + 2) - 4 } else { tw };
     let app = if n.app.is_empty() { crate::i18n::tr("система").to_string() } else { n.app.clone() };
     let hr = R::new(tx, y0, head_w.max(0), HEAD_H);
     let app = ui.f.elide(ok::caption(), &app, (head_w - 40).max(24));
@@ -208,10 +208,11 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
     }
     if close {
         let by = y0 + ok::centre(R::new(0, 0, 0, HEAD_H), 0, btn).y;
-        let b2 = R::new(r.right() - PADX - btn, by, btn, btn);
-        let b1 = R::new(b2.x - 2 - btn, by, btn, btn);
-        ok::icon_button(ui, st, b1, "clock", Act::NotifSnooze(n.id), tk.roles.text_sub, t.text_hi);
-        ok::icon_button(ui, st, b2, "close", Act::NotifDel(n.id), tk.roles.text_sub, t.text_hi);
+        // copy the text, mark read (off the screen, kept in the history), remind later, close: equal 28 px buttons 2 px apart
+        for (k, (icon, act)) in [("copy", Act::NotifCopy(n.id)), ("check", Act::NotifDismiss(n.id)), ("clock", Act::NotifSnooze(n.id)), ("close", Act::NotifDel(n.id))].into_iter().enumerate() {
+            let b = R::new(r.right() - PADX - (4 - k as i32) * btn - (3 - k as i32) * 2, by, btn, btn);
+            ok::icon_button(ui, st, b, icon, act, tk.roles.text_sub, t.text_hi);
+        }
     }
     let mut y = y0 + HEAD_H;
     y += ui.wrap(ok::title(), R::new(tx, y, tw, 40), &n.summary, t.text_hi, 2);

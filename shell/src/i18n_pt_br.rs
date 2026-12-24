@@ -1231,6 +1231,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("scale", "escala"),
     ("scan", "buscar"),
     ("scanlines", "linhas de varredura"),
+    ("text copied", "texto copiado"),
     ("will remind you tomorrow at 9:00", "lembro amanhã às 9:00"),
     ("scanlines on shell panels (like an old monitor)", "linhas de varredura nos painéis (como um monitor antigo)"),
     ("scanning…", "buscando…"),

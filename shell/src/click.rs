@@ -336,6 +336,13 @@ impl App {
                 self.sync_notifs();
             }
             Act::NotifMute(id) => self.notif_mute_app(id),
+            Act::NotifCopy(id) => {
+                if let Some(n) = self.st.notifs.get(id) {
+                    let text = crate::notif::copy_text(n);
+                    crate::clipui::wl_copy(text.into_bytes(), "text/plain");
+                    self.toast_note(crate::i18n::tr("текст скопирован"), "");
+                }
+            }
             Act::NotifSnooze(id) => {
                 // left: 10 minutes, right: 1 hour, middle: tomorrow at 9:00
                 let tm = neri_px::time::local_now();

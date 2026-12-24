@@ -154,7 +154,7 @@ pub fn track_fill(w: i32, h: i32, v: f32) -> Option<i32> {
     Some(((w as f32 * v).round() as i32).clamp(h.min(w), w))
 }
 
-/// the round ghost icon button (22 px in a toast): a faint disc under the pointer, the glyph centred and brighter
+/// the round ghost icon button (28 px in a toast): a faint disc under the pointer, the glyph centred and brighter
 pub fn icon_button(ui: &mut Ui, st: &State, r: R, name: &str, act: Act, ink: C, ink_hot: C) -> bool {
     ui.note(neri_px::a11y::Role::Button, name, "", r, false, false, true, 0.0);
     let hot = ui.hover(r);
@@ -162,7 +162,7 @@ pub fn icon_button(ui: &mut Ui, st: &State, r: R, name: &str, act: Act, ink: C, 
         let tk = tok(ui, st);
         round_fill(ui, r, r.h / 2, tk.surface_hover.alpha(0.9));
     }
-    glyph(ui, name, r, 12, if hot { ink_hot } else { ink });
+    crate::popkit::icon_in(ui, name, r, 16, if hot { ink_hot } else { ink });
     ui.zone(r, act, Cur::Pointer);
     hot
 }
@@ -183,7 +183,9 @@ pub fn text_button(ui: &mut Ui, st: &State, r: R, label: &str, act: Act, ink: C)
 
 /// the padding on each side of an action label, and its height
 pub const ACTION_PAD: i32 = 10;
-pub const ACTION_H: i32 = 22;
+pub const ACTION_H: i32 = BTN;
+/// the least size of a button that is clicked or touched (a ghost icon button, a text action row)
+pub const BTN: i32 = 28;
 pub const ACTION_GAP: i32 = 4;
 
 pub fn action_w(f: &mut font::Fonts, label: &str) -> i32 {

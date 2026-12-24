@@ -145,7 +145,7 @@ fn cliphist(args: &[&str], input: &str) -> Vec<u8> {
     c.wait_with_output().map(|o| o.stdout).unwrap_or_default()
 }
 
-fn wl_copy(data: Vec<u8>, mime: &str) {
+pub(crate) fn wl_copy(data: Vec<u8>, mime: &str) {
     use std::io::Write;
     if let Ok(mut c) = std::process::Command::new("setsid").args(["-f", "wl-copy", "--type", mime]).stdin(std::process::Stdio::piped()).spawn() {
         if let Some(mut i) = c.stdin.take() {

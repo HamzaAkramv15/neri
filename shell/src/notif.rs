@@ -61,6 +61,11 @@ pub fn snooze_secs(button: u32, hour: u32, min: u32, sec: u32) -> u64 {
     }
 }
 
+/// what the copy button puts on the clipboard: the title, then the text under it
+pub fn copy_text(n: &Note) -> String {
+    if n.body.is_empty() { n.summary.clone() } else { format!("{}\n{}", n.summary, n.body) }
+}
+
 /// a snoozed card and when it comes back
 pub type Snoozed = (Instant, Note);
 
@@ -1157,6 +1162,16 @@ mod snooze_tests {
 
     fn note(id: u32) -> Note {
         Note { id, app: "mail".into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None }
+    }
+
+    #[test]
+    fn the_copy_button_takes_title_and_text() {
+        let mut n = note(1);
+        n.body = String::new();
+        n.summary = "Title".into();
+        assert_eq!(copy_text(&n), "Title");
+        n.body = "Body".into();
+        assert_eq!(copy_text(&n), "Title\nBody");
     }
 
     #[test]

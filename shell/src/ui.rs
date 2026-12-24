@@ -251,6 +251,8 @@ pub enum Act {
     NotifSnooze(u32),
     /// заглушить программу этой записи (из центра)
     NotifMute(u32),
+    /// copy the title and text of this card to the clipboard
+    NotifCopy(u32),
     NotifDismiss(u32),
     Pavu,
     SysMon,
