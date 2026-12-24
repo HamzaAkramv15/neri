@@ -117,6 +117,25 @@ pub fn top_index(critical: &[bool]) -> usize {
     critical.iter().position(|c| *c).unwrap_or(0)
 }
 
+/// the island's motion: the tokens scaled by the global animation speed and the island's own (faster = shorter); off when animations are off
+pub fn motion(st: &State) -> neri_px::motion::Motion {
+    neri_px::motion::Motion::new(st.set.anim(), st.set.anim_speed.max(0.1) / st.set.island_speed.max(0.25), false)
+}
+
+/// the frame of a volume / brightness / track pill fading in (0..1) since it started, 140 ms
+fn osd_fade(st: &State) -> f32 {
+    let Some((_, at)) = st.osd else { return 1.0 };
+    // pictures (NERI_FROZEN_NOW) show the settled pill, not whatever frame the machine reached
+    if std::env::var_os("NERI_FROZEN_NOW").is_some() {
+        return 1.0;
+    }
+    let ms = motion(st).fast(neri_px::motion::Group::Popup);
+    if ms <= 0.0 {
+        return 1.0;
+    }
+    neri_px::motion::ease_out_cubic((at.elapsed().as_secs_f32() * 1000.0 / ms).min(1.0))
+}
+
 /// size of the hover buttons (snooze, close) for a pill of height `ph`
 pub fn hover_buttons_size(ph: i32) -> (i32, i32) {
     let bh = (ph - 8).max(16);
@@ -205,11 +224,6 @@ pub fn line(n: &Note) -> String {
     s.replace(['\n', '\r'], " ")
 }
 
-/// плавное раскрытие: 0..1 по возрасту
-fn ease(age: f32) -> f32 {
-    let k = (age / 0.16).min(1.0);
-    1.0 - (1.0 - k) * (1.0 - k)
-}
 
 /// ширина таблетки с полным содержимым `inner` px: поля с обеих сторон, не уже 150 и не шире 520 или бара
 pub fn pill_width(inner: i32, bar_w: i32) -> i32 {
@@ -239,6 +253,14 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
     let plated = (st.set.bar_float || st.set.bar_split) && !inset;
     let ph = if plated { bar_h } else { bar_h - 10 };
     let py = (bar_h - ph) / 2;
+    let outer_opacity = ui.cv.opacity;
+    if matches!(pick(st), Pick::Osd(_)) {
+        let a = osd_fade(st);
+        if a < 1.0 {
+            ui.anim = true;
+        }
+        ui.cv.opacity = outer_opacity * a;
+    }
     match pick(st) {
         Pick::Nothing => {}
         Pick::Note(n, more, gone) => {
@@ -256,9 +278,13 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let (px, full) = placed(inset, pill_width(inner, w), span, w);
             let cx = px + full / 2;
             let age = n.born.elapsed().as_secs_f32();
-            let spd = st.set.island_speed;
-            let e = if motion { ease(age * spd) } else { 1.0 };
-            if motion && (age * spd < 0.16 || gone > 0.0) {
+            // the motion tokens: OutBack on the width (a small overshoot, never past the slot), the content fades in after the shape
+            let m = self::motion(st);
+            let dur = m.normal(neri_px::motion::Group::Popup) / 1000.0;
+            let tt = if motion && dur > 0.0 { (age / dur).min(1.0) } else { 1.0 };
+            let e = if tt >= 1.0 { 1.0 } else { m.back(tt, neri_px::motion::OVERSHOOT_BUTTON) };
+            let content_a = ((tt - 0.35) / 0.65).clamp(0.0, 1.0);
+            if motion && (tt < 1.0 || gone > 0.0) {
                 ui.anim = true;
             }
             // раскрытие: с ширины прежней таблетки (или 45%) до полной; уход: сжатие и угасание
@@ -266,7 +292,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let cur = if gone > 0.0 {
                 leave_width(full, gone)
             } else {
-                (start as f32 + (full - start) as f32 * e).round() as i32
+                ((start as f32 + (full - start) as f32 * e).round() as i32).min(full + if inset { 0 } else { 6 })
             };
             pill_remember(n.id, start, cur);
             LEAVE_MIN.with(|m| m.set(if gone > 0.0 { if m.get() < 0 { cur } else { m.get().min(cur) } } else { -1 }));
@@ -279,6 +305,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             paint_plate(ui, st, r, plated && !n.critical, inset, edge);
             let buttons = st.set.island_hover && gone == 0.0 && cur >= full - 4 && ui.hover(r);
             // содержимое — в полном размере, раскрывается из середины
+            let shape_opacity = ui.cv.opacity;
+            ui.cv.opacity = shape_opacity * content_a;
             ui.cv.push_clip(r);
             let x = cx - full / 2 + 18;
             if n.icon.is_empty() {
@@ -397,6 +425,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             ui.text_in(PX, R::new(x2, py, full - (x2 - r.x) - 12, ph), &label, if value.is_some() { t.text } else { t.text_dim });
         }
     }
+    ui.cv.opacity = outer_opacity;
 }
 
 #[cfg(test)]
@@ -518,9 +547,14 @@ mod tests {
     }
 
     #[test]
-    fn it_opens_smoothly_and_is_full_after_the_animation() {
-        assert_eq!(ease(0.0), 0.0);
-        assert!(ease(0.08) > 0.5 && ease(0.08) < 1.0);
-        assert_eq!(ease(0.5), 1.0);
+    fn the_pill_opens_with_a_small_overshoot_and_settles() {
+        let m = neri_px::motion::Motion::new(true, 1.0, false);
+        let at = |t: f32| m.back(t, neri_px::motion::OVERSHOOT_BUTTON);
+        assert!(at(0.0).abs() < 1e-3);
+        assert!(at(0.5) > 0.7, "front-loaded");
+        let peak = (1..100).map(|i| at(i as f32 / 100.0)).fold(0.0f32, f32::max);
+        assert!(peak > 1.0 && peak < 1.2, "a small overshoot: {peak}");
+        assert!((at(1.0) - 1.0).abs() < 1e-3);
+        assert_eq!(neri_px::motion::Motion::off().normal(neri_px::motion::Group::Popup), 0.0, "reduce motion: no duration");
     }
 }
