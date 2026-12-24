@@ -102,3 +102,29 @@ pub fn theme_tile(ui: &mut Ui, r: R, accent: u32, light: bool, name: &str, sel: 
     ui.cv.pxbox(R::new(w.right() - 8 - 26, w.bottom() - 13, 26, 6), &BoxStyle { notch: 32, ..BoxStyle::new(ac, crate::theme::CLEAR) });
     ui.cv.text_center(ui.f, PX, R::new(r.x + 8, r.bottom() - 30, r.w - 16, 24), name, if sel { t.text_hi } else { t.text_dim });
 }
+
+/// height of a metric card
+pub const STAT_H: i32 = 104;
+
+/// a metric card of the reference (System > Graphics): a coloured tick, a caption, the value large and bold, a helper line and a thin bar.
+/// `value` is None when the reading is not available: it then says so instead of showing 0
+pub fn stat(ui: &mut Ui, r: R, tick: C, caption: &str, value: Option<&str>, sub: &str, frac: Option<f32>) {
+    let t = ui.t;
+    ui.cv.pxbox(r, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface.alpha(0.6), t.border.alpha(0.45)).shadow(1) });
+    ui.cv.pxbox(R::new(r.x + PAD, r.y + PAD, 3, 16), &BoxStyle { notch: 32, ..BoxStyle::new(tick, crate::theme::CLEAR) });
+    ui.cv.text_in(ui.f, PX, R::new(r.x + PAD + 10, r.y + PAD - 2, r.w - 2 * PAD - 10, 20), caption, t.text);
+    let na = crate::tf!("Нет данных", "Not available", "Indisponível");
+    match value {
+        Some(v) => ui.cv.text(ui.f, neri_px::font::bold(28), r.x + PAD, r.y + 36, v, t.text_hi),
+        None => ui.cv.text(ui.f, neri_px::font::bold(22), r.x + PAD, r.y + 40, &na, t.text_faint),
+    };
+    ui.cv.text_in(ui.f, PX, R::new(r.x + PAD, r.y + 72, r.w - 2 * PAD, 18), sub, t.text_faint);
+    if let Some(f) = frac {
+        let tr = R::new(r.x + PAD, r.bottom() - 12, r.w - 2 * PAD, 4);
+        ui.cv.pxbox(tr, &BoxStyle { notch: 32, ..BoxStyle::new(t.surface_hi, crate::theme::CLEAR) });
+        let w = ((tr.w as f32 * f.clamp(0.0, 1.0)).round() as i32).max(if f > 0.0 { 4 } else { 0 });
+        if w > 0 {
+            ui.cv.pxbox(R::new(tr.x, tr.y, w, tr.h), &BoxStyle { notch: 32, ..BoxStyle::new(tick, crate::theme::CLEAR) });
+        }
+    }
+}

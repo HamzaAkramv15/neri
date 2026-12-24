@@ -345,8 +345,8 @@ thread_local! {
 }
 
 /// size of the pill switch (SPEC.md: 34x18)
-pub const SWITCH_W: i32 = 34;
-pub const SWITCH_H: i32 = 18;
+pub const SWITCH_W: i32 = 40;
+pub const SWITCH_H: i32 = 22;
 
 pub struct Ui<'a, 'b, A> {
     pub cv: Canvas<'b>,
@@ -544,7 +544,7 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         self.cv.pxbox(sw, &BoxStyle { notch: 32, ..BoxStyle::new(fill, line) });
         let knob = SWITCH_H - 4;
         let kx = sw.x + 2 + (k * (sw.w - 4 - knob) as f32).round() as i32;
-        self.cv.pxbox(R::new(kx, sw.y + 2, knob, knob), &BoxStyle { notch: 32, ..BoxStyle::new(t.text_dim.lerp(t.on_accent, k), CLEAR) });
+        self.cv.pxbox(R::new(kx, sw.y + 2, knob, knob), &BoxStyle { notch: 32, ..BoxStyle::new(t.text_dim.lerp(t.on_accent, k), CLEAR).shadow(1) });
     }
 
     /// пиксельный флажок: квадрат с «лампочкой» внутри и подпись; в плоских видах — переключатель 34x18 справа
@@ -556,13 +556,13 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
             if hov {
                 self.cv.pxbox(R::new(r.x - 4, r.y, r.w + 8, r.h), &BoxStyle::new(t.surface_hi.alpha(0.35), CLEAR));
             }
-            let sw = R::new(r.right() - SWITCH_W, r.y + 3, SWITCH_W, SWITCH_H);
+            let sw = R::new(r.right() - SWITCH_W, r.y + 1, SWITCH_W, SWITCH_H);
             let (k, run) = crate::motion::follow((sw.x, sw.y), if on { 1.0 } else { 0.0 });
             self.anim |= run;
             self.switch(sw, k);
-            self.text_in(font::PX, R::new(r.x, r.y + 2, r.w - SWITCH_W - 10, 20), text, t.text);
+            self.text_in(font::PX, R::new(r.x, r.y + 2, r.w - SWITCH_W - 10, 20), text, if hov { t.text_hi } else { t.text });
             if !hint.is_empty() {
-                self.text_in(font::PX, R::new(r.x, r.y + 22, r.w, 16), hint, t.text_faint);
+                self.text_in(font::PX, R::new(r.x, r.y + 22, r.w, 16), hint, t.text_dim.lerp(t.text_faint, 0.4));
             }
             self.zone(r, act, Cur::Pointer);
             return;
@@ -589,14 +589,14 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         self.text_right(font::PX, R::new(r.x, r.y, r.w, 20), vtext, t.red.lerp(t.text_hi, 0.3));
         let hov = self.hover(R::new(r.x, r.y + 18, r.w, 22));
         if self.flat() {
-            let tr = R::new(r.x, r.y + 27, r.w, 6);
+            let tr = R::new(r.x, r.y + 26, r.w, 8);
             self.cv.pxbox(tr, &BoxStyle { notch: 32, ..BoxStyle::new(t.surface_hi, CLEAR) });
-            let fw = ((tr.w - 14) as f32 * v.clamp(0.0, 1.0)).round() as i32 + 7;
-            self.cv.pxbox(R::new(tr.x, tr.y, fw, tr.h), &BoxStyle { notch: 32, ..BoxStyle::new(t.red, CLEAR) });
+            let fw = ((tr.w - 18) as f32 * v.clamp(0.0, 1.0)).round() as i32 + 9;
+            self.cv.pxbox(R::new(tr.x, tr.y, fw, tr.h), &BoxStyle { notch: 32, ..BoxStyle::new(t.red.lerp(t.ember, 0.35), CLEAR) });
             let (g, run) = crate::motion::follow((tr.x, tr.y), if hov { 1.0 } else { 0.0 });
             self.anim |= run;
-            let k = 14 + 2 * g.round() as i32;
-            self.cv.pxbox(R::new(tr.x + fw - 7 - (k - 14) / 2, tr.cy() - k / 2, k, k), &BoxStyle { notch: 32, ..BoxStyle::new(t.text_hi, t.red).shadow(1) });
+            let k = 18 + 2 * g.round() as i32;
+            self.cv.pxbox(R::new(tr.x + fw - 9 - (k - 18) / 2, tr.cy() - k / 2, k, k), &BoxStyle { notch: 32, stroke: 2, ..BoxStyle::new(t.text_hi, t.red).shadow(1) });
             self.zone(R::new(r.x, r.y + 18, r.w, 22), act, Cur::Pointer);
             return;
         }

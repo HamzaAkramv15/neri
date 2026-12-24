@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- Settings in Orbit, polish pass: metric cards (processor, memory, temperature, disk; "Not available" when a reading is missing) on the Status page, a larger switch (40x22) and slider (8 px track, 18 px ringed knob), glass cards with a soft shadow and a light top edge, brighter helper text.
 - **Orbit look popups, round 2:** Bluetooth and Wi-Fi get an Orbits view (switch Orbits | List), tooltips and tray/widget menus use the popup language, cards, rows and tiles glide on hover and press, accent text stays readable on see-through plates.
 - Widgets: seven new kinds (agenda from .ics files, system information, commit heatmap, world clocks, to-do, synced lyrics, uptime) and the riveted "wasteland" clock plate; the six designs that only resembled their pictures now match them, using bundled open-licence fonts (Outfit, Bebas Neue, Instrument Serif, Space Mono, JetBrains Mono, subset; licences in fonts/LICENCES.md), a text turned a quarter turn and vector sun, moon and cloud glyphs. Rings settle with the shared spring and cards rise two pixels under the pointer; each widget still picks its own font in Settings.
 - Widgets: eight new selectable designs: clock "big date", "slab", "display board", "terminal"; vitals "rings" and "thin lines"; weather "big card"; calendar "boxed". Rings and bars sweep in and numbers fade on change through the shared motion module (speed setting, spring option, reduce motion draw the finished state).
