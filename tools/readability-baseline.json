@@ -1,51 +1,51 @@
 {
  "bar": {
   "failing": 0,
-  "worst": 5.67
+  "worst": 7.9
  },
  "bar:float": {
   "failing": 0,
-  "worst": 5.67
+  "worst": 7.9
  },
  "bar:float@low": {
   "failing": 0,
-  "worst": 5.67
+  "worst": 7.9
  },
  "bar:hug": {
   "failing": 0,
-  "worst": 7.09
+  "worst": 7.55
  },
  "bar:hug@low": {
   "failing": 0,
-  "worst": 7.09
+  "worst": 7.79
  },
  "bar:notch": {
-  "failing": 1,
-  "worst": 2.34
+  "failing": 0,
+  "worst": 7.54
  },
  "bar:notch@low": {
-  "failing": 1,
-  "worst": 2.34
+  "failing": 0,
+  "worst": 7.78
  },
  "bar:pills": {
   "failing": 0,
-  "worst": 5.51
+  "worst": 5.75
  },
  "bar:pills@low": {
   "failing": 0,
-  "worst": 5.67
+  "worst": 5.75
  },
  "bar:split": {
   "failing": 0,
-  "worst": 5.67
+  "worst": 7.9
  },
  "bar:split@low": {
   "failing": 0,
-  "worst": 5.67
+  "worst": 7.9
  },
  "bar@low": {
   "failing": 0,
-  "worst": 5.67
+  "worst": 7.9
  },
  "cheat": {
   "failing": 1,
@@ -108,8 +108,8 @@
   "worst": 5.68
  },
  "menu:widget@low": {
-  "failing": 1,
-  "worst": 2.45
+  "failing": 0,
+  "worst": 5.68
  },
  "notif": {
   "failing": 0,
@@ -121,7 +121,7 @@
  },
  "notif:actions@low": {
   "failing": 1,
-  "worst": 2.83
+  "worst": 2.93
  },
  "notif:island": {
   "failing": 1,
@@ -133,7 +133,7 @@
  },
  "notif@low": {
   "failing": 1,
-  "worst": 3.71
+  "worst": 3.85
  },
  "osd": {
   "failing": 0,
@@ -141,7 +141,7 @@
  },
  "osd@low": {
   "failing": 0,
-  "worst": 6.02
+  "worst": 6.74
  },
  "popup:cal": {
   "failing": 2,
@@ -149,15 +149,15 @@
  },
  "popup:cal@low": {
   "failing": 3,
-  "worst": 3.56
+  "worst": 3.68
  },
  "popup:control": {
   "failing": 1,
   "worst": 3.99
  },
  "popup:control@low": {
-  "failing": 1,
-  "worst": 4.35
+  "failing": 0,
+  "worst": 4.51
  },
  "popup:media": {
   "failing": 0,
@@ -165,7 +165,7 @@
  },
  "popup:media@low": {
   "failing": 0,
-  "worst": 5.22
+  "worst": 5.43
  },
  "popup:net": {
   "failing": 1,
@@ -173,23 +173,23 @@
  },
  "popup:net@low": {
   "failing": 2,
-  "worst": 3.67
+  "worst": 3.82
  },
  "popup:sound": {
-  "failing": 1,
-  "worst": 4.46
+  "failing": 0,
+  "worst": 4.68
  },
  "popup:sound@low": {
-  "failing": 3,
-  "worst": 3.5
+  "failing": 0,
+  "worst": 4.99
  },
  "popup:sys": {
   "failing": 0,
   "worst": 4.51
  },
  "popup:sys@low": {
-  "failing": 1,
-  "worst": 4.45
+  "failing": 0,
+  "worst": 4.67
  },
  "popup:weather": {
   "failing": 2,
@@ -197,7 +197,7 @@
  },
  "popup:weather@low": {
   "failing": 1,
-  "worst": 4.24
+  "worst": 4.39
  },
  "power": {
   "failing": 0,
@@ -216,20 +216,20 @@
   "worst": 6.15
  },
  "settings:color": {
-  "failing": 4,
+  "failing": 1,
   "worst": 3.05
  },
  "settings:color@low": {
-  "failing": 6,
-  "worst": 3.64
+  "failing": 1,
+  "worst": 4.21
  },
  "settings:power": {
-  "failing": 3,
+  "failing": 2,
   "worst": 4.37
  },
  "settings:power@low": {
-  "failing": 2,
-  "worst": 3.89
+  "failing": 1,
+  "worst": 4.1
  },
  "settings:updates": {
   "failing": 0,
@@ -245,7 +245,7 @@
  },
  "tip:battery@low": {
   "failing": 0,
-  "worst": 7.04
+  "worst": 7.31
  },
  "widget:cal": {
   "failing": 16,

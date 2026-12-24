@@ -566,7 +566,8 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         self.note(crate::a11y::Role::Slider, text, vtext, R::new(r.x, r.y, r.w, 40), false, false, true, v);
         let t = self.t;
         self.text_in(font::PX, R::new(r.x, r.y, r.w - 80, 20), text, t.text);
-        self.text_right(font::PX, R::new(r.x, r.y, r.w, 20), vtext, t.red);
+        // the value is lifted a little toward the text colour: accent text alone fell under the readability floor on busy pictures at low glass
+        self.text_right(font::PX, R::new(r.x, r.y, r.w, 20), vtext, t.red.lerp(t.text_hi, 0.3));
         let hov = self.hover(R::new(r.x, r.y + 18, r.w, 22));
         if self.flat() {
             let tr = R::new(r.x, r.y + 27, r.w, 6);
