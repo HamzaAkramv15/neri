@@ -78,12 +78,12 @@ impl App {
         }
         // старт позади (конфиги, темы значков, шрифты, все модули) или окно закрыто полминуты
         // назад: их код больше не исполняется — из памяти; нужное вернётся из кеша страниц
-        // и дальше раз в три минуты, пока шелл простаивает: часы и тик каждую секунду возвращают в память одни и те же
+        // и дальше раз в IDLE_SHED_SECS, пока шелл простаивает (раньше раз в три минуты: код между сбросами возвращался в память и держал ~1 МБ лишнего): часы и тик каждую секунду возвращают в память одни и те же
         // страницы кода, а в покое им нужна лишь малая часть; возврат из кеша страниц — доли миллисекунды
         if self.shed_at.is_some_and(|t| now >= t) && self.st.modal.is_none() && self.st.popup.is_none() {
             // покой — это тот же признак, по которому тик замедляется до секунды
             let idle = self.tick_interval() >= Duration::from_millis(1000);
-            self.shed_at = Some(now + Duration::from_secs(if idle { 180 } else { 20 }));
+            self.shed_at = Some(now + Duration::from_secs(if idle { IDLE_SHED_SECS } else { 20 }));
             if idle {
                 neri_px::shed_code();
                 neri_px::trim_heap();
@@ -297,3 +297,6 @@ fn inset(r: crate::kbdcolor::Region, (ow, oh): (f32, f32)) -> crate::kbdcolor::R
     }
     crate::kbdcolor::Region { x: r.x + dx, y: r.y + dy, w: r.w - 2.0 * dx, h: r.h - 2.0 * dy }
 }
+
+/// how often an idle shell gives its cold code pages back to the kernel again (they come back from the page cache in fractions of a millisecond)
+pub const IDLE_SHED_SECS: u64 = 30;

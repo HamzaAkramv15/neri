@@ -36,16 +36,41 @@ ticks() { awk '{print $14+$15}' "/proc/$1/stat" 2>/dev/null || echo 0; }
 # the shell and the programs it keeps running (playerctl, wlsunset, pactl ...): the cost of the shell *stack*
 family() { local p=$1; echo "$p"; pgrep -P "$p" 2>/dev/null; }
 
+# the PSS of a process now, in kB
+pss_of() { awk '/^Pss:/{print $2}' "/proc/$1/smaps_rollup" 2>/dev/null || echo 0; }
+# where the memory is: anon / file / shared (the wl_shm surface buffers, memfd) and the biggest mappings; printed when a limit is missed, so a failure explains itself
+breakdown() {
+  awk '/^Pss_Anon:|^Pss_File:|^Pss_Shmem:/{printf "%s %s kB  ", $1, $2} END{print ""}' "/proc/$1/smaps_rollup" 2>/dev/null
+  awk '/^[0-9a-f]+-[0-9a-f]+ /{n=$6; if (n=="") n="[anon]"; sub(".*/", "", n); k=n" "$2} /^Pss:/{a[k]+=$2} END{for (k in a) if (a[k] >= 150) printf "      %6d kB  %s\n", a[k], k}' "/proc/$1/smaps" 2>/dev/null | sort -rn | head -8
+}
+# wait until the startup transients are over: PSS read every 3 s changes by less than 300 kB twice in a row (at most 30 s)
+settle_pss() {
+  local pid=$1 prev cur d i ok=0
+  prev=$(pss_of "$pid")
+  for i in $(seq 1 10); do
+    sleep 3; cur=$(pss_of "$pid")
+    d=$((cur > prev ? cur - prev : prev - cur)); if ((d < 300)); then ok=$((ok + 1)); else ok=0; fi
+    ((ok >= 2)) && return 0
+    prev=$cur
+  done
+}
+# median of three numbers
+med3() { printf '%s\n' "$1" "$2" "$3" | sort -n | sed -n 2p; }
+
 # measure PID SECONDS -> prints "pss_kb wakeups_per_s cpu_tenths_percent threads children child_wakeups_per_s child_cpu_tenths"
+# the PSS is the median of three readings spread over the window (one reading is at the mercy of a page-out or a redraw that just happened)
 measure() {
-  local pid=$1 s=$2 kids a ta ka tka b tb kb tkb p
+  local pid=$1 s=$2 kids a ta ka tka b tb kb tkb p p1 p2 p3 third
+  settle_pss "$pid"
   kids="$(pgrep -P "$pid" | tr '\n' ' ')"
   a=$(sw "$pid"); ta=$(ticks "$pid"); ka=0; tka=0
   for p in $kids; do ka=$((ka + $(sw "$p"))); tka=$((tka + $(ticks "$p"))); done
-  sleep "$s"
+  third=$((s / 3)); ((third >= 1)) || third=1
+  p1=$(pss_of "$pid"); sleep "$third"; p2=$(pss_of "$pid"); sleep "$third"; p3=$(pss_of "$pid")
+  sleep $((s - 2 * third))
   b=$(sw "$pid"); tb=$(ticks "$pid"); kb=0; tkb=0
   for p in $kids; do kb=$((kb + $(sw "$p"))); tkb=$((tkb + $(ticks "$p"))); done
-  printf '%s %s %s %s %s %s %s\n' "$(awk '/^Pss:/{print $2}' "/proc/$pid/smaps_rollup")" $(((b - a) / s)) $(((tb - ta) * 1000 / (s * 100))) \
+  printf '%s %s %s %s %s %s %s\n' "$(med3 "$p1" "$p2" "$p3")" $(((b - a) / s)) $(((tb - ta) * 1000 / (s * 100))) \
     "$(ls /proc/"$pid"/task | wc -l)" "$(wc -w <<<"$kids")" $(((kb - ka) / s)) $(((tkb - tka) * 1000 / (s * 100)))
 }
 
@@ -63,6 +88,7 @@ report() {
     [[ -n $max ]] || { note "$name: $label $val $unit (no limit set for ${pre}_$key)"; return; }
     if ((val <= max)); then ok "$name: $label $val $unit (limit $max)"; else bad "$name: $label $val $unit exceeds $max"; fi; }
   chk "idle PSS" "$pss" pss_kb kB
+  if [[ -n ${BREAKDOWN_PID:-} ]] && ((pss > $(lim "${pre}_pss_kb"))); then note "$name: where the memory is (PID $BREAKDOWN_PID):"; breakdown "$BREAKDOWN_PID"; fi
   chk "wakeups" "$wake" wakeups_per_s "/s"
   chk "cpu" "$((cpu / 10))" cpu_percent "%"
   chk "threads" "$thr" threads ""
@@ -86,7 +112,8 @@ fi
 trap 'nested_stop' EXIT
 for fx in minimal realistic; do
   if nested_start "$fx"; then
-    report "fixture $fx" "$(measure "$NESTED_SHELL_PID" "$secs")" "$fx"
+    res="$(measure "$NESTED_SHELL_PID" "$secs")"
+    BREAKDOWN_PID="$NESTED_SHELL_PID" report "fixture $fx" "$res" "$fx"
   else
     bad "fixture $fx did not start"
   fi
