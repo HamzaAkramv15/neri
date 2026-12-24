@@ -21,7 +21,7 @@ const fn sec(name: &'static str, icon: &'static str, tabs: &'static [&'static st
 /// every page of `settings::GROUPS` is in exactly one section (a unit test keeps it so)
 pub const SECTIONS: &[Section] = &[
     sec("сводка", "home", &["diag", "changed", "history", "privacy"]),
-    sec("система", "pulse", &["system", "power", "updates", "startup", "agents"]),
+    sec("система", "activity", &["system", "power", "updates", "startup", "agents"]),
     sec("внешний вид", "palette", &["color", "fonts", "look", "windows", "login"]),
     sec("панель", "panel", &["bar", "dock", "launcher", "clipboard"]),
     sec("медиаплеер", "music", &["sound", "shots", "games"]),
@@ -33,7 +33,7 @@ pub const SECTIONS: &[Section] = &[
     sec("обои", "image", &["wall"]),
     sec("виджеты", "grid", &["widgets"]),
     sec("анимации", "slides", &["anim"]),
-    sec("язык и время", "globe", &["region"]),
+    sec("язык и время", "translate", &["region"]),
     sec("о шелле", "about", &["about"]),
 ];
 
