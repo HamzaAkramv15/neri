@@ -25,7 +25,7 @@ pub const STACK_GAP: i32 = 8;
 /// the header row (app name, time) and the largest image in a card
 const HEAD_H: i32 = 16;
 const IMG_MAX: (i32, i32) = (84, 64);
-const BODY_LINES: usize = 4;
+const BODY_LINES: usize = 3;
 
 fn text_w() -> i32 {
     W - 2 * PADX - ok::HOLDER - GAP

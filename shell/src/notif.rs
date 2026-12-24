@@ -265,7 +265,7 @@ fn card_h(ui_f: &mut font::Fonts, n: &Note) -> i32 {
     let mut h = 18 + 6;
     let mut body = ui_f.wrap_height(PX, &n.summary, tw, 2);
     if !n.body.is_empty() {
-        body += 3 + ui_f.wrap_height(PX, &n.body, tw, 4);
+        body += 3 + ui_f.wrap_height(PX, &n.body, tw, 3);
     }
     h += body.max(ih);
     if n.progress.is_some() {
@@ -354,6 +354,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
             ui.cv.push_clip(vis);
             let (rt, rb) = if low { (14, 0) } else { (0, 14) };
             pill2(ui, r, rt, rb, t.glass_panel(), edge);
+            // the flat side sits on the bar: its border row would cut into the bar, so the card joins the bar plate without a seam
+            if !low {
+                ui.cv.fill(R::new(r.x + 1, r.y, r.w - 2, 1), t.glass_panel());
+            }
         } else {
             // срочное уведомление сохраняет свою яркую рамку; обычные — как у бара
             if n.critical || !(crate::notifcentre::paint(ui, st, r) || crate::bar::follow_plate(ui, st, r)) {
@@ -426,7 +430,7 @@ pub fn draw_card(ui: &mut Ui, n: &Note, r: R, close: bool) {
     y += ui.wrap(PX, R::new(tx, y, tw, 40), &n.summary, t.text, 2);
     if !n.body.is_empty() {
         y += 3;
-        y += ui.wrap(PX, R::new(tx, y, tw, 80), &n.body, t.text_dim, 4);
+        y += ui.wrap(PX, R::new(tx, y, tw, 80), &n.body, t.text_dim, 3);
     }
     y = y.max(r.y + 24 + ih);
     // для чтеца с экрана: карточка — заголовок с текстом
@@ -490,7 +494,7 @@ fn island_w(f: &mut font::Fonts, n: &Note) -> i32 {
     for l in f.wrap(PX, &n.summary, tw, 2) {
         text = text.max(f.width(PX, &l));
     }
-    for l in f.wrap(PX, &n.body, tw, 4) {
+    for l in f.wrap(PX, &n.body, tw, 3) {
         text = text.max(f.width(PX, &l));
     }
     // кнопки больше не обязаны уместиться в одну строку: шире карточки они всё равно перенесутся
