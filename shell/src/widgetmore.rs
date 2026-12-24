@@ -26,9 +26,14 @@ fn pad(w: &Widget) -> i32 {
     }
 }
 
+/// a small spaced caption in capitals (translated first; the letters are drawn one by one without a second lookup)
 fn small_caps(ui: &mut Ui, x: i32, y: i32, s: &str, c: C) -> i32 {
     let s = crate::i18n::tr(s).to_uppercase();
-    crate::clockdesign::spaced(ui, font::px(12), x, y, &s, c, 2)
+    let mut xx = x;
+    for ch in s.chars() {
+        xx += ui.cv.text(ui.f, font::px(12), xx, y, &ch.to_string(), c) + 2;
+    }
+    xx - x
 }
 
 fn config_file(name: &str) -> std::path::PathBuf {
@@ -204,7 +209,7 @@ pub(crate) fn fetch(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     let line = lh + GAP_INNER / 2;
     // the distro mark on the left as cells of the accent, if the system has one
     let logo = crate::distro_logo::current(14);
-    let cell = ((r.h - 2 * p - line - 4) / 14).clamp(2, 6);
+    let cell = ((r.h - 2 * p - line - 4) / 14).clamp(2, 4);
     let mark_w = if logo.is_some() { 14 * cell + GAP_INNER * 2 } else { 0 };
     let top = centre(r.y, r.h, line * rows.len() as i32 + line);
     if let Some(l) = &logo {
@@ -604,7 +609,7 @@ pub(crate) fn uptime(ui: &mut Ui, _st: &State, w: &Widget, r: R, c: C) {
     if w.date {
         let boot = neri_px::time::local_tm(neri_px::time::unix_now() as i64 - up as i64);
         let days = up / 86400;
-        let s = format!("{} {}  ·  {} {:02}:{:02}", days, crate::i18n::tr("д"), crate::i18n::tr(neri_px::time::RU_DAY[boot.wday as usize]), boot.hour, boot.min);
+        let s = format!("{}{}  ·  {}", days, crate::i18n::tr("д"), crate::tf!("с {} {:02}:{:02}", "since {} {:02}:{:02}", "desde {} {:02}:{:02}", crate::i18n::tr(neri_px::time::RU_DAY[boot.wday as usize]), boot.hour, boot.min));
         ui.text_in(PX, R::new(r.x + p, y + lh + GAP_INNER, r.w - 2 * p, ui.f.line(PX)), &s, t.text_dim);
     }
 }
@@ -653,6 +658,8 @@ pub(crate) fn wasteland(ui: &mut Ui, w: &Widget, r: R, c: C) {
         let day = crate::tf!("ДЕНЬ {}", "DAY {}", "DIA {}", crate::widgetdesign::yday(&tm));
         let wd = crate::i18n::tr(RU_DAY_FULL[tm.wday as usize]).to_uppercase();
         let s = format!("{day}  ·  {wd}  ·  {} {}", tm.day, crate::i18n::tr(RU_MON[(tm.mon - 1) as usize]).to_uppercase());
+        let room = plate.w - 2 * p - 16;
+        let s = if ui.w(font::px(12), &s) + s.chars().count() as i32 > room { format!("{day}  ·  {wd}") } else { s };
         crate::clockdesign::spaced(ui, font::px(12), plate.x + p + 8, y + lh + GAP_INNER / 2, &s, c, 1);
     }
 }

@@ -39,6 +39,15 @@ thread_local! {
 
 /// 0..1 progress of an animation that starts when the widget is first drawn and again whenever `key` changes (a new minute, a new value)
 pub(crate) fn progress(ui: &mut Ui, st: &State, id: u32, slot: u8, key: u32, ms: f32) -> f32 {
+    progress_with(ui, st, id, slot, key, ms, false)
+}
+
+/// the same with the shared spring (neri_px::motion SPRING_*): the value overshoots a little and settles; reduce motion draws the end state
+pub(crate) fn progress_spring(ui: &mut Ui, st: &State, id: u32, slot: u8, key: u32, ms: f32) -> f32 {
+    progress_with(ui, st, id, slot, key, ms, true)
+}
+
+fn progress_with(ui: &mut Ui, st: &State, id: u32, slot: u8, key: u32, ms: f32, spring: bool) -> f32 {
     // id 0 is a sample in the settings, 900 the picture tool: both are drawn finished
     // the shared motion module: the global speed, the optional spring, reduce motion (`anim()`) all apply as for panels and dropdowns
     let m = neri_px::motion::Motion::new(st.set.anim(), st.set.anim_speed, st.set.motion_spring);
@@ -58,7 +67,43 @@ pub(crate) fn progress(ui: &mut Ui, st: &State, id: u32, slot: u8, key: u32, ms:
     if p < 1.0 {
         ui.anim = true;
     }
-    m.ease(p)
+    if spring {
+        neri_px::motion::spring_unit(p, neri_px::motion::SPRING_STIFFNESS, neri_px::motion::SPRING_DAMPING)
+    } else {
+        m.ease(p)
+    }
+}
+
+thread_local! {
+    /// widget id -> (hovered now, lift when that changed, when it changed)
+    static LIFT: std::cell::RefCell<std::collections::HashMap<u32, (bool, f32, std::time::Instant)>> = std::cell::RefCell::new(Default::default());
+}
+
+/// how many pixels (0..=2) a card is lifted by the pointer: eased with the shared fast motion, whole pixels, nothing with reduce motion
+pub(crate) fn hover_lift(ui: &mut Ui, st: &State, id: u32, r: R) -> i32 {
+    let m = neri_px::motion::Motion::new(st.set.anim(), st.set.anim_speed, st.set.motion_spring);
+    let dur = m.ms(neri_px::motion::FAST, neri_px::motion::Group::Element);
+    let over = ui.hover(r) && !st.editing;
+    if id == 0 || id >= 900 || dur <= 0.0 {
+        return 0;
+    }
+    let (now, k) = LIFT.with(|l| {
+        let mut l = l.borrow_mut();
+        let e = l.entry(id).or_insert((false, 0.0, std::time::Instant::now()));
+        let cur = |e: &(bool, f32, std::time::Instant)| {
+            let to = if e.0 { 1.0 } else { 0.0 };
+            let p = (e.2.elapsed().as_secs_f32() * 1000.0 / dur).min(1.0);
+            e.1 + (to - e.1) * m.ease(p)
+        };
+        if e.0 != over {
+            *e = (over, cur(e), std::time::Instant::now());
+        }
+        (e.2, cur(e))
+    });
+    if now.elapsed().as_secs_f32() * 1000.0 < dur {
+        ui.anim = true;
+    }
+    (k * 2.0).round() as i32
 }
 
 /// a ring of outer radius `ro` and thickness `th` centred on whole pixel (cx, cy), `frac` of it filled clockwise from the top; antialiased
@@ -499,12 +544,12 @@ pub(crate) fn rings(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     let ro = (((r.w / n as i32) - GAP_INNER * 2) / 2).min((r.h - GAP_INNER - lh) / 2).clamp(14, 48);
     let top = centre(r.y, r.h, 2 * ro + GAP_INNER + lh);
     let col_w = r.w / n as i32;
-    let p = progress(ui, st, w.id, 0, 0, neri_px::motion::SLOW);
+    let p = progress_spring(ui, st, w.id, 0, 0, neri_px::motion::SLOW);
     for (i, (name, share, val)) in meters(st).iter().take(n).enumerate() {
         let cx = r.x + spread(r.w, 2 * ro, n as i32, i as i32) + ro;
         let cy = top + ro;
         let hot = *share >= 0.8;
-        ring(ui, (cx, cy), ro, (ro * 2 / 7).max(4), share * p, if hot { crate::widgets::color(&t, "warn") } else { c }, t.text_faint.alpha(0.28));
+        ring(ui, (cx, cy), ro, (ro * 2 / 7).max(4), (share * p).clamp(0.0, 1.0), if hot { crate::widgets::color(&t, "warn") } else { c }, t.text_faint.alpha(0.28));
         // the glyph of the meter in the middle (one pixel row for icon and ring centre), the value under the ring in the ring's colour
         let cell = if ro >= 28 { 2 } else { 1 };
         ui.cv.icon(icon_of(name), cx - cell * 7 / 2, cy - cell * 7 / 2, cell, t.text_dim);

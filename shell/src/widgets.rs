@@ -1016,6 +1016,9 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
         ui.f = unsafe { &mut *p };
         old
     });
+    // the pointer lifts a card that has nothing to click inside by up to two pixels (the plate stays, the content rises)
+    let lift = if matches!(w.kind.as_str(), "media" | "bt" | "quick" | "script" | "note") { 0 } else { crate::widgetdesign::hover_lift(ui, st, id, r) };
+    ui.cv.oy -= lift;
     if let Some(k) = crate::widgetkind::get(&w.kind) {
         if w.cw > 0 && w.ch > 0 && !fills_card(&w.kind) {
             // свой размер: содержимое масштабируется на карточку целиком (draw_scaled)
@@ -1030,6 +1033,7 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
         }
     }
 
+    ui.cv.oy += lift;
     if let Some(old) = saved_f {
         // SAFETY: `old` is the pointer taken from `ui.f` before the swap; its owner outlives this function.
         ui.f = unsafe { &mut *old };

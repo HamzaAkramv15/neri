@@ -130,6 +130,21 @@ mod src_tables {
 
 #[allow(dead_code)]
 const PAIRS: &[(&str, &str)] = &[
+    ("завтра", "tomorrow"),
+    ("вчера", "yesterday"),
+    ("весь день", "all day"),
+    ("на сегодня ничего нет", "nothing planned today"),
+    ("дел нет", "nothing to do"),
+    ("нет данных", "no data"),
+    ("коммиты", "commits"),
+    ("дела", "to-do"),
+    ("текст песни", "lyrics"),
+    ("текста нет", "no lyrics found"),
+    ("повестка", "agenda"),
+    ("мировые часы", "world clocks"),
+    ("аптайм", "uptime"),
+    ("подкачка", "swap"),
+    ("д", "d"),
     ("темп.", "temp"),
     ("большая дата", "big date"),
     ("плита", "slab"),

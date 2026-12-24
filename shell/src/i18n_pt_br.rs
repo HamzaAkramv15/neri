@@ -1,6 +1,21 @@
 // Brazilian Portuguese. Keys are the English reference labels.
 #[rustfmt::skip]
 const PT_BR: &[(&str, &str)] = &[
+    ("tomorrow", "amanhã"),
+    ("yesterday", "ontem"),
+    ("all day", "dia todo"),
+    ("nothing planned today", "nada planejado para hoje"),
+    ("nothing to do", "nada a fazer"),
+    ("no data", "sem dados"),
+    ("commits", "commits"),
+    ("to-do", "tarefas"),
+    ("lyrics", "letra"),
+    ("no lyrics found", "letra não encontrada"),
+    ("agenda", "agenda"),
+    ("world clocks", "relógios mundiais"),
+    ("uptime", "tempo ligado"),
+    ("swap", "swap"),
+    ("d", "d"),
     ("temp", "temp"),
     ("big date", "data grande"),
     ("slab", "placa"),
