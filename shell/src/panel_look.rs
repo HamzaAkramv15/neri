@@ -1,0 +1,395 @@
+// Panel look: what the top bar adds on top of its geometry (bar.rs), in one place, so the shared material look (frost / glass, planned) can
+// take over the plate in one function and the bar's own choices stay settings:
+//   * `plate_fill`  the one function that paints a bar plate (strip, floating, split and pill plates) and `popup_fill` for the pop-ups that follow it;
+//   * `blur`        the bar's blur request, honouring `barBlur` (niri blurs a whole surface; only on/off is ours);
+//   * `shade`       the room a plate's shadow needs, from `barShadowSize` / `barShadowDy`;
+//   * `workspaces`  the workspace module as boxes, dots, numbers or circles (`barWsStyle`);
+//   * `hover_under` the pointer feedback behind a module (`barHover`);
+//   * `gap_of`, `each` pills per module (`barPillUnit`).
+// Notch and island drawing stay in bar.rs / island.rs.
+
+use crate::app::State;
+use crate::config::Settings;
+use crate::gfx::{BoxStyle, C, R};
+use crate::theme::CLEAR;
+use crate::ui::{Act, Cur, Ui};
+
+/// the room right of and below a plate that its shadow needs, px: the larger of spread and offset (the default look needs 3)
+pub fn shade(s: &Settings) -> i32 {
+    s.bar_shadow_size.max(s.bar_shadow_dy).clamp(0, 24)
+}
+
+/// who wins when a surface has its own value and there is a global one: "surface" (own value wins; -1 follows the global) or "global".
+/// The shared resolver (`overrides::effective`, the master `overrideMode`) replaces these two when it lands; the signature is the same
+const OVERRIDE_MODE: &str = "surface";
+
+pub fn effective(surface: i32, global: i32, mode: &str) -> i32 {
+    if mode == "global" || surface < 0 { global } else { surface }
+}
+
+/// ask for blur under `r` unless the bar's blur is off
+pub fn blur(ui: &mut Ui, s: &Settings, r: R, n: i32) {
+    if s.bar_blur && !previewing() {
+        ui.cv.blur_rect(r, n);
+    }
+}
+
+thread_local! {
+    /// the bar is being drawn as a sample inside the settings window: no blur behind it, no traces on the real bar
+    static PREVIEW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn previewing() -> bool {
+    PREVIEW.with(|p| p.get())
+}
+
+/// a live sample of the bar with the current settings, drawn by the same code as the real one over a two-tone backdrop (so transparency shows).
+/// Returns its height. Clicks on it do nothing; hover and workspace styles react to the pointer like the real bar. Side and notch bars
+/// are shown by the pictures only: their sample would need a surface of their own
+pub fn preview(ui: &mut Ui, st: &State, r: R) {
+    let s = &st.set;
+    let t = ui.t;
+    ui.cv.fill(r, t.surface_hi);
+    let half = r.w * 55 / 100;
+    ui.cv.fill(R::new(r.x + half, r.y, r.w - half, r.h), t.red.lerp(t.bg, 0.55));
+    for j in 0..r.h {
+        ui.cv.fill(R::new(r.x + half - 3 + (j % 6), r.y + j, 1, 1), t.text_faint.alpha(0.25));
+    }
+    if crate::bar::vert(s) || crate::bar::embedded(s) || crate::bar::shape(s) == "notch" {
+        ui.text_center(crate::font::PX, r, "образец — на картинках: боковой бар и выемка рисуются отдельной поверхностью", t.text_faint);
+        return;
+    }
+    // the sample is narrow: a bar that takes a part of the screen would leave no room for its modules, so a short one is shown whole
+    let mut wide = s.clone();
+    if r.w * wide.bar_width_pc / 100 < 460 {
+        wide.bar_width_pc = 100;
+    }
+    let (m, side, th) = crate::bar::geo(&wide, r.w);
+    let sw = (r.w - 2 * side).max(40);
+    let y0 = if crate::bar::low(s) { r.bottom() - m - th } else { r.y + m };
+    let out = st.niri.ws.first().map(|w| w.output.clone()).unwrap_or_default();
+    PREVIEW.with(|p| p.set(true));
+    crate::widgetpanel::set_preview(true);
+    ui.cv.push_clip(r);
+    let (ox, oy) = (r.x + side, y0);
+    ui.cv.ox += ox;
+    ui.cv.oy += oy;
+    let n = ui.zones.len();
+    crate::bar::draw_preview(ui, st, &out, sw, th);
+    ui.zones.truncate(n);
+    ui.cv.ox -= ox;
+    ui.cv.oy -= oy;
+    ui.cv.pop_clip();
+    crate::widgetpanel::set_preview(false);
+    PREVIEW.with(|p| p.set(false));
+}
+
+/// a few modules of each group for the narrow sample: separators and the window list stay out, the ends of the groups stay (the outermost are the most telling)
+pub fn compact(c: &mut Settings) {
+    let keep = |v: &mut Vec<String>, n: usize, from_end: bool| {
+        v.retain(|m| m != "sep" && m != "tasks");
+        if v.len() > n {
+            if from_end {
+                v.drain(..v.len() - n);
+            } else {
+                v.truncate(n);
+            }
+        }
+    };
+    keep(&mut c.bar_left, 3, false);
+    keep(&mut c.bar_center, 1, false);
+    keep(&mut c.bar_right, 3, true);
+}
+
+/// the height the sample needs for these settings
+pub fn preview_height(s: &Settings) -> i32 {
+    let (m, _, th) = crate::bar::geo(s, 600);
+    (m + th + 14).max(58)
+}
+
+/// one plate of the bar: the chosen plate style, or the theme's classic box. `r` is the plate, the shadow falls outside it
+pub fn plate_fill(ui: &mut Ui, st: &State, r: R) {
+    let s = &st.set;
+    if crate::widgetpanel::valid_style(&s.bar_panel) {
+        crate::widgetpanel::paint_opts(ui, st, &s.bar_panel, s.bar_alpha, crate::widgetpanel::Opts::bar(s), r);
+    } else {
+        let t = ui.t;
+        let mut b = BoxStyle::new(t.glass_panel(), t.border);
+        if s.bar_shadow_size > 0 && s.bar_shadow > 0 {
+            b = b.shadow(shade(s));
+        }
+        ui.cv.pxbox(r, &b);
+    }
+}
+
+/// the full-width strip: the same style without corners and shadow, a line towards the desktop
+pub fn strip_fill(ui: &mut Ui, st: &State, r: R, line_at: i32) {
+    let s = &st.set;
+    let t = ui.t;
+    blur(ui, s, r, 0);
+    if crate::widgetpanel::valid_style(&s.bar_panel) {
+        let mut o = crate::widgetpanel::Opts::bar(s);
+        // flush with the screen edges: no corners, no shadow
+        o.radius = 0;
+        o.shadow = 0;
+        crate::widgetpanel::paint_opts(ui, st, &s.bar_panel, s.bar_alpha, o, r);
+    } else if s.bar_alpha > 0.0 {
+        ui.cv.fill(r, t.panel.alpha(s.bar_alpha));
+    } else {
+        ui.cv.fill(r, t.glass_panel());
+    }
+    ui.cv.fill(R::new(r.x, line_at, r.w, 1), t.border);
+}
+
+/// the plate of a pop-up that follows the bar (the panel style, or the classic box)
+pub fn popup_fill(ui: &mut Ui, st: &State, r: R, alpha: f32, window: bool) {
+    let s = &st.set;
+    if crate::widgetpanel::valid_style(&s.bar_panel) {
+        let mut o = crate::widgetpanel::Opts::bar(s);
+        o.spread_cap = o.spread_cap.max(6);
+        // the pop-up's own choices; -1 follows the bar
+        o.radius = effective(s.popup_radius, o.radius, OVERRIDE_MODE);
+        o.border = effective(s.popup_border, o.border, OVERRIDE_MODE);
+        o.shadow = s.popup_shadow;
+        o.blur = s.popup_blur;
+        crate::widgetpanel::paint_opts(ui, st, &s.bar_panel, alpha, o, r);
+    } else {
+        let t = ui.t;
+        if s.popup_blur {
+            ui.cv.blur_rect(r, 0);
+        }
+        let fill = if window { t.glass_bg() } else if alpha > 0.0 { t.panel.alpha(alpha) } else { t.glass_bg() };
+        ui.cv.pxbox(r, &BoxStyle::new(fill, t.border).shadow(if s.popup_shadow == 0 { 0 } else { 6 }));
+    }
+}
+
+/// every module is its own capsule (pills on, split bar, `barPillUnit` = module)
+pub fn each(s: &Settings) -> bool {
+    crate::bar::pills(s) && s.bar_pill_unit == "module"
+}
+
+/// the space between two modules: the capsules of neighbours must not touch, so with a capsule per module it is at least two paddings and a gap
+pub fn gap_of(s: &Settings, pad_in: i32) -> i32 {
+    let g = s.num("bar_gap");
+    if each(s) { g.max(2 * pad_in + s.bar_split_gap) } else { g }
+}
+
+/// pointer feedback behind a module drawn at `r` (before the module itself)
+pub fn hover_under(ui: &mut Ui, st: &State, r: R) {
+    let mode = st.set.bar_hover.as_str();
+    if mode == "module" || mode == "none" || !ui.hover(r) {
+        return;
+    }
+    let t = ui.t;
+    if mode == "soft" {
+        let hi = if t.light { C(0xff00_0000) } else { t.text_hi };
+        crate::widgetpanel::round_fill(ui, r, r.h / 2, hi.alpha(0.12));
+    } else {
+        ui.cv.fill(R::new(r.x + 2, r.bottom() - 2, (r.w - 4).max(2), 2), t.red);
+    }
+}
+
+// ── motion ──────────────────────────────────────────────────────────────────
+
+thread_local! {
+    static TWEEN: std::cell::RefCell<std::collections::HashMap<(i32, i32), (f32, std::time::Instant)>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// a value that follows `target` over `ms` (140 for hover and workspace changes, the shell's `fast`), per `key`: asks for more frames
+/// until it arrives and jumps straight there when motion is off. Returns 0..1 (a little over 1 on the way: the small spring of a button)
+pub fn tween(ui: &mut Ui, st: &State, key: (i32, i32), target: f32, ms: f32) -> f32 {
+    if !st.set.anim() || previewing() {
+        return target;
+    }
+    let now = std::time::Instant::now();
+    TWEEN.with(|m| {
+        let mut m = m.borrow_mut();
+        let e = m.entry(key).or_insert((target, now));
+        let dt = now.duration_since(e.1).as_secs_f32() * 1000.0;
+        e.1 = now;
+        let step = (dt / ms).min(1.0);
+        e.0 += (target - e.0) * (1.0 - (1.0 - step).powi(3));
+        if (target - e.0).abs() < 0.01 {
+            e.0 = target;
+        } else {
+            ui.anim = true;
+        }
+        e.0
+    })
+}
+
+/// a round ring button of 24 px with the icon inside: the ring in `c` (the state colour), a faint fill when `on`, a stronger one under the pointer
+pub fn ring(ui: &mut Ui, st: &State, x: i32, cy: i32, c: crate::gfx::C, on: bool, hov: bool) {
+    // hover: the ring grows a little (the video's 1.08 scale), whole pixels only
+    // an even step (2 px, one on each side) so the ring stays centred on the icon to the pixel
+    let grow = 2 * tween(ui, st, (1, x), if hov { 1.0 } else { 0.0 }, 140.0).round() as i32;
+    let r = R::new(x - grow / 2, cy - RING / 2 - grow / 2, RING + grow, RING + grow);
+    if on || hov {
+        crate::widgetpanel::round_fill(ui, r, r.w / 2, c.alpha(if hov { 0.22 } else { 0.10 }));
+    }
+    crate::widgetpanel::round_ring(ui, r, r.w / 2, 1, c);
+}
+
+/// width of a ring button
+pub const RING: i32 = 24;
+
+/// the left edge of a 14 px icon centred in a ring button that starts at `x` (the one place that rounds this)
+pub fn ring_icon_x(x: i32) -> i32 {
+    x + (RING - ICON) / 2
+}
+
+/// the bar's own icons are 14 px (7 cells of 2 px)
+pub const ICON: i32 = 14;
+
+/// the top edge of a 14 px icon centred on the row centre `cy`
+pub fn icon_y(cy: i32) -> i32 {
+    cy - ICON / 2
+}
+
+// ── workspaces ──────────────────────────────────────────────────────────────
+
+const DOT: i32 = 8;
+const DOT_LONG: i32 = 22;
+const DOT_GAP: i32 = 6;
+/// one slot of the orbs style: a small dot, the active one bigger and filled
+const ORB_SLOT: i32 = 16;
+const ORB: i32 = 7;
+const ORB_ACTIVE: i32 = 11;
+const CELL: i32 = 22;
+const CELL_GAP: i32 = 2;
+
+/// the width the workspaces take in this style
+pub fn ws_width(n: i32, style: &str, active_at: Option<usize>) -> i32 {
+    if n <= 0 {
+        return 0;
+    }
+    match style {
+        "dots" => (n - 1) * DOT + (if active_at.is_some() { DOT_LONG } else { DOT }) + (n - 1) * DOT_GAP + 8,
+        "orbs" => n * ORB_SLOT,
+        _ => n * CELL + (n - 1) * CELL_GAP,
+    }
+}
+
+/// the workspace module in a style other than boxes; returns its width (draw = false only measures)
+pub fn workspaces(ui: &mut Ui, st: &State, out: &str, x: i32, cy: i32, measure: bool) -> i32 {
+    let t = ui.t;
+    let style = st.set.bar_ws_style.as_str();
+    let list = st.niri.bar_ws(out);
+    let active_at = list.iter().position(|w| w.active);
+    let w = ws_width(list.len() as i32, style, active_at);
+    if measure {
+        return w;
+    }
+    let mut wx = if style == "dots" { x + 4 } else { x };
+    for ws in list {
+        let busy = st.niri.has_windows(ws.id);
+        let blink = ws.urgent && !ws.active && (st.started.elapsed().as_millis() / 400) % 2 == 1;
+        if ws.urgent && !ws.active {
+            ui.anim = true;
+        }
+        let label = ws.name.as_ref().and_then(|n| n.chars().next()).map(|c| c.to_string()).unwrap_or_else(|| ws.idx.to_string());
+        let cell = if style == "orbs" {
+            let slot = R::new(wx, cy - 11, ORB_SLOT, 22);
+            let hov = ui.hover(slot);
+            let grow = tween(ui, st, (2, ws.id as i32), if ws.active { 1.0 } else if hov { 0.5 } else { 0.0 }, 140.0);
+            let d = ORB + (grow * (ORB_ACTIVE - ORB) as f32).round() as i32;
+            let c = if blink {
+                CLEAR
+            } else if ws.active {
+                t.red
+            } else if ws.urgent {
+                t.ember
+            } else if busy || hov {
+                t.text_dim
+            } else {
+                t.text_faint.alpha(0.55)
+            };
+            crate::widgetpanel::round_fill(ui, R::new(wx + (ORB_SLOT - d) / 2, cy - d / 2, d, d), d / 2, c);
+            wx += ORB_SLOT;
+            slot
+        } else if style == "dots" {
+            let cw = if ws.active { DOT_LONG } else { DOT };
+            let r = R::new(wx, cy - DOT / 2, cw, DOT);
+            let hit = R::new(wx - DOT_GAP / 2, cy - 11, cw + DOT_GAP, 22);
+            let hov = ui.hover(hit);
+            let c = if blink {
+                CLEAR
+            } else if ws.active {
+                t.red
+            } else if ws.urgent {
+                t.ember
+            } else if busy || hov {
+                t.text_dim
+            } else {
+                t.text_faint.alpha(0.55)
+            };
+            crate::widgetpanel::round_fill(ui, r, DOT / 2, c);
+            wx += cw + DOT_GAP;
+            hit
+        } else {
+            let r = R::new(wx, cy - CELL / 2, CELL, CELL);
+            let hov = ui.hover(r);
+            let round = if style == "circles" { CELL / 2 } else { 6 };
+            if !blink {
+                if ws.active {
+                    crate::widgetpanel::round_fill(ui, r, round, t.red);
+                } else if hov {
+                    crate::widgetpanel::round_fill(ui, r, round, t.surface_hi);
+                } else if style == "circles" && busy {
+                    crate::widgetpanel::round_fill(ui, r, round, t.surface);
+                }
+                let c = if ws.active { t.on_accent } else if ws.urgent { t.ember } else if busy { t.text } else { t.text_faint };
+                ui.text_center(crate::font::PX, r, &label, c);
+            }
+            wx += CELL + CELL_GAP;
+            r
+        };
+        ui.zone(cell, Act::Ws(ws.id), Cur::Pointer);
+    }
+    w
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ring_button_is_centred_on_its_icon_to_the_pixel() {
+        for x in [0, 1, 7, 100] {
+            // horizontal centres agree
+            assert_eq!(ring_icon_x(x) * 2 + ICON, x * 2 + RING);
+            // vertical: the ring is cy - RING/2 .. cy + RING/2, the icon icon_y(cy) .. + ICON
+            for cy in [15, 16, 19, 20] {
+                assert_eq!((cy - RING / 2) * 2 + RING, icon_y(cy) * 2 + ICON);
+            }
+        }
+        // the hover step of 2 px is split evenly: the centre does not move
+        let (x, grow) = (10, 2);
+        assert_eq!((x - grow / 2) * 2 + RING + grow, x * 2 + RING);
+    }
+
+    #[test]
+    fn the_default_shadow_room_follows_its_size() {
+        assert_eq!(shade(&Settings::default()), 8);
+    }
+
+    #[test]
+    fn a_capsule_per_module_keeps_neighbours_apart() {
+        let mut s = Settings::default();
+        s.bar_split = true;
+        s.bar_float = true;
+        s.bar_pills = true;
+        assert_eq!(gap_of(&s, 8), s.num("bar_gap"), "per group the gap is the person's own");
+        s.bar_pill_unit = "module".into();
+        assert!(gap_of(&s, 8) >= 16 + s.bar_split_gap);
+        s.bar_pills = false;
+        assert_eq!(gap_of(&s, 8), s.num("bar_gap"), "without capsules nothing changes");
+    }
+
+    #[test]
+    fn workspace_widths_follow_the_style() {
+        assert_eq!(ws_width(0, "dots", None), 0);
+        assert!(ws_width(5, "dots", Some(1)) < ws_width(5, "numbers", Some(1)));
+        assert_eq!(ws_width(3, "circles", None), 3 * CELL + 2 * CELL_GAP);
+    }
+}
