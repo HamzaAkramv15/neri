@@ -1286,11 +1286,11 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let r = R::new(x - 2, 0, w + 4, bar_h() - 1);
                 let hov = ui.hover(r);
                 let c = if off { t.ember } else if hov { t.text_hi } else { t.text };
-                let ix = if ring { x + 5 } else { x };
+                let ix = if ring { crate::panel_look::ring_icon_x(x) } else { x };
                 if ring {
-                    crate::panel_look::ring(ui, x, cy, if off { t.ember } else if st.sys.online { t.ok } else { t.text_faint }, !off, hov);
+                    crate::panel_look::ring(ui, st, x, cy, if off { t.ember } else if st.sys.online { t.ok } else { t.text_faint }, !off, hov);
                 }
-                ui.cv.icon(if wifi { "wifi" } else { "lan" }, ix, cy - 7, 2, c);
+                ui.cv.icon(if wifi { "wifi" } else { "lan" }, ix, crate::panel_look::icon_y(cy), 2, c);
                 if off {
                     ui.text_in(PX, R::new(x + if ring { crate::panel_look::RING + 6 } else { 20 }, 0, w, bar_h() - 1), "нет сети", t.ember);
                 }
@@ -1323,9 +1323,9 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let hov = ui.hover(r);
                 let c = if !st.bt.powered { t.text_faint } else if hov { t.text_hi } else if n > 0 { t.red } else { t.text_dim };
                 if ring {
-                    crate::panel_look::ring(ui, x, cy, if !st.bt.powered { t.text_faint } else if n > 0 { t.ok } else { t.red }, st.bt.powered, hov);
+                    crate::panel_look::ring(ui, st, x, cy, if !st.bt.powered { t.text_faint } else if n > 0 { t.ok } else { t.red }, st.bt.powered, hov);
                 }
-                ui.cv.icon("bt", if ring { x + 5 } else { x }, cy - 7, 2, c);
+                ui.cv.icon("bt", if ring { crate::panel_look::ring_icon_x(x) } else { x }, crate::panel_look::icon_y(cy), 2, c);
                 if n > 0 && !ring {
                     ui.text_in(PX, R::new(x + 18, 0, 40, bar_h() - 1), &label, t.text);
                 }
@@ -1460,9 +1460,9 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let r = R::new(x, 0, w, bar_h() - 1);
                 let hov = ui.hover(r);
                 if ring {
-                    crate::panel_look::ring(ui, x, cy, if a.muted { t.text_faint } else { t.red }, !a.muted, hov);
+                    crate::panel_look::ring(ui, st, x, cy, if a.muted { t.text_faint } else { t.red }, !a.muted, hov);
                 }
-                ui.cv.icon(if a.muted { "mute" } else { "speaker" }, if ring { x + 5 } else { x }, cy - 7, 2, if a.muted { t.text_faint } else if hov { t.text_hi } else { t.text });
+                ui.cv.icon(if a.muted { "mute" } else { "speaker" }, if ring { crate::panel_look::ring_icon_x(x) } else { x }, crate::panel_look::icon_y(cy), 2, if a.muted { t.text_faint } else if hov { t.text_hi } else { t.text });
                 if !ring {
                     ui.text_in(PX, R::new(x + 19, 0, w - 19, bar_h() - 1), &s, if a.muted { t.text_faint } else { t.text });
                 }

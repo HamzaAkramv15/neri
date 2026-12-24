@@ -189,17 +189,62 @@ pub fn hover_under(ui: &mut Ui, st: &State, r: R) {
     }
 }
 
-/// a round ring button of 24 px with the icon inside: the ring in `c` (the state colour), a faint fill when `on`, a stronger one under the pointer
-pub fn ring(ui: &mut Ui, x: i32, cy: i32, c: crate::gfx::C, on: bool, hov: bool) {
-    let r = R::new(x, cy - RING / 2, RING, RING);
-    if on || hov {
-        crate::widgetpanel::round_fill(ui, r, RING / 2, c.alpha(if hov { 0.22 } else { 0.10 }));
+// ── motion ──────────────────────────────────────────────────────────────────
+
+thread_local! {
+    static TWEEN: std::cell::RefCell<std::collections::HashMap<(i32, i32), (f32, std::time::Instant)>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// a value that follows `target` over `ms` (140 for hover and workspace changes, the shell's `fast`), per `key`: asks for more frames
+/// until it arrives and jumps straight there when motion is off. Returns 0..1 (a little over 1 on the way: the small spring of a button)
+pub fn tween(ui: &mut Ui, st: &State, key: (i32, i32), target: f32, ms: f32) -> f32 {
+    if !st.set.anim() || previewing() {
+        return target;
     }
-    crate::widgetpanel::round_ring(ui, r, RING / 2, 1, c);
+    let now = std::time::Instant::now();
+    TWEEN.with(|m| {
+        let mut m = m.borrow_mut();
+        let e = m.entry(key).or_insert((target, now));
+        let dt = now.duration_since(e.1).as_secs_f32() * 1000.0;
+        e.1 = now;
+        let step = (dt / ms).min(1.0);
+        e.0 += (target - e.0) * (1.0 - (1.0 - step).powi(3));
+        if (target - e.0).abs() < 0.01 {
+            e.0 = target;
+        } else {
+            ui.anim = true;
+        }
+        e.0
+    })
+}
+
+/// a round ring button of 24 px with the icon inside: the ring in `c` (the state colour), a faint fill when `on`, a stronger one under the pointer
+pub fn ring(ui: &mut Ui, st: &State, x: i32, cy: i32, c: crate::gfx::C, on: bool, hov: bool) {
+    // hover: the ring grows a little (the video's 1.08 scale), whole pixels only
+    // an even step (2 px, one on each side) so the ring stays centred on the icon to the pixel
+    let grow = 2 * tween(ui, st, (1, x), if hov { 1.0 } else { 0.0 }, 140.0).round() as i32;
+    let r = R::new(x - grow / 2, cy - RING / 2 - grow / 2, RING + grow, RING + grow);
+    if on || hov {
+        crate::widgetpanel::round_fill(ui, r, r.w / 2, c.alpha(if hov { 0.22 } else { 0.10 }));
+    }
+    crate::widgetpanel::round_ring(ui, r, r.w / 2, 1, c);
 }
 
 /// width of a ring button
 pub const RING: i32 = 24;
+
+/// the left edge of a 14 px icon centred in a ring button that starts at `x` (the one place that rounds this)
+pub fn ring_icon_x(x: i32) -> i32 {
+    x + (RING - ICON) / 2
+}
+
+/// the bar's own icons are 14 px (7 cells of 2 px)
+pub const ICON: i32 = 14;
+
+/// the top edge of a 14 px icon centred on the row centre `cy`
+pub fn icon_y(cy: i32) -> i32 {
+    cy - ICON / 2
+}
 
 // ── workspaces ──────────────────────────────────────────────────────────────
 
@@ -246,7 +291,8 @@ pub fn workspaces(ui: &mut Ui, st: &State, out: &str, x: i32, cy: i32, measure: 
         let cell = if style == "orbs" {
             let slot = R::new(wx, cy - 11, ORB_SLOT, 22);
             let hov = ui.hover(slot);
-            let d = if ws.active { ORB_ACTIVE } else if hov { ORB + 2 } else { ORB };
+            let grow = tween(ui, st, (2, ws.id as i32), if ws.active { 1.0 } else if hov { 0.5 } else { 0.0 }, 140.0);
+            let d = ORB + (grow * (ORB_ACTIVE - ORB) as f32).round() as i32;
             let c = if blink {
                 CLEAR
             } else if ws.active {
@@ -306,6 +352,21 @@ pub fn workspaces(ui: &mut Ui, st: &State, out: &str, x: i32, cy: i32, measure: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_ring_button_is_centred_on_its_icon_to_the_pixel() {
+        for x in [0, 1, 7, 100] {
+            // horizontal centres agree
+            assert_eq!(ring_icon_x(x) * 2 + ICON, x * 2 + RING);
+            // vertical: the ring is cy - RING/2 .. cy + RING/2, the icon icon_y(cy) .. + ICON
+            for cy in [15, 16, 19, 20] {
+                assert_eq!((cy - RING / 2) * 2 + RING, icon_y(cy) * 2 + ICON);
+            }
+        }
+        // the hover step of 2 px is split evenly: the centre does not move
+        let (x, grow) = (10, 2);
+        assert_eq!((x - grow / 2) * 2 + RING + grow, x * 2 + RING);
+    }
 
     #[test]
     fn the_default_shadow_room_follows_its_size() {
