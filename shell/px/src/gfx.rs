@@ -1299,6 +1299,66 @@ impl<'a> Canvas<'a> {
                 src[(y * sw + x) as usize]
             }
         };
+        // the common case (scale 1.0): the same arithmetic as the general loop below, without the per-pixel calls to floor/round (no SSE4.1 in the
+        // baseline build: each was a library call), `put` and the clip test, and only over the part of the box the clip lets through
+        if self.s == 1.0 {
+            let cl = self.dclip();
+            let (ox, oy) = (self.ox, self.oy);
+            let vis = bb.inter(&R::new(cl.x - ox, cl.y - oy, cl.w, cl.h));
+            let pw = self.pw as usize;
+            let (fw, fh) = (sw as f32, sh as f32);
+            let flo = |v: f32| -> i32 {
+                let t = v as i32;
+                if (t as f32) > v {
+                    t - 1
+                } else {
+                    t
+                }
+            };
+            let rnd = |v: f32| -> u32 { ((v + 0.5) as u32).min(255) };
+            for y in vis.y..vis.bottom() {
+                let dy = (y - cy) as f32 + 0.5;
+                let row = (y + oy) as usize * pw;
+                for x in vis.x..vis.right() {
+                    let dx = (x - cx) as f32 + 0.5;
+                    let u = (dx * cs + dy * sn) * inv + fw * 0.5 - 0.5;
+                    let v = (-dx * sn + dy * cs) * inv + fh * 0.5 - 0.5;
+                    if u < -1.0 || v < -1.0 || u > fw || v > fh {
+                        continue;
+                    }
+                    let (x0, y0) = (flo(u), flo(v));
+                    let (tx, ty) = (u - x0 as f32, v - y0 as f32);
+                    let (p00, p10, p01, p11) = (at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1));
+                    if (p00 | p10 | p01 | p11) >> 24 == 0 {
+                        continue;
+                    }
+                    // a channel that is zero in all four neighbours is zero in the blend (a silhouette such as a card's shadow has no colour)
+                    let any = p00 | p10 | p01 | p11;
+                    let mix = |shift: u32| {
+                        if (any >> shift) & 255 == 0 {
+                            return 0;
+                        }
+                        let c = |q: u32| ((q >> shift) & 255) as f32;
+                        let top = c(p00) + (c(p10) - c(p00)) * tx;
+                        let bot = c(p01) + (c(p11) - c(p01)) * tx;
+                        rnd(top + (bot - top) * ty) << shift
+                    };
+                    let q = mix(24) | mix(16) | mix(8) | mix(0);
+                    if q >> 24 == 0 {
+                        continue;
+                    }
+                    let q = if k >= 1.0 {
+                        q
+                    } else {
+                        let m = |s: u32| rnd(((q >> s) & 255) as f32 * k) << s;
+                        m(24) | m(16) | m(8) | m(0)
+                    };
+                    let i = row + (x + ox) as usize;
+                    self.buf[i] = over(self.buf[i], q);
+                }
+            }
+            return;
+        }
         for y in bb.y..bb.bottom() {
             for x in bb.x..bb.right() {
                 let (dx, dy) = ((x - cx) as f32 + 0.5, (y - cy) as f32 + 0.5);
@@ -2330,5 +2390,81 @@ mod zoom_tests {
         let before = buf.clone();
         Canvas::new(&mut buf, w, h).zoom_about(20.0, 0.0, 1.0);
         assert_eq!(before, buf);
+    }
+}
+
+#[cfg(test)]
+mod xform_tests {
+    use super::*;
+
+    /// the first version of `image_xform` (floor/round calls, one `put` per pixel), kept as the reference the fast path must equal bit for bit
+    fn reference(buf: &mut [u32], w: i32, h: i32, src: &[u32], sw: i32, sh: i32, cx: i32, cy: i32, angle: f32, scale: f32, k: f32, clip: R) {
+        let (sn, cs) = angle.sin_cos();
+        let (hw, hh) = (sw as f32 * 0.5 * scale, sh as f32 * 0.5 * scale);
+        let ex = (hw * cs.abs() + hh * sn.abs()).ceil() as i32 + 1;
+        let ey = (hw * sn.abs() + hh * cs.abs()).ceil() as i32 + 1;
+        let bb = R::new(cx - ex, cy - ey, 2 * ex, 2 * ey).inter(&R::new(0, 0, w, h));
+        let inv = 1.0 / scale;
+        let at = |x: i32, y: i32| -> u32 { if x < 0 || y < 0 || x >= sw || y >= sh { 0 } else { src[(y * sw + x) as usize] } };
+        for y in bb.y..bb.bottom() {
+            for x in bb.x..bb.right() {
+                let (dx, dy) = ((x - cx) as f32 + 0.5, (y - cy) as f32 + 0.5);
+                let u = (dx * cs + dy * sn) * inv + sw as f32 * 0.5 - 0.5;
+                let v = (-dx * sn + dy * cs) * inv + sh as f32 * 0.5 - 0.5;
+                if u < -1.0 || v < -1.0 || u > sw as f32 || v > sh as f32 {
+                    continue;
+                }
+                let (x0, y0) = (u.floor() as i32, v.floor() as i32);
+                let (tx, ty) = (u - x0 as f32, v - y0 as f32);
+                let (p00, p10, p01, p11) = (at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1));
+                if (p00 | p10 | p01 | p11) >> 24 == 0 {
+                    continue;
+                }
+                let mix = |shift: u32| {
+                    let c = |q: u32| ((q >> shift) & 255) as f32;
+                    let top = c(p00) + (c(p10) - c(p00)) * tx;
+                    let bot = c(p01) + (c(p11) - c(p01)) * tx;
+                    ((top + (bot - top) * ty).round() as u32).min(255) << shift
+                };
+                let q = mix(24) | mix(16) | mix(8) | mix(0);
+                if q >> 24 == 0 {
+                    continue;
+                }
+                let q = if k >= 1.0 { q } else { scale_premul(q, k) };
+                if x < clip.x || y < clip.y || x >= clip.right() || y >= clip.bottom() {
+                    continue;
+                }
+                let i = (y * w + x) as usize;
+                buf[i] = over(buf[i], q);
+            }
+        }
+    }
+
+    #[test]
+    fn the_fast_card_transform_equals_the_first_version_pixel_for_pixel() {
+        let (sw, sh) = (37, 29);
+        let mut seed = 12345u32;
+        let mut next = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            seed
+        };
+        let mut src = vec![0u32; (sw * sh) as usize];
+        for p in src.iter_mut() {
+            let a = (next() >> 24) & 255;
+            let ch = |v: u32| (((v >> 16) & 255) * a / 255) << 0;
+            let (r, g, b) = (ch(next()), ch(next()), ch(next()));
+            *p = if a < 40 { 0 } else { a << 24 | r << 16 | g << 8 | b };
+        }
+        let (w, h) = (120, 90);
+        let clip = R::new(10, 7, 90, 70);
+        for (angle, scale, k) in [(0.0f32, 1.0f32, 1.0f32), (0.2, 1.7, 1.0), (-0.45, 0.6, 0.6), (1.3, 2.3, 0.35), (0.0, 0.33, 1.0)] {
+            let base: Vec<u32> = (0..(w * h)).map(|i| 0xff00_0000 | (i as u32 * 2654435761) >> 8).collect();
+            let (mut a, mut b) = (base.clone(), base);
+            reference(&mut a, w, h, &src, sw, sh, 55, 41, angle, scale, k, clip);
+            let mut cv = Canvas::new(&mut b, w, h);
+            cv.push_clip(clip);
+            cv.image_xform(&src, sw, sh, 55, 41, angle, scale, k);
+            assert!(a == b, "angle {angle} scale {scale} k {k}");
+        }
     }
 }

@@ -139,8 +139,11 @@ impl App {
                 return;
             }
             let title = crate::i18n::tr("настройки").to_string();
-            let tx = self.tx.clone();
-            self.a11y.frame(&self.st.a11y_nodes.borrow(), self.st.a11y_focus, self.st.stab, &title, move || {
+            // the sender is cloned only when the bridge is really made: a clone that is dropped unused pings the event loop (calloop sends a
+            // wake-up when a channel sender is dropped), and flush then ran again at once, for ever, while Settings was open (100% of a core)
+            let channel = &self.tx;
+            self.a11y.frame(&self.st.a11y_nodes.borrow(), self.st.a11y_focus, self.st.stab, &title, || {
+                let tx = channel.clone();
                 Box::new(move |idx, click| {
                     let _ = tx.send(crate::app::Msg::A11y(idx, click));
                 })
