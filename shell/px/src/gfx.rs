@@ -22,7 +22,7 @@ pub fn set_icon_design(d: crate::vicon::Design) {
     ICON_DESIGN.store(i as u8, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// the container drawn behind each line icon: shape (vicon::SHAPES index, 0 none), fill (0 none, 1 soft, 2 accent, 3 glass) and the accent
+/// the container drawn behind each line icon: shape (vicon::SHAPES index, 0 none), fill (0 none: no frame, 1 outline, 2 soft, 3 accent, 4 glass) and the accent
 static ICON_BOX: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static ICON_ACCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0xff8b7bff);
 
@@ -1086,12 +1086,14 @@ impl<'a> Canvas<'a> {
         let white = C(0xffff_ffff);
         // (colour of the body, colour of the line) for the fill; none draws the line only
         let (body, line, glyph): (Option<C>, Option<C>, C) = match fill {
-            1 => (Some(c.alpha(0.18)), None, c),
-            2 => {
+            _ if shape == 2 => (None, Some(c.alpha(0.85)), c),
+            0 => (None, None, c),
+            2 => (Some(c.alpha(0.18)), None, c),
+            3 => {
                 let lum = (accent.0 >> 16 & 0xff) as f32 * 0.2126 + (accent.0 >> 8 & 0xff) as f32 * 0.7152 + (accent.0 & 0xff) as f32 * 0.0722;
                 (Some(accent), None, if lum > 150.0 { C(0xff10_1014) } else { white })
             }
-            3 => (Some(white.alpha(0.14)), Some(white.alpha(0.34)), c),
+            4 => (Some(white.alpha(0.14)), Some(white.alpha(0.34)), c),
             _ => (None, Some(c.alpha(0.6)), c),
         };
         let (fm, em) = crate::vicon::container_masks(shape, bw, bh);

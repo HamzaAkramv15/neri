@@ -573,6 +573,7 @@ pub struct Settings {
     pub bar_icon_shape: String,
     pub bar_icon_shapes: std::collections::BTreeMap<String, String>,
     pub bar_icon_fill: String,
+    pub bar_icon_fills: std::collections::BTreeMap<String, String>,
     /// what stands behind each bar module: "" or "none", or one of modchip::IDS; `bar_module_styles` has single modules' own
     pub bar_module_style: String,
     pub bar_module_styles: std::collections::BTreeMap<String, String>,
@@ -1316,6 +1317,7 @@ impl Default for Settings {
             bar_icon_shape: String::new(),
             bar_icon_shapes: Default::default(),
             bar_icon_fill: String::new(),
+            bar_icon_fills: Default::default(),
             bar_module_style: String::new(),
             bar_module_styles: Default::default(),
             bar_density: String::new(),
@@ -1792,6 +1794,7 @@ impl Settings {
             self.bar_icon_shape.clear();
         }
         self.bar_icon_shapes.retain(|k, v| !k.is_empty() && crate::baricons::SHAPES.contains(&v.as_str()));
+        self.bar_icon_fills.retain(|k, v| !k.is_empty() && crate::baricons::FILLS.contains(&v.as_str()));
         if !self.bar_icon_fill.is_empty() && !crate::baricons::FILLS.contains(&self.bar_icon_fill.as_str()) {
             self.bar_icon_fill.clear();
         }

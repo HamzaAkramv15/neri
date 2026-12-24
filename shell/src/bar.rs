@@ -2210,7 +2210,10 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
     let (x0, cx) = (vx(st), vx(st) + bar_w() / 2);
     // полоса под мышью — со стороны стола, как подчёркивание часов у верхнего бара
     let mark = |ui: &mut Ui, r: R| {
-        if ui.hover(r) {
+        let plate = crate::modchip::pick(&st.set, m);
+        if plate != "none" {
+            crate::modchip::draw(ui, st, plate, R::new(r.x + 3, r.y + 1, (r.w - 6).max(8), (r.h - 2).max(8)), ui.hover(r), ui.hover(r) && ui.down, (6100 + r.y, r.x));
+        } else if ui.hover(r) {
             let lx = if st.set.bar_pos == "right" { x0 } else { x0 + bar_w() - 2 };
             ui.cv.fill(R::new(lx, r.y, 2, r.h), t.red);
         }

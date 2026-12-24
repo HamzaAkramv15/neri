@@ -292,9 +292,10 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `barDensity` | `""` | the space between bar modules: `compact`, `""` (standard) or `roomy` |
 | `barIconStyle` | `""` | the icon design of the bar's modules: `""` follows `iconStyle`; `line`, `bold`, `filled`, `capsule` (in a ring), `badge` (cut out of a disc), `tile` (cut out of a rounded square), `tinted` (a colour for each kind of glyph), `dot` (a status dot at the corner), `pixel`. See [ICONS.md](ICONS.md). Settings → bar → look |
 | `barIconStyles` | `{}` | a design for single modules: module id → one of the ids above (`launcher`, `net`, `bt`, `vol`, `bat`, `profile`, `night`, `caffeine`, `media`, `weather`, `clock`, `notif`, `power`, `control`); a module without an entry uses `barIconStyle` |
-| `barIconShape` | `""` | the container behind each bar icon: `""`/`none`, `circle`, `squircle`, `rounded`, `capsule`, `square`; combines with any icon design (not with `capsule`, `badge`, `tile`, which draw their own). Settings → bar → look |
+| `barIconShape` | `""` | the container behind each bar icon: `""`/`none`, `circle`, `ring`, `squircle`, `rounded`, `capsule`, `square`, `hexagon`; combines with any icon design (not with `capsule`, `badge`, `tile`, which draw their own). Settings → bar → look |
 | `barIconShapes` | `{}` | a container shape for single icons: module id → shape; an icon without an entry uses `barIconShape` |
-| `barIconFill` | `""` | the fill of the icon containers: `""`/`none` (an outline), `soft`, `accent`, `glass` |
+| `barIconFill` | `""` | the fill of the icon containers: `""`/`none` (no frame: the glyph alone in an invisible container), `outline`, `soft`, `accent`, `glass` |
+| `barIconFills` | `{}` | a container fill for single icons: module id → fill; an icon without an entry uses `barIconFill` |
 | `barClockGlyph` | `true` | a small clock glyph before the time and a thin divider before the date |
 | `barShadow`, `barShadowSize`, `barShadowDy` | `70`, `8`, `4` | the plate's shadow: strength in % of the style's own (0–150, 0 = none), spread (0–24 px) and offset downward (0–12 px); the bar surface grows to make room for it |
 | `barWsStyle` | `"orbs"` | workspaces in the bar: `boxes`, `dots` (a long active one), `orbs` (round, the active one bigger), `numbers`, `circles` |
