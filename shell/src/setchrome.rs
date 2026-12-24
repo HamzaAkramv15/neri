@@ -271,7 +271,7 @@ pub fn section(ui: &mut Ui, x: i32, y: i32, w: i32, caption: &str) -> i32 {
         Some(R::new(x - 12, s.origin + top, w + 24, (end - top).max(40)))
     });
     if let Some(r) = plate {
-        ui.cv.pxbox(r, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface.alpha(0.5), t.border.alpha(0.4)) });
+        ui.cv.pxbox(r, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface.alpha(0.72), t.border.alpha(0.45)) });
     }
     // the caption sits in the card, below the gap that separates it from the card above
     let top = y + if first { 0 } else { CARD_GAP };

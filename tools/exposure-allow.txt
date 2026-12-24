@@ -148,6 +148,19 @@ search/geom.rs PAD_BOTTOM allow default of the KRunner-matched launcher geometry
 search/geom.rs FRAME allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
 notifcentre.rs MAX_FIELD allow a safety limit on a saved text, not a look
 studio.rs CARD_H allow height of a look card in the studio page, a measurement of the layout
-settings.rs FOOT_H allow height of the version line at the foot of the sidebar, a measurement of the layout
 tokgallery.rs W allow the size of the token gallery picture (a test picture, not a surface)
 tokgallery.rs H allow the size of the token gallery picture (a test picture, not a surface)
+setcard.rs CARD_H allow height of a gallery card, a measurement of the layout
+setcard.rs GAP allow gap between gallery cards, a measurement of the layout
+setcard.rs PAD allow inner margin of a gallery card, a measurement of the layout
+setcard.rs TILE allow size of the icon tile of a gallery card (odd so the icon centres on whole pixels)
+settings.rs CARD_PAD allow inner margin of a section card, a measurement of the layout
+setchrome.rs FRAME_PAD allow margin of the sidebar card inside the window, a measurement of the layout
+setchrome.rs SIDE_W allow width of the sidebar card, a measurement of the layout
+setchrome.rs ITEM_H allow height of a sidebar entry, a measurement of the layout
+setchrome.rs ITEM_STRIDE allow distance between sidebar entries, a measurement of the layout
+setchrome.rs TILE allow size of the icon tile of a sidebar entry, a measurement of the layout
+setchrome.rs PILL_H allow height of a page pill, a measurement of the layout
+setchrome.rs HEAD_BOTTOM allow where the page header ends, a measurement of the layout
+setchrome.rs STRIP_Y allow where the page pills start, a measurement of the layout
+setchrome.rs CARD_GAP allow gap between two section cards, a measurement of the layout

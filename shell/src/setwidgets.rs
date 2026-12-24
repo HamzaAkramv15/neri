@@ -153,7 +153,7 @@ pub fn catalog(ui: &mut Ui, st: &State, b: R, y0: i32) {
         n += 1;
     }
     if n == 0 {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), "ничего не найдено", t.text_faint);
+        neri_px::states::empty_state(ui, R::new(b.x, y, b.w, 150), "search", "ничего не найдено", "", None);
         return;
     }
     // reserve the scroll length

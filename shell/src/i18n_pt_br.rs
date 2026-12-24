@@ -4,6 +4,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("clocks", "relógios"),
     ("players", "players"),
     ("media player", "reprodutor de mídia"),
+    ("nothing found", "nada encontrado"),
     ("memos", "notas"),
     ("catalog", "catálogo"),
     ("find a widget…", "buscar widget…"),
