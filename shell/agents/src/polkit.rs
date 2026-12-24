@@ -42,10 +42,13 @@ const TRIES: u32 = 3;
 
 /// what a cancel needs to reach a request that is NOT waiting for a password right now (it is connecting, or waiting for the helper's next line):
 /// a flag the request thread checks, and a hook that closes the helper's socket or kills the helper so its blocking read ends at once
+type AbortHook = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+type ReplySlot = (String, mpsc::Sender<Option<String>>, Ctl);
+
 #[derive(Clone, Default)]
 struct Ctl {
     cancelled: Arc<AtomicBool>,
-    abort: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>,
+    abort: AbortHook,
 }
 
 impl Ctl {
@@ -70,7 +73,7 @@ impl Ctl {
 }
 
 /// ответы окна нитям запросов: cookie → пароль (None — отмена) и средства прерывания
-static REPLY: Mutex<Vec<(String, mpsc::Sender<Option<String>>, Ctl)>> = Mutex::new(Vec::new());
+static REPLY: Mutex<Vec<ReplySlot>> = Mutex::new(Vec::new());
 
 pub enum Ev {
     Begin { cookie: String, message: String, action: String, user: String },
