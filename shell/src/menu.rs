@@ -114,10 +114,18 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
     let Some(m) = &st.menu else { return };
     let fr = R::new(0, 0, w - 4, h - 8);
+    let orbit = crate::popkit::on(st);
     if !crate::bar::follow_plate(ui, st, fr) {
-        ui.cv.pxbox(fr, &BoxStyle::new(t.panel, t.red).shadow(4));
+        if orbit {
+            crate::popkit::plate_of(ui, st, fr, neri_px::tokens::Plate::Toast);
+        } else {
+            ui.cv.pxbox(fr, &BoxStyle::new(t.panel, t.red).shadow(4));
+        }
     }
     ui.zone(fr, Act::Block, Cur::Default);
+    if orbit {
+        return orbit_rows(ui, st, m, fr);
+    }
     let mut y = 4;
     let title = &m.top().0;
     if !title.is_empty() {
@@ -155,6 +163,60 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         ui.text_in(PX, R::new(r.x + 28, r.y, r.w - 46, r.h), &it.label, c);
         if !it.children.is_empty() {
             ui.cv.icon("right", r.right() - 16, r.cy() - 3, 1, t.text_dim);
+        }
+        if it.enabled {
+            ui.zone(r, if i == 0 && m.stack.len() > 1 { Act::MenuBack } else { Act::Menu(i) }, Cur::Pointer);
+        }
+        y += 22;
+    }
+}
+
+/// the rows of a menu in the Orbit look: a caption for the title, rounded hover cards, a small switch for the check, line icons
+fn orbit_rows(ui: &mut Ui, st: &State, m: &MenuState, fr: R) {
+    let k = crate::popkit::tokens(ui, &st.set);
+    let c = k.roles;
+    let mut y = 4;
+    let title = &m.top().0;
+    if !title.is_empty() {
+        crate::popkit::caption(ui, st, 12, y + 2, fr.w - 24, title);
+        y += 22;
+    }
+    for (i, it) in m.rows().iter().enumerate() {
+        if it.sep {
+            ui.cv.fill(R::new(10, y + 3, fr.w - 20, 1), k.border.soft);
+            y += 7;
+            continue;
+        }
+        let r = R::new(4, y, fr.w - 8, 22);
+        let kb = m.cur == Some(i);
+        let hv = crate::popkit::hot(ui, st, r, it.enabled);
+        let rad = k.radii.sm.min(r.h / 2);
+        let base = if it.danger { c.error.alpha(0.22) } else { k.glass.card_hover };
+        let a = if kb || hv.1 { 1.0 } else { hv.0 };
+        if a > 0.0 {
+            crate::popkit::fill(ui, r, rad, base.alpha(base.a() as f32 / 255.0 * a));
+        }
+        let ic = R::new(r.x + 4, r.y, 18, r.h);
+        let ink = if !it.enabled { k.text_muted } else if it.danger { c.error } else { c.text };
+        if let Some(on) = it.check {
+            let b = R::new(ic.x + 1, r.y + neri_px::vicon::centre(r.h, 12), 12, 12);
+            crate::popkit::fill(ui, b, 4, if on { c.accent } else { k.glass.card_active });
+            if on {
+                crate::popkit::icon_in(ui, "check", b, 10, k.on_accent);
+            }
+        } else if !it.icon.is_empty() {
+            if neri_px::vicon::has(&it.icon) {
+                crate::popkit::icon_in(ui, &it.icon, ic, 14, ink);
+            } else if crate::gfx::icon7(&it.icon).is_some() {
+                ui.cv.icon_in(&it.icon, ic, 2, ink);
+            } else {
+                let name = it.icon.clone();
+                ui.app_icon(&name, ic.x, r.y + neri_px::vicon::centre(r.h, 16), 16, 1.0);
+            }
+        }
+        ui.text_in(PX, R::new(r.x + 28, r.y, r.w - 46, r.h), &it.label, ink);
+        if !it.children.is_empty() {
+            crate::popkit::icon_in(ui, "right", R::new(r.right() - 20, r.y, 14, r.h), 12, c.text_sub);
         }
         if it.enabled {
             ui.zone(r, if i == 0 && m.stack.len() > 1 { Act::MenuBack } else { Act::Menu(i) }, Cur::Pointer);

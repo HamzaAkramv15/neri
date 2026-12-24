@@ -27,9 +27,14 @@ fn radius_of(s: &Settings, base: i32) -> i32 {
 
 /// the plate of a drop-down: `fr` is the plate itself, the shadow falls outside it
 pub fn plate(ui: &mut Ui, st: &State, fr: R, solid: bool) {
+    plate_of(ui, st, fr, if solid { Plate::PopupSolid } else { Plate::Popup });
+}
+
+/// the same for any plate kind (menus and tooltips use the toast plate: the medium radius)
+pub fn plate_of(ui: &mut Ui, st: &State, fr: R, kind: Plate) {
     let s = &st.set;
     let t = tokens(ui, s);
-    let p = t.plate(if solid { Plate::PopupSolid } else { Plate::Popup });
+    let p = t.plate(kind);
     let rad = radius_of(s, p.radius);
     if s.popup_blur {
         ui.cv.blur_round(fr, rad);
@@ -50,6 +55,19 @@ pub fn icon_in(ui: &mut Ui, name: &str, cell: R, size: i32, c: C) {
     if !ui.cv.icon_st(name, cell, size, c, St::FULL) {
         ui.cv.icon_in(name, cell, (size / 7).max(1), c);
     }
+}
+
+/// the hover amount of a control, 0..1, gliding over the shared fast token (140 ms; at once with reduce motion), and whether it is pressed
+pub fn hot(ui: &mut Ui, st: &State, r: R, enabled: bool) -> (f32, bool) {
+    let hov = enabled && ui.hover(r);
+    let ms = neri_px::motion::Motion::new(true, st.set.anim_speed.max(0.1), false).fast(neri_px::motion::Group::Hover);
+    let k = crate::panel_look::tween(ui, st, (900_000 + r.x, r.y * 8 + r.w), if hov { 1.0 } else { 0.0 }, ms.max(1.0));
+    (k.clamp(0.0, 1.0), hov && ui.down)
+}
+
+/// a card fill that follows hover and press
+pub fn card_fill(t: &Tokens, base: C, (k, down): (f32, bool)) -> C {
+    if down { t.glass.card_active } else { base.lerp(t.glass.card_hover, k) }
 }
 
 /// a rounded fill (any radius, whole pixels)
@@ -96,21 +114,23 @@ pub fn caption(ui: &mut Ui, st: &State, x: i32, y: i32, w: i32, text: &str) -> i
 pub fn card(ui: &mut Ui, st: &State, r: R, hover: bool) {
     let t = tokens(ui, &st.set);
     let rad = t.radii.md.min(r.h / 2);
-    fill(ui, r, rad, if hover { t.glass.card_hover } else { t.glass.card });
-    ring(ui, r, rad, if hover { t.border.glass_hover } else { t.border.soft });
+    let h = if hover { 1.0 } else { 0.0 };
+    fill(ui, r, rad, t.glass.card.lerp(t.glass.card_hover, h));
+    ring(ui, r, rad, t.border.soft.lerp(t.border.glass_hover, h));
 }
 
 /// one choice of a list (output, port, input device): a card row with a dot that is filled for the chosen one. 26 px steps, 24 px high
 pub fn choice(ui: &mut Ui, st: &State, r: R, label: &str, on_: bool, act: Act) {
     let t = tokens(ui, &st.set);
     let c = t.roles;
-    let hov = ui.hover(r);
+    let hv = hot(ui, st, r, true);
     let rad = t.radii.sm.min(r.h / 2);
     if on_ {
         fill(ui, r, rad, t.tile_on_fill);
         ring(ui, r, rad, t.tile_on_border);
-    } else if hov {
-        fill(ui, r, rad, t.glass.card_hover);
+    } else if hv.0 > 0.0 || hv.1 {
+        let c0 = if hv.1 { t.glass.card_active } else { t.glass.card_hover };
+        fill(ui, r, rad, c0.alpha(c0.a() as f32 / 255.0 * if hv.1 { 1.0 } else { hv.0 }));
     }
     let dot = R::new(r.x + 8, r.y + vicon::centre(r.h, 8), 8, 8);
     if on_ {
@@ -161,10 +181,10 @@ pub fn bar(ui: &mut Ui, t: &Tokens, tr: R, v: f32, hot: bool) {
 pub fn tile(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str, lit: bool, edge: Option<C>, act: Act) {
     let t = tokens(ui, &st.set);
     let c = t.roles;
-    let hov = ui.hover(r);
+    let hv = hot(ui, st, r, true);
     let rad = t.radii.lg.min(r.h / 2);
-    fill(ui, r, rad, if lit { t.tile_on_fill } else if hov { t.glass.card_hover } else { t.glass.card });
-    ring(ui, r, rad, edge.unwrap_or(if lit { t.tile_on_border } else if hov { t.border.glass_hover } else { t.border.soft }));
+    fill(ui, r, rad, if lit { t.tile_on_fill.lerp(c.accent.alpha(0.24), hv.0 * 0.5) } else { card_fill(&t, t.glass.card, hv) });
+    ring(ui, r, rad, edge.unwrap_or(if lit { t.tile_on_border } else { t.border.soft.lerp(t.border.glass_hover, hv.0) }));
     let holder = R::new(r.x + 12, r.y + vicon::centre(r.h, 30), 30, 30);
     fill(ui, holder, 10, if lit { c.accent } else { c.surface.alpha(0.70) });
     icon_in(ui, icon, holder, tokens::size::ICON, if lit { t.on_accent } else { c.text });
@@ -200,10 +220,10 @@ pub fn switch(ui: &mut Ui, st: &State, r: R, label: &str, on_: bool, act: Act) {
 pub fn row(ui: &mut Ui, st: &State, r: R, icon: &str, name: &str, note: &str, on_: bool, enabled: bool, act: Act) {
     let t = tokens(ui, &st.set);
     let c = t.roles;
-    let hov = enabled && ui.hover(r);
+    let hv = hot(ui, st, r, enabled);
     let rad = t.radii.md.min(r.h / 2);
-    fill(ui, r, rad, if on_ { t.tile_on_fill } else if hov { t.glass.card_hover } else { t.glass.card });
-    ring(ui, r, rad, if on_ { t.tile_on_border } else if hov { t.border.glass_hover } else { t.border.soft });
+    fill(ui, r, rad, if on_ { t.tile_on_fill } else { card_fill(&t, t.glass.card, hv) });
+    ring(ui, r, rad, if on_ { t.tile_on_border } else { t.border.soft.lerp(t.border.glass_hover, hv.0) });
     let hd = (r.h - 8).min(26);
     let holder = R::new(r.x + 4, r.y + vicon::centre(r.h, hd), hd, hd);
     if !icon.is_empty() {

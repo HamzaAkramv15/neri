@@ -219,6 +219,10 @@ const TARGETS: &[&str] = &[
     "popup:control",
     "popup:control-media",
     "popup:control-failed",
+    "tip:net-orbit",
+    "tip:battery-orbit",
+    "tip:profile-orbit",
+    "menu:widget-orbit",
     "popup:control-orbit",
     "popup:control-media-orbit",
     "popup:control-failed-orbit",
@@ -570,7 +574,8 @@ pub fn run(args: &[String]) -> i32 {
         // свой снимок может поменять настройку (walls-accent включает акцент из обоев): следующие снимки — с прежней
         let accent_before = st.set.wall_accent;
         let (wall_before, kanji_before) = (st.wall.clone(), st.set.wall_kanji);
-        let orbit_pic = t.starts_with("popup:") && t.ends_with("-orbit");
+        let orbit_pic = t.starts_with("popup:") || t.starts_with("tip:") || t.starts_with("menu:");
+        let orbit_pic = orbit_pic && t.ends_with("-orbit");
         let (style_before, theme_before) = (neri_px::style::current(), st.t);
         let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel);
         shoot(&mut st, &mut res, t, &path);
@@ -625,7 +630,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     st.jelly = std::env::var("NERI_SHOT_JELLY").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let (kind, arg) = target.split_once(':').unwrap_or((target, ""));
     // `popup:NAME-orbit`: the same picture in the Orbit look (the default look is still hybrid); the loop restores the look afterwards
-    let orbit_pic = kind == "popup" && arg.ends_with("-orbit");
+    let orbit_pic = matches!(kind, "popup" | "tip" | "menu") && arg.ends_with("-orbit");
     let arg = arg.strip_suffix("-orbit").unwrap_or(arg);
     if orbit_pic {
         st.set.set_look("orbit");

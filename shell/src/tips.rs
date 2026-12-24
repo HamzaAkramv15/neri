@@ -174,10 +174,22 @@ fn span(m: u64) -> String {
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let Some(t) = &st.tip else { return };
     let r = R::new(0, 0, w, h);
+    let orbit = crate::popkit::on(st);
     if !crate::bar::follow_plate(ui, st, r) {
-        ui.frame(r, false);
+        if orbit {
+            crate::popkit::plate_of(ui, st, r.inset(0), neri_px::tokens::Plate::Toast);
+        } else {
+            ui.frame(r, false);
+        }
     }
     let th = ui.t;
+    if orbit {
+        let k = crate::popkit::tokens(ui, &st.set);
+        for (i, l) in t.lines.iter().enumerate() {
+            ui.text_in(PX, R::new(12, 7 + i as i32 * 18, w - 20, 18), l, if i == 0 { k.roles.text } else { k.roles.text_sub });
+        }
+        return;
+    }
     for (i, l) in t.lines.iter().enumerate() {
         ui.text_in(PX, R::new(12, 7 + i as i32 * 18, w - 20, 18), l, if i == 0 { th.text } else { th.text_faint });
     }
