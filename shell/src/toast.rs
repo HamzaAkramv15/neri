@@ -27,8 +27,30 @@ const HEAD_H: i32 = ok::BTN;
 const IMG_MAX: (i32, i32) = (84, 64);
 const BODY_LINES: usize = 3;
 
+static CARD_W: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(W);
+
+/// the width of a card for a bar of this thickness: the spec's 352 at the usual 40, wider for a thicker bar, narrower for a thin one
+pub fn width_for(bar_h: i32) -> i32 {
+    (bar_h * 88 / 10).clamp(304, 400)
+}
+
+/// the card width now (set from the bar's geometry by `sync`)
+pub fn card_w() -> i32 {
+    CARD_W.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// take the card width from the bar the cards belong to
+pub fn sync(st: &State) {
+    CARD_W.store(width_for(st.set.num("bar_height")), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// the corner radius of a card for a bar radius (-1: the bar follows the theme): the bar's own, kept inside what a card can carry
+pub fn radius_for(bar_radius: i32) -> i32 {
+    if bar_radius < 0 { -1 } else { bar_radius.clamp(6, 22) }
+}
+
 fn text_w() -> i32 {
-    W - 2 * PADX - ok::HOLDER - GAP
+    card_w() - 2 * PADX - ok::HOLDER - GAP
 }
 
 /// size of the image inside the card: fitted into 84 x 64, never enlarged
@@ -67,6 +89,7 @@ pub fn card_h(f: &mut Fonts, n: &Note) -> i32 {
 
 /// the surface for the visible cards: a card and its shadow room on every side
 pub fn size(st: &State, f: &mut Fonts) -> (i32, i32) {
+    sync(st);
     let island = crate::island::on(st);
     let mut h = 0;
     for id in &st.notifs.popups {
@@ -78,20 +101,22 @@ pub fn size(st: &State, f: &mut Fonts) -> (i32, i32) {
         }
     }
     if island {
-        (W + 16, (h - STACK_GAP).max(1) + 8)
+        (card_w() + 16, (h - STACK_GAP).max(1) + 8)
     } else {
-        (W + 2 * MARGIN, (h - STACK_GAP).max(1) + 2 * MARGIN)
+        (card_w() + 2 * MARGIN, (h - STACK_GAP).max(1) + 2 * MARGIN)
     }
 }
 
 /// the plate choices of toasts: the notification centre's own radius, opacity, border, shadow and blur, resolved by the shared who-wins rule
 pub fn own(st: &State) -> Own {
     let (alpha, o) = crate::notifcentre::plate(&st.set);
-    Own { radius: o.radius, alpha, border: o.border, shadow: o.shadow, blur: crate::notifcentre::blur_on(&st.set), room: MARGIN }
+    // a radius the user gave the cards wins; otherwise the cards take the bar's corner language
+    Own { radius: if o.radius >= 0 { o.radius } else { radius_for(st.set.bar_radius) }, alpha, border: o.border, shadow: o.shadow, blur: crate::notifcentre::blur_on(&st.set), room: MARGIN }
 }
 
 /// the stack of toasts
 pub fn draw(ui: &mut Ui, st: &State, w: i32) {
+    sync(st);
     let island = crate::island::on(st);
     let low = crate::bar::low(&st.set);
     let m = ok::motion(st, "notifs", Group::Popup);
@@ -122,7 +147,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
             ui.anim = true;
         }
         let z0 = ui.zones.len();
-        let cw = W;
+        let cw = card_w();
         let x = if island {
             (w - cw) / 2
         } else if side < 0.0 {
@@ -182,6 +207,11 @@ fn time_line(ui: &mut Ui, st: &State, n: &Note, r: R, rad: i32) {
     }
 }
 
+/// the glyph the icon set can draw: the pixel set has no mail or chat, it falls back to the bell instead of an empty box
+fn glyph_name(name: &str) -> &str {
+    if crate::gfx::vector_icons() || neri_px::gfx::icon7(name).is_some() { name } else { "bell" }
+}
+
 /// the content of a card inside its plate `r`
 pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
     let t = ui.t;
@@ -191,7 +221,7 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
     let hold = R::new(x0, y0, ok::HOLDER, ok::HOLDER);
     ok::holder(ui, st, hold, if n.critical { t.err.alpha(0.16) } else { tk.roles.surface.alpha(0.85) });
     if n.icon.is_empty() {
-        ok::glyph(ui, crate::notif::kind_icon(n), hold, 16, if n.critical { t.err } else { tk.roles.icon_active() });
+        ok::glyph(ui, glyph_name(crate::notif::kind_icon(n)), hold, 16, if n.critical { t.err } else { tk.roles.icon_active() });
     } else {
         let g = ok::centre(hold, 20, 20);
         let icon = n.icon.clone();
@@ -272,6 +302,22 @@ mod tests {
     #[test]
     fn the_text_column_and_the_padding_add_up_to_the_card() {
         assert_eq!(PADX + ok::HOLDER + GAP + text_w() + PADX, W);
+    }
+
+    #[test]
+    fn a_card_takes_its_width_and_corners_from_the_bar() {
+        assert_eq!(width_for(40), 352, "the usual bar keeps the spec width");
+        for h in 28..=56 {
+            let w = width_for(h);
+            assert!((304..=400).contains(&w), "{h}: {w}");
+            assert!(width_for(h + 1) >= w, "a thicker bar never gets a narrower card");
+        }
+        assert_eq!(radius_for(-1), -1, "a bar on the theme radius leaves the card on it too");
+        assert_eq!(radius_for(0), 6, "a square bar still gets a card that can carry its text");
+        assert_eq!(radius_for(14), 14);
+        assert_eq!(radius_for(60), 22, "a full-round bar does not make a bubble of a card");
+        // the card plus its room stays inside a 1280-wide output at the widest
+        assert!(width_for(56) + 2 * MARGIN < 1280);
     }
 
     #[test]

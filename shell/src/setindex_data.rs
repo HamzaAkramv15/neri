@@ -103,6 +103,7 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "bar", label: "скругление всплывающих", kw: "popup dropdown corner radius round" },
     Entry { tab: "bar", label: "рамка всплывающих", kw: "popup dropdown border width" },
     Entry { tab: "bar", label: "стиль плашки", kw: "" },
+    Entry { tab: "bar", label: "дополнительно: значок за значком, наборы", kw: "advanced icon by icon pack mix per module" },
     Entry { tab: "bar", label: "контейнер значка", kw: "icon container shape circle squircle capsule fill glass" },
     Entry { tab: "bar", label: "значки панелей и всего остального", kw: "icon style panels pixel line" },
     Entry { tab: "bar", label: "расстояние между модулями", kw: "bar module spacing gap density compact roomy" },

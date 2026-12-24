@@ -200,6 +200,41 @@ pub fn plate_fill(ui: &mut Ui, st: &State, r: R) {
     }
 }
 
+/// the bar's own plate, as numbers and colours, for any surface that should follow the bar by default (the notch card, the island): the style
+/// name and options for `widgetpanel::paint_opts`, and the resolved colours. To paint it, call `plate_fill` with the rectangle
+#[derive(Clone, Debug)]
+#[allow(dead_code)] // the notch card and the island take their default look from here (the island helper wires it)
+pub struct BarPlate {
+    /// the panel style of the bar ("" when the theme's classic box is used)
+    pub style: String,
+    pub alpha: f32,
+    pub opts: crate::widgetpanel::Opts,
+    /// the fill and the border line, as the classic box draws them
+    pub fill: C,
+    pub border: C,
+    /// the text colour that reads on the plate
+    pub ink: C,
+    pub radius: i32,
+    /// the shadow reach in px (0 none) and its colour
+    pub shadow: i32,
+    pub shadow_color: C,
+}
+
+pub fn bar_plate(s: &Settings, t: &crate::theme::Theme) -> BarPlate {
+    let styled = crate::widgetpanel::valid_style(&s.bar_panel);
+    BarPlate {
+        style: if styled { s.bar_panel.clone() } else { String::new() },
+        alpha: s.bar_alpha,
+        opts: crate::widgetpanel::Opts::bar(s),
+        fill: t.glass_panel(),
+        border: t.border,
+        ink: t.text,
+        radius: s.bar_radius,
+        shadow: shade(s),
+        shadow_color: t.shade,
+    }
+}
+
 /// the full-width strip: the same style without corners and shadow, a line towards the desktop
 pub fn strip_fill(ui: &mut Ui, st: &State, r: R, line_at: i32) {
     let s = &st.set;

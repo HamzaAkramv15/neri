@@ -484,6 +484,7 @@ const TARGETS: &[&str] = &[
     "barsheet:modules",
     "barsheet:icons",
     "barsheet:shapes",
+    "barsheet:heights",
     "gallery",
     "gallery:light",
     "gallery:sakura",
@@ -1212,7 +1213,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.bar_icon_shapes.insert("power".into(), "squircle".into());
                 st.set.bar_icon_shapes.insert("bat".into(), "capsule".into());
                 st.set.bar_icon_styles.insert("vol".into(), "bold".into());
-                st.sscroll = (2090, "bar");
+                st.sscroll = (1380, "bar");
                 st.sscroll_h.set(3000);
             }
             if arg == "bar-drag" {
