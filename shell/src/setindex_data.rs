@@ -109,7 +109,6 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "bar", label: "сохранить как мой набор", kw: "icon pack my own save mix" },
     Entry { tab: "bar", label: "сбросить все значки", kw: "icon pack reset" },
     Entry { tab: "bar", label: "плашки модулей бара", kw: "bar module plate design pill outline glass underline" },
-    Entry { tab: "bar", label: "значок за значком: выбери вид для каждого (первая клетка — как у бара)", kw: "icon by icon mix pack wifi bluetooth volume" },
     Entry { tab: "bar", label: "скругление", kw: "" },
     Entry { tab: "bar", label: "рамка", kw: "" },
     Entry { tab: "bar", label: "просвет между плашками", kw: "" },

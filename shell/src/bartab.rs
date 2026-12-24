@@ -683,7 +683,7 @@ fn icon_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     y += (ids.len() as i32 + cols - 1) / cols * (th + gap) + 4;
     y = icon_containers(ui, st, b, y);
     // icon by icon: every icon of the bar with a preview of it in every pack; click the one you want (the first cell follows the bar)
-    ui.text_in(PX, R::new(b.x, y, b.w, 20), "значок за значком: выбери вид для каждого (первая клетка — как у бара)", t.text_dim);
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "значок за значком", t.text_dim);
     y += 24;
     let label_w = 130;
     let cells = crate::baricons::IDS.len() as i32 + 1;

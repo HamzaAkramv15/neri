@@ -1181,7 +1181,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("тесно", "tight"),
     ("просторно", "roomy"),
     ("стандартно", "standard"),
-    ("значок за значком: выбери вид для каждого (первая клетка — как у бара)", "icon by icon: pick a look for each one (the first cell follows the bar)"),
+    ("значок за значком", "icon by icon"),
     ("сохранить как мой набор", "save as my pack"),
     ("сбросить все значки", "reset all icons"),
     ("мой набор", "my pack"),

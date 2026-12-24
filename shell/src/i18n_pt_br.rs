@@ -984,7 +984,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("tight", "apertado"),
     ("roomy", "espaçoso"),
     ("standard", "padrão"),
-    ("icon by icon: pick a look for each one (the first cell follows the bar)", "ícone por ícone: escolha o visual de cada um (a primeira célula segue a barra)"),
+    ("icon by icon", "ícone por ícone"),
     ("save as my pack", "salvar como meu conjunto"),
     ("reset all icons", "redefinir todos os ícones"),
     ("my pack", "meu conjunto"),
