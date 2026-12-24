@@ -2163,6 +2163,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "tokens" => crate::tokgallery::draw(&mut ui, st, arg, w, h),
             _ => {}
         }
+        // the CRT effect, as render.rs puts it on a surface (off unless the settings turn `scanlines` on, so the pictures of the defaults do not change)
+        if matches!(kind, "clip" | "launcher" | "popup" | "power" | "power-armed" | "notif" | "settings" | "cheat" | "bar" | "osd") {
+            if let Some(crt) = st.set.crt(st.t.light, kind == "bar") {
+                ui.cv.crt_in(crate::gfx::R::new(0, 0, w, h), &crt);
+            }
+        }
         }
     }
     if let Some(f) = reveal.filter(|f| (f.scale - 1.0).abs() > 0.002) {

@@ -543,6 +543,16 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     // анимации — своя вкладка (animtab.rs); развёртка — только шелл
     ui.toggle(R::new(b.x, y, b.w, 26), "строки развёртки на панелях шелла (как на старом мониторе)", "", s.scanlines, Act::SBool("scanlines"));
     y += 38;
+    if s.scanlines {
+        for f in ["crt_strength", "crt_pitch", "crt_grille", "crt_vignette"] {
+            crate::schema::slider(ui, st, R::new(b.x, y, b.w, 40), f);
+            y += 48;
+        }
+        for f in ["crt_vertical", "crt_bar", "crt_panels", "crt_auto"] {
+            crate::schema::toggle(ui, st, R::new(b.x, y, b.w, 40), f, None);
+            y += 46;
+        }
+    }
     y = title(ui, b.x, y, b.w, "значки программ");
     y = crate::iconsets::draw_icons(ui, st, b, y);
     y = title(ui, b.x, y, b.w, "курсор");
