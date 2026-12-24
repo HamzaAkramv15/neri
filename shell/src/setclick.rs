@@ -130,7 +130,6 @@ impl App {
                     "anim_close" => s.anim_close = !s.anim_close,
                     "motion_spring" => s.motion_spring = !s.motion_spring,
                     "scanlines" => s.scanlines = !s.scanlines,
-                    "orbit_scanlines" => s.orbit_scanlines = !s.orbit_scanlines,
                     "lock_sleep" => s.lock_sleep = !s.lock_sleep,
                     "osd_bright" => s.osd_bright = !s.osd_bright,
                     "icon_pixel" => s.icon_pixel = !s.icon_pixel,

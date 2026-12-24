@@ -235,7 +235,7 @@ impl App {
             }
             }
             // развёртка — только панели: не обои, не оверлей скриншота, не шторка; виджеты кладут её сами на подложку (widgets::panel_box), чтобы строки не резали цифры
-            if st.set.scan_on() && !matches!(s.kind, SKind::Dim | SKind::Catcher | SKind::Wall | SKind::EditGrid | SKind::Curtain | SKind::CurtainBadge | SKind::DockEdge | SKind::Dock | SKind::Title(_) | SKind::Grip(_) | SKind::Widget(_)) {
+            if st.set.scanlines && !matches!(s.kind, SKind::Dim | SKind::Catcher | SKind::Wall | SKind::EditGrid | SKind::Curtain | SKind::CurtainBadge | SKind::DockEdge | SKind::Dock | SKind::Title(_) | SKind::Grip(_) | SKind::Widget(_)) {
                 ui.cv.scanlines(if st.t.light { 0.06 } else { 0.22 });
             }
             if let Some((f, _)) = &orbit {

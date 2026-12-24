@@ -61,7 +61,6 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "look", label: "размытие и того, что за панелью: окна тоже", kw: "" },
     Entry { tab: "look", label: "сила размытия (выше — тяжелее для видеокарты)", kw: "blur strength radius gpu" },
     Entry { tab: "look", label: "строки развёртки на панелях шелла (как на старом мониторе)", kw: "" },
-    Entry { tab: "look", label: "строки развёртки и в стиле «орбита»", kw: "orbit scanlines crt" },
     Entry { tab: "widgets", label: "виджеты рабочего стола", kw: "" },
     Entry { tab: "widgets", label: "без подложки", kw: "" },
     Entry { tab: "widgets", label: "готовые скрипты: добавить все", kw: "" },
