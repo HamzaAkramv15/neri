@@ -274,7 +274,12 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
         let latest = &st.notifs.history[idx[0]];
         let r = R::new(nr.x, y, nr.w, 52);
         let hov = ui.hover(r);
-        ui.cv.pxbox(r, &BoxStyle::new(if hov { t.surface_hi } else { t.surface }, if idx.iter().any(|i| st.notifs.history[*i].critical) { t.ember } else { t.border }));
+        let orb = crate::popkit::on(st);
+        if orb {
+            crate::popkit::card(ui, st, r, hov);
+        } else {
+            ui.cv.pxbox(r, &BoxStyle::new(if hov { t.surface_hi } else { t.surface }, if idx.iter().any(|i| st.notifs.history[*i].critical) { t.ember } else { t.border }));
+        }
         ui.zone(r, Act::NotifGroup(key.clone()), Cur::Pointer);
         let mut x = r.x + 8;
         if !latest.icon.is_empty() {
@@ -282,7 +287,7 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
             ui.app_icon(&icon, x, r.y + 6, 16, 1.0);
             x += 22;
         }
-        let aw = ui.text_in(PX, R::new(x, r.y + 4, r.w / 2, 18), &key, t.red);
+        let aw = ui.text_in(PX, R::new(x, r.y + 4, r.w / 2, 18), &key, if orb { crate::popkit::safe(ui, st, t.red) } else { t.red });
         let chip = format!("×{}", idx.len());
         let cw = ui.w(PX, &chip);
         ui.text_in(PX, R::new(x + aw + 8, r.y + 4, cw + 4, 18), &chip, t.ember);
@@ -322,7 +327,7 @@ fn note_card(ui: &mut Ui, st: &State, note: &crate::notif::Note, at: R, _depth: 
         x += 22;
     }
     let app = if note.app.is_empty() { "система".to_string() } else { note.app.to_lowercase() };
-    let aw = ui.text_in(PX, R::new(x, r.y + 4, r.w / 2, 18), &app, t.red);
+    let aw = ui.text_in(PX, R::new(x, r.y + 4, r.w / 2, 18), &app, if crate::popkit::on(st) { crate::popkit::safe(ui, st, t.red) } else { t.red });
     ui.text_in(PX, R::new(x + aw + 8, r.y + 4, 60, 18), &note.time, t.text_faint);
     ui.ghost(R::new(r.right() - 24, r.y + 4, 20, 18), "close", Act::NotifDel(note.id));
     ui.ghost(R::new(r.right() - 46, r.y + 4, 20, 18), "clock", Act::NotifSnooze(note.id));
@@ -762,7 +767,7 @@ fn profile(ui: &mut Ui, st: &State, b: R) {
         ui.cv.battery(b.x, y + 3, 2, bat.pct as f32 / 100.0, neri_px::gfx::BatteryColors { body: t.text_dim, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
         let state = if bat.charging { "заряжается" } else if bat.plugged { "от сети" } else { "от батареи" };
         let w = ui.text_in(PX, R::new(b.x + 30, y, 60, 20), &format!("{}%", bat.pct), t.text);
-        ui.text_in(PX, R::new(b.x + 30 + w + 10, y, b.w - 140, 20), state, t.text_dim);
+        ui.text_in(PX, R::new(b.x + 30 + w + 10, y, b.w - 140, 20), state, if crate::popkit::on(st) { crate::popkit::tokens(ui, &st.set).roles.text_sub } else { t.text_dim });
         if let Some(m) = bat.mins {
             let left = if m >= 60 { crate::tf!("{} ч {} мин", "{} h {} min", "{} h {} min", m / 60, m % 60) } else { crate::tf!("{} мин", "{} min", "{} min", m) };
             ui.text_right(PX, R::new(b.x, y, b.w, 20), &left, t.text_faint);
