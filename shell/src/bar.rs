@@ -62,16 +62,16 @@ mod tests {
         let ms = |n| Duration::from_millis(n);
         reset_event_widen();
         let t0 = Instant::now();
-        assert_eq!(event_widen(false, 160.0, t0), 0.0);
-        assert_eq!(event_widen(true, 160.0, t0 + ms(10)), 0.0, "the change is noticed on its first frame");
-        let mid = event_widen(true, 160.0, t0 + ms(90));
-        assert!(mid > 0.3 && mid < 0.7, "about half way after half the time: {mid}");
-        assert_eq!(event_widen(true, 160.0, t0 + ms(400)), 1.0);
-        assert_eq!(event_widen(false, 160.0, t0 + ms(500)), 1.0, "shrinking starts from full");
-        assert_eq!(event_widen(false, 160.0, t0 + ms(900)), 0.0);
-        assert_eq!(event_widen(true, 0.0, t0 + ms(901)), 1.0, "animations off: at once");
+        assert_eq!(event_widen(false, 160.0, 100.0, t0), 0.0);
+        assert_eq!(event_widen(true, 160.0, 100.0, t0 + ms(10)), 0.0, "the change is noticed on its first frame");
+        let mid = event_widen(true, 160.0, 100.0, t0 + ms(90));
+        assert!(mid > 0.7 && mid < 1.0, "OutCubic is front-loaded: most of the way after half the time: {mid}");
+        assert_eq!(event_widen(true, 160.0, 100.0, t0 + ms(400)), 1.0);
+        assert_eq!(event_widen(false, 160.0, 100.0, t0 + ms(500)), 1.0, "shrinking starts from full");
+        assert_eq!(event_widen(false, 160.0, 100.0, t0 + ms(900)), 0.0);
+        assert_eq!(event_widen(true, 0.0, 0.0, t0 + ms(901)), 1.0, "animations off: at once");
         reset_event_widen();
-        assert_eq!(event_widen(true, 160.0, t0), 1.0, "an event that is already there is settled");
+        assert_eq!(event_widen(true, 160.0, 100.0, t0), 1.0, "an event that is already there is settled");
     }
 
     #[test]
@@ -545,19 +545,23 @@ fn notch_progress(ui: &mut Ui, st: &State, open: bool) -> f32 {
     }
     let now = std::time::Instant::now();
     let dt = last.map(|t| now.duration_since(t).as_secs_f32()).unwrap_or(0.0).min(0.05);
-    let dur = match st.set.bar_notch_speed.as_str() {
-        "fast" => 0.1,
-        "slow" => 0.32,
-        _ => 0.18,
+    // the motion tokens (140 / 240 / 350 ms) scaled by the animation speed; closing is quicker than opening
+    let m = neri_px::motion::Motion::new(true, st.set.anim_speed, false);
+    let token = match st.set.bar_notch_speed.as_str() {
+        "fast" => neri_px::motion::FAST,
+        "slow" => neri_px::motion::SLOW,
+        _ => neri_px::motion::NORMAL,
     };
+    let dur = (m.ms(token, neri_px::motion::Group::Panel) / 1000.0 * if open { 1.0 } else { 0.7 }).max(0.02);
     let np = if p < target { (p + dt / dur).min(target) } else { (p - dt / dur).max(target) };
     NOTCH_ANIM.with(|a| a.set((np, Some(now))));
     ui.anim = true;
     np
 }
 
+/// the one easing of the notch: OutCubic (the motion spec: big layout moves are OutCubic with no bounce)
 fn ease(p: f32) -> f32 {
-    p * p * (3.0 - 2.0 * p)
+    neri_px::motion::ease_out_cubic(p.clamp(0.0, 1.0))
 }
 
 thread_local! {
@@ -570,8 +574,9 @@ pub fn reset_event_widen() {
     NOTCH_EVT.with(|e| e.set((false, None)));
 }
 
-/// how far the notch plate has widened for an event (0..1); `ms` 0 or animations off: at once
-fn event_widen(event: bool, ms: f32, now: std::time::Instant) -> f32 {
+/// how far the notch plate has widened for an event (0..1); `open_ms` / `close_ms` 0 or animations off: at once
+fn event_widen(event: bool, open_ms: f32, close_ms: f32, now: std::time::Instant) -> f32 {
+    let ms = if event { open_ms } else { close_ms };
     let (was, since) = NOTCH_EVT.with(|e| e.get());
     let since = match since {
         Some(s) if was == event => s,
@@ -655,7 +660,8 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     // событие (уведомление, громкость…): плашка шире, чтобы таблетке острова было где раскрыться
     let event = dynamic && set.island && !matches!(crate::island::pick(st), crate::island::Pick::Nothing);
     let mut want_w = if embedded || set.bar_notch_fit { cw + 2 * pad } else { (w * set.num("bar_width_pc") / 100).max(cw + 2 * pad) };
-    let widen = event_widen(event, if st.set.anim() { 160.0 } else { 0.0 }, std::time::Instant::now());
+    let motion = crate::island::motion(st);
+    let widen = event_widen(event, motion.normal(neri_px::motion::Group::Panel), motion.close(neri_px::motion::Group::Panel), std::time::Instant::now());
     if widen > 0.0 {
         want_w = want_w.max(cw + 2 * pad + ((300 + crate::island::NOTCH_GAP) as f32 * widen).round() as i32);
         if widen < 1.0 && !measure {

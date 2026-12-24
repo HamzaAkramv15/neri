@@ -802,6 +802,24 @@ pub(crate) fn tab_notif(ui: &mut Ui, st: &State, b: R) {
     y = title(ui, b.x, y, b.w, "остров");
     ui.toggle(R::new(b.x, y, b.w, 40), "остров", "уведомления и громкость вверху по центру, пилюлей под баром", s.island, Act::SBool("island"));
     y += 50;
+    ui.toggle(R::new(lx, y, half, 40), "новый трек на острове", "артист и название на миг", s.island_media, Act::SBool("island_media"));
+    ui.toggle(R::new(rx, y, half, 40), "тихие сообщения молча", "срочность 0 — сразу в историю", s.island_calm, Act::SBool("island_calm"));
+    y += 50;
+    ui.toggle(R::new(lx, y, half, 40), "кнопки острова", "позже и закрыть под курсором", s.island_hover, Act::SBool("island_hover"));
+    y += 50;
+    ui.toggle(R::new(lx, y, half, 40), "громкость на острове", "и яркость, раскладка", s.island_osd, Act::SBool("island_osd"));
+    opt_btn(ui, R::new(rx, y + 7, half, 26), "что главнее", if s.override_mode == "global" { "общая настройка" } else { "своя настройка" }, Act::SCycle("override_mode"));
+    y += 50;
+    opt_btn(ui, R::new(lx, y, half, 26), "вид острова", match s.island_style.as_str() { "notch" => "выемка", "capsule" => "капсула", _ => "плашка" }, Act::SCycle("island_style"));
+    opt_btn(ui, R::new(rx, y, half, 26), "размытие острова", match s.island_blur { 1 => "вкл", 0 => "выкл", _ => "как у бара" }, Act::SCycle("island_blur"));
+    y += 36;
+    let like = |on: bool, v: String| if on { v } else { crate::i18n::tr("как у бара").to_string() };
+    ui.slider(R::new(lx, y, half, 40), "непрозрачность острова", (s.island_alpha - 0.25).max(0.0) / 0.75, &like(s.island_alpha > 0.0, format!("{}%", (s.island_alpha * 100.0).round())), 12, Act::SSlider("island_alpha", 0.25, 1.0, 15));
+    ui.slider(R::new(rx, y, half, 40), "радиус острова", (s.island_radius + 1) as f32 / 31.0, &like(s.island_radius >= 0, format!("{} px", s.island_radius)), 12, Act::SSlider("island_radius", -1.0, 30.0, 31));
+    y += 50;
+    ui.slider(R::new(lx, y, half, 40), "тень острова", (s.island_shadow + 1) as f32 / 101.0, &like(s.island_shadow >= 0, format!("{}%", s.island_shadow)), 12, Act::SSlider("island_shadow", -1.0, 100.0, 21));
+    ui.slider(R::new(rx, y, half, 40), "скорость острова", (s.island_speed - 0.25) / 2.75, &format!("×{:.2}", s.island_speed), 12, Act::SSlider("island_speed", 0.25, 3.0, 11));
+    y += 50;
     y = title(ui, b.x, y, b.w, "карточки");
     ui.toggle(R::new(lx, y, half, 40), "не беспокоить", "только срочные", s.dnd, Act::SBool("dnd"));
     ui.slider(R::new(rx, y, half, 40), "сколько висит", (s.notif_timeout as f32 - 2.0) / 28.0, &crate::tf!("{} с", "{} s", "{} s", s.notif_timeout), 12, Act::SSlider("notif_timeout", 2.0, 30.0, 14));
@@ -977,7 +995,7 @@ pub(crate) fn tab_windows(ui: &mut Ui, st: &State, b: R) {
     ui.text_in(PX, R::new(b.x, y, b.w, 20), "зрители видят на их месте чёрное, у тебя на экране всё как обычно", t.text_faint);
     y += 28;
     y = title(ui, b.x, y, b.w, "режим «стол»");
-    ui.toggle(R::new(b.x, y, half, 40), "окна плавают, как в DE", "Mod+Shift+Space — назад к ленте", s.stacking, Act::SBool("stacking"));
+    ui.toggle(R::new(b.x, y, half, 40), "окна плавают, как в DE", "Super+Shift+Space — назад к ленте", s.stacking, Act::SBool("stacking"));
     ui.toggle(R::new(b.x + half + 20, y, half, 40), "заголовки окон", "полоса с кнопками над окном", s.titlebars, Act::SBool("titlebars"));
 }
 
@@ -1036,7 +1054,7 @@ pub(crate) fn tab_shots(ui: &mut Ui, st: &State, b: R) {
         y += 24;
     }
     y = title(ui, b.x, y, b.w, "клавиши");
-    for (k, v) in [("print", "область · окно · экран"), ("shift+print", "начать и остановить запись"), ("mod+shift+h", "скрыть экран в трансляции"), ("в оверлее", "1–7 инструменты · tab режим · enter готово · ctrl+s файл")] {
+    for (k, v) in [("print", "область · окно · экран"), ("shift+print", "начать и остановить запись"), ("super+shift+h", "скрыть экран в трансляции"), ("в оверлее", "1–7 инструменты · tab режим · enter готово · ctrl+s файл")] {
         ui.text_in(PX, R::new(b.x, y, 130, 20), k, t.red);
         ui.text_in(PX, R::new(b.x + 140, y, b.w - 140, 20), v, t.text_dim);
         y += 22;

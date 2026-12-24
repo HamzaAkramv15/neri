@@ -1,5 +1,5 @@
 // Настройки шелла: ~/.config/neri/shell.json (до 3.0 — ~/.config/neri-shell.json, его переносит
-// dirs.rs, а до переноса читается он). Меняются в панели настроек (Mod+S),
+// dirs.rs, а до переноса читается он). Меняются в панели настроек (Super+S),
 // перетаскиванием виджетов и руками — файл перечитывается на лету.
 
 use serde::{Deserialize, Serialize};
@@ -608,6 +608,26 @@ pub struct Settings {
     pub lock_sleep: bool,
     /// OSD при смене яркости подсветки (ноутбук; bright.rs)
     pub osd_bright: bool,
+    /// остров: показывать новый трек (media.rs)
+    pub island_media: bool,
+    /// остров: тихие сообщения (срочность 0, без хода работы) идут молча в историю, без таблетки и карточки
+    pub island_calm: bool,
+    /// остров: кнопки «позже» и «закрыть» (и пауза и дальше у трека) под курсором
+    pub island_hover: bool,
+    /// остров: вид (plate — плашка бара, notch — тёмное тело выемки, capsule — круглая капсула)
+    pub island_style: String,
+    /// остров: своя непрозрачность плашки (0 — как у бара)
+    pub island_alpha: f32,
+    /// остров: свой радиус углов, px (-1 — как общий `radius`/вид)
+    pub island_radius: i32,
+    /// остров: своя тень, % (-1 — как у бара)
+    pub island_shadow: i32,
+    /// остров: размытие под плашкой (-1 — как у бара, 0 — нет, 1 — да)
+    pub island_blur: i32,
+    /// остров: скорость анимации (1 — как обычно)
+    pub island_speed: f32,
+    /// остров: громкость, яркость и раскладка показываются на нём (иначе — отдельной всплывашкой)
+    pub island_osd: bool,
     /// плитки панели управления (control.rs TILES), по порядку
     pub control_tiles: Vec<String>,
     pub screen_off_after: u32,
@@ -933,7 +953,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
         "dock" => &["dock*"],
         "windows" => &["stacking", "titlebars", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
-        "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge"],
+        "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge", "islandMedia", "islandCalm", "islandHover", "islandStyle", "islandAlpha", "islandRadius", "islandShadow", "islandBlur", "islandSpeed", "islandOsd", "overrideMode"],
         "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
         "system" => &["sessionRestore"],
@@ -1306,6 +1326,16 @@ impl Default for Settings {
             lock_after: 10,
             lock_sleep: true,
             osd_bright: true,
+            island_media: true,
+            island_calm: true,
+            island_hover: true,
+            island_style: "plate".into(),
+            island_alpha: 0.0,
+            island_radius: -1,
+            island_shadow: -1,
+            island_blur: -1,
+            island_speed: 1.0,
+            island_osd: true,
             control_tiles: ["wifi", "bt", "dnd", "night", "mic", "theme"].map(String::from).to_vec(),
             screen_off_after: 15,
             dnd: false,
@@ -1536,6 +1566,14 @@ impl Settings {
         self.launcher_border = self.launcher_border.clamp(-1, 6);
         self.launcher_shadow = self.launcher_shadow.clamp(-1, 100);
         self.launcher_alpha = if self.launcher_alpha <= 0 { 0 } else { self.launcher_alpha.clamp(20, 100) };
+        if !matches!(self.island_style.as_str(), "plate" | "notch" | "capsule") {
+            self.island_style = "plate".into();
+        }
+        self.island_alpha = if self.island_alpha > 0.0 { self.island_alpha.clamp(0.3, 1.0) } else { 0.0 };
+        self.island_radius = self.island_radius.clamp(-1, 30);
+        self.island_shadow = self.island_shadow.clamp(-1, 100);
+        self.island_blur = self.island_blur.clamp(-1, 1);
+        self.island_speed = self.island_speed.clamp(0.25, 3.0);
         // до переименования эти значения назывались yami
         for v in [&mut self.preset, &mut self.cursor] {
             if v == "yami" {

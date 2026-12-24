@@ -149,3 +149,5 @@ search/geom.rs FRAME allow default of the KRunner-matched launcher geometry (mea
 notifcentre.rs MAX_FIELD allow a safety limit on a saved text, not a look
 studio.rs CARD_H allow height of a look card in the studio page, a measurement of the layout
 settings.rs FOOT_H allow height of the version line at the foot of the sidebar, a measurement of the layout
+tokgallery.rs W allow the size of the token gallery picture (a test picture, not a surface)
+tokgallery.rs H allow the size of the token gallery picture (a test picture, not a surface)

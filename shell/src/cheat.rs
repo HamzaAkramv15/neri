@@ -1,6 +1,6 @@
 // Шпаргалка по клавишам: окно со всеми биндами (свои и встроенные, с текущими сочетаниями из настроек),
-// строка поиска вверху — печатай «обои», «mod+t», «скриншот», остаётся подходящее. Открывается
-// командой `neri msg cheat` (и клавишей Mod+F1 по умолчанию), закрывается Esc. Вкладка «клавиши» в
+// строка поиска вверху — печатай «обои», «super+t», «скриншот», остаётся подходящее. Открывается
+// командой `neri msg cheat` (и клавишей Super+F1 по умолчанию), закрывается Esc. Вкладка «клавиши» в
 // настройках остаётся для переназначения; здесь — только посмотреть быстро.
 
 use crate::app::{App, SKind, State};
@@ -35,16 +35,16 @@ pub fn rows(st: &State, query: &str) -> Vec<Row> {
         let mut items: Vec<Row> = vec![];
         if *id == "custom" {
             for c in &st.set.custom_binds {
-                if !c.key.is_empty() && hit(&format!("{} {} {cat_name}", c.cmd, c.key)) {
-                    items.push(Row::Bind { title: c.cmd.clone(), key: c.key.clone() });
+                if !c.key.is_empty() && hit(&format!("{} {} {} {cat_name}", c.cmd, c.key, keys::shown(&c.key))) {
+                    items.push(Row::Bind { title: c.cmd.clone(), key: keys::shown(&c.key) });
                 }
             }
         } else {
             for b in BINDS.iter().filter(|b| b.cat == *id) {
                 let key = keys::key_of(&st.set, b);
                 let title = keys::title_of(b).to_string();
-                if !key.is_empty() && hit(&format!("{title} {} {} {key} {cat_name}", b.ru, b.en)) {
-                    items.push(Row::Bind { title, key });
+                if !key.is_empty() && hit(&format!("{title} {} {} {key} {} {cat_name}", b.ru, b.en, keys::shown(&key))) {
+                    items.push(Row::Bind { title, key: keys::shown(&key) });
                 }
             }
         }
@@ -62,7 +62,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     ui.frame(fr, false);
     ui.header(R::new(1, 1, fr.w - 2, 30), "keys", "шпаргалка", "");
     ui.ghost(R::new(fr.right() - 28, 5, 24, 22), "close", Act::CloseModal);
-    ui.field(R::new(14, 40, fr.w - 28, 28), &st.cheat.field, "поиск: обои, mod+t, скриншот", true, false, Act::Block);
+    ui.field(R::new(14, 40, fr.w - 28, 28), &st.cheat.field, "поиск: обои, super+t, скриншот", true, false, Act::Block);
     let list = R::new(14, 78, fr.w - 28, fr.h - 78 - 38);
     let all = rows(st, &st.cheat.field.text);
     if all.is_empty() {
@@ -116,6 +116,12 @@ impl App {
 
     pub fn cheat_key(&mut self, e: &KeyEvent) {
         match e.keysym {
+            // the empty-result hint promises "Esc erases the query": the first Esc does, the next one closes
+            Keysym::Escape if !self.st.cheat.field.text.is_empty() => {
+                self.st.cheat.field.clear();
+                self.st.cheat.scroll = 0;
+                self.dirty(&SKind::Modal);
+            }
             Keysym::Escape => self.close_modal(),
             Keysym::Down => self.cheat_scroll(1),
             Keysym::Up => self.cheat_scroll(-1),
@@ -155,8 +161,11 @@ mod tests {
     #[test]
     fn a_bind_is_found_by_its_key_and_by_its_name() {
         let s = st();
-        let by_key = rows(&s, "mod+t");
-        assert!(by_key.iter().any(|r| matches!(r, Row::Bind { key, .. } if key.eq_ignore_ascii_case("mod+t"))));
+        // the key is Super on screen, but the niri name still finds it
+        for q in ["super+t", "mod+t"] {
+            let by_key = rows(&s, q);
+            assert!(by_key.iter().any(|r| matches!(r, Row::Bind { key, .. } if key.eq_ignore_ascii_case("super+t"))), "{q}");
+        }
         assert!(rows(&s, "launcher").iter().any(|r| matches!(r, Row::Bind { .. })));
     }
 

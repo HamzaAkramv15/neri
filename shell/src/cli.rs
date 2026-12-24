@@ -24,7 +24,7 @@ neri-shell binds [list | print | write]
   list            every keybinding: id, keys, what it does
   print           the niri binds block the shell writes
   write           write ~/.config/neri/niri/binds.kdl now (the shell does it on start)
-Change one: neri-shell config set binds '{\"terminal\": \"Mod+Return\"}' (\"\" turns it off).";
+Change one: neri-shell config set binds '{\"terminal\": \"Super+Return\"}' (\"\" turns it off).";
 
 pub fn file_json() -> serde_json::Map<String, Value> {
     std::fs::read_to_string(settings_path()).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
@@ -248,11 +248,11 @@ pub fn binds(args: &[String]) -> i32 {
     match args.first().map(|x| x.as_str()) {
         Some("list") => {
             for b in crate::keys::BINDS {
-                let k = crate::keys::key_of(&s, b);
+                let k = crate::keys::shown(&crate::keys::key_of(&s, b));
                 println!("{:<16} {:<28} {}", b.id, if k.is_empty() { "-" } else { &k }, crate::keys::title_of(b));
             }
             for c in &s.custom_binds {
-                println!("{:<16} {:<28} {}", "custom", c.key, c.cmd);
+                println!("{:<16} {:<28} {}", "custom", crate::keys::shown(&c.key), c.cmd);
             }
         }
         Some("print") => print!("{}", crate::keys::kdl(&s)),

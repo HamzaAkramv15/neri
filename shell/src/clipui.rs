@@ -909,6 +909,8 @@ impl App {
             }
         });
         self.close_modal();
+        // never the text itself: an entry can be a password the privacy rules keep off the screen
+        self.copied_note(&crate::tf!("из истории буфера", "from the clipboard history", "do histórico da área de transferência"));
     }
 
     fn clip_toggle_pin(&mut self, vi: usize) {
