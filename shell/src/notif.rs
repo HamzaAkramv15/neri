@@ -61,6 +61,26 @@ pub fn snooze_secs(button: u32, hour: u32, min: u32, sec: u32) -> u64 {
     }
 }
 
+/// the glyph of a notification without an icon of its own, by what it is: a download or copy with progress, mail, chat, the calendar, an
+/// urgent one, otherwise the bell (a family of kinds in one accent, never a rainbow)
+pub fn kind_icon(n: &Note) -> &'static str {
+    let app = n.app.to_lowercase();
+    let has = |w: &[&str]| w.iter().any(|x| app.contains(x));
+    if n.critical {
+        "warning"
+    } else if n.progress.is_some() || has(&["download", "steam", "transmission", "qbittorrent"]) {
+        "download"
+    } else if has(&["mail", "thunderbird", "evolution", "geary"]) {
+        "mail"
+    } else if has(&["telegram", "signal", "discord", "element", "slack", "whatsapp", "message", "chat", "matrix"]) {
+        "chat"
+    } else if has(&["calendar", "reminder", "alarm"]) {
+        "cal"
+    } else {
+        "bell"
+    }
+}
+
 /// the clock time a snooze of `secs` ends at, as "18:45" (`hour`, `min`, `sec` are the local time now)
 pub fn snooze_until(hour: u32, min: u32, sec: u32, secs: u64) -> String {
     let t = (hour as u64 * 3600 + min as u64 * 60 + sec as u64 + secs) % 86_400;
@@ -1276,6 +1296,21 @@ mod snooze_tests {
         assert!(card_shows("pill", false, false, false, true, true), "your own hover still works then");
         assert!(card_shows("card", true, false, false, false, false) && !card_shows("card", false, false, false, true, false), "card: the old way");
         assert!(card_shows("both", false, false, false, true, false) && card_shows("both", true, false, false, false, false));
+    }
+
+    #[test]
+    fn a_card_without_an_icon_gets_the_glyph_of_its_kind() {
+        let mut n = note(1);
+        n.app = "Files".into();
+        assert_eq!(kind_icon(&n), "bell");
+        n.app = "Thunderbird".into();
+        assert_eq!(kind_icon(&n), "mail");
+        n.app = "Steam".into();
+        assert_eq!(kind_icon(&n), "download");
+        n.app = "Telegram".into();
+        assert_eq!(kind_icon(&n), "chat");
+        n.critical = true;
+        assert_eq!(kind_icon(&n), "warning");
     }
 
     #[test]

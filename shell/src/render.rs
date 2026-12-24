@@ -292,7 +292,21 @@ impl App {
         if let Some(vp) = &s.viewport {
             vp.set_destination(s.w.max(1), s.h.max(1));
         }
-        surf.damage_buffer(0, 0, pw, ph);
+        // only what changed since the last commit is damaged (bars: an equaliser frame is a few pixels of a wide, blurred surface); the first
+        // frame, a new size, and any change of the blur or input region damage everything
+        let partial = matches!(s.kind, SKind::Bar) && s.prev_dims == (pw, ph) && s.prev_px.len() == buf.len() && blur == s.blur_set && s.input == s.input_set;
+        if partial {
+            if let Some((x0, y0, x1, y1)) = changed_box(&s.prev_px, buf, pw as usize) {
+                surf.damage_buffer(x0 as i32, y0 as i32, (x1 - x0 + 1) as i32, (y1 - y0 + 1) as i32);
+            }
+        } else {
+            surf.damage_buffer(0, 0, pw, ph);
+        }
+        if matches!(s.kind, SKind::Bar) {
+            s.prev_px.clear();
+            s.prev_px.extend_from_slice(buf);
+            s.prev_dims = (pw, ph);
+        }
         // поверхность ввода (заголовки окон: только видимые куски)
         if s.input != s.input_set {
             if let Ok(r) = Region::new(&self.compositor) {
@@ -363,6 +377,26 @@ pub(crate) fn zoom_about(buf: &mut [u32], pw: i32, ph: i32, scale: f32, px: i32,
     buf.fill(0);
     let (cx, cy) = (px + ((pw / 2 - px) as f32 * scale).round() as i32, py + ((ph / 2 - py) as f32 * scale).round() as i32);
     Canvas::new(buf, pw, ph).image_xform(&src, pw, ph, cx, cy, 0.0, scale, 1.0);
+}
+
+/// the smallest box (x0, y0, x1, y1, inclusive) holding every pixel that differs between two frames of the same width; None when they are equal
+fn changed_box(old: &[u32], new: &[u32], w: usize) -> Option<(usize, usize, usize, usize)> {
+    if w == 0 || old.len() != new.len() {
+        return Some((0, 0, w.saturating_sub(1), (new.len() / w.max(1)).saturating_sub(1)));
+    }
+    let (mut x0, mut x1, mut y0, mut y1) = (usize::MAX, 0, usize::MAX, 0);
+    for (y, (a, b)) in old.chunks_exact(w).zip(new.chunks_exact(w)).enumerate() {
+        if a == b {
+            continue;
+        }
+        let first = a.iter().zip(b).position(|(p, q)| p != q).unwrap_or(0);
+        let last = a.iter().zip(b).rposition(|(p, q)| p != q).unwrap_or(0);
+        x0 = x0.min(first);
+        x1 = x1.max(last);
+        y0 = y0.min(y);
+        y1 = y;
+    }
+    (y0 != usize::MAX).then_some((x0, y0, x1, y1))
 }
 
 /// отпечаток кадра: размер и пиксели (FNV по 64-битным словам — на бар ~30 мкс)
@@ -461,5 +495,26 @@ mod pool_tests {
         assert!(!pool_fits(900, 1000));
         assert!(!pool_fits(8 << 20, 1 << 20));
         assert!(!pool_fits(40 << 20, 4 << 20));
+    }
+}
+
+#[cfg(test)]
+mod damage_tests {
+    use super::changed_box;
+
+    #[test]
+    fn the_damage_is_the_box_of_the_pixels_that_changed() {
+        let (w, h) = (10usize, 6usize);
+        let a = vec![0u32; w * h];
+        assert_eq!(changed_box(&a, &a, w), None, "equal frames damage nothing");
+        let mut b = a.clone();
+        b[2 * w + 3] = 1;
+        b[4 * w + 7] = 1;
+        assert_eq!(changed_box(&a, &b, w), Some((3, 2, 7, 4)));
+        let mut c = a.clone();
+        c[0] = 9;
+        c[h * w - 1] = 9;
+        assert_eq!(changed_box(&a, &c, w), Some((0, 0, w - 1, h - 1)), "the corners give the whole surface");
+        assert_eq!(changed_box(&a, &a[..w], w), Some((0, 0, w - 1, 0)), "a different size is a full damage of the new frame");
     }
 }

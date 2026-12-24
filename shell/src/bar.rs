@@ -75,6 +75,19 @@ mod tests {
     use super::{event_widen, notch_content, reset_event_widen, NotchContent::*};
 
     #[test]
+    fn the_equaliser_bar_is_redrawn_only_when_a_bar_height_changes() {
+        let mut v = vec![0.0f32; 24];
+        let a = super::eq_heights(&v, true);
+        v[0] = 0.9; // a band the small equaliser does not show
+        assert_eq!(super::eq_heights(&v, true), a, "an unseen band changes nothing on the bar");
+        v[2] += 0.01; // less than a pixel
+        assert_eq!(super::eq_heights(&v, true), a);
+        v[2] = 1.0;
+        assert_ne!(super::eq_heights(&v, true), a);
+        assert_eq!(super::eq_heights(&v, false), [2; 5], "paused: flat bars whatever the levels");
+    }
+
+    #[test]
     fn the_notch_shows_one_thing_by_priority() {
         // idle, then music starts, a notification arrives, the volume changes, the pointer opens the card, everything closes
         assert_eq!(notch_content(false, false, false, "auto"), Idle);
@@ -741,6 +754,23 @@ fn event_widen(event: bool, open_ms: f32, close_ms: f32, now: std::time::Instant
     if event { e } else { 1.0 - e }
 }
 
+/// the notch card is open (its music page draws every band, the closed notch only the five of the small equaliser)
+pub fn notch_is_open() -> bool {
+    NOTCH_OPEN.with(|o| o.get())
+}
+
+/// the heights, in pixels, of the five bars of the small equaliser for these levels; what is drawn depends on nothing else, so a new frame whose
+/// heights equal the last one would be the same picture and is not drawn
+pub fn eq_heights(viz: &[f32], playing: bool) -> [i32; 5] {
+    let mut h = [2; 5];
+    if playing {
+        for (i, x) in h.iter_mut().enumerate() {
+            *x = (2.0 + viz.get(i * 4 + 2).copied().unwrap_or(0.0) * 12.0).round() as i32;
+        }
+    }
+    h
+}
+
 /// «выемка» (динамический остров, как у crest, latto и Ripple — своя реализация) и для самостоятельной формы «notch», и внутри любого верхнего бара
 /// (at = Some(x): вместо группы «по центру»; возвращает ширину закрытой). Содержимое — свой список модулей выемки (bar_notch_mods): живая часть
 /// «notchdyn» (музыка, таблетка острова для события, время), индикаторы и что угодно ещё. Раскрывается при наведении или по щелчку карточкой с
@@ -839,7 +869,17 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
             ui.anim = true;
         }
     }
-    let pw = if embedded { want_w.max(set.num("bar_notch_width")) } else { want_w.clamp(160, w - 2 * ear) };
+    // inside a bar the notch never grows into its neighbours: at most the room between the left and the right group (and their gaps)
+    let free_w = if embedded {
+        let mut side = |l: &[String]| row(ui, st, out, &mut l.iter(), Flow { from: 0, dir: 1, draw: false, room: 0 });
+        let (lw, rw) = (side(&set.bar_left), side(&set.bar_right));
+        let mid = set.num("bar_mid");
+        let gaps = mid * ((lw > 0) as i32 + (rw > 0) as i32);
+        (w - set.num("bar_pad_l") - set.num("bar_pad_r") - lw - rw - gaps).max(160)
+    } else {
+        i32::MAX
+    };
+    let pw = if embedded { want_w.max(set.num("bar_notch_width")).min(free_w) } else { want_w.clamp(160, w - 2 * ear) };
     if measure {
         return pw;
     }
@@ -1842,8 +1882,10 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let a = &st.audio;
             let s = if a.muted { "—".to_string() } else { format!("{}", (a.volume * 100.0).round()) };
             let ring = st.set.bar_ring;
-            // hugs what it shows ("—" when muted, the number otherwise), not the widest possible "100"
-            let w = if ring { crate::panel_look::RING } else { 14 + 5 + ui.w(PX, &s) };
+            // a fixed slot for the number ("00"; "000" only from 100 %), so a volume step or a mute never moves the modules after it: a width
+            // that followed the text re-laid the whole bar on every step
+            let slot = ui.w(PX, if (a.volume * 100.0).round() >= 100.0 && !a.muted { "000" } else { "00" });
+            let w = if ring { crate::panel_look::RING } else { 14 + 5 + slot };
             if !measure {
                 let r = R::new(x, 0, w, bar_h() - 1);
                 let hov = ui.hover(r);
@@ -1866,23 +1908,24 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             if me.title.is_empty() {
                 return 0;
             }
-            let w = 200;
+            // hugs the title up to 200 px (artist — title, one line, an ellipsis beyond that)
+            let label = if me.artist.is_empty() { me.title.clone() } else { format!("{} — {}", me.artist, me.title) };
+            let label = ui.f.elide(PX, &label, 200 - 26);
+            let w = (26 + ui.w(PX, &label)).clamp(60, 200);
             if !measure {
                 let r = R::new(x, 0, w, bar_h() - 1);
                 let hov = ui.hover(r);
                 // маленький эквалайзер: 5 столбиков (mediaViz = off — без него, #13)
                 let eq = st.set.media_viz != "off";
                 if eq {
-                    for i in 0..5 {
-                        let v = st.viz.get(i * 4 + 2).copied().unwrap_or(0.0);
-                        let hh = if me.playing() { (2.0 + v * 12.0).round() as i32 } else { 2 };
-                        ui.cv.fill(R::new(x + i as i32 * 3, cy + 7 - hh, 2, hh), t.red);
+                    // five bars, 3 px wide and 1 px apart, resting on one line: centred on the text's own line, 14 px tall at most
+                    for (i, hh) in eq_heights(&st.viz, me.playing()).into_iter().enumerate() {
+                        ui.cv.fill(R::new(x + i as i32 * 4, cy + 7 - hh, 3, hh), t.red);
                     }
                 } else {
                     ui.cv.icon("music", x, cy - 6, 2, if me.playing() { t.red } else { t.text_faint });
                 }
-                let label = if me.artist.is_empty() { me.title.clone() } else { format!("{} — {}", me.artist, me.title) };
-                ui.text_in(PX, R::new(x + 20, 0, w - 20, bar_h() - 1), &label, if hov { t.text_hi } else { t.text_dim });
+                ui.text_in(PX, R::new(x + 26, 0, w - 26, bar_h() - 1), &label, if hov { t.text_hi } else { t.text_dim });
                 ui.zone(r, Act::Popup("media"), Cur::Pointer);
             }
             w
@@ -1899,9 +1942,11 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let time = crate::clock::clock_text(&local_now(), false);
                 let tw = ui.w(PX, &time);
                 if !measure {
-                    ui.text_in(PX, R::new(x + wm + 10, 0, tw, bar_h() - 1), &time, t.text_hi);
+                    // a hairline between the player and the clock, the same room on both sides of it
+                    ui.cv.fill(R::new(x + wm + 10, cy - 6, 1, 12), t.text_faint.alpha(0.5));
+                    ui.text_in(PX, R::new(x + wm + 21, 0, tw, bar_h() - 1), &time, t.text_hi);
                 }
-                return wm + 10 + tw;
+                return wm + 21 + tw;
             }
             if show == "music" {
                 return 0;
