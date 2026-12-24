@@ -769,7 +769,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// скруглённый прямоугольник со сглаженными углами
-    fn rounded(&mut self, r: R, rad: i32, c: C) {
+    pub fn rounded(&mut self, r: R, rad: i32, c: C) {
         if rad <= 0 {
             return self.fill(r, c);
         }
@@ -820,6 +820,21 @@ impl<'a> Canvas<'a> {
         self.fill(R::new(r.x, r.y + rad, s, r.h - 2 * rad), c);
         self.fill(R::new(r.right() - s, r.y + rad, s, r.h - 2 * rad), c);
         self.round_corners(r, rad, rad - s, c);
+    }
+
+    /// the glass plate of the Orbit look for programs that have no widget panel code (the auth dialog): blur under the shape, soft shadow of
+    /// `spread` px, the fill, a 1 px border, the 1 px highlight along the top
+    pub fn glass(&mut self, r: R, rad: i32, fill: C, border: C, highlight: C, spread: i32) {
+        let rad = rad.min(r.w / 2).min(r.h / 2).max(0);
+        if spread > 0 {
+            self.soft_shadow(r, rad, spread);
+        }
+        if fill.a() < 255 {
+            self.blur_round(r, rad);
+        }
+        self.rounded(r, rad, fill);
+        self.fill(R::new(r.x + rad, r.y + 1, r.w - 2 * rad, 1), highlight);
+        self.round_ring(r, rad, 1, border);
     }
 
     pub fn pxbox(&mut self, r: R, st: &BoxStyle) {

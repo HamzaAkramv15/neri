@@ -88,6 +88,9 @@ fn custom_look(s: &crate::config::Settings) -> bool {
 /// the island's plate: one place for every kind (note, osd, media). `bar_plate`: draw the bar's own plate (float/split bars)
 fn paint_plate(ui: &mut Ui, st: &State, r: R, bar_plate: bool, inset: bool, edge: crate::gfx::C) {
     let (s, t) = (&st.set, ui.t);
+    if crate::orbitkit::on(st) && !bar_plate {
+        return orbit_plate(ui, st, r, inset, edge);
+    }
     if !custom_look(s) {
         if bar_plate {
             crate::bar::plate(ui, st, r);
@@ -117,6 +120,29 @@ fn paint_plate(ui: &mut Ui, st: &State, r: R, bar_plate: bool, inset: bool, edge
     }
     pill(ui, r, rad, fill, if notch { edge.alpha(0.5) } else { edge });
     ui.cv.style.corners = was;
+}
+
+/// the pill on a bar that has no plate of its own (and inside the notch): the card tier of the tokens, a full capsule, the glass border; an
+/// urgent message takes the error colour for its border. The island's own radius, opacity, blur and shadow win over the tokens by the
+/// shared rule (`overrideMode`); inside the notch the pill sits on the notch's plate and gets no border of its own
+fn orbit_plate(ui: &mut Ui, st: &State, r: R, inset: bool, edge: crate::gfx::C) {
+    let s = &st.set;
+    let tk = crate::orbitkit::tok(ui, st);
+    let rad = crate::overrides::effective(s.island_radius, -1, crate::overrides::mode_of(s, crate::overrides::Group::Radius));
+    let rad = if rad >= 0 { rad } else { r.h / 2 }.min(r.h / 2);
+    let alpha = crate::overrides::effective_pct((s.island_alpha * 100.0).round() as i32, 0, crate::overrides::mode_of(s, crate::overrides::Group::Opacity)) as f32 / 100.0;
+    let fill = if alpha > 0.0 { tk.glass.card.alpha(alpha) } else { tk.glass.card };
+    if s.island_blur == 1 && !inset {
+        ui.cv.blur_round(r, rad);
+    }
+    if s.island_shadow > 0 {
+        crate::widgetpanel::soft_shadow(ui, r, rad, ui.t.shade.alpha(1.0), tk.shadow_bar.alpha * s.island_shadow as f32 / 100.0, tk.shadow_bar.blur.min(6), tk.shadow_bar.dy.min(3));
+    }
+    crate::widgetpanel::round_fill(ui, r, rad, fill);
+    if !inset {
+        let urgent = edge != ui.t.red && edge != ui.t.border;
+        crate::widgetpanel::round_ring(ui, r, rad, 1, if urgent { ui.t.err.alpha(0.85) } else { tk.border.soft.alpha(0.55) });
+    }
 }
 
 /// which waiting message the pill shows: a critical one beats the others, otherwise the oldest
@@ -398,6 +424,14 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
                     ui.zone(cell, act, Cur::Pointer);
                 }
             }
+        }
+        Pick::Osd(kind) if crate::orbitkit::on(st) => {
+            // the same capsule as the floating OSD, as wide as it and as high as the pill
+            let m = crate::osd::model(st, kind);
+            let (px, full) = placed(inset, crate::osd::W.min(span.1 - span.0).max(MIN_PILL.min(crate::osd::W)), span, w);
+            let r = R::new(px, py, full, ph);
+            paint_plate(ui, st, r, plated, inset, t.border);
+            crate::osd::content(ui, st, r, &m);
         }
         Pick::Osd(kind) => {
             let (icon, label, value, warn): (&str, String, Option<f32>, bool) = match kind {

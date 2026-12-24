@@ -40,26 +40,40 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     let fw = 380;
     let mut fx = (w - fw) / 2;
     if let Some(s) = st.lock_shake {
-        let e = s.elapsed().as_millis() as i32;
-        if e < 420 {
-            fx += [8, -8, 6, -6, 4, -4, 0][(e / 60) as usize % 7];
-            ui.anim = true;
+        // the shared wrong-password shake of the motion module (304 ms); the old looks keep their own steps
+        let ms = s.elapsed().as_secs_f32() * 1000.0;
+        if crate::orbitkit::on(st) {
+            if ms < neri_px::motion::shake_total_ms() {
+                fx += neri_px::motion::shake_dx(ms).round() as i32;
+                ui.anim = true;
+            }
+        } else {
+            let e = ms as i32;
+            if e < 420 {
+                fx += [8, -8, 6, -6, 4, -4, 0][(e / 60) as usize % 7];
+                ui.anim = true;
+            }
         }
     }
-    let fy = dy + 70;
+    // the Orbit card has a header row: the field stands lower so the card starts below the date
+    let fy = dy + if crate::orbitkit::on(st) { 108 } else { 70 };
     let user = std::env::var("USER").unwrap_or_default();
-    ui.cv.icon("lock", fx, fy - 26, 2, t.red);
-    ui.text_in(PX, R::new(fx + 22, fy - 30, fw - 22, 20), &user, t.text);
-    // what a person needs to know before typing: Caps Lock, Shift held, Num Lock, the layout; right end of the name row
-    let (caps, num, shift) = KEYS.with(|k| k.get());
-    // the keyboard layout, quiet, at the right end of the name row
-    if st.niri.kb_names.len() > 1 {
-        let l = st.niri.kb_short();
-        let lw = ui.w(PX, &l);
-        ui.text(PX, fx + fw - lw, fy - 30, &l, t.text_dim);
-    }
     let fr = R::new(fx, fy, fw, 36);
-    ui.cv.pxbox(R::new(fr.x - 6, fr.y - 6, fr.w + 12, fr.h + 12), &BoxStyle::new(t.glass_panel(), t.border).shadow(4));
+    if crate::orbitkit::on(st) {
+        orbit_head(ui, st, fx, fy, fw, &user);
+    } else {
+        ui.cv.icon("lock", fx, fy - 26, 2, t.red);
+        ui.text_in(PX, R::new(fx + 22, fy - 30, fw - 22, 20), &user, t.text);
+        // what a person needs to know before typing: Caps Lock, Shift held, Num Lock, the layout; right end of the name row
+        // the keyboard layout, quiet, at the right end of the name row
+        if st.niri.kb_names.len() > 1 {
+            let l = st.niri.kb_short();
+            let lw = ui.w(PX, &l);
+            ui.text(PX, fx + fw - lw, fy - 30, &l, t.text_dim);
+        }
+        ui.cv.pxbox(R::new(fr.x - 6, fr.y - 6, fr.w + 12, fr.h + 12), &BoxStyle::new(t.glass_panel(), t.border).shadow(4));
+    }
+    let (caps, num, shift) = KEYS.with(|k| k.get());
     ui.field(fr, &st.lock_field, "пароль", true, true, Act::LockField);
     // key states inside the field, at its right end (as on a phone or a Mac): Caps Lock arrow, outlined Shift arrow only while held, "123" for Num Lock;
     // a plate in the field's colour keeps a long password from running under them
@@ -120,6 +134,29 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     ui.zone(fr, Act::LockField, Cur::Text);
 }
 
+
+/// the Orbit card under the name row and the field: the glass plate of the look, a 32 px avatar disc with the user's initial, the name and the
+/// layout chip at the right end. The field, the key states and the status line below are the old ones (the lock keeps its design)
+fn orbit_head(ui: &mut Ui, st: &State, fx: i32, fy: i32, fw: i32, user: &str) {
+    use crate::orbitkit as ok;
+    let tk = ok::tok(ui, st);
+    let rows = st.lock_status.lines().count().max(1) as i32;
+    let card = R::new(fx - 16, fy - 72, fw + 32, 72 + 36 + 12 + 20 * rows + 8);
+    let own = ok::Own { radius: -1, alpha: 0.0, border: -1, shadow: -1, blur: st.set.blur_shell && !st.set.lite, room: 12 };
+    ok::plate(ui, st, card, neri_px::tokens::Plate::Popup, &own);
+    let av = R::new(fx, fy - 56, 32, 32);
+    crate::widgetpanel::round_fill(ui, av, 16, tk.roles.accent.alpha(0.16));
+    let initial: String = user.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".into());
+    ui.text_center(ok::title(), av, &initial, tk.roles.accent);
+    let chip = if st.niri.kb_names.len() > 1 { Some(st.niri.kb_short()) } else { None };
+    let cw = chip.as_ref().map_or(0, |c| ui.w(ok::caption(), c) + 16);
+    ui.text_in(ok::title(), R::new(av.right() + 12, av.y, fw - 44 - cw - 8, av.h), user, ui.t.text_hi);
+    if let Some(c) = chip {
+        let cr = R::new(fx + fw - cw, av.y + ok::centre(av, 0, 22).y - av.y, cw, 22);
+        crate::widgetpanel::round_ring(ui, cr, 11, 1, tk.border.soft);
+        ui.text_center(ok::caption(), cr, &c, tk.roles.text_sub);
+    }
+}
 
 /// a key-state glyph in cells of `c` px (7 wide, 8 tall): the Caps Lock arrow over its bar, the outlined Shift arrow
 fn key_glyph(cv: &mut crate::gfx::Canvas, caps: bool, x: i32, y: i32, c: i32, col: crate::gfx::C) {

@@ -475,6 +475,22 @@ const TARGETS: &[&str] = &[
     "launcher:pick",
     "launcher:pick-actions",
     "launcher:pick-none",
+    "notif:orbit",
+    "notif:orbit-actions",
+    "notif:orbit-progress",
+    "notif:orbit-island-mix",
+    "notif:orbit-shot",
+    "osd:orbit",
+    "osd:orbit-bright",
+    "osd:orbit-curtain",
+    "power:orbit",
+    "power:orbit-armed",
+    "lock:orbit",
+    "lock:orbit-all",
+    "lock:orbit-broken",
+    "popup:orbit-cal-groups",
+    "bar:orbit-island-vol",
+    "bar:orbit-island-note",
 ];
 
 /// снимки тесноты: обрезка многоточием там задумана (--fit её не считает)
@@ -620,6 +636,18 @@ pub fn run(args: &[String]) -> i32 {
 /// --fit: надписи, которым не хватило места (длинные языки): обрезаны многоточием или по
 /// строкам, вылезли за свою обрезку, легли на другую надпись того же холста
 fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
+    // `KIND:orbit` / `KIND:orbit-ARG`: the same picture in the Orbit look, whatever the settings are (the pictures of the notification family)
+    if let Some((k, a)) = target.split_once(':') {
+        if let Some(rest) = a.strip_prefix("orbit") {
+            let saved = (st.set.clone(), st.t);
+            st.set.set_look("orbit");
+            st.t = neri_px::look::Look::from_json(&st.set.style_value(), Some(st.set.light)).theme;
+            let inner = if rest.is_empty() { k.to_string() } else { format!("{k}:{}", rest.trim_start_matches('-')) };
+            shoot(st, res, &inner, path);
+            (st.set, st.t) = saved;
+            return;
+        }
+    }
     // кадр движения знака Neri для проверки петли: NERI_SHOT_JELLY=0..15
     crate::bar::reset_event_widen();
     st.jelly = std::env::var("NERI_SHOT_JELLY").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -1430,7 +1458,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             // DH13: «выключить» нажато один раз — кнопка просит нажать ещё раз
             st.power_arm = (kind == "power-armed").then(|| ("poweroff".to_string(), Instant::now()));
             st.modal = Some(Modal::Power);
-            crate::power::SIZE
+            crate::power::size(&st.set)
         }
         "displays" => {
             st.modal = Some(Modal::Displays);
@@ -1921,6 +1949,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     let sc = SHOT_SCALE.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0;
     let (pw, ph) = crate::gfx::phys(w, h, sc as f64);
     let mut buf = vec![0u32; (pw * ph) as usize];
+    // NERI_SHOT_REVEAL=open:120 / close:60 (ms): the OSD or the power menu part-way through its Orbit reveal, for the animation strips
+    let reveal = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| {
+        let (m, ms) = v.split_once(':')?;
+        let ms: f32 = ms.parse().ok()?;
+        (crate::orbitkit::on(st) && matches!(kind, "osd" | "power")).then(|| crate::orbitkit::reveal_frame(st, kind == "osd", m == "close", ms).0)
+    });
     {
         let mut ui = Ui {
             cv: Canvas::scaled(&mut buf, w, h, sc),
@@ -1967,6 +2001,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     let _ = Ui::take_tips();
                 }
             }
+        if let Some(f) = reveal {
+            ui.cv.opacity = f.alpha;
+            ui.cv.oy = f.dy.round() as i32;
+        }
         match kind {
             "bar" => {
                 // боковой — столбец уже обоев: под ним просто стол, без кандзи обоев
@@ -2062,6 +2100,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             _ => {}
         }
         }
+    }
+    if let Some(f) = reveal.filter(|f| (f.scale - 1.0).abs() > 0.002) {
+        let c = if kind == "osd" { crate::osd::place(st, w, h) } else { crate::gfx::R::new(0, 0, w, h) };
+        crate::render::zoom_about(&mut buf, pw, ph, f.scale, (c.x + c.w / 2) * pw / w, (c.y + c.h / 2) * ph / h);
     }
     save_png(&buf, pw, ph, path);
 }
@@ -2225,7 +2267,7 @@ fn mock_note() -> crate::notif::Note {
         critical: false,
         image: None,
         // уже показано целиком (не в начале появления)
-        born: Instant::now() - std::time::Duration::from_secs(2),
+        born: Instant::now() - std::time::Duration::from_millis(std::env::var("NERI_SHOT_AGE_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(2000)),
         time: "12:00".into(),
         life: 7.0,
         left: 7.0,

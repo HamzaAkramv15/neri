@@ -49,7 +49,7 @@ impl App {
         let (w, h) = match m {
             Modal::Launcher => launcher::size(&self.st.set, false),
             Modal::Clipboard => crate::clipui::size(&self.st.set),
-            Modal::Power => crate::power::SIZE,
+            Modal::Power => crate::power::size(&self.st.set),
             Modal::Displays => crate::displaymode::SIZE,
             Modal::Settings => crate::settings::SIZE,
             Modal::Reply => crate::reply::SIZE,
