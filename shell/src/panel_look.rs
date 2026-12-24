@@ -126,19 +126,21 @@ fn pic_key(ui: &Ui, s: &Settings, r: R) -> u64 {
 /// draws a sample from a picture kept from its last drawing while nothing it shows has changed; `make` builds the State of the sample (only when
 /// the picture has to be drawn again)
 fn cached(ui: &mut Ui, key_set: &Settings, extra: usize, r: R, draw: &mut dyn FnMut(&mut Ui, R)) {
-    // a scaled screen draws live (the picture would be blown up); tests draw live so they see every module
-    if cfg!(test) || ui.cv.s != 1.0 || r.w <= 0 || r.h <= 0 || std::env::var_os("NERI_NO_PIC_CACHE").is_some() {
+    // a mirrored (right-to-left) screen and the tests draw live; every other scale keeps a picture in its own pixels
+    if cfg!(test) || ui.cv.mirror || r.w <= 0 || r.h <= 0 || std::env::var_os("NERI_NO_PIC_CACHE").is_some() {
         draw(ui, r);
         return;
     }
-    let key = pic_key(ui, key_set, r) ^ (extra as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-    let hit = PICS.with(|p| p.borrow().iter().position(|e| e.0 == key && e.1 == r.w && e.2 == r.h));
+    let key = pic_key(ui, key_set, r) ^ ((ui.cv.s * 1000.0) as u64).wrapping_mul(0x1000_0000_01b3) ^ (extra as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let hit = PICS.with(|p| p.borrow().iter().position(|e| e.0 == key));
     if hit.is_none() {
-        let mut buf = vec![0u32; (r.w * r.h) as usize];
+        let sc = ui.cv.s;
+        let (pw, ph) = if sc > 1.0 { neri_px::gfx::Canvas::phys_of(r.w, r.h, sc) } else { (r.w, r.h) };
+        let mut buf = vec![0u32; (pw * ph) as usize];
         {
             // SAFETY: `buf` outlives this block; the canvas on it replaces the window's only until it is swapped back and dropped here.
             let slice: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(buf.as_mut_ptr(), buf.len()) };
-            let mut small = neri_px::gfx::Canvas::new(slice, r.w, r.h);
+            let mut small = if sc > 1.0 { neri_px::gfx::Canvas::scaled(slice, r.w, r.h, sc) } else { neri_px::gfx::Canvas::new(slice, r.w, r.h) };
             small.shade = ui.cv.shade;
             small.text_shade = ui.cv.text_shade;
             let saved = std::mem::replace(&mut ui.cv, small);
@@ -153,12 +155,16 @@ fn cached(ui: &mut Ui, key_set: &Settings, extra: usize, r: R, draw: &mut dyn Fn
             if p.len() >= 12 {
                 p.clear();
             }
-            p.push((key, r.w, r.h, buf));
+            p.push((key, pw, ph, buf));
         });
     }
     PICS.with(|p| {
-        if let Some(e) = p.borrow().iter().find(|e| e.0 == key && e.1 == r.w && e.2 == r.h) {
-            ui.cv.image_smooth(&e.3, e.1, e.2, r);
+        if let Some(e) = p.borrow().iter().find(|e| e.0 == key) {
+            if ui.cv.s > 1.0 {
+                ui.cv.blit_dev(&e.3, e.1, e.2, r);
+            } else {
+                ui.cv.image_smooth(&e.3, e.1, e.2, r);
+            }
         }
     });
 }

@@ -1432,6 +1432,39 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// the size of the buffer in physical pixels (w x h at scale 1)
+    /// the buffer size a canvas of this layout size and scale needs
+    pub fn phys_of(w: i32, h: i32, s: f32) -> (i32, i32) {
+        phys(w, h, s.max(1.0) as f64)
+    }
+
+    pub fn phys_size(&self) -> (i32, i32) {
+        (self.pw, self.ph)
+    }
+
+    /// a picture drawn in physical pixels (by a canvas of the same scale) laid on `r` as it is: no resampling, so text stays sharp at 1.25, 1.5, 2
+    pub fn blit_dev(&mut self, src: &[u32], sw: i32, sh: i32, r: R) {
+        if self.mirror || self.s <= 1.0 {
+            return self.image_smooth(src, sw, sh, r);
+        }
+        if sw <= 0 || sh <= 0 || src.len() < (sw as usize) * (sh as usize) {
+            return;
+        }
+        let (x0, y0) = (self.dx(r.x + self.ox), self.dx(r.y + self.oy));
+        let cl = self.dclip();
+        let k = self.opacity;
+        for j in 0..sh {
+            for i in 0..sw {
+                let q = src[(j * sw + i) as usize];
+                if q >> 24 == 0 {
+                    continue;
+                }
+                let q = if k >= 1.0 { q } else { scale_premul(q, k) };
+                self.put_dev(x0 + i, y0 + j, q, cl);
+            }
+        }
+    }
+
     /// a ready premultiplied ARGB picture (sw x sh) turned by `angle` (radians, clockwise) and scaled by `scale` about its centre,
     /// which lands on (cx, cy): the card hand of the wallpaper deck. Output pixels are whole; the source is read bilinearly and
     /// outside it is clear, so the edge of the turned card is soft instead of stepped

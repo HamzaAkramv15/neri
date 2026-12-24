@@ -129,6 +129,8 @@ const TARGETS: &[&str] = &[
     "bar:right",
     "bar:left-float",
     "bar:right-full",
+    "bar:left-shapes",
+    "bar:right-shapes",
     "settings:color",
     "settings:bar",
     "settings:bar-look",
@@ -960,7 +962,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.set.bar_float = arg.ends_with("float");
             st.set.bar_width_pc = if arg.ends_with("float") { 70 } else { 100 };
             st.media.title = "Midnight City".into();
-            if arg.ends_with("full") {
+            if arg.ends_with("full") || arg.ends_with("shapes") {
+                if arg.ends_with("shapes") {
+                    st.set.bar_icon_style = "line".into();
+                    st.set.bar_icon_shape = "circle".into();
+                    st.set.bar_icon_fill = "soft".into();
+                }
                 st.set.clock_seconds = true;
                 st.set.cpu_style = "graph".into();
                 st.set.bar_left = v(&["launcher", "sep", "workspaces", "sep", "tasks"]);

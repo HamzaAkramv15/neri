@@ -1647,7 +1647,7 @@ fn row(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &Strin
                 tasks(ui, st, out, R::new(mx, 0, mw, bar_h() - 1));
             } else {
                 crate::modchip::under(ui, st, m, R::new(mx - 4, 4, mw + 8, bar_h() - 8 - 1));
-                if text_module(m) {
+                if text_module(m) || (m == "clock" && !st.set.bar_clock_glyph) {
                     let _g = crate::baricons::scope(&st.set, m, ui.t.red);
                     let cy = (bar_h() - 1) / 2;
                     ui.cv.text_container(R::new(mx - 2, cy - 12, mw + 4, 24), ui.t.text);
