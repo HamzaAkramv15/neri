@@ -418,9 +418,19 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     let half = (b.w - 20) / 2;
     // стиль — общий для шелла и всех модулей (style.json); свой у модуля — style.<модуль>.json
     let mut y = title(ui, b.x, b.y, b.w, "стиль всех модулей");
-    opt_btn(ui, R::new(b.x, y, half, 26), "стиль", if s.preset == "plain" { "нейтральный" } else { "пиксельный" }, Act::SCycle("preset"));
+    let (name, back) = match s.look_id() {
+        neri_px::look::LookId::Orbit => ("орбита", true),
+        neri_px::look::LookId::Plain => ("нейтральный", true),
+        neri_px::look::LookId::Pixel => ("пиксельный", true),
+        neri_px::look::LookId::Hybrid => ("гибрид", false),
+    };
+    opt_btn(ui, R::new(b.x, y, half, 26), "стиль", name, Act::SCycle("look"));
     opt_btn(ui, R::new(b.x + half + 20, y, half, 26), "углы", corners_name(&s.corners), Act::SCycle("corners"));
     y += 34;
+    if back {
+        ui.button(R::new(b.x, y, half, 26), "вернуть прежний вид", "", crate::ui::Tone::Plain, false, true, Act::SCycle("look_back"));
+        y += 34;
+    }
     opt_btn(ui, R::new(b.x, y, half, 26), "тень", shadow_name(&s.shadow), Act::SCycle("shadow"));
     let rad = if s.radius < 0 { "как у стиля".to_string() } else { format!("{} px", s.radius) };
     opt_btn(ui, R::new(b.x + half + 20, y, half, 26), "радиус углов", &rad, Act::SCycle("radius"));

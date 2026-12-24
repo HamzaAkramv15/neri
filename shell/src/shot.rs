@@ -393,6 +393,8 @@ const TARGETS: &[&str] = &[
     "gallery:light",
     "gallery:sakura",
     "gallery:rtl",
+    "tokens",
+    "tokens:light",
     "settings:keys-app",
     "settings:keys-applied",
     "launcher:pick",
@@ -1764,6 +1766,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         "icons" => (16 + 96 + ICON_APPS.len() as i32 * 56, 16 + 9 * 56),
         // every component in every state (gallery.rs)
         "gallery" => (crate::gallery::W, crate::gallery::H),
+        "tokens" => (crate::tokgallery::W, crate::tokgallery::H),
         "dock" => {
             st.set.dock_pins = vec!["org.kde.dolphin".into(), "kitty".into(), "firefox".into(), "steam".into()];
             if arg == "badges" {
@@ -1891,6 +1894,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "dock" => crate::dock::draw(&mut ui, st, w, h),
             "icons" => icons_grid(&mut ui, st),
             "gallery" => crate::gallery::draw(&mut ui, st, arg, w, h),
+            "tokens" => crate::tokgallery::draw(&mut ui, st, arg, w, h),
             _ => {}
         }
         }

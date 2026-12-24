@@ -128,6 +128,7 @@ impl App {
                     "reduce_motion" => s.reduce_motion = !s.reduce_motion,
                     "lite" => s.lite = !s.lite,
                     "anim_close" => s.anim_close = !s.anim_close,
+                    "motion_spring" => s.motion_spring = !s.motion_spring,
                     "scanlines" => s.scanlines = !s.scanlines,
                     "lock_sleep" => s.lock_sleep = !s.lock_sleep,
                     "osd_bright" => s.osd_bright = !s.osd_bright,
@@ -442,8 +443,23 @@ impl App {
                     self.settings_changed();
                 }
                 // стиль тянет за собой то, что без него выглядит чужим: проявление, значки, матовость
+                // the look: orbit, hybrid (the previous look), neutral; the companions follow (Settings::set_look)
+                "look" => {
+                    let next = match s.look_id() {
+                        neri_px::look::LookId::Orbit => "hybrid",
+                        neri_px::look::LookId::Hybrid | neri_px::look::LookId::Pixel => "plain",
+                        neri_px::look::LookId::Plain => "orbit",
+                    };
+                    s.set_look(next);
+                    self.settings_changed();
+                }
+                "look_back" => {
+                    s.set_look("hybrid");
+                    self.settings_changed();
+                }
                 "preset" => {
                     let plain = s.preset != "plain";
+                    s.look = if plain { "plain" } else { "hybrid" }.into();
                     s.preset = if plain { "plain" } else { "neri" }.into();
                     s.reveal = if plain { "fade" } else { "dither" }.into();
                     s.icon_pixel = !plain;
