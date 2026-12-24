@@ -88,6 +88,7 @@ const TARGETS: &[&str] = &[
     "settings:bar-notch",
     "settings:bar-clock",
     "settings:color-themes",
+    "settings:color-studio",
     "settings:color-apps",
     "settings:color-apps-scroll",
     "settings:color-catalog",
@@ -970,6 +971,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.color_page = match arg {
                 "color-themes" => 1,
                 "color-apps" | "color-apps-scroll" | "color-catalog" => 2,
+                "color-studio" => 3,
                 _ => 0,
             };
             // #27: итог перекраски — свой fastfetch, своя палитра starship, шаблоны с разным итогом

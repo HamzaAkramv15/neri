@@ -17,7 +17,8 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     // три раздела: палитра, свои темы (#8), программы в цветах палитры (#17)
     // кнопки разделов справа налево, каждая по своей надписи (по-английски она короче)
     let mut x = b.right();
-    for (i, (name, icon, act)) in [("палитра", "drop", "color_page_pal"), ("темы", "grid", "color_page_themes"), ("программы", "term", "color_page_apps")].into_iter().enumerate().rev() {
+    // the studio (page 3) is first from the left, the others keep their numbers
+    for (i, (name, icon, act)) in [("палитра", "drop", "color_page_pal"), ("темы", "grid", "color_page_themes"), ("программы", "term", "color_page_apps"), ("студия", "gear", "color_page_studio")].into_iter().enumerate().rev() {
         let bw = ui.w(PX, name) + 36;
         x -= bw;
         ui.button(R::new(x, b.y - 3, bw, 22), name, icon, Tone::Ghost, st.color_page == i as u8, true, Act::SCycle(act));
@@ -27,6 +28,7 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     match st.color_page {
         1 => return crate::themetab::tab(ui, st, b, tw),
         2 => return app_themes(ui, st, b, tw),
+        3 => return crate::studio::tab(ui, st, b, tw),
         _ => {}
     }
     let mut y = title(ui, b.x, b.y, tw, "палитра — красит весь райс");
@@ -510,7 +512,7 @@ fn corners_name(id: &str) -> &'static str {
     }
 }
 
-fn shadow_name(id: &str) -> &'static str {
+pub(crate) fn shadow_name(id: &str) -> &'static str {
     match id {
         "hard" => "жёсткая",
         "soft" => "мягкая",

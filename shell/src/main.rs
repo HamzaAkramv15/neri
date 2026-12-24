@@ -180,6 +180,7 @@ mod updtab;
 mod upinstall;
 mod wall;
 mod walls;
+mod studio;
 mod themetab;
 mod weather;
 mod welcome;

@@ -128,8 +128,8 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     opt_btn(ui, R::new(b.x, y, half, 26), "узор", reveal_name(&s.reveal), Act::SCycle("reveal"));
     num_btn(ui, R::new(x2, y, half, 26), "размер клеток", s.num("reveal_grain"), "reveal_grain");
     y += 32;
-    ui.toggle(R::new(b.x, y, b.w, 26), "пружинное движение", "всплывающие окна чуть отскакивают и успокаиваются", s.motion_spring, Act::SBool("motion_spring"));
-    y += 34;
+    ui.toggle(R::new(b.x, y, b.w, 40), "пружинное движение", "всплывающие окна чуть отскакивают и успокаиваются", s.motion_spring, Act::SBool("motion_spring"));
+    y += 46;
     if s.lite {
         ui.text_in(PX, R::new(b.x, y, b.w, 20), "лёгкий режим: анимаций нет (настройки → вид)", t.warn);
         y += 22;

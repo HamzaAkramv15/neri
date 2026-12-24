@@ -523,11 +523,31 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         self.button(r, "", icon, Tone::Ghost, false, true, act)
     }
 
-    /// пиксельный флажок: квадрат с «лампочкой» внутри и подпись
+    /// the flat looks (Orbit, neutral): round corners and no bevel; the controls become a switch and a slider with a knob
+    pub fn flat(&self) -> bool {
+        !self.cv.style.bevel && self.cv.style.corners == crate::style::Corners::Round
+    }
+
+    /// пиксельный флажок: квадрат с «лампочкой» внутри и подпись; в плоских видах — переключатель 34x18 справа
     pub fn toggle(&mut self, r: R, text: &str, hint: &str, on: bool, act: A) {
         self.note(crate::a11y::Role::Toggle, text, hint, r, on, false, true, 0.0);
         let t = self.t;
         let hov = self.hover(r);
+        if self.flat() {
+            if hov {
+                self.cv.pxbox(R::new(r.x - 4, r.y, r.w + 8, r.h), &BoxStyle::new(t.surface_hi.alpha(0.35), CLEAR));
+            }
+            let sw = R::new(r.right() - 34, r.y + 3, 34, 18);
+            self.cv.pxbox(sw, &BoxStyle { notch: 32, ..BoxStyle::new(if on { t.red } else { t.surface_hi }, if on { t.red } else { t.border }) });
+            let kx = if on { sw.right() - 16 } else { sw.x + 2 };
+            self.cv.pxbox(R::new(kx, sw.y + 2, 14, 14), &BoxStyle { notch: 32, ..BoxStyle::new(if on { t.on_accent } else { t.text_dim }, CLEAR) });
+            self.text_in(font::PX, R::new(r.x, r.y + 2, r.w - 44, 20), text, t.text);
+            if !hint.is_empty() {
+                self.text_in(font::PX, R::new(r.x, r.y + 22, r.w - 44, 16), hint, t.text_faint);
+            }
+            self.zone(r, act, Cur::Pointer);
+            return;
+        }
         let b = R::new(r.x, r.y + 4, 16, 16);
         self.cv.pxbox(b, &BoxStyle::new(t.code_bg, if hov { t.red } else { t.border }));
         if on {
@@ -547,8 +567,18 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         let t = self.t;
         self.text_in(font::PX, R::new(r.x, r.y, r.w - 80, 20), text, t.text);
         self.text_right(font::PX, R::new(r.x, r.y, r.w, 20), vtext, t.red);
-        let g = R::new(r.x, r.y + 24, r.w, 12);
         let hov = self.hover(R::new(r.x, r.y + 18, r.w, 22));
+        if self.flat() {
+            let tr = R::new(r.x, r.y + 27, r.w, 6);
+            self.cv.pxbox(tr, &BoxStyle { notch: 32, ..BoxStyle::new(t.surface_hi, CLEAR) });
+            let fw = ((tr.w - 14) as f32 * v.clamp(0.0, 1.0)).round() as i32 + 7;
+            self.cv.pxbox(R::new(tr.x, tr.y, fw, tr.h), &BoxStyle { notch: 32, ..BoxStyle::new(t.red, CLEAR) });
+            let k = if hov { 16 } else { 14 };
+            self.cv.pxbox(R::new(tr.x + fw - 7 - (k - 14) / 2, tr.cy() - k / 2, k, k), &BoxStyle { notch: 32, ..BoxStyle::new(t.text_hi, t.red).shadow(1) });
+            self.zone(R::new(r.x, r.y + 18, r.w, 22), act, Cur::Pointer);
+            return;
+        }
+        let g = R::new(r.x, r.y + 24, r.w, 12);
         self.cv.gauge(g, segments, v, if hov { t.ember } else { t.red }, if hov { t.surface_hi } else { t.surface.lerp(t.border, 0.3) }, 2);
         self.zone(R::new(r.x, r.y + 18, r.w, 22), act, Cur::Pointer);
     }
@@ -610,7 +640,9 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
     /// рамка окна шелла: стекло, контур, тень
     pub fn frame(&mut self, r: R, accent: bool) {
         let t = self.t;
-        self.cv.pxbox(r, &BoxStyle::new(t.glass_bg(), if accent { t.red } else { t.border }).shadow(6));
+        // flat looks: a thin rim that leans to the accent
+        let rim = if accent { t.red } else if self.flat() { t.border.lerp(t.red, 0.4) } else { t.border };
+        self.cv.pxbox(r, &BoxStyle::new(t.glass_bg(), rim).shadow(6));
         self.zone(r, A::block(), Cur::Default);
     }
 }

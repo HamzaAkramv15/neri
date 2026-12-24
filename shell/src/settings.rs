@@ -159,6 +159,15 @@ pub fn find(id: &str) -> Option<&'static Tab> {
     tabs().find(|t| t.id == id)
 }
 
+/// the flat looks (Orbit, neutral): the window is a card sidebar, a big page title, tinted selection (same test as `Ui::flat`)
+pub(crate) fn flat() -> bool {
+    let s = neri_px::style::current();
+    !s.bevel && s.corners == neri_px::style::Corners::Round
+}
+
+/// height of the version line at the foot of the flat sidebar
+const FOOT_H: i32 = 22;
+
 /// где рисовать содержимое (видимая часть) — общее для рисования и колеса
 pub(crate) fn body_rect(w: i32, h: i32, sw: i32) -> R {
     let fr = R::new(0, 0, w - 6, h - 6);
@@ -229,7 +238,17 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let fr = R::new(0, 0, w - 6, h - 6);
     ui.frame(fr, false);
     let sub = crate::tf!("Neri {} · {:.0} МБ", "Neri {} · {:.0} MB", "Neri {} · {:.0} MB", neri_px::brand::VERSION, st.rss);
-    ui.header(R::new(1, 1, fr.w - 2, 30), "gear", "настройки", &sub);
+    let flat = flat();
+    if flat {
+        // Orbit: no strip; the gear and the name over the sidebar, the page name (big) over the content
+        let sw = side_w(ui, st);
+        ui.cv.icon("gear", 18, 9, 2, t.red);
+        ui.text_in(PX, R::new(40, 1, sw - 40, 30), "настройки", t.text_hi);
+        let page = if st.search_field.text.trim().is_empty() { find(st.stab).map_or("", |x| x.name) } else { "поиск" };
+        ui.text_in(neri_px::font::PX24, R::new(body_rect(w, h, sw).x, 1, fr.w - body_rect(w, h, sw).x - 300, 30), page, t.text_hi);
+    } else {
+        ui.header(R::new(1, 1, fr.w - 2, 30), "gear", "настройки", &sub);
+    }
     // за заголовок окно двигается (крестик зарегистрирован позже — он сверху)
     ui.zone(R::new(1, 1, fr.w - 2, 30), Act::MDrag, Cur::Default);
     ui.ghost(R::new(fr.right() - 28, 5, 24, 22), "close", Act::CloseModal);
@@ -249,8 +268,14 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     // вкладки группами; список длиннее окна — листается колесом
     let sw = side_w(ui, st);
     let side = side_rect(h, sw);
-    ui.cv.fill(side, t.panel.alpha(0.5));
-    ui.cv.fill(R::new(side.right(), side.y, 1, side.h), t.border);
+    if flat {
+        let card = R::new(side.x + 6, side.y - 2, side.w - 6, side.h - 2);
+        ui.cv.pxbox(card, &BoxStyle::new(t.surface.alpha(0.6 * t.glass.max(0.5)), t.border.alpha(0.55)));
+        ui.text_in(PX, R::new(card.x + 12, card.bottom() - FOOT_H, card.w - 24, FOOT_H - 4), &sub, t.text_faint);
+    } else {
+        ui.cv.fill(side, t.panel.alpha(0.5));
+        ui.cv.fill(R::new(side.right(), side.y, 1, side.h), t.border);
+    }
     ui.zone(side, Act::SSideScroll, Cur::Default);
     // поиск по вкладкам над списком: пишешь «ночь», «часы», «blur» — остаются подходящие вкладки
     let query = st.search_field.text.clone();
@@ -260,7 +285,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         // крестик в поле: очистить запрос одним щелчком
         ui.ghost(R::new(side.right() - 30, side.y + 8, 20, 20), "close", Act::SCycle("search_clear"));
     }
-    ui.cv.push_clip(R::new(side.x, side.y + SEARCH_H, side.w, side.h - SEARCH_H));
+    let foot = if flat { FOOT_H } else { 0 };
+    ui.cv.push_clip(R::new(side.x, side.y + SEARCH_H, side.w, side.h - SEARCH_H - foot));
     let mut y = side.y + SEARCH_H + 8 - st.stab_scroll;
     // раскрыта группа открытой вкладки (щелчок по другой группе открывает её первую вкладку); при поиске — все, где есть совпадения.
     // Так список всегда умещается в окно: пять заголовков и вкладки одной группы, а не тридцать строк с прокруткой
@@ -271,7 +297,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let hr = R::new(side.x + 6, y, side.w - 12, HEAD_H + 2);
         let hov = ui.hover(hr);
         if hov {
-            ui.cv.fill(hr, t.surface_hi.alpha(0.4));
+            ui.cv.pxbox(hr, &BoxStyle::new(t.surface_hi.alpha(0.4), crate::theme::CLEAR));
         }
         ui.cv.icon(if open { "down" } else { "right" }, side.x + 10, y + 5, 1, if open { t.red } else { t.text_faint });
         ui.text_in(PX, R::new(side.x + 26, y, side.w - 36, HEAD_H), gname, if open { t.text } else { t.text_dim });
@@ -288,11 +314,24 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
             let r = R::new(side.x + 8, y, side.w - 16, ROW_H - 2);
             // подложка и нажатие — от кнопки; значок и имя — от левого края, чтобы значки стояли одним столбцом
             let on = st.stab == tb.id;
-            ui.button(r, "", "", Tone::Ghost, on, true, Act::STab(tb.id));
-            let c = if on { t.text_hi } else { t.text };
-            ui.cv.icon(tb.icon, r.x + 8, r.y + (r.h - 14) / 2, 2, if on { t.text_hi } else { t.text_dim });
+            if flat {
+                // selected: a soft accent tint with a 3 px bar on the left edge; hover: a faint plate
+                let hov = ui.hover(r);
+                if on {
+                    ui.cv.pxbox(r, &BoxStyle { notch: 5, ..BoxStyle::new(t.red.alpha(0.16), crate::theme::CLEAR) });
+                    ui.cv.pxbox(R::new(r.x + 1, r.y + 6, 3, r.h - 12), &BoxStyle { notch: 32, ..BoxStyle::new(t.red, crate::theme::CLEAR) });
+                } else if hov {
+                    ui.cv.pxbox(r, &BoxStyle { notch: 5, ..BoxStyle::new(t.surface_hi.alpha(0.5), crate::theme::CLEAR) });
+                }
+                ui.note(neri_px::a11y::Role::Button, tb.name, "", r, false, on, true, 0.0);
+                ui.zone(r, Act::STab(tb.id), Cur::Pointer);
+            } else {
+                ui.button(r, "", "", Tone::Ghost, on, true, Act::STab(tb.id));
+            }
+            let c = if on { if flat { t.red } else { t.text_hi } } else { t.text };
+            ui.cv.icon(tb.icon, r.x + 8, r.y + (r.h - 14) / 2, 2, if on { if flat { t.red } else { t.text_hi } } else { t.text_dim });
             ui.text_in(PX, R::new(r.x + 31, r.y, r.w - 35, r.h), tb.name, c);
-            if st.stab == tb.id {
+            if st.stab == tb.id && !flat {
                 ui.cv.fill(R::new(r.x - 8, r.y, 3, r.h), t.red);
             }
             y += ROW_H;
@@ -371,7 +410,7 @@ impl App {
     /// колесо над списком вкладок
     pub fn settings_side_scroll(&mut self, d: i32) {
         let h = SIZE.1;
-        let max = (self.st.stab_h.get() - side_rect(h, SIDE_W).h).max(0);
+        let max = (self.st.stab_h.get() - side_rect(h, SIDE_W).h + if flat() { FOOT_H } else { 0 }).max(0);
         self.st.stab_scroll = (self.st.stab_scroll + d * WHEEL).clamp(0, max);
         self.dirty(&SKind::Modal);
     }
@@ -379,6 +418,12 @@ impl App {
 
 pub fn title(ui: &mut Ui, x: i32, y: i32, w: i32, s: &str) -> i32 {
     let t = ui.t;
+    if flat() {
+        // Orbit: a small caption over a hairline, no marker square
+        ui.text_in(PX, R::new(x, y, w, 20), s, t.text_dim);
+        ui.cv.fill(R::new(x, y + 24, w, 1), t.border.alpha(0.4));
+        return y + 34;
+    }
     ui.cv.fill(R::new(x, y + 7, 6, 6), t.red);
     ui.text_in(PX, R::new(x + 14, y, w - 14, 20), s, t.text);
     ui.cv.fill(R::new(x, y + 24, w, 1), t.border);
