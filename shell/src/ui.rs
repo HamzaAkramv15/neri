@@ -175,6 +175,8 @@ pub enum Act {
     /// панель управления (control.rs): вертикальные ползунки громкости и яркости
     CtlVol,
     CtlBright,
+    /// the Control Center's horizontal brightness slider (Orbit look)
+    CtlBrightH,
     /// пустое место бара: ПКМ — панель управления
     BarBg,
     /// запереть экран сейчас (плитка панели)
@@ -304,7 +306,7 @@ impl Act {
     }
 
     pub fn is_drag(&self) -> bool {
-        matches!(self, Act::SSlider(..) | Act::VolSlider | Act::CtlVol | Act::CtlBright | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::TDrag(_) | Act::TSize(_) | Act::MDrag | Act::WDrag(_) | Act::BarFree(_) | Act::WResize(..) | Act::DispDrag(_) | Act::SModDrag(..) | Act::SModNew(_))
+        matches!(self, Act::SSlider(..) | Act::VolSlider | Act::CtlVol | Act::CtlBright | Act::CtlBrightH | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::TDrag(_) | Act::TSize(_) | Act::MDrag | Act::WDrag(_) | Act::BarFree(_) | Act::WResize(..) | Act::DispDrag(_) | Act::SModDrag(..) | Act::SModNew(_))
     }
 }
 

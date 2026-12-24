@@ -158,8 +158,6 @@ icongallery.rs CELL allow the layout of the icon gallery picture (a test picture
 icongallery.rs CELL_H allow the layout of the icon gallery picture (a test picture, not a surface)
 icongallery.rs HEAD allow the layout of the icon gallery picture (a test picture, not a surface)
 icongallery.rs FOOT allow the layout of the icon gallery picture (a test picture, not a surface)
-tokgallery.rs W allow the size of the token gallery picture (a test picture, not a surface)
-tokgallery.rs H allow the size of the token gallery picture (a test picture, not a surface)
 setcard.rs CARD_H allow height of a gallery card, a measurement of the layout
 setcard.rs GAP allow gap between gallery cards, a measurement of the layout
 setcard.rs PAD allow inner margin of a gallery card, a measurement of the layout
@@ -183,3 +181,10 @@ settings.rs WELCOME allow size of the first-run wizard layout, a measurement
 icongallery.rs SC_ROW allow the layout of the icon scales picture (a test picture, not a surface)
 setcard.rs LIFT allow how far a hovered card rises, a measurement of the motion
 setcard.rs TILE_H allow height of a theme preview tile, a measurement of the card
+control.rs O_HERO allow Control Center layout size of the Orbit look (video measurement: hero card, slider row, tab bar); the tile and gap sizes are tokens
+control.rs O_ROW allow Control Center layout size of the Orbit look (video measurement: hero card, slider row, tab bar); the tile and gap sizes are tokens
+control.rs O_TABS allow Control Center layout size of the Orbit look (video measurement: hero card, slider row, tab bar); the tile and gap sizes are tokens
+popkit.rs HEAD_H allow Orbit popup layout size (header block, icon tile, Control Center width) from the video measurements; the rest is tokens
+popkit.rs TILE allow Orbit popup layout size (header block, icon tile, Control Center width) from the video measurements; the rest is tokens
+control.rs O_W allow Orbit popup layout size (header block, icon tile, Control Center width) from the video measurements; the rest is tokens
+icongallery.rs SC_ROW allow row height of the key-glyph scales picture (a test picture, not a look)

@@ -157,6 +157,7 @@ mod emoji;
 mod island;
 mod launcher_entry;
 mod cheat;
+mod popkit;
 mod popups;
 mod searchfold;
 // поиск v2 (провайдеры, ранг, память выбора, группы): лаунчер строит ответ через него

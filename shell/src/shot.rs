@@ -219,6 +219,20 @@ const TARGETS: &[&str] = &[
     "popup:control",
     "popup:control-media",
     "popup:control-failed",
+    "popup:control-orbit",
+    "popup:control-media-orbit",
+    "popup:control-failed-orbit",
+    "popup:sound-orbit",
+    "popup:media-orbit",
+    "popup:net-orbit",
+    "popup:wifi-orbit",
+    "popup:bt-orbit",
+    "popup:cal-orbit",
+    "popup:profile-orbit",
+    "popup:tray-orbit",
+    "popup:privacy-orbit",
+    "popup:sys-orbit",
+    "popup:weather-orbit",
     "popup:sys",
     "popup:profile",
     "popup:tray",
@@ -556,7 +570,16 @@ pub fn run(args: &[String]) -> i32 {
         // свой снимок может поменять настройку (walls-accent включает акцент из обоев): следующие снимки — с прежней
         let accent_before = st.set.wall_accent;
         let (wall_before, kanji_before) = (st.wall.clone(), st.set.wall_kanji);
+        let orbit_pic = t.starts_with("popup:") && t.ends_with("-orbit");
+        let (style_before, theme_before) = (neri_px::style::current(), st.t);
+        let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel);
         shoot(&mut st, &mut res, t, &path);
+        if orbit_pic {
+            (st.set.look, st.set.preset, st.set.reveal, st.set.glass, st.set.icon_pixel) = look_before;
+            neri_px::gfx::set_vector_icons(st.set.vector_icons());
+            neri_px::style::set(style_before);
+            st.t = theme_before;
+        }
         st.set.wall_accent = accent_before;
         if t == "wall-transition" {
             st.wall = wall_before;
@@ -601,6 +624,15 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     crate::bar::reset_event_widen();
     st.jelly = std::env::var("NERI_SHOT_JELLY").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let (kind, arg) = target.split_once(':').unwrap_or((target, ""));
+    // `popup:NAME-orbit`: the same picture in the Orbit look (the default look is still hybrid); the loop restores the look afterwards
+    let orbit_pic = kind == "popup" && arg.ends_with("-orbit");
+    let arg = arg.strip_suffix("-orbit").unwrap_or(arg);
+    if orbit_pic {
+        st.set.set_look("orbit");
+        neri_px::gfx::set_vector_icons(true);
+        neri_px::style::set(neri_px::style::Style::ORBIT);
+        st.t = st.set.theme();
+    }
     // the bar pictures call this function again with the bare kind: the pointer choice is made by the first call
     static HOVER_PTR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if target.contains(':') {
@@ -1980,7 +2012,25 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "wall-transition" => crate::wall::draw(&mut ui, st, w, h),
             "cheat" => crate::cheat::draw(&mut ui, st, w, h),
             "gallery-window" => crate::gallery::window(&mut ui, st, w, h),
-            "popup" => crate::popups::draw(&mut ui, st, w, h),
+            "popup" => {
+                // NERI_SHOT_REVEAL=MS[:close]: the picture at that moment of the open (or close) reveal, from the shared motion module; the dy
+                // (rise) is printed, the strip tool applies it (the picture has no band above the plate)
+                let rv = std::env::var("NERI_SHOT_REVEAL").ok().map(|v| (v.trim_end_matches(":close").parse::<f32>().unwrap_or(0.0), v.ends_with(":close")));
+                let frame = rv.map(|(ms, closing)| {
+                    use neri_px::motion::{Group, Motion, Reveal};
+                    let m = Motion::new(true, 1.0, false);
+                    let dur = if closing { m.close(Group::Popup) } else { m.normal(Group::Popup) };
+                    m.reveal(if arg.starts_with("control") { Reveal::Slide } else { Reveal::Pop }, ms, dur, !closing, h as f32)
+                });
+                if let Some(f) = &frame {
+                    ui.cv.opacity = f.alpha;
+                }
+                crate::popups::draw(&mut ui, st, w, h);
+                if let Some(f) = frame {
+                    ui.cv.zoom_about(w as f32 / 2.0, 0.0, f.scale);
+                    eprintln!("reveal alpha {:.3} scale {:.3} dy {:.2}", f.alpha, f.scale, f.dy);
+                }
+            }
             "tip" => crate::tips::draw(&mut ui, st, w, h),
             "menu" => crate::menu::draw(&mut ui, st, w, h),
             "widget" => {

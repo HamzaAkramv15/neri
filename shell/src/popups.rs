@@ -102,15 +102,21 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
 fn draw_popup(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let Some(p) = &st.popup else { return };
     let fr = R::new(0, 0, w - 6, h - 6);
+    let orbit = crate::popkit::on(st);
     // как у бара (стиль, прозрачность, цвета, шрифт), если у бара есть своё; иначе — обычная рамка темы
     if crate::bar::follow_plate(ui, st, fr) {
+        ui.zone(fr, Act::Block, Cur::Default);
+    } else if orbit {
+        crate::popkit::plate(ui, st, fr, matches!(p.kind, "bt" | "net" | "sound"));
         ui.zone(fr, Act::Block, Cur::Default);
     } else {
         ui.frame(fr, true);
     }
     // «язычок» к модулю бара
     let t = ui.t;
-    ui.cv.fill(R::new(2, 0, fr.w - 4, 2), t.red);
+    if !orbit {
+        ui.cv.fill(R::new(2, 0, fr.w - 4, 2), t.red);
+    }
     let body = R::new(16, 12, fr.w - 32, fr.h - 24);
     match p.kind {
         "cal" => cal(ui, st, body),
@@ -128,7 +134,10 @@ fn draw_popup(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
 }
 
-pub(crate) fn head(ui: &mut Ui, r: R, icon: &str, title: &str, sub: &str) -> i32 {
+pub(crate) fn head(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str) -> i32 {
+    if crate::popkit::on(st) {
+        return crate::popkit::head(ui, st, r, icon, title, sub);
+    }
     let t = ui.t;
     ui.cv.icon(icon, r.x, r.y + 3, 2, t.red);
     let w = ui.text_in(PX, R::new(r.x + 22, r.y, r.w - 22, 20), title, t.text);
@@ -142,7 +151,7 @@ pub(crate) fn head(ui: &mut Ui, r: R, icon: &str, title: &str, sub: &str) -> i32
 // ── погода (#6) ─────────────────────────────────────────────────────────────
 fn weather(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
-    let mut y = head(ui, b, "cloud", "погода", "");
+    let mut y = head(ui, st, b, "cloud", "погода", "");
     let Some(w) = crate::weather::ready(st) else {
         if crate::weather::key(&st.set).is_empty() {
             // города ещё нет: не путь по настройкам, а кнопка, которая открывает нужную страницу
@@ -327,34 +336,38 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let a = &st.audio;
     let sink = a.sinks.iter().find(|s| s.name == a.sink).map(|s| crate::audio::label(&st.set, s)).unwrap_or_default();
-    let mut y = head(ui, b, "speaker", "звук", &sink);
+    let mut y = head(ui, st, b, "speaker", "звук", &sink);
     // выход
     ui.button(R::new(b.x, y + 18, 26, 22), "", if a.muted { "mute" } else { "speaker" }, Tone::Ghost, a.muted, true, Act::VolMute);
     let v = if a.muted { "тишина".to_string() } else { format!("{:.0}%", a.volume * 100.0) };
-    ui.slider(R::new(b.x + 34, y, b.w - 34, 40), "громкость", a.volume.min(1.0) as f32, &v, 20, Act::VolSlider);
+    slide(ui, st, R::new(b.x + 34, y, b.w - 34, 40), "громкость", a.volume.min(1.0) as f32, &v, Act::VolSlider);
     y += 50;
     y = devices(ui, st, b, y, "выход", (&a.sinks, &a.sink), Act::Sink);
     // разъём того же выхода: колонки сзади или наушники спереди
     if let Some(s) = sink_ports(st) {
         let rows: Vec<(&str, String)> = s.ports.iter().map(|p| (p.name.as_str(), p.desc.clone())).collect();
-        y = pick(ui, b, y, "разъём", &rows, &s.port, |p| Act::SinkPort(s.name.clone(), p));
+        y = pick(ui, st, b, y, "разъём", (&rows, &s.port), |p| Act::SinkPort(s.name.clone(), p));
     }
     // микрофон
     ui.button(R::new(b.x, y + 18, 26, 22), "", if a.mic_muted { "mute" } else { "mic" }, Tone::Ghost, a.mic_muted, true, Act::MicMute);
     let mv = if a.mic_muted { "выкл".to_string() } else { format!("{:.0}%", a.mic * 100.0) };
-    ui.slider(R::new(b.x + 34, y, b.w - 34, 40), "микрофон", a.mic.min(1.0) as f32, &mv, 20, Act::MicSlider);
+    slide(ui, st, R::new(b.x + 34, y, b.w - 34, 40), "микрофон", a.mic.min(1.0) as f32, &mv, Act::MicSlider);
     y += 54;
     y = devices(ui, st, b, y, "вход", (&a.sources, &a.source), Act::Source);
     // программы
     if !a.streams.is_empty() {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), "программы", t.text_dim);
+        if crate::popkit::on(st) {
+            crate::popkit::caption(ui, st, b.x, y, b.w, "программы");
+        } else {
+            ui.text_in(PX, R::new(b.x, y, b.w, 20), "программы", t.text_dim);
+        }
         y += 26;
         for s in a.streams.iter().take(6) {
             let icon = crate::icons::icon_for(&st.apps, &s.icon.to_lowercase());
             ui.app_icon(&icon, b.x + 4, y + 20, 16, if s.muted { 0.4 } else { 1.0 });
             let label = if s.title.is_empty() || s.title == s.app { s.app.clone() } else { format!("{} — {}", s.app, s.title) };
             let v = if s.muted { "тихо".to_string() } else { format!("{:.0}%", s.vol * 100.0) };
-            ui.slider(R::new(b.x + 34, y, b.w - 34 - 30, 40), &label, s.vol.min(1.0) as f32, &v, 20, Act::AppVol(s.idx));
+            slide(ui, st, R::new(b.x + 34, y, b.w - 34 - 30, 40), &label, s.vol.min(1.0) as f32, &v, Act::AppVol(s.idx));
             ui.ghost(R::new(b.right() - 24, y + 18, 24, 22), if s.muted { "mute" } else { "speaker" }, Act::AppMute(s.idx));
             y += 46;
         }
@@ -371,7 +384,7 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
 /// выбор устройства (выход или микрофон), когда их больше одного
 pub(crate) fn devices(ui: &mut Ui, st: &State, b: R, y: i32, title: &str, (list, cur): (&[crate::audio::Dev], &str), act: fn(String) -> Act) -> i32 {
     let rows: Vec<(&str, String)> = list.iter().map(|d| (d.name.as_str(), crate::audio::label(&st.set, d))).collect();
-    pick(ui, b, y, title, &rows, cur, act)
+    pick(ui, st, b, y, title, (&rows, cur), act)
 }
 
 /// выход по умолчанию, когда у него есть из чего выбрать разъём
@@ -380,11 +393,19 @@ pub(crate) fn sink_ports(st: &State) -> Option<&crate::audio::Dev> {
 }
 
 /// список «одно из» (имя, подпись), когда строк больше одной: не больше пяти
-pub(crate) fn pick(ui: &mut Ui, b: R, mut y: i32, title: &str, rows: &[(&str, String)], cur: &str, act: impl Fn(String) -> Act) -> i32 {
+pub(crate) fn pick(ui: &mut Ui, st: &State, b: R, mut y: i32, title: &str, (rows, cur): (&[(&str, String)], &str), act: impl Fn(String) -> Act) -> i32 {
     if rows.len() < 2 {
         return y;
     }
     let t = ui.t;
+    if crate::popkit::on(st) {
+        y = crate::popkit::caption(ui, st, b.x, y, b.w, title) + 2;
+        for (name, label) in rows.iter().take(5) {
+            crate::popkit::choice(ui, st, R::new(b.x, y, b.w, 24), label, *name == cur, act(name.to_string()));
+            y += 26;
+        }
+        return y + 6;
+    }
     ui.text_in(PX, R::new(b.x, y, b.w, 20), title, t.text_dim);
     y += 24;
     for (name, label) in rows.iter().take(5) {
@@ -432,9 +453,10 @@ fn media(ui: &mut Ui, st: &State, b: R) {
     // шапка: справа — какой вид (щелчок — следующий), между — имя плеера
     let name = crate::widgets::name_of(crate::config::MEDIA_VIEWS, &st.set.media_view);
     let bw = ui.w(PX, name) + 20;
-    let mut y = head(ui, b, "music", "музыка", "");
+    let mut y = head(ui, st, b, "music", "музыка", "");
     let tw = ui.w(PX, "музыка");
-    let nr = R::new(b.x + 30 + tw, b.y, b.w - bw - 40 - tw, 20);
+    let lead = if crate::popkit::on(st) { crate::popkit::TILE + 16 } else { 30 };
+    let nr = R::new(b.x + lead + tw, b.y, b.w - bw - 40 - tw, 20);
     let n = st.players.len();
     if n > 1 {
         // плееров несколько: имя — переключатель (ЛКМ — следующий, ПКМ — прошлый), «2/3» — который (#24)
@@ -535,14 +557,19 @@ pub fn tray_items(st: &State) -> impl Iterator<Item = &crate::dbus::TrayItem> {
 fn tray(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let n = tray_items(st).count();
-    let mut y = head(ui, b, "menu", "трей", &n.to_string());
+    let mut y = head(ui, st, b, "menu", "трей", &n.to_string());
     if n == 0 {
         ui.text_in(PX, R::new(b.x, y, b.w, 28), "в трее никого", t.text_faint);
         return;
     }
     for it in tray_items(st).take(12) {
         let r = R::new(b.x, y, b.w, 28);
-        ui.button(r, "", "", Tone::Ghost, false, true, Act::Tray(it.service.clone()));
+        if crate::popkit::on(st) {
+            crate::popkit::card(ui, st, r, ui.hover(r));
+            ui.zone(r, Act::Tray(it.service.clone()), Cur::Pointer);
+        } else {
+            ui.button(r, "", "", Tone::Ghost, false, true, Act::Tray(it.service.clone()));
+        }
         crate::bar::tray_icon(ui, it, r.x + 6, r.cy() - 8, st.set.tray_pixel);
         // имя даёт сама программа: как есть, без перевода
         let name = if it.title.is_empty() { it.icon.as_str() } else { it.title.as_str() };
@@ -561,13 +588,17 @@ fn net(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let s = &st.sys;
     let sub = if s.online { s.ip.clone() } else { "нет сети".to_string() };
-    let mut y = head(ui, b, "net", "сеть", &sub);
+    let mut y = head(ui, st, b, "net", "сеть", &sub);
     if st.net.active.is_empty() {
         ui.text_in(PX, R::new(b.x, y, b.w, 20), if st.net.loaded { "не подключено" } else { "смотрю…" }, t.text_faint);
         y += 22;
     }
     for (name, kind, dev) in &st.net.active {
-        ui.cv.fill(R::new(b.x, y + 7, 6, 6), t.ok);
+        if crate::popkit::on(st) {
+            crate::popkit::fill(ui, R::new(b.x, y + 7, 6, 6), 3, t.ok);
+        } else {
+            ui.cv.fill(R::new(b.x, y + 7, 6, 6), t.ok);
+        }
         ui.text_in(PX, R::new(b.x + 14, y, b.w - 120, 20), name, t.text);
         ui.text_right(PX, R::new(b.x, y, b.w, 20), &format!("{kind} · {dev}"), t.text_faint);
         y += 22;
@@ -582,12 +613,16 @@ fn net(ui: &mut Ui, st: &State, b: R) {
     ui.text_right(PX, R::new(b.x, y, b.w, 20), &crate::tf!("пик {}/с", "peak {}/s", "pico {}/s", crate::sys::rate(full as f64)), t.text_faint);
     y += 24;
     let gr = R::new(b.x, y, b.w, 90);
-    ui.cv.pxbox(gr, &BoxStyle::new(t.code_bg, t.border));
+    if crate::popkit::on(st) {
+        crate::popkit::card(ui, st, gr, false);
+    } else {
+        ui.cv.pxbox(gr, &BoxStyle::new(t.code_bg, t.border));
+    }
     widgets::graph(ui, gr.inset(6), &rx, "line", "scroll", st.sys_phase(), t.red, Some((&tx, t.text_dim)));
     y += 100;
     // Wi-Fi
     if st.net.wifi_present {
-        ui.toggle(R::new(b.x, y, 140, 26), "wi-fi", "", st.net.wifi_on, Act::Wifi(!st.net.wifi_on));
+        switch(ui, st, R::new(b.x, y, 140, 26), "wi-fi", st.net.wifi_on, Act::Wifi(!st.net.wifi_on));
         if st.net.wifi_on {
             ui.button(R::new(b.right() - 110, y, 110, 24), "искать", "search", Tone::Ghost, false, !st.net.busy, Act::WifiRescan);
         }
@@ -600,6 +635,17 @@ fn net(ui: &mut Ui, st: &State, b: R) {
         if st.net.wifi_on {
             for n in st.net.nets.iter().take(8) {
                 let r = R::new(b.x, y, b.w, 26);
+                if crate::popkit::on(st) {
+                    wifi_row(ui, st, r, n);
+                    y += 28;
+                    if st.wifi_target == n.ssid {
+                        let focused = st.field_focus == Some("wifi");
+                        ui.field(R::new(b.x + 30, y, b.w - 130, 30), &st.wifi_pass, "пароль", focused, true, Act::SField("wifi"));
+                        ui.button(R::new(b.right() - 92, y + 2, 92, 26), "войти", "check", Tone::Primary, false, true, Act::WifiNet(n.ssid.clone()));
+                        y += 44;
+                    }
+                    continue;
+                }
                 ui.button(r, "", "", Tone::Ghost, n.active, !st.net.busy, Act::WifiNet(n.ssid.clone()));
                 // сила сигнала — 4 столбика
                 for k in 0..4 {
@@ -631,12 +677,12 @@ fn bt(ui: &mut Ui, st: &State, b: R) {
     let s = &st.bt;
     let conn = s.devices.iter().filter(|d| d.connected).count();
     let sub = if !s.present { "нет адаптера".to_string() } else if conn > 0 { crate::tf!("подключено {conn}", "{conn} connected", "{conn} conectados") } else { String::new() };
-    let mut y = head(ui, b, "bt", "bluetooth", &sub);
+    let mut y = head(ui, st, b, "bt", "bluetooth", &sub);
     if !s.present {
         ui.text_in(PX, R::new(b.x, y, b.w, 20), "адаптер не найден (bluez не запущен?)", t.text_faint);
         return;
     }
-    ui.toggle(R::new(b.x, y, 160, 26), "включён", "", s.powered, Act::BtPower(!s.powered));
+    switch(ui, st, R::new(b.x, y, 160, 26), "включён", s.powered, Act::BtPower(!s.powered));
     if s.powered {
         ui.button(R::new(b.right() - 110, y, 110, 24), if s.discovering { "ищу…" } else { "искать" }, "search", Tone::Ghost, s.discovering, !s.discovering, Act::BtScan);
     }
@@ -653,15 +699,19 @@ fn bt(ui: &mut Ui, st: &State, b: R) {
     if s.powered {
         for d in s.devices.iter().take(8) {
             let r = R::new(b.x, y, b.w, 30);
-            ui.button(r, "", "", Tone::Ghost, d.connected, true, Act::BtDev(d.path.clone()));
-            ui.cv.icon(d.icon7(), r.x + 8, r.cy() - 7, 2, if d.connected { t.ember } else { t.text_dim });
-            ui.text_in(PX, R::new(r.x + 30, r.y, r.w - 130, r.h), &d.name, if d.connected { t.text_hi } else { t.text });
             let st_txt = if s.busy == d.path { "подождите…".to_string() } else if d.connected { "подключено".to_string() } else if d.paired { "сопряжено".to_string() } else { "новое".to_string() };
             let st_txt = match d.battery {
                 Some(p) => format!("{p}% · {}", crate::i18n::tr(&st_txt)),
                 None => st_txt,
             };
-            ui.text_right(PX, R::new(r.x, r.y, r.w - 8, r.h), &st_txt, t.text_faint);
+            if crate::popkit::on(st) {
+                crate::popkit::row(ui, st, r, d.icon7(), &d.name, &st_txt, d.connected, true, Act::BtDev(d.path.clone()));
+            } else {
+                ui.button(r, "", "", Tone::Ghost, d.connected, true, Act::BtDev(d.path.clone()));
+                ui.cv.icon(d.icon7(), r.x + 8, r.cy() - 7, 2, if d.connected { t.ember } else { t.text_dim });
+                ui.text_in(PX, R::new(r.x + 30, r.y, r.w - 130, r.h), &d.name, if d.connected { t.text_hi } else { t.text });
+                ui.text_right(PX, R::new(r.x, r.y, r.w - 8, r.h), &st_txt, t.text_faint);
+            }
             y += 34;
         }
     }
@@ -673,7 +723,7 @@ fn profile(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let p = &st.prof;
     // активный профиль — подсвечен в списке ниже: в шапке он только повторялся бы (и не влезал)
-    let mut y = head(ui, b, p.icon(), "профиль питания", "");
+    let mut y = head(ui, st, b, p.icon(), "профиль питания", "");
     if let Some(bat) = st.sys.bat {
         // заряд, состояние и сколько осталось — то, что ноутбуку важнее профиля
         let col = if bat.charging || bat.plugged { t.ok } else if bat.pct <= 15 { t.ember } else { t.red };
@@ -695,9 +745,16 @@ fn profile(ui: &mut Ui, st: &State, b: R) {
         let have = p.list.iter().any(|l| l == k);
         let r = R::new(b.x, y, b.w, 30);
         let on = p.active == *k;
-        ui.button(r, text, icon, Tone::Ghost, on, have, Act::Prof(k.to_string()));
-        if on {
-            ui.cv.icon("check", r.right() - 22, r.cy() - 7, 2, t.ember);
+        if crate::popkit::on(st) {
+            crate::popkit::row(ui, st, r, icon, text, "", on, have, Act::Prof(k.to_string()));
+            if on {
+                crate::popkit::icon_in(ui, "check", R::new(r.right() - 28, r.y, 20, r.h), 14, crate::popkit::tokens(ui, &st.set).roles.accent);
+            }
+        } else {
+            ui.button(r, text, icon, Tone::Ghost, on, have, Act::Prof(k.to_string()));
+            if on {
+                ui.cv.icon("check", r.right() - 22, r.cy() - 7, 2, t.ember);
+            }
         }
         y += 36;
     }
@@ -711,7 +768,7 @@ fn sys(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let s = &st.sys;
     let up = neri_px::time::uptime_secs();
-    let mut y = head(ui, b, "cpu", "система", &crate::tf!("работает {} ч {} мин", "up {} h {} min", "em execução há {} h {} min", up / 3600, up / 60 % 60));
+    let mut y = head(ui, st, b, "cpu", "система", &crate::tf!("работает {} ч {} мин", "up {} h {} min", "em execução há {} h {} min", up / 3600, up / 60 % 60));
     let rows: [(&str, &str, String, &str); 4] = [
         ("cpu", "процессор", format!("{:.0}%", s.cpu * 100.0), "cpu"),
         ("ram", "память", crate::tf!("{:.1} / {:.0} ГБ", "{:.1} / {:.0} GB", "{:.1} / {:.0} GB", s.mem_used, s.mem_total), "ram"),
@@ -809,5 +866,54 @@ impl App {
         self.st.field_focus = None;
         crate::net::wifi_connect(n, pass, self.tx.clone(), self.st.net.clone());
         self.resize_popup();
+    }
+}
+
+fn switch(ui: &mut Ui, st: &State, r: R, label: &str, on: bool, act: Act) {
+    if crate::popkit::on(st) {
+        crate::popkit::switch(ui, st, r, label, on, act);
+    } else {
+        ui.toggle(r, label, "", on, act);
+    }
+}
+
+/// a Wi-Fi network as a card row: four signal bars in the holder, the name, a lock, the strength
+fn wifi_row(ui: &mut Ui, st: &State, r: R, n: &crate::net::WifiNet) {
+    let t = crate::popkit::tokens(ui, &st.set);
+    let c = t.roles;
+    let on = n.active;
+    let hov = !st.net.busy && ui.hover(r);
+    let rad = t.radii.md.min(r.h / 2);
+    crate::popkit::fill(ui, r, rad, if on { t.tile_on_fill } else if hov { t.glass.card_hover } else { t.glass.card });
+    crate::popkit::ring(ui, r, rad, if on { t.tile_on_border } else if hov { t.border.glass_hover } else { t.border.soft });
+    // four bars, 3 px wide, 2 px apart, bottoms on one line, the whole group centred in a 22 px cell
+    let cell = R::new(r.x + 6, r.y, 22, r.h);
+    let gw = 4 * 3 + 3 * 2;
+    let gx = cell.x + neri_px::vicon::centre(cell.w, gw);
+    let base = r.y + neri_px::vicon::centre(r.h, 12) + 12;
+    for k in 0..4 {
+        let h = 3 + k * 3;
+        let lit = n.signal as i32 > k * 25;
+        crate::popkit::fill(ui, R::new(gx + k * 5, base - h, 3, h), 1, if lit { c.accent } else { t.border.glass });
+    }
+    let sig = format!("{}", n.signal);
+    let sw = ui.w(PX, &sig);
+    ui.text_right(PX, R::new(r.x, r.y, r.w - 10, r.h), &sig, t.roles.text_sub);
+    let mut right = r.right() - 10 - sw - 8;
+    if n.secure {
+        let ic = R::new(right - 14, r.y, 14, r.h);
+        crate::popkit::icon_in(ui, "lock", ic, 12, if on { c.accent } else { t.roles.text_sub });
+        right = ic.x - 6;
+    }
+    ui.text_in(PX, R::new(r.x + 34, r.y, (right - r.x - 34).max(0), r.h), &n.ssid, if on { c.accent } else { c.text });
+    ui.zone(r, Act::WifiNet(n.ssid.clone()), Cur::Pointer);
+}
+
+/// a labelled slider: the 6 px track of the Orbit look, or the segmented gauge of the others
+pub(crate) fn slide(ui: &mut Ui, st: &State, r: R, label: &str, v: f32, vtext: &str, act: Act) {
+    if crate::popkit::on(st) {
+        crate::popkit::slider(ui, st, r, label, v, vtext, act);
+    } else {
+        ui.slider(r, label, v, vtext, 20, act);
     }
 }

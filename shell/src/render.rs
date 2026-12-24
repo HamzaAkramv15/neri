@@ -129,6 +129,25 @@ impl App {
             // без движения — сразу на своём месте, только проявление
             let moves = st.set.anims.get(group).is_none_or(|a| a.motion);
             ui.cv.oy = if moves { rise - ((1.0 - k) * rise as f32).round() as i32 } else { rise };
+            // the Orbit look: the shared motion module's reveal (pop / slide) in place of the dissolve
+            let orbit = orbit_reveal(st, &s, group);
+            let (k, finished) = match &orbit {
+                Some((f, done)) => {
+                    if *done && !finished {
+                        ui.anim = false;
+                    }
+                    ui.cv.opacity = f.alpha;
+                    ui.cv.oy = if moves { rise + f.dy.round() as i32 } else { rise };
+                    (if f.alpha >= 1.0 { 1.0 } else { f.alpha }, *done)
+                }
+                None => (k, finished),
+            };
+            if orbit.is_some() && !finished {
+                ui.anim = true;
+            }
+            if s.closing && finished {
+                done_closing = true;
+            }
             let (w, h) = (s.w, s.h - rise);
             // the readability guard (K-12): text on a see-through panel gets a backing, so the density behind it is what the guard promises
             // two passes when the guard has something to do: the first finds the text, the second draws one soft card behind each block of it
@@ -203,7 +222,12 @@ impl App {
             if st.set.scanlines && !matches!(s.kind, SKind::Dim | SKind::Catcher | SKind::Wall | SKind::EditGrid | SKind::Curtain | SKind::CurtainBadge | SKind::DockEdge | SKind::Dock | SKind::Title(_) | SKind::Grip(_) | SKind::Widget(_)) {
                 ui.cv.scanlines(if st.t.light { 0.06 } else { 0.22 });
             }
-            if k < 1.0 && !matches!(s.kind, SKind::Dim | SKind::Catcher) {
+            if let Some((f, _)) = &orbit {
+                // grows out of the bar: about the top edge of the plate, in the middle
+                if moves {
+                    ui.cv.zoom_about(w as f32 / 2.0, 0.0, f.scale);
+                }
+            } else if k < 1.0 && !matches!(s.kind, SKind::Dim | SKind::Catcher) {
                 ui.cv.dissolve_as(k, 2, style, st.set.reveal_grain);
             }
             // размытие — с первой трети проявления (#18: раньше ждало конца анимации и появлялось
@@ -321,6 +345,24 @@ pub fn anim_group(k: &SKind) -> &'static str {
         SKind::Dock => "dock",
         _ => "windows",
     }
+}
+
+/// the Orbit look's reveal of a drop-down, menu or OSD: the shared motion module's frame (pop for dropdowns, slide for the Control Center,
+/// a fade on the way out) and whether it has finished. None: another look, animations off, or a pixel pattern chosen for the group
+pub fn orbit_reveal(st: &State, s: &Surf, group: &str) -> Option<(neri_px::motion::Frame, bool)> {
+    use neri_px::motion::{Group, Motion, Reveal};
+    if !matches!(s.kind, SKind::Popup | SKind::Menu | SKind::Osd) || st.set.look_id() != neri_px::look::LookId::Orbit || !st.set.anim() {
+        return None;
+    }
+    if st.set.reveal_for(group, s.closing) != "fade" {
+        return None;
+    }
+    let g = Group::of_anim_id(group);
+    let m = Motion::new(true, st.set.anim_speed.max(0.1), st.set.motion_spring).with_mult(g, st.set.anims.get(group).map_or(1.0, |a| a.speed));
+    let kind = if s.kind == SKind::Popup && st.popup_is("control") { Reveal::Slide } else { Reveal::Pop };
+    let dur = if s.closing { m.close(g) } else { m.normal(g) };
+    let elapsed = s.born.elapsed().as_secs_f32() * 1000.0;
+    Some((m.reveal(kind, elapsed, dur, !s.closing, s.h as f32), elapsed >= dur))
 }
 
 /// the part of the reveal a window that takes over from another one has already done when it first shows
