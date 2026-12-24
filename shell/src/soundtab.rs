@@ -25,7 +25,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     y = devices(ui, st, b, y, "выход", (&a.sinks, &a.sink), Act::Sink);
     if let Some(s) = sink_ports(st) {
         let rows: Vec<(&str, String)> = s.ports.iter().map(|p| (p.name.as_str(), p.desc.clone())).collect();
-        y = pick(ui, st, b, y, "разъём", &rows, &s.port, |p| Act::SinkPort(s.name.clone(), p));
+        y = pick(ui, st, b, y, "разъём", (&rows, &s.port), |p| Act::SinkPort(s.name.clone(), p));
     }
     y = title(ui, b.x, y + 8, b.w, "микрофон");
     ui.button(R::new(b.x, y + 18, 26, 22), "", if a.mic_muted { "mute" } else { "mic" }, Tone::Ghost, a.mic_muted, true, Act::MicMute);

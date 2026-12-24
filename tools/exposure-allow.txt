@@ -164,3 +164,10 @@ panel_look.rs ORB_SLOT allow width of one workspace orb slot (the pixel rhythm o
 panel_look.rs ORB allow diameter of an idle workspace orb (the pixel rhythm of one module); moves with the density token when CU4 lands
 panel_look.rs ORB_ACTIVE allow diameter of the active workspace orb (the pixel rhythm of one module); moves with the density token when CU4 lands
 panel_look.rs ICON allow side of the bar icons (7 cells of 2 px: the icon grid of the whole bar); moves with the density token when CU4 lands
+control.rs O_HERO allow Control Center layout size of the Orbit look (video measurement: hero card, slider row, tab bar); the tile and gap sizes are tokens
+control.rs O_ROW allow Control Center layout size of the Orbit look (video measurement: hero card, slider row, tab bar); the tile and gap sizes are tokens
+control.rs O_TABS allow Control Center layout size of the Orbit look (video measurement: hero card, slider row, tab bar); the tile and gap sizes are tokens
+popkit.rs HEAD_H allow Orbit popup layout size (header block, icon tile, Control Center width) from the video measurements; the rest is tokens
+popkit.rs TILE allow Orbit popup layout size (header block, icon tile, Control Center width) from the video measurements; the rest is tokens
+control.rs O_W allow Orbit popup layout size (header block, icon tile, Control Center width) from the video measurements; the rest is tokens
+icongallery.rs SC_ROW allow row height of the key-glyph scales picture (a test picture, not a look)

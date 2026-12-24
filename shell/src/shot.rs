@@ -552,10 +552,13 @@ pub fn run(args: &[String]) -> i32 {
         // свой снимок может поменять настройку (walls-accent включает акцент из обоев): следующие снимки — с прежней
         let accent_before = st.set.wall_accent;
         let (wall_before, kanji_before) = (st.wall.clone(), st.set.wall_kanji);
+        let (style_before, theme_before) = (neri_px::style::current(), st.t);
         let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel);
         shoot(&mut st, &mut res, t, &path);
         (st.set.look, st.set.preset, st.set.reveal, st.set.glass, st.set.icon_pixel) = look_before;
         neri_px::gfx::set_vector_icons(st.set.vector_icons());
+        neri_px::style::set(style_before);
+        st.t = theme_before;
         st.set.wall_accent = accent_before;
         if t == "wall-transition" {
             st.wall = wall_before;
@@ -606,6 +609,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     if orbit_pic {
         st.set.set_look("orbit");
         neri_px::gfx::set_vector_icons(true);
+        neri_px::style::set(neri_px::style::Style::ORBIT);
+        st.t = st.set.theme();
     }
     // the bar pictures call this function again with the bare kind: the pointer choice is made by the first call
     static HOVER_PTR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

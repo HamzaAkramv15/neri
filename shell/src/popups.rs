@@ -346,7 +346,7 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
     // разъём того же выхода: колонки сзади или наушники спереди
     if let Some(s) = sink_ports(st) {
         let rows: Vec<(&str, String)> = s.ports.iter().map(|p| (p.name.as_str(), p.desc.clone())).collect();
-        y = pick(ui, st, b, y, "разъём", &rows, &s.port, |p| Act::SinkPort(s.name.clone(), p));
+        y = pick(ui, st, b, y, "разъём", (&rows, &s.port), |p| Act::SinkPort(s.name.clone(), p));
     }
     // микрофон
     ui.button(R::new(b.x, y + 18, 26, 22), "", if a.mic_muted { "mute" } else { "mic" }, Tone::Ghost, a.mic_muted, true, Act::MicMute);
@@ -384,7 +384,7 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
 /// выбор устройства (выход или микрофон), когда их больше одного
 pub(crate) fn devices(ui: &mut Ui, st: &State, b: R, y: i32, title: &str, (list, cur): (&[crate::audio::Dev], &str), act: fn(String) -> Act) -> i32 {
     let rows: Vec<(&str, String)> = list.iter().map(|d| (d.name.as_str(), crate::audio::label(&st.set, d))).collect();
-    pick(ui, st, b, y, title, &rows, cur, act)
+    pick(ui, st, b, y, title, (&rows, cur), act)
 }
 
 /// выход по умолчанию, когда у него есть из чего выбрать разъём
@@ -393,7 +393,7 @@ pub(crate) fn sink_ports(st: &State) -> Option<&crate::audio::Dev> {
 }
 
 /// список «одно из» (имя, подпись), когда строк больше одной: не больше пяти
-pub(crate) fn pick(ui: &mut Ui, st: &State, b: R, mut y: i32, title: &str, rows: &[(&str, String)], cur: &str, act: impl Fn(String) -> Act) -> i32 {
+pub(crate) fn pick(ui: &mut Ui, st: &State, b: R, mut y: i32, title: &str, (rows, cur): (&[(&str, String)], &str), act: impl Fn(String) -> Act) -> i32 {
     if rows.len() < 2 {
         return y;
     }

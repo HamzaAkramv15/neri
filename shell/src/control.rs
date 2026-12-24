@@ -286,7 +286,7 @@ fn tile_sub(st: &State, k: &str, on: bool) -> String {
 }
 
 /// a horizontal slider row: a 30 px icon button, the 6 px track, the percentage. The drag zone is exactly the track
-fn hslider(ui: &mut Ui, st: &State, r: R, icon: &str, v: f32, off: bool, press: Act, drag: Act) {
+fn hslider(ui: &mut Ui, st: &State, r: R, icon: &str, (v, off): (f32, bool), press: Act, drag: Act) {
     let t = crate::popkit::tokens(ui, &st.set);
     let c = t.roles;
     let btn = R::new(r.x, r.y, O_ROW, O_ROW);
@@ -393,9 +393,9 @@ fn orbit_draw(ui: &mut Ui, st: &State, b: R) {
     }
     // volume and brightness
     let a = &st.audio;
-    hslider(ui, st, R::new(b.x, y, b.w, O_ROW), if a.muted { "mute" } else { "speaker" }, a.volume.min(1.0) as f32, a.muted, Act::VolMute, Act::VolSlider);
+    hslider(ui, st, R::new(b.x, y, b.w, O_ROW), if a.muted { "mute" } else { "speaker" }, (a.volume.min(1.0) as f32, a.muted), Act::VolMute, Act::VolSlider);
     y += O_ROW + 6;
-    hslider(ui, st, R::new(b.x, y, b.w, O_ROW), "sun", st.bright.unwrap_or(0.0), st.bright.is_none(), Act::Block, if st.bright.is_some() { Act::CtlBrightH } else { Act::Block });
+    hslider(ui, st, R::new(b.x, y, b.w, O_ROW), "sun", (st.bright.unwrap_or(0.0), st.bright.is_none()), Act::Block, if st.bright.is_some() { Act::CtlBrightH } else { Act::Block });
     y += O_ROW + O_GAP;
     crate::popkit::row(ui, st, R::new(b.x, y, b.w, 34), "gear", crate::i18n::tr("настройки"), "", false, true, Act::Settings);
     crate::popkit::icon_in(ui, "right", R::new(b.right() - 30, y, 20, 34), 14, t.roles.text_sub);

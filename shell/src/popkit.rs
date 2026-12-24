@@ -191,7 +191,7 @@ pub fn switch(ui: &mut Ui, st: &State, r: R, label: &str, on_: bool, act: Act) {
     let k = h - 6;
     let kx = if on_ { sw.right() - 3 - k } else { sw.x + 3 };
     fill(ui, R::new(kx, sw.y + 3, k, k), k / 2, if on_ { t.on_accent } else { c.text_sub });
-    ui.text_in(PX, R::new(r.x + w + 10, r.y, (r.w - w - 10).max(0), r.h), label, if hov { c.text } else { c.text });
+    ui.text_in(PX, R::new(r.x + w + 10, r.y, (r.w - w - 10).max(0), r.h), label, c.text);
     ui.zone(r, act, Cur::Pointer);
 }
 
