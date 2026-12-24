@@ -228,7 +228,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         ui.cv.pxbox(p.inset(0), &BoxStyle::new(t.glass_bg(), t.border).shadow(4));
     }
     // развёртка (если включена) — только на панель: значки и подпись остаются чистыми
-    if st.set.scanlines {
+    if st.set.scan_on() {
         ui.cv.scanlines_in(p, if t.light { 0.06 } else { 0.22 });
     }
     ui.zone(p, Act::DockBg, Cur::Default);

@@ -1231,6 +1231,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("scale", "escala"),
     ("scan", "buscar"),
     ("scanlines", "linhas de varredura"),
+    ("scan lines in the Orbit look too", "linhas de varredura também no estilo Orbit"),
     ("scanlines on shell panels (like an old monitor)", "linhas de varredura nos painéis (como um monitor antigo)"),
     ("scanning…", "buscando…"),
     ("screen", "tela"),

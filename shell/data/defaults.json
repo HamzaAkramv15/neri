@@ -45,6 +45,7 @@
   "animClose": true,
   "anims": {},
   "scanlines": false,
+  "orbitScanlines": false,
   "wallpaper": "~/.local/share/neri/wallpapers/neri-reef.png",
   "wallDir": "",
   "wallFavs": [],

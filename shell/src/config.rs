@@ -345,6 +345,8 @@ pub struct Settings {
     pub anims: std::collections::BTreeMap<String, Anim>,
     /// строки развёртки поверх панелей шелла
     pub scanlines: bool,
+    /// the CRT lines also in the Orbit look (they spoil its clean glass, so they stay off there unless this is on)
+    pub orbit_scanlines: bool,
     /// лёгкий режим для слабых и виртуальных машин (lite.rs): без размытия, без анимаций шелла
     /// и niri, неактивные окна непрозрачные; свои настройки эффектов при этом не меняются
     pub lite: bool,
@@ -968,7 +970,7 @@ const LOOK_CUSTOM_KEYS: [&str; 24] = [
 pub fn page_keys(tab: &str) -> &'static [&'static str] {
     match tab {
         "color" => &["palette", "accent", "tint", "light", "glass", "readabilityGuard", "windowAlpha", "lift", "inner", "dim", "wallAccent", "wallScheme", "wallSkwd", "wallSkwdColors", "themeGtk4", "themeApps", "templatesOff"],
-        "look" => &["look", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
+        "look" => &["look", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "orbitScanlines", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
         "fonts" => &["fontShell", "fontFiles", "fontView", "fontUi", "fontPt", "fontSize", "fontMono", "browserMenus", "browserFont", "terminalFish", "fetchFull"],
         "access" => &["highContrast", "reduceMotion"],
         "power" => &["lockAfter", "screenOffAfter", "lockSleep", "profileBattery", "profileAc", "kbdLight", "kbdIdleSecs", "caffeineMinutes", "caffeineAuto"],
@@ -1213,6 +1215,7 @@ impl Default for Settings {
             anim_close: true,
             anims: Default::default(),
             scanlines: false,
+            orbit_scanlines: false,
             lite: false,
             niri_look: true,
             niri_keys: true,
@@ -2061,6 +2064,11 @@ impl Settings {
     }
 
     /// the look of the settings as an id
+    /// the CRT lines are drawn: the person's switch, and in the Orbit look only when its own switch is on as well
+    pub fn scan_on(&self) -> bool {
+        self.scanlines && (self.look_id() != neri_px::look::LookId::Orbit || self.orbit_scanlines)
+    }
+
     pub fn look_id(&self) -> neri_px::look::LookId {
         neri_px::look::LookId::resolve(&self.look, &self.preset)
     }
@@ -2494,6 +2502,18 @@ mod tests {
         assert_eq!(s.night_temp, 3000);
     }
     /// the readability guard does not limit the opacity: the panel is as see-through as it was set, and the guard keeps the TEXT readable (a backing)
+    #[test]
+    fn the_scan_lines_stay_off_in_orbit_unless_its_own_switch_is_on() {
+        let mut s = Settings { scanlines: true, ..Settings::default() };
+        s.set_look("orbit");
+        assert!(!s.scan_on(), "Orbit draws clean glass by default");
+        s.orbit_scanlines = true;
+        assert!(s.scan_on());
+        s.set_look("hybrid");
+        s.orbit_scanlines = false;
+        assert!(s.scan_on(), "the other looks keep their lines");
+    }
+
     #[test]
     fn the_readability_guard_keeps_text_readable_at_any_opacity() {
         for guard in [true, false] {

@@ -149,7 +149,7 @@ fn base_recipe(ui: &Ui, st: &State, style: &str, alpha: f32) -> Recipe {
             bw: 2,
             shade: Shade::Hard(3),
             sheen: false,
-            scan: st.set.scanlines,
+            scan: st.set.scan_on(),
         },
         "outline" => Recipe { shape: Shape::Brackets, fill: t.bg.alpha(a(0.26)), border: accent(ui), bw: 2, shade: Shade::None, sheen: false, scan: false },
         "glow" => {

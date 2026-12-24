@@ -279,6 +279,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("размер клеток", "cell size"),
     ("строки развёртки на панелях шелла (как на старом мониторе)", "scanlines on shell panels (like an old monitor)"),
     ("развёртка", "scanlines"),
+    ("строки развёртки и в стиле «орбита»", "scan lines in the Orbit look too"),
     ("шум", "noise"),
     ("диагональ", "diagonal"),
     ("блоки", "blocks"),
