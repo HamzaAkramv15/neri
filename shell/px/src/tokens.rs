@@ -192,6 +192,23 @@ impl Roles {
         r
     }
 
+    /// how much of the accent's hue the neutral colours (background, surface, text, border) keep: 1 = as designed, 0 = plain greys. The
+    /// person's `tint` slider; the accent itself is never touched
+    pub fn with_tint(mut self, tint: f32) -> Roles {
+        let k = tint.clamp(0.0, 1.0);
+        if k < 1.0 {
+            let grey = |c: C| {
+                let (r, g, b) = c.rgbf();
+                let y = 0.299 * r + 0.587 * g + 0.114 * b;
+                C::from_f(y, y, y).alpha(c.a() as f32 / 255.0).lerp(c, k)
+            };
+            for c in [&mut self.background, &mut self.surface, &mut self.text, &mut self.text_sub, &mut self.border] {
+                *c = grey(*c);
+            }
+        }
+        self
+    }
+
     /// the roles of an existing theme: any look, the person's colour overrides and high contrast included
     pub fn of_theme(t: &Theme) -> Roles {
         Roles {
@@ -624,6 +641,16 @@ mod tests {
         assert_eq!(ty::clock_digits(900), 64);
         assert_eq!(ty::clock_date(150), 18);
         assert_eq!(ty::clock_date(40), 11);
+    }
+
+    #[test]
+    fn the_tint_slider_greys_the_neutrals_but_never_the_accent() {
+        let r = Roles::from_accent(C::hex(0x7c5cff), None, false);
+        let g = r.clone().with_tint(0.0);
+        let (br, bg, bb) = g.background.rgbf();
+        assert!((br - bg).abs() < 0.01 && (bg - bb).abs() < 0.01, "the background is grey at tint 0");
+        assert_eq!(g.accent, r.accent);
+        assert_eq!(r.clone().with_tint(1.0).background, r.background);
     }
 
     #[test]
