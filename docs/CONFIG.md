@@ -132,6 +132,16 @@ bar and widget scripts left out, the file untouched.
 | `kbdAdaptBrightness` | `1.0` | the same for brightness, 0.3 to 1.5: scales the lightness of what the keyboard shows (it never lifts black); 1.0 leaves the look as it is |
 | `saverCalm` | `true` | animations stand still while the power profile is power-saver (settings → devices → power) |
 | `notifMuted` | `""` | apps whose notifications skip the popup and go to history (comma separated) |
+| `islandMedia` | `true` | with `island`: a new track shows artist, title and a position line on the island for a moment (play/pause and next under the pointer) |
+| `islandCalm` | `true` | with `island`: a message of urgency 0 without a progress value goes to the history without a pill or card |
+| `islandHover` | `true` | with `island`: buttons for remind later and close (pause and next for a track) under the pointer |
+| `islandStyle` | `"plate"` | `plate`, `notch` or `capsule`: the shape of the island pill (flat bar plate, dark notch body, round capsule) |
+| `islandAlpha` | `0` | own opacity of the island plate, `0.3`..`1`; `0` follows the bar |
+| `islandRadius` | `-1` | own corner radius of the island in px (`0`..`30`); `-1` follows the style |
+| `islandShadow` | `-1` | own shadow strength of the island in percent (`0`..`100`); `-1` follows the bar |
+| `islandBlur` | `-1` | blur under the island: `-1` like the bar, `0` off, `1` on |
+| `islandSpeed` | `1` | animation speed of the island (`0.25`..`3`) |
+| `islandOsd` | `true` | with `island`: volume, brightness and layout show on the island (off: the usual pop-up) |
 | `island` | `false` | notifications and volume popups as pills at the top centre under the bar |
 | `personality` | `"quiet"` | the fish speaks on charger, caffeine and update events: `off` (never), `quiet` (system events only), `playful` (also a hello when you unlock the screen and a word when you clear all notifications). Each event has two or three phrases that take turns |
 | `palette` | `"neri"` | preset: `neri` (lavender on graphite) `blood` `ash` `sakura` `amber` `venom` `ice` `dusk` |

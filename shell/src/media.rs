@@ -283,7 +283,12 @@ impl App {
             self.st.art.insert(cur.art.clone(), None);
             fetch_art(cur.art.clone(), self.st.set.media_art_net, self.tx.clone());
         }
+        // a new track starts: the island shows it for a moment (title and artist, play/pause and next under the pointer)
+        let fresh_track = cur.playing() && !cur.title.is_empty() && cur.title != self.st.media.title;
         self.st.media = cur;
+        if fresh_track && self.st.set.island && self.st.set.island_media && crate::island::on(&self.st) {
+            self.show_osd("media");
+        }
         self.lyrics_want();
         self.viz_sync();
         self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Popup | SKind::Widget(_)));

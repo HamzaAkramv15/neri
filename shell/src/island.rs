@@ -60,18 +60,87 @@ pub fn placed(inset: bool, full: i32, span: (i32, i32), bar_w: i32) -> (i32, i32
 
 /// the opacity of the plate the island text lies on: the notch's own inside the notch, else the bar's (0 in settings: the theme's glass)
 pub fn plate_alpha_of(s: &crate::config::Settings, inset: bool, glass: f32) -> f32 {
-    if inset && s.bar_notch_alpha > 0.0 {
-        s.bar_notch_alpha
+    let global = if inset && s.bar_notch_alpha > 0.0 {
+        Some(s.bar_notch_alpha)
     } else if s.bar_alpha > 0.0 {
-        s.bar_alpha
+        Some(s.bar_alpha)
     } else {
-        glass
+        None
+    };
+    effective((s.island_alpha > 0.0).then_some(s.island_alpha), global, &s.override_mode).unwrap_or(glass)
+}
+
+/// who wins when a surface has its own value and there is a global one (mode `surface`: the own, `global`: the global);
+/// None only when neither is set. The shared resolver in overrides.rs replaces this when it lands.
+pub fn effective<T: Copy>(surface: Option<T>, global: Option<T>, mode: &str) -> Option<T> {
+    if mode == "global" {
+        global.or(surface)
+    } else {
+        surface.or(global)
     }
+}
+
+/// does the island use any look of its own (else the plate is exactly what it always was)
+fn custom_look(s: &crate::config::Settings) -> bool {
+    s.island_style != "plate" || s.island_alpha > 0.0 || s.island_radius >= 0 || s.island_shadow >= 0 || s.island_blur >= 0
+}
+
+/// the island's plate: one place for every kind (note, osd, media). `bar_plate`: draw the bar's own plate (float/split bars)
+fn paint_plate(ui: &mut Ui, st: &State, r: R, bar_plate: bool, inset: bool, edge: crate::gfx::C) {
+    let (s, t) = (&st.set, ui.t);
+    if !custom_look(s) {
+        if bar_plate {
+            crate::bar::plate(ui, st, r);
+        } else {
+            pill(ui, r, r.h / 2, t.surface, edge);
+        }
+        return;
+    }
+    let capsule = s.island_style == "capsule";
+    let notch = s.island_style == "notch";
+    let rad = effective((s.island_radius >= 0).then_some(s.island_radius), Some(if capsule || !notch { r.h / 2 } else { s.radius }), &s.override_mode).unwrap_or(r.h / 2).clamp(0, r.h / 2);
+    let global_a = if notch { Some(1.0) } else { None };
+    let a = effective((s.island_alpha > 0.0).then_some(s.island_alpha), global_a, &s.override_mode).unwrap_or_else(|| plate_alpha_of(s, inset, t.glass + 0.08).min(1.0));
+    let fill = if notch { t.bg } else { t.surface }.alpha(a.clamp(0.0, 1.0));
+    if s.island_blur == 1 {
+        ui.cv.blur_rect(r, rad);
+    }
+    let shadow = if s.island_shadow >= 0 { s.island_shadow } else if notch { 40 } else { 0 };
+    for k in 0..6 {
+        if shadow > 0 {
+            ui.cv.fill(R::new(r.x + 4 + k, r.bottom() + k, (r.w - 8 - 2 * k).max(0), 1), crate::gfx::C::hex(0).alpha(0.3 * shadow as f32 / 100.0 * (1.0 - k as f32 / 6.0)));
+        }
+    }
+    let was = ui.cv.style.corners;
+    if capsule || notch {
+        ui.cv.style.corners = neri_px::style::Corners::Round;
+    }
+    pill(ui, r, rad, fill, if notch { edge.alpha(0.5) } else { edge });
+    ui.cv.style.corners = was;
 }
 
 /// which waiting message the pill shows: a critical one beats the others, otherwise the oldest
 pub fn top_index(critical: &[bool]) -> usize {
     critical.iter().position(|c| *c).unwrap_or(0)
+}
+
+/// the island's motion: the tokens scaled by the global animation speed and the island's own (faster = shorter); off when animations are off
+pub fn motion(st: &State) -> neri_px::motion::Motion {
+    neri_px::motion::Motion::new(st.set.anim(), st.set.anim_speed.max(0.1) / st.set.island_speed.max(0.25), false)
+}
+
+/// the frame of a volume / brightness / track pill fading in (0..1) since it started, 140 ms
+fn osd_fade(st: &State) -> f32 {
+    let Some((_, at)) = st.osd else { return 1.0 };
+    // pictures (NERI_FROZEN_NOW) show the settled pill, not whatever frame the machine reached
+    if std::env::var_os("NERI_FROZEN_NOW").is_some() {
+        return 1.0;
+    }
+    let ms = motion(st).fast(neri_px::motion::Group::Popup);
+    if ms <= 0.0 {
+        return 1.0;
+    }
+    neri_px::motion::ease_out_cubic((at.elapsed().as_secs_f32() * 1000.0 / ms).min(1.0))
 }
 
 /// size of the hover buttons (snooze, close) for a pill of height `ph`
@@ -100,7 +169,7 @@ pub fn shows(st: &State) -> bool {
 }
 
 pub fn pick(st: &State) -> Pick<'_> {
-    if let Some((kind, _)) = st.osd {
+    if let Some((kind, _)) = st.osd.filter(|(k, _)| *k == "media" || st.set.island_osd) {
         return Pick::Osd(kind);
     }
     let live: Vec<&Note> = st.notifs.popups.iter().filter(|id| st.notifs.leaving_since(**id).is_none()).filter_map(|id| st.notifs.get(*id)).collect();
@@ -162,11 +231,6 @@ pub fn line(n: &Note) -> String {
     s.replace(['\n', '\r'], " ")
 }
 
-/// плавное раскрытие: 0..1 по возрасту
-fn ease(age: f32) -> f32 {
-    let k = (age / 0.16).min(1.0);
-    1.0 - (1.0 - k) * (1.0 - k)
-}
 
 /// ширина таблетки с полным содержимым `inner` px: поля с обеих сторон, не уже 150 и не шире 520 или бара
 pub fn pill_width(inner: i32, bar_w: i32) -> i32 {
@@ -196,6 +260,14 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
     let plated = (st.set.bar_float || st.set.bar_split) && !inset;
     let ph = if plated { bar_h } else { bar_h - 10 };
     let py = (bar_h - ph) / 2;
+    let outer_opacity = ui.cv.opacity;
+    if matches!(pick(st), Pick::Osd(_)) {
+        let a = osd_fade(st);
+        if a < 1.0 {
+            ui.anim = true;
+        }
+        ui.cv.opacity = outer_opacity * a;
+    }
     match pick(st) {
         Pick::Nothing => {}
         Pick::Note(n, more, gone) => {
@@ -213,8 +285,13 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let (px, full) = placed(inset, pill_width(inner, w), span, w);
             let cx = px + full / 2;
             let age = n.born.elapsed().as_secs_f32();
-            let e = if motion { ease(age) } else { 1.0 };
-            if motion && (age < 0.16 || gone > 0.0) {
+            // the motion tokens: OutBack on the width (a small overshoot, never past the slot), the content fades in after the shape
+            let m = self::motion(st);
+            let dur = m.normal(neri_px::motion::Group::Popup) / 1000.0;
+            let tt = if motion && dur > 0.0 { (age / dur).min(1.0) } else { 1.0 };
+            let e = if tt >= 1.0 { 1.0 } else { m.back(tt, neri_px::motion::OVERSHOOT_BUTTON) };
+            let content_a = ((tt - 0.35) / 0.65).clamp(0.0, 1.0);
+            if motion && (tt < 1.0 || gone > 0.0) {
                 ui.anim = true;
             }
             // раскрытие: с ширины прежней таблетки (или 45%) до полной; уход: сжатие и угасание
@@ -222,7 +299,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let cur = if gone > 0.0 {
                 leave_width(full, gone)
             } else {
-                (start as f32 + (full - start) as f32 * e).round() as i32
+                ((start as f32 + (full - start) as f32 * e).round() as i32).min(full + if inset { 0 } else { 6 })
             };
             pill_remember(n.id, start, cur);
             LEAVE_MIN.with(|m| m.set(if gone > 0.0 { if m.get() < 0 { cur } else { m.get().min(cur) } } else { -1 }));
@@ -232,13 +309,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             }
             let r = R::new(cx - cur / 2, py, cur, ph);
             let edge = if n.critical { t.ember } else { t.red };
-            if plated && !n.critical {
-                crate::bar::plate(ui, st, r);
-            } else {
-                pill(ui, r, ph / 2, t.surface, edge);
-            }
-            let buttons = gone == 0.0 && cur >= full - 4 && ui.hover(r);
+            paint_plate(ui, st, r, plated && !n.critical, inset, edge);
+            let buttons = st.set.island_hover && gone == 0.0 && cur >= full - 4 && ui.hover(r);
             // содержимое — в полном размере, раскрывается из середины
+            let shape_opacity = ui.cv.opacity;
+            ui.cv.opacity = shape_opacity * content_a;
             ui.cv.push_clip(r);
             let x = cx - full / 2 + 18;
             if n.icon.is_empty() {
@@ -293,6 +368,37 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             ui.cv.opacity = prev_opacity;
 
         }
+        Pick::Osd("media") => {
+            let me = &st.media;
+            let label = if me.artist.is_empty() { me.title.clone() } else { format!("{} — {}", me.artist, me.title) };
+            let (bw, bh) = hover_buttons_size(ph);
+            let tw = ui.w(PX, &label);
+            let (px, full) = placed(inset, pill_width(22 + tw, w), span, w);
+            let r = R::new(px, py, full, ph);
+            paint_plate(ui, st, r, plated, inset, t.border);
+            let hov = st.set.island_hover && ui.hover(r);
+            let x = px + 18;
+            ui.cv.icon("music", x, py + (ph - 14) / 2, 2, t.red);
+            let avail = (full - 36 - 22 - if hov { bw + 8 } else { 0 }).max(40);
+            let shown = ui.f.elide(PX, &label, avail);
+            ui.text_in(PX, R::new(x + 22, py, avail + 4, ph), &shown, t.text);
+            // a thin line along the bottom edge: how far the track is (from the player's position)
+            if me.length > 0.0 {
+                let lw = (full - 28).max(0);
+                ui.cv.fill(R::new(px + 14, py + ph - 4, lw, 2), t.border);
+                ui.cv.fill(R::new(px + 14, py + ph - 4, (lw as f64 * (me.now_pos() / me.length).clamp(0.0, 1.0)) as i32, 2), t.red);
+            }
+            if hov {
+                let b = R::new(r.right() - bw - 6, py + (ph - bh) / 2, bw, bh);
+                pill(ui, b, bh / 2, t.surface, t.border);
+                for (k, (icon, act)) in [(if me.playing() { "pause" } else { "play" }, Act::MediaPlay), ("next", Act::MediaNext)].into_iter().enumerate() {
+                    let cell = R::new(b.x + k as i32 * (bw / 2), b.y, bw / 2, bh);
+                    let hot = ui.hover(cell);
+                    ui.cv.icon(icon, cell.x + (cell.w - 14) / 2, cell.y + (cell.h - 14) / 2, 2, if hot { t.text_hi } else { t.text_dim });
+                    ui.zone(cell, act, Cur::Pointer);
+                }
+            }
+        }
         Pick::Osd(kind) => {
             let (icon, label, value, warn): (&str, String, Option<f32>, bool) = match kind {
                 "volume" => {
@@ -315,11 +421,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let (px, full) = placed(inset, pill_width(inner, w), span, w);
             let cx = px + full / 2;
             let r = R::new(cx - full / 2, py, full, ph);
-            if plated {
-                crate::bar::plate(ui, st, r);
-            } else {
-                pill(ui, r, ph / 2, t.surface, t.border);
-            }
+            paint_plate(ui, st, r, plated, inset, t.border);
             let x = cx - full / 2 + 18;
             ui.cv.icon(icon, x, py + (ph - 14) / 2, 2, t.red);
             let mut x2 = x + 22;
@@ -330,6 +432,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             ui.text_in(PX, R::new(x2, py, full - (x2 - r.x) - 12, ph), &label, if value.is_some() { t.text } else { t.text_dim });
         }
     }
+    ui.cv.opacity = outer_opacity;
 }
 
 #[cfg(test)]
@@ -364,6 +467,26 @@ mod tests {
         let (pad, content) = (14, 120);
         let slot_x0 = pad + content + super::NOTCH_GAP;
         assert!(super::placed(true, 150, (slot_x0, slot_x0 + 300), 1920).0 >= pad + content + 8);
+    }
+
+    #[test]
+    fn the_surface_and_global_values_resolve_by_the_chosen_mode() {
+        assert_eq!(effective(Some(1), Some(2), "surface"), Some(1));
+        assert_eq!(effective(Some(1), Some(2), "global"), Some(2));
+        assert_eq!(effective(None, Some(2), "surface"), Some(2));
+        assert_eq!(effective(Some(1), None, "global"), Some(1));
+        assert_eq!(effective::<i32>(None, None, "surface"), None);
+    }
+
+    #[test]
+    fn the_island_keeps_its_old_look_until_something_is_set() {
+        let mut s = crate::config::Settings::default();
+        assert!(!custom_look(&s));
+        s.island_style = "capsule".into();
+        assert!(custom_look(&s));
+        s.island_style = "plate".into();
+        s.island_radius = 6;
+        assert!(custom_look(&s));
     }
 
     #[test]
@@ -431,9 +554,14 @@ mod tests {
     }
 
     #[test]
-    fn it_opens_smoothly_and_is_full_after_the_animation() {
-        assert_eq!(ease(0.0), 0.0);
-        assert!(ease(0.08) > 0.5 && ease(0.08) < 1.0);
-        assert_eq!(ease(0.5), 1.0);
+    fn the_pill_opens_with_a_small_overshoot_and_settles() {
+        let m = neri_px::motion::Motion::new(true, 1.0, false);
+        let at = |t: f32| m.back(t, neri_px::motion::OVERSHOOT_BUTTON);
+        assert!(at(0.0).abs() < 1e-3);
+        assert!(at(0.5) > 0.7, "front-loaded");
+        let peak = (1..100).map(|i| at(i as f32 / 100.0)).fold(0.0f32, f32::max);
+        assert!(peak > 1.0 && peak < 1.2, "a small overshoot: {peak}");
+        assert!((at(1.0) - 1.0).abs() < 1e-3);
+        assert_eq!(neri_px::motion::Motion::off().normal(neri_px::motion::Group::Popup), 0.0, "reduce motion: no duration");
     }
 }

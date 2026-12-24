@@ -715,6 +715,32 @@ def case_island(e):
     e.check(leave_min > 0, f"closing: the pill was drawn while leaving (narrowest {leave_min} px of {full})")
 
 
+def case_islandbtn(e):
+    print("islandbtn: the island's hover buttons: remind later and close act on the message (real notification on the nested bus)")
+    known_bar(e)
+    e.send("t:clearnotifs", 0.5)
+    env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    e.send("t:close", 1.0)
+    if e.cfg().get("island") is False:
+        e.check(False, "the island is off in the test settings")
+        return
+    for title, act in (("Snooze me", "NotifSnooze"), ("Close me", "NotifDismiss")):
+        subprocess.run(["notify-send", "-a", "Mail", "-t", "20000", title, "short"], env=env, capture_output=True)
+        time.sleep(1.2)
+        e.send("t:hover bar", 0.6)
+        zs = e.zones("bar")
+        e.check(act in zs, f"under the pointer the pill has a {act} button")
+        if act in zs:
+            e.click("bar", act)
+            nid = e.out().split("(")[-1].rstrip(")\n ")
+            time.sleep(0.6)
+            e.send("t:hover none", 1.0)
+            zs = e.zones("bar")
+            e.check(f"NotifClick({nid})" not in zs, f"{act}: message {nid} is gone from the bar")
+        e.send("t:hover none", 0.3)
+    e.send("t:clearnotifs", 0.3)
+
+
 def lockinfo(e):
     e.send("t:lockinfo", 0.3)
     p = e.out().split()
@@ -1146,7 +1172,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which

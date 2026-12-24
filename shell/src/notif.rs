@@ -612,7 +612,9 @@ impl App {
         };
         let quiet = self.quiet();
         let muted = is_muted(&self.st.set.notif_muted, &note.app);
-        let show = ((!quiet && !muted) || critical) && !self.st.locked;
+        // calm queue: a low-urgency message with no progress goes to the history without a pill or a card (the island only)
+        let calm = self.st.set.island && self.st.set.island_calm && n.urgency == 0 && note.progress.is_none();
+        let show = ((!quiet && !muted) || critical) && !self.st.locked && !calm;
         let (cap, max) = (self.st.set.notif_history.clamp(10, 500) as usize, self.st.set.notif_max.clamp(1, 8) as usize);
         self.st.notifs.add(note, cap, show, max);
         if self.st.popup.as_ref().is_none_or(|p| p.kind != "cal") {
@@ -880,7 +882,7 @@ impl App {
         let fresh = self.st.osd.is_none();
         self.st.osd = Some((kind, Instant::now()));
         // остров: громкость и яркость — таблетка в баре, отдельной поверхности нет
-        if crate::island::on(&self.st) {
+        if crate::island::on(&self.st) && (kind == "media" || self.st.set.island_osd) {
             self.dirty(&SKind::Bar);
             return;
         }
