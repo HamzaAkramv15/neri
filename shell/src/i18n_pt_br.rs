@@ -868,7 +868,6 @@ const PT_BR: &[(&str, &str)] = &[
     ("island speed", "velocidade da ilha"),
     ("volume on the island", "volume na ilha"),
     ("and brightness, layout", "e brilho, layout"),
-    ("who wins", "quem vale mais"),
     ("its own setting", "a própria"),
     ("the global setting", "a global"),
     ("capsule", "cápsula"),
