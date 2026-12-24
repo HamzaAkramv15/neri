@@ -88,6 +88,28 @@ mod tests {
     }
 
     #[test]
+    fn the_open_card_follows_the_bar_unless_the_user_overrides_it() {
+        let mut s = crate::config::Settings::default();
+        s.bar_float = true;
+        s.bar_notch = true;
+        assert!(super::drop_follows_bar(&s), "by default the card is the bar's plate");
+        let mut o = s.clone();
+        o.bar_notch_color = "#ff0000".into();
+        assert!(!super::drop_follows_bar(&o), "an own colour is the user's choice");
+        let mut o = s.clone();
+        o.bar_notch_panel = "solid".into();
+        assert!(!super::drop_follows_bar(&o));
+        let mut o = s.clone();
+        o.bar_notch_alpha = 0.5;
+        assert!(!super::drop_follows_bar(&o));
+        for look in ["orbit", "hybrid", "pixel", "plain"] {
+            let mut l = s.clone();
+            l.look = look.into();
+            assert!(super::drop_follows_bar(&l), "{look}");
+        }
+    }
+
+    #[test]
     fn the_notch_shows_one_thing_by_priority() {
         // idle, then music starts, a notification arrives, the volume changes, the pointer opens the card, everything closes
         assert_eq!(notch_content(false, false, false, "auto"), Idle);
@@ -194,7 +216,11 @@ pub fn island_covers(st: &State) -> bool {
 }
 
 /// высота открытой карточки выемки и запас под неё в поверхности
-const CARD: i32 = 232;
+const CARD: i32 = 240;
+/// rows at the bottom of the bar that the drop of the open notch takes over (the bar's bottom border and the row above it)
+const DROP_JOIN: i32 = 3;
+/// the radius of the concave corners where the drop meets the bar
+const DROP_FILLET: i32 = 10;
 pub const EXP: i32 = CARD + 26;
 
 thread_local! {
@@ -674,14 +700,81 @@ pub fn orbit_body(ui: &mut Ui, st: &State, r: R, rad: i32, alpha: f32, e: f32) {
     }
     ui.cv.pop_clip();
     ui.cv.push_clip(r);
+    let tp = crate::prof::start();
     if s.bar_notch_blur {
         ui.cv.blur_round(full, rad);
     }
+    crate::prof::record("part:blur_round", tp, 0);
+    let tp = crate::prof::start();
     crate::widgetpanel::round_fill(ui, full, rad, tk.glass.card.alpha(alpha.clamp(0.0, 1.0)));
+    crate::prof::record("part:round_fill", tp, 0);
     if s.bar_notch_border {
         crate::widgetpanel::round_ring(ui, full, rad, 1, tk.border.soft.alpha(0.55));
     }
     ui.cv.pop_clip();
+}
+
+/// the open card of a notch in the bar is the bar's own plate (a drop of it) unless the user gave the notch a colour, a style or an opacity of
+/// its own, or the bar is not a plate (a split bar, a strip, a hugging bar)
+pub fn drop_follows_bar(set: &Settings) -> bool {
+    !split(set) && !strip(set) && shape(set) != "hug" && set.bar_notch_color.is_empty() && set.bar_notch_panel.is_empty() && set.bar_notch_alpha == 0.0 && crate::widgetpanel::valid_style(&set.bar_panel)
+}
+
+/// the open card as a drop of the bar: the bar's plate (the same recipe: fill, border, radius, blur, shadow) continues below the bar's bottom edge
+/// over `r`'s x range down to its bottom, its top rows taken over from the bar, and two concave fillets join it to the bar's bottom edge, so
+/// bar and card are one silhouette with one outline
+fn bar_drop(ui: &mut Ui, st: &State, r: R, bar_bottom: i32, e: f32) {
+    let set = &st.set;
+    let o = crate::widgetpanel::Opts::bar(set);
+    let alpha = set.bar_alpha;
+    let Some((brad, fill, border, bw)) = crate::widgetpanel::plate_colours(ui, st, &set.bar_panel, alpha, o) else { return };
+    let rad = if set.bar_notch_radius == 9 { brad } else { set.bar_notch_radius }.clamp(0, 24);
+    let top = bar_bottom - DROP_JOIN;
+    let body = R::new(r.x, top - rad - 2, r.w, r.bottom() - (top - rad - 2));
+    // the soft shadow of the bar's plate, only below the bar
+    if set.bar_notch_shadow && set.bar_shadow > 0 && set.bar_shadow_size > 0 {
+        let tk = crate::orbitkit::tok(ui, st);
+        ui.cv.push_clip(R::new(r.x - 24, bar_bottom, r.w + 48, r.h + 24));
+        crate::widgetpanel::soft_shadow(ui, body, rad, ui.t.shade.alpha(1.0), tk.shadow_bar.alpha * e, tk.shadow_bar.blur, tk.shadow_bar.dy);
+        ui.cv.pop_clip();
+    }
+    let f = ((DROP_FILLET as f32) * (e * 2.0).min(1.0)).round() as i32;
+    ui.cv.push_clip(R::new(r.x, top, r.w, r.bottom() - top + 1));
+    if set.bar_blur && set.bar_notch_blur && fill.a() < 255 {
+        ui.cv.blur_round(body, rad);
+    }
+    crate::widgetpanel::round_fill(ui, body, rad, fill);
+    ui.cv.pop_clip();
+    // the outline of the drop starts where the fillets end: above that the sides are inside the silhouette
+    let ring_top = bar_bottom + f.max(1);
+    ui.cv.push_clip(R::new(r.x, ring_top, r.w, r.bottom() - ring_top + 1));
+    crate::widgetpanel::round_ring(ui, body, rad, bw, border);
+    ui.cv.pop_clip();
+    if f < 2 {
+        return;
+    }
+    // the rows the bar left, beside the drop: plain fill (no border there, the outline turns down into the fillet)
+    let yb = bar_bottom - 1;
+    for (x0, dir) in [(r.x - f, 1), (r.right(), -1)] {
+        ui.cv.fill(R::new(x0, top, f, DROP_JOIN), fill);
+        // the concave corner: the material outside a circle of radius f whose centre lies below the bar's bottom edge, beside the drop
+        let cx = if dir == 1 { x0 as f32 } else { (x0 + f) as f32 };
+        let cy = (yb + 1 + f) as f32;
+        for py in (yb + 1)..(yb + 1 + f) {
+            for px in x0..x0 + f {
+                let d = ((px as f32 + 0.5 - cx).powi(2) + (py as f32 + 0.5 - cy).powi(2)).sqrt() - f as f32;
+                let cov = (d + 0.5).clamp(0.0, 1.0);
+                if cov <= 0.0 {
+                    continue;
+                }
+                ui.cv.fill(R::new(px, py, 1, 1), fill.alpha(fill.a() as f32 / 255.0 * cov));
+                let ring = cov * (bw as f32 + 0.5 - d).clamp(0.0, 1.0);
+                if ring > 0.0 {
+                    ui.cv.fill(R::new(px, py, 1, 1), border.alpha(border.a() as f32 / 255.0 * ring));
+                }
+            }
+        }
+    }
 }
 
 /// раскрытость выемки 0..1: к цели (1 — открыта) за ~0,18 с; без анимаций в настройках — сразу. Пока идёт, просит новые кадры
@@ -721,6 +814,17 @@ fn ease(p: f32) -> f32 {
 }
 
 thread_local! {
+    /// true only during the notch's look-ahead before the bar's plate is drawn (the other measuring calls must not set the drop)
+    static PRE_DROP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+thread_local! {
+    /// the open notch card hangs under the bar as a drop of the same plate: the x range [x0, x1) in which the bar leaves its bottom two rows
+    /// to the drop (set by the notch while it is open and a plate bar carries it, None otherwise)
+    static NOTCH_DROP: std::cell::Cell<Option<(i32, i32)>> = const { std::cell::Cell::new(None) };
+}
+
+thread_local! {
     /// событие в выемке: было ли оно в прошлый кадр и с какого момента (плашка расширяется и сужается плавно, а не прыжком)
     static NOTCH_EVT: std::cell::Cell<(bool, Option<std::time::Instant>)> = const { std::cell::Cell::new((false, None)) };
 }
@@ -752,6 +856,11 @@ fn event_widen(event: bool, open_ms: f32, close_ms: f32, now: std::time::Instant
     }
     let e = ease((now.saturating_duration_since(since).as_secs_f32() * 1000.0 / ms).min(1.0));
     if event { e } else { 1.0 - e }
+}
+
+/// the tab of the open notch card (1 is the music page, the only one that draws the equaliser bands)
+pub fn notch_tab_now() -> usize {
+    NOTCH_TAB.with(|t| t.get())
 }
 
 /// the notch card is open (its music page draws every band, the closed notch only the five of the small equaliser)
@@ -834,7 +943,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     let set = &st.set;
     let dynamic = set.bar_notch_dynamic;
     let click_mode = set.bar_notch_open == "click";
-    let embedded = at.is_some();
+    let embedded = at.is_some() || PRE_DROP.with(|d| d.get());
     let mut list: Vec<String> = if set.bar_notch_mods.is_empty() { vec!["notchdyn".to_string()] } else { set.bar_notch_mods.clone() };
     if embedded {
         // что уже стоит на самом баре, в выемке внутри него не повторяется (иначе два запуска и двое столов рядом)
@@ -864,7 +973,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     let motion = crate::island::motion(st);
     let widen = event_widen(event, motion.normal(neri_px::motion::Group::Panel), motion.close(neri_px::motion::Group::Panel), std::time::Instant::now());
     if widen > 0.0 {
-        want_w = want_w.max(cw + 2 * pad + ((300 + crate::island::NOTCH_GAP) as f32 * widen).round() as i32);
+        want_w = want_w.max(cw + 2 * pad + ((crate::island::PILL_MAX + crate::island::NOTCH_GAP) as f32 * widen).round() as i32);
         if widen < 1.0 && !measure {
             ui.anim = true;
         }
@@ -880,17 +989,19 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
         i32::MAX
     };
     let pw = if embedded { want_w.max(set.num("bar_notch_width")).min(free_w) } else { want_w.clamp(160, w - 2 * ear) };
-    if measure {
-        return pw;
-    }
     let x0 = match at {
         Some(x) => x,
         None => (w - pw) / 2,
     };
     let cx = x0 + pw / 2;
-    let ew = ((w * 45 / 100).clamp(540, 780)).max(pw);
+    // the open card hangs under the bar as a drop of the bar's own plate (same fill, border, radius, blur; no colour or style of the notch's own set)
+    let drop = embedded && drop_follows_bar(set);
+    let bar_w_plate = w - shade(set);
+    // the drop stays on the straight bottom edge of the bar, clear of its corners and of the concave fillets
+    let edge = if drop { set.bar_radius.max(9) + DROP_FILLET + 4 } else { 4 };
+    let ew = ((w * 45 / 100).clamp(540, 780)).min(if drop { (bar_w_plate - 2 * edge).max(pw) } else { i32::MAX }).max(pw);
     let ex_at = |e: f32| -> (i32, i32) {
-        let full_x = (cx - ew / 2).clamp(4, (w - ew - 4).max(4));
+        let full_x = (cx - ew / 2).clamp(edge, (if drop { bar_w_plate } else { w } - ew - edge).max(edge));
         let cur_w = pw + ((ew - pw) as f32 * e).round() as i32;
         let cur_x = x0 + ((full_x - x0) as f32 * e).round() as i32;
         (cur_x, cur_w)
@@ -900,6 +1011,19 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     let (p_prev, _) = NOTCH_ANIM.with(|a| a.get());
     let (px_prev, pw_prev) = ex_at(ease(p_prev));
     let hh_prev = base_h + (CARD as f32 * ease(p_prev)).round() as i32;
+    if measure {
+        // before the bar's plate is drawn (nothing of this frame is known yet): where the drop will be, so the plate leaves it its bottom rows
+        // (only when the last frame left no answer: a running notch keeps the exact one it stored itself)
+        if drop && PRE_DROP.with(|d| d.get()) && NOTCH_DROP.with(|d| d.get()).is_none() {
+            let still = NOTCH_FORCE.with(|f| f.get()) && (!st.set.anim() || st.set.bar_notch_speed == "off");
+            let e0 = NOTCH_FREEZE.with(|x| x.get()).unwrap_or(if still { 1.0 } else { ease(p_prev) });
+            if e0 > 0.02 {
+                let (cx0, cw0) = ex_at(e0);
+                NOTCH_DROP.with(|d| d.set(Some((cx0 - DROP_FILLET, cx0 + cw0 + DROP_FILLET))));
+            }
+        }
+        return pw;
+    }
     let hover = ui.hover(R::new(px_prev - if embedded { 4 } else { ear }, y0, pw_prev + if embedded { 8 } else { 2 * ear }, hh_prev)) || NOTCH_FORCE.with(|f| f.get());
     // одна всплывающая вещь за раз: карточка не открывается поверх панели от бара или меню и во время расстановки модулей рукой
     let busy = st.popup.is_some() || st.menu.is_some() || st.bar_editing;
@@ -944,9 +1068,20 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     if draw_plate && set.bar_notch_blur {
         ui.cv.blur_rect(sil, rad);
     }
-    if !draw_plate {
+    if !drop {
+        NOTCH_DROP.with(|d| d.set(None));
+    }
+    if drop {
+        let f = ((DROP_FILLET as f32) * (e * 2.0).min(1.0)).round() as i32;
+        NOTCH_DROP.with(|d| d.set(if e > 0.02 { Some((cur_x - f, cur_x + cur_w + f)) } else { None }));
+        if e > 0.02 {
+            bar_drop(ui, st, R::new(cur_x, y0, cur_w, hh), base_h, e);
+        }
+    } else if !draw_plate {
     } else if orbit && set.bar_notch_color.is_empty() {
+        let tp = crate::prof::start();
         orbit_body(ui, st, sil, rad, if embedded { set.bar_alpha + (set.bar_alpha.max(0.9) - set.bar_alpha) * e } else { a_now }, e);
+        crate::prof::record("part:notch-body", tp, 0);
     } else if embedded && set.bar_notch_color.is_empty() && crate::widgetpanel::valid_style(notch_style(set)) {
         // выемка в баре одного стиля с баром: тот же «стиль плашки», рамка и скругление из настроек; верхняя кромка уходит за край поверхности
         let mut o = crate::widgetpanel::Opts::bar(set);
@@ -996,7 +1131,8 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     if fade > 0.0 {
         let old = ui.cv.opacity;
         ui.cv.opacity = old * fade;
-        let card = R::new(cur_x + 14, y0 + base_h + 2, cur_w - 28, CARD - 12);
+        let drop_pad = if drop { 6 } else { 0 };
+        let card = R::new(cur_x + 14, y0 + base_h + 2 + drop_pad, cur_w - 28, CARD - 12);
         ui.cv.push_clip(R::new(card.x - 2, card.y - 2, card.w + 4, card.h + 4));
         notch_card(ui, st, out, card);
         ui.cv.pop_clip();
@@ -1041,7 +1177,9 @@ fn notch_card(ui: &mut Ui, st: &State, out: &str, r: R) {
     let top = if crate::orbitkit::on(st) { 36 } else { 32 };
     let body = R::new(r.x, r.y + top, r.w, r.h - top);
     ui.cv.push_clip(R::new(body.x - dx.abs() - 2, body.y - 2, body.w + 2 * dx.abs() + 4, body.h + 4));
+    let tp = crate::prof::start();
     notch_tab_body(ui, st, out, body, tab);
+    crate::prof::record("part:notch-tab-body", tp, 0);
     ui.cv.pop_clip();
     ui.cv.ox -= dx;
     ui.cv.opacity = old_op;
@@ -1348,7 +1486,25 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     } else {
         // плашка: рамка со всех сторон, фаска на углах, жёсткая тень (место под неё — справа и снизу)
         let pw = w - shade(set);
-        plate(ui, st, R::new(0, 0, pw, bar_h()));
+        let r = R::new(0, 0, pw, bar_h());
+        if embedded(set) {
+            PRE_DROP.with(|d| d.set(true));
+            notch_core(ui, st, out, w, None, true);
+            PRE_DROP.with(|d| d.set(false));
+        }
+        match NOTCH_DROP.with(|d| d.get()) {
+            // the drop of the open notch continues the plate: the plate is drawn around the part it takes over (the two bottom rows), in pieces
+            // that do not overlap, so no row is blended twice
+            Some((x0, x1)) if x1 > x0 => {
+                let full = bar_h() + shade(set);
+                for clip in [R::new(0, 0, x0.max(0), full), R::new(x1, 0, (pw + shade(set) - x1).max(0), full), R::new(x0, 0, x1 - x0, bar_h() - DROP_JOIN)] {
+                    ui.cv.push_clip(clip);
+                    plate(ui, st, r);
+                    ui.cv.pop_clip();
+                }
+            }
+            _ => plate(ui, st, r),
+        }
         pw
     };
 
@@ -1936,6 +2092,18 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let me = &st.media;
             let playing = me.playing() && !me.title.is_empty();
             let show = st.set.bar_notch_show.as_str();
+            // the bar has its own clock: the notch never shows a second one (the time stays once, in the bar)
+            let bar_clock = embedded(&st.set) && st.set.bar_left.iter().chain(&st.set.bar_right).any(|m| m == "clock");
+            if playing && show != "clock" && bar_clock {
+                return module(ui, st, out, "media", x, measure);
+            }
+            if bar_clock && !playing {
+                // nothing live to show: the grip of the drop, the handle that says "pull down" (the clock is in the bar)
+                if !measure {
+                    crate::widgetpanel::round_fill(ui, R::new(x, cy - 2, 28, 4), 2, t.text_faint.alpha(0.55));
+                }
+                return 28;
+            }
             if playing && show != "clock" {
                 // the clock stays: the player on the left, the time compact beside it
                 let wm = module(ui, st, out, "media", x, measure);
