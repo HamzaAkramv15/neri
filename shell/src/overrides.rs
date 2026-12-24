@@ -70,6 +70,23 @@ pub fn effective_bool(surface: bool, global: bool, mode: Mode) -> bool {
     }
 }
 
+/// the plate choices of a surface in the Orbit look, each resolved by the who-wins rule: its own radius, opacity (percent, 0 follows the popup opacity),
+/// border, shadow (percent) and blur against the global ones. `floor` is the least opacity a person may pick (text on the plate: the readability
+/// guard); `rad` is the radius used when neither the surface nor the global one says (-1: the token of the plate)
+#[allow(clippy::too_many_arguments)]
+pub fn plate_own(s: &Settings, radius: i32, alpha: i32, border: i32, shadow: i32, blur: bool, floor: f32, rad: i32, room: i32) -> crate::orbitkit::Own {
+    let r = effective(radius, s.radius, mode_of(s, Group::Radius));
+    let pct = effective_pct(alpha, (s.popup_alpha * 100.0).round() as i32, mode_of(s, Group::Opacity));
+    crate::orbitkit::Own {
+        radius: if r >= 0 { r } else { rad },
+        alpha: if pct > 0 { (pct as f32 / 100.0).max(floor) } else { 0.0 },
+        border,
+        shadow: effective(shadow, -1, mode_of(s, Group::Shadow)),
+        blur: effective_bool(blur, s.blur_shell, mode_of(s, Group::Blur)) && !s.lite,
+        room,
+    }
+}
+
 /// действуют ли свои значения окна (в настройках: серые, «главное — общее»)
 pub fn surface_values_apply(s: &Settings, g: Group) -> bool {
     mode_of(s, g) == Mode::Surface

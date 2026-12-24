@@ -712,6 +712,16 @@ pub struct Settings {
     pub dock_badges: bool,
     /// на сколько пикселей растёт значок под курсором (0 — не растёт)
     pub dock_zoom: i32,
+    /// the dock's own corner radius, px; -1 follows the global radius (Orbit look)
+    pub dock_radius: i32,
+    /// its border, px; -1 follows the theme
+    pub dock_border: i32,
+    /// its shadow strength, %; -1 follows the theme
+    pub dock_shadow: i32,
+    /// its opacity, %; 0 follows the popup opacity
+    pub dock_alpha: i32,
+    /// the compositor's blur behind it
+    pub dock_blur: bool,
     pub dock_running: bool,
     pub dock_launcher: bool,
     pub dock_trash: bool,
@@ -1411,6 +1421,11 @@ impl Default for Settings {
             dock_labels: true,
             dock_badges: false,
             dock_zoom: 8,
+            dock_radius: -1,
+            dock_border: -1,
+            dock_shadow: -1,
+            dock_alpha: 0,
+            dock_blur: true,
             dock_running: true,
             dock_launcher: true,
             dock_trash: true,
@@ -1603,6 +1618,10 @@ impl Settings {
         if self.override_mode.is_empty() {
             self.override_mode = "surface".into();
         }
+        self.dock_radius = self.dock_radius.clamp(-1, 32);
+        self.dock_border = self.dock_border.clamp(-1, 6);
+        self.dock_shadow = self.dock_shadow.clamp(-1, 100);
+        self.dock_alpha = if self.dock_alpha <= 0 { 0 } else { self.dock_alpha.clamp(20, 100) };
         self.launcher_radius = self.launcher_radius.clamp(-1, 24);
         self.launcher_border = self.launcher_border.clamp(-1, 6);
         self.launcher_shadow = self.launcher_shadow.clamp(-1, 100);

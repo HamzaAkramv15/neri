@@ -19,6 +19,18 @@ use std::time::Instant;
 /// место над панелью: подсказка и подъём значка
 pub const SPARE: i32 = 34;
 
+/// the room the Orbit plate leaves around itself for its shadow
+pub const ROOM: i32 = 8;
+
+/// that room for this look (the other looks draw to the edge of the panel)
+fn room(st: &State) -> i32 {
+    if crate::orbitkit::on(st) {
+        ROOM
+    } else {
+        0
+    }
+}
+
 /// запас над панелью с учётом роста значка под курсором (по умолчанию 8 px входит в обычный запас)
 fn spare(st: &State) -> i32 {
     SPARE + (st.set.dock_zoom - 8).max(0)
@@ -186,8 +198,8 @@ fn slots(st: &State, n: usize) -> i32 {
 /// размер поверхности (длина вдоль края, толщина поперёк)
 pub fn size(st: &State) -> (i32, i32) {
     let n = items(st).len();
-    let len = slots(st, n) * cell(st) + 16 + if st.set.dock_launcher { 9 } else { 0 } + if st.set.dock_trash { 9 } else { 0 };
-    let thick = st.set.dock_size + 24 + spare(st);
+    let len = slots(st, n) * cell(st) + 16 + 2 * room(st) + if st.set.dock_launcher { 9 } else { 0 } + if st.set.dock_trash { 9 } else { 0 };
+    let thick = st.set.dock_size + 24 + 2 * room(st) + spare(st);
     if vertical(st) {
         // справа от панели — место под подпись: длинное название программы не обрезается краем поверхности
         (thick + 300, len)
@@ -198,7 +210,7 @@ pub fn size(st: &State) -> (i32, i32) {
 
 /// панель внутри поверхности
 pub fn panel(st: &State, w: i32, h: i32) -> R {
-    let th = st.set.dock_size + 24;
+    let th = st.set.dock_size + 24 + 2 * room(st);
     match st.set.dock_side.as_str() {
         "top" => R::new(0, 0, w, th),
         "left" => R::new(0, 0, th, h),
@@ -221,6 +233,9 @@ fn bounce(st: &State, id: &str) -> i32 {
 }
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
+    if crate::orbitkit::on(st) {
+        return draw_orbit(ui, st, w, h);
+    }
     let t = ui.t;
     let p = panel(st, w, h);
     let vert = vertical(st);
@@ -407,6 +422,207 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
 }
 
+/// the dock of the Orbit look: one glass plate (the shared plate with the dock's own radius, opacity, border, shadow and blur), line icons for the
+/// launcher and the bin, a lifted rounded tile under the pointer, round lights for running windows (the focused one a wider accent pill), a badge in
+/// the accent, a tooltip on the toast plate. The magnification comes from the shared motion module (hover group, out-back); one centring rule
+fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
+    use crate::orbitkit as ok;
+    use crate::widgetpanel::{round_fill, round_ring};
+    use neri_px::motion::{progress, Group};
+    use neri_px::tokens::Plate;
+    let tk = ok::tok(ui, st);
+    let (c_, rad) = (tk.roles, tk.radii);
+    let s = &st.set;
+    let (p, vert, sz, c) = (panel(st, w, h), vertical(st), s.dock_size, cell(st));
+    let rm = ROOM;
+    let pl = p.inset(rm);
+    if !crate::bar::follow_plate(ui, st, pl) {
+        let own = crate::overrides::plate_own(s, s.dock_radius, s.dock_alpha, s.dock_border, s.dock_shadow, s.dock_blur, 0.0, rad.xl, rm);
+        ok::plate(ui, st, pl, Plate::Popup, &own);
+    }
+    ui.zone(p, Act::DockBg, Cur::Default);
+    let list = items(st);
+    let mut pos = 8 + rm;
+    let mut tip: Option<(R, String)> = None;
+    let slot = |pos: i32| -> R {
+        if vert {
+            R::new(p.x, p.y + pos, p.w, c)
+        } else {
+            R::new(p.x + pos, p.y, c, p.h)
+        }
+    };
+    // a hairline between the groups, the length of the icon
+    let sep = |ui: &mut Ui, pos: i32| {
+        let r = slot(pos);
+        let line = if vert { ok::centre(R::new(r.x, r.y, r.w, 9), r.w - 2 * (rm + 10), 1) } else { ok::centre(R::new(r.x, r.y, 9, r.h), 1, r.h - 2 * (rm + 10)) };
+        ui.cv.fill(line, tk.border.soft);
+    };
+    // the direction away from the edge: an icon rises that way
+    let lift = |r: R, d: i32| -> R {
+        match s.dock_side.as_str() {
+            "top" => R::new(r.x, r.y + d, r.w, r.h),
+            "left" => R::new(r.x + d, r.y, r.w, r.h),
+            "right" => R::new(r.x - d, r.y, r.w, r.h),
+            _ => R::new(r.x, r.y - d, r.w, r.h),
+        }
+    };
+    let tile_of = |r: R| r.inset(3);
+    let m = ok::motion(st, "dock", Group::Hover);
+    if s.dock_launcher {
+        let r = slot(pos);
+        let hov = ui.hover(r) || st.modal == Some(crate::app::Modal::Launcher);
+        if hov {
+            round_fill(ui, tile_of(r), rad.md, tk.glass.card_hover);
+        }
+        let g = ok::centre(r, sz, sz);
+        let g = lift(g, if hov { 3 } else { 0 });
+        ok::glyph(ui, "grid", g, sz * 3 / 4, if hov { c_.accent } else { c_.text });
+        ui.zone(r, Act::DockLauncher, Cur::Pointer);
+        if hov {
+            tip = Some((r, crate::i18n::tr("программы").to_string()));
+        }
+        pos += c;
+        sep(ui, pos);
+        pos += 9;
+    }
+    // who is under the pointer and who was: a change runs for the hover duration, out-back for the one that grows, out-cubic for the one that leaves
+    let first = pos;
+    let now_hov = (0..list.len()).find(|i| ui.hover(slot(first + *i as i32 * c)) && st.menu.is_none());
+    let (mut cur, mut prev, mut at) = st.dock_hov.get();
+    if now_hov != cur {
+        (prev, cur, at) = (cur, now_hov, Instant::now());
+        st.dock_hov.set((cur, prev, at));
+    }
+    let dur = m.fast(Group::Hover);
+    let k = progress(at.elapsed().as_secs_f32() * 1000.0, dur);
+    if k < 1.0 {
+        ui.anim = true;
+    }
+    let (up_k, down_k) = (m.back(k, neri_px::motion::OVERSHOOT_BUTTON), 1.0 - m.ease(k));
+    let wave = s.dock_anim == "wave";
+    let weight = |h: Option<usize>, i: usize| -> f32 {
+        let Some(h) = h else { return 0.0 };
+        match (h as i32 - i as i32).unsigned_abs() {
+            0 => 1.0,
+            1 if wave => 0.5,
+            2 if wave => 0.2,
+            _ => 0.0,
+        }
+    };
+    let grow_max = s.dock_zoom.clamp(0, 32);
+    for (i, it) in list.iter().enumerate() {
+        let r = slot(pos);
+        let hov = now_hov == Some(i);
+        let amount = weight(cur, i) * up_k + weight(prev, i) * down_k;
+        let focused = it.focused();
+        let tile = tile_of(r);
+        if focused {
+            round_fill(ui, tile, rad.md, tk.tile_on_fill);
+            round_ring(ui, tile, rad.md, 1, tk.tile_on_border);
+        } else if hov {
+            round_fill(ui, tile, rad.md, tk.glass.card_hover);
+        }
+        let (grow, rise) = match s.dock_anim.as_str() {
+            "none" => (0.0, 0.0),
+            "lift" => (0.0, 6.0),
+            _ => (grow_max as f32, 4.0),
+        };
+        let up = bounce(st, &it.id) + (rise * amount).round() as i32;
+        // an even size keeps the icon on whole pixels about its centre
+        let isz = sz + ((grow * amount / 2.0).round() as i32) * 2;
+        let ic = lift(ok::centre(r, isz, isz), up);
+        let dim = !it.wins.is_empty() && it.wins.iter().all(|w| st.niri.is_min(w));
+        ui.app_icon(&it.icon, ic.x, ic.y, isz, if dim { 0.5 } else { 1.0 });
+        if s.dock_badges {
+            let (count, progress) = badge_for(st, it);
+            if let Some(pg) = progress {
+                let bar = R::new(ic.x + 4, ic.bottom() - 7, (isz - 8).max(8), 4);
+                ok::track(ui, bar, pg as f32, c_.accent, tk.glass.popup_solid);
+            }
+            if let Some(txt) = count {
+                let tw = ui.w(ok::micro(), &txt);
+                let bw = (tw + 10).max(16);
+                let br = R::new(ic.right() - bw + 4, ic.y - 3, bw, 16);
+                round_fill(ui, br, 8, c_.accent);
+                ui.text_in(ok::micro(), ok::centre(br, tw + 2, br.h), &txt, tk.on_accent);
+            }
+        }
+        // running windows: up to three round lights at the plate's edge, the focused one a wider accent pill
+        let n = it.wins.len().min(3) as i32;
+        if n > 0 {
+            let (dw, gap) = (4, 4);
+            let total = if focused { 12 } else { n * dw + (n - 1) * gap };
+            let band = match s.dock_side.as_str() {
+                "top" => R::new(r.x, pl.y + 3, r.w, 4),
+                "left" => R::new(pl.x + 3, r.y, 4, r.h),
+                "right" => R::new(pl.right() - 7, r.y, 4, r.h),
+                _ => R::new(r.x, pl.bottom() - 7, r.w, 4),
+            };
+            let lights = if vert { ok::centre(band, 4, total) } else { ok::centre(band, total, 4) };
+            if focused {
+                round_fill(ui, lights, 2, c_.accent);
+            } else {
+                for q in 0..n {
+                    let o = q * (dw + gap);
+                    let dot = if vert { R::new(lights.x, lights.y + o, 4, 4) } else { R::new(lights.x + o, lights.y, 4, 4) };
+                    round_fill(ui, dot, 2, if dim { tk.text_muted.alpha(0.6) } else { c_.text_sub });
+                }
+            }
+        }
+        if it.wins.iter().any(|w| w.urgent) && (st.started.elapsed().as_millis() / 400).is_multiple_of(2) {
+            round_ring(ui, tile, rad.md, 2, c_.warning);
+        }
+        ui.zone(r, Act::DockItem(i), Cur::Pointer);
+        if hov && s.dock_labels {
+            let label = if it.wins.len() == 1 && !it.wins[0].title.is_empty() { it.wins[0].title.clone() } else { it.name.clone() };
+            tip = Some((r, label));
+        }
+        pos += c;
+    }
+    if s.dock_trash {
+        sep(ui, pos);
+        pos += 9;
+        let r = slot(pos);
+        let hov = ui.hover(r);
+        if hov {
+            round_fill(ui, tile_of(r), rad.md, tk.glass.card_hover);
+        }
+        let g = lift(ok::centre(r, sz, sz), if hov { 3 } else { 0 });
+        ok::glyph(ui, "trash", g, sz * 3 / 4, if hov { c_.error } else if st.trash_full { c_.accent } else { c_.text_sub });
+        if st.trash_full {
+            round_fill(ui, R::new(g.right() - 12, g.y + 2, 8, 8), 4, c_.accent);
+        }
+        ui.zone(r, Act::DockTrash, Cur::Pointer);
+        if hov {
+            tip = Some((r, crate::i18n::tr("корзина").to_string()));
+        }
+    }
+    // the tooltip: a small toast plate above (or beside) the icon, with a caret that points at it
+    if let Some((r, label)) = tip {
+        let face = ok::small();
+        let tr = tip_rect(&s.dock_side, pl, r, w, ui.w(face, &label) + 20);
+        let label = ui.f.elide(face, &label, tr.w - 20);
+        let own = ok::Own { radius: rad.sm.max(6), alpha: 0.0, border: -1, shadow: -1, blur: s.blur_shell && !s.lite, room: 4 };
+        ok::plate(ui, st, tr, Plate::Toast, &own);
+        let lw = ui.w(face, &label);
+        ui.text_in(face, ok::centre(tr, lw, tr.h), &label, c_.text);
+        let (cx, cy) = (r.x + r.w / 2, r.y + r.h / 2);
+        for q in 0..3 {
+            let wd = 7 - 2 * q;
+            let bar = match s.dock_side.as_str() {
+                "top" => R::new(cx - wd / 2, tr.y - 1 - q, wd, 1),
+                "left" => R::new(tr.x - 1 - q, cy - wd / 2, 1, wd),
+                "right" => R::new(tr.right() + q, cy - wd / 2, 1, wd),
+                _ => R::new(cx - wd / 2, tr.bottom() + q, wd, 1),
+            };
+            ui.cv.fill(bar, tk.plate(Plate::Toast).fill);
+        }
+    }
+    if st.dock_bounce.iter().any(|b| b.1.elapsed().as_millis() < 600) {
+        ui.anim = true;
+    }
+}
+
 impl App {
     /// показывать ли док сейчас (без учёта наведения)
     fn dock_shown(&self, out: &str) -> bool {
@@ -477,7 +693,7 @@ impl App {
             for id in self.find(&SKind::DockEdge) {
                 self.destroy(id);
             }
-            let thick = self.st.set.dock_size + 24;
+            let thick = self.st.set.dock_size + 24 + 2 * room(&self.st);
             let excl = if self.st.set.dock_hide == "never" { thick + self.st.set.dock_margin } else { -1 };
             let p = panel(&self.st, w, h);
             match dock {

@@ -342,6 +342,10 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `dockBounce`, `dockLabels`, `dockRunning`, `dockLauncher`, `dockTrash` | `true` | |
 | `dockBadges` | `false` | numbers and progress bars on the dock icons: what apps report themselves (Telegram, Firefox downloads, Thunderbird… over the Unity LauncherEntry interface) or, failing that, the number of that app's notifications in the history |
 | `dockZoom` | `8` | how many pixels an icon grows under the cursor, 0 to 32 (0: it does not grow); the wave setting (`dockAnim`) lets the neighbours grow too |
+| `dockRadius`, `dockBorder` | `-1` | corner radius (0 to 32) and border (0 to 6) of the dock plate in the Orbit look, px; `-1` follows the global `radius` and the theme |
+| `dockShadow` | `-1` | shadow strength of the dock plate, % (`0` none; `-1` follows the theme) |
+| `dockAlpha` | `0` | opacity of the dock plate, % (`0` follows the popup opacity; otherwise 20 to 100) |
+| `dockBlur` | `true` | the compositor's blur behind the dock plate (its strength is global, `blurStrength`) |
 | `dockPins` | | app ids (desktop file names) pinned to the dock |
 | `curtainStyle` | `"blur"` | what stream viewers see while the screen is hidden (Super+Shift+H), no labels: `blur` the frozen screen blurred, `pixels` in big pixels, `wall` the wallpaper |
 | `curtainCell` | `24` | pixel size of `pixels` |
