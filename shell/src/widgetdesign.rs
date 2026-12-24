@@ -396,7 +396,11 @@ pub(crate) fn slab(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     if w.date {
         let yy = y + lh + GAP_INNER - 6;
         let s = neri_px::i18n::long_date(crate::i18n::tr(RU_DAY_FULL[tm.wday as usize]), tm.day, (tm.mon - 1) as usize, crate::i18n::tr(RU_MON[(tm.mon - 1) as usize]));
-        let sw = with_font(ui, serif, |ui| ui.text(font::px(30), pad, yy, &s, t.text));
+        let sw = with_font(ui, serif, |ui| {
+            // the long date at the biggest size that fits the card (names are longer in some languages)
+            let face = [30u16, 26, 22, 20, 18].iter().map(|z| font::px(*z)).find(|f| ui.f.width(*f, &s) <= r.w - 2 * pad).unwrap_or(font::px(18));
+            ui.text_in(face, R::new(pad, yy, r.w - 2 * pad, ui.f.line(face)), &s, t.text)
+        });
         let iso = format!("{}.{:02}.{:02}", tm.year, tm.mon, tm.day);
         with_font(ui, mono, |ui| {
             let iw = ui.f.width(font::px(12), &iso);
@@ -563,7 +567,7 @@ pub(crate) fn lines(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     rows.push(("cpu", "процессор", Some(s.cpu), String::new(), cpu));
     let swap = if s.swap > 0.0 { format!("{} {:.0}%", crate::i18n::tr("подкачка"), s.swap * 100.0) } else { String::new() };
     rows.push(("ram", "память", Some(s.mem), swap, format!("{} / {:.0} GiB", gib(s.mem_used), s.mem_total)));
-    let disk = disk_gib().map(|(u, t)| format!("{} / {:.0} GiB", gib(u), t)).unwrap_or_else(|| format!("{:.0}%", s.disk * 100.0));
+    let disk = if w.id == 0 || w.id >= 900 { Some((s.disk as f64 * 512.0, 512.0)) } else { disk_gib() }.map(|(u, t)| format!("{} / {:.0} GiB", gib(u), t)).unwrap_or_else(|| format!("{:.0}%", s.disk * 100.0));
     rows.push(("gauge", "диск", Some(s.disk), String::new(), disk));
     if s.has_gpu && !s.gpu_sleep {
         rows.push(("grid", "видеокарта", Some(s.gpu_load), String::new(), format!("{:.0}% · {:.0}°C", s.gpu_load * 100.0, s.gpu_temp)));

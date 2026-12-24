@@ -207,7 +207,7 @@ pub(crate) fn fetch(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     let upt = if up >= 86400 { format!("{}d {}h", up / 86400, up % 86400 / 3600) } else { format!("{}h {:02}m", up / 3600, up % 3600 / 60) };
     let rows = [("os", os), ("kernel", kernel), ("wm", "niri".to_string()), ("shell", format!("neri {}", env!("CARGO_PKG_VERSION"))), ("mem", format!("{:.1} / {:.0} GiB", s.mem_used, s.mem_total)), ("up", upt)];
     let face = font::px(14);
-    let (lh, kw) = with_font(ui, mono, |ui| (ui.f.line(face), rows.iter().map(|(k, _)| ui.f.width(face, k)).max().unwrap_or(0)));
+    let (lh, kw) = with_font(ui, mono, |ui| (ui.f.line(face), rows.iter().map(|(k, _)| ui.f.width(face, crate::i18n::tr(k))).max().unwrap_or(0)));
     let line = lh + GAP_INNER / 2;
     // the distro mark on the left as cells of the accent, if the system has one
     let logo = crate::distro_logo::current(14);
@@ -247,6 +247,15 @@ pub(crate) fn fetch(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
 type Counts = std::collections::HashMap<i64, u32>;
 /// (when read, counts, reading now)
 static BEATS: std::sync::Mutex<(Option<std::time::Instant>, Option<Counts>, bool)> = std::sync::Mutex::new((None, None, false));
+
+/// days since 1970-01-01 of a civil date (the same count as `day_number` of its midnight in UTC)
+fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
+    let (y, m) = if m <= 2 { (y as i64 - 1, m as i64 + 9) } else { (y as i64, m as i64 - 3) };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * m + 2) / 5 + d as i64 - 1;
+    era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468
+}
 
 fn day_number(t: i64) -> i64 {
     t.div_euclid(86400)
@@ -325,7 +334,8 @@ pub(crate) fn heatmap(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     crate::widgets::card(ui, st, w, r, c);
     let t = ui.t;
     let p = pad(w);
-    let today = day_number(neri_px::time::unix_now() as i64);
+    let now = local_now();
+    let today = days_from_civil(now.year, now.mon, now.day);
     let counts: Option<Counts> = if sample(w) {
         // a fixed pattern: the same picture every time
         Some((0..365).filter(|i| (i * 7 + i / 5) % 11 < 6).map(|i| (today - i, ((i * 13) % 9) as u32 + 1)).collect())
@@ -614,9 +624,13 @@ pub(crate) fn uptime(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     let y = centre(top, r.bottom() - p - top, lh + lines_h);
     with_font(ui, mono, |ui| ui.text(face, r.x + p, y, &clock, c));
     if w.date {
-        let boot = neri_px::time::local_tm(neri_px::time::unix_now() as i64 - up as i64);
+        // the boot time from the clock of the widget (frozen in pictures): minutes back from now, the weekday follows
+        let now = local_now();
+        let mins = (now.hour * 60 + now.min) as i64 - (up / 60) as i64;
+        let (back, hm) = (mins.div_euclid(1440), mins.rem_euclid(1440));
+        let (wday, hour, min) = ((now.wday as i64 + back).rem_euclid(7) as usize, hm / 60, hm % 60);
         let days = up / 86400;
-        let s = format!("{}{}  ·  {}", days, crate::i18n::tr("д"), crate::tf!("с {} {:02}:{:02}", "since {} {:02}:{:02}", "desde {} {:02}:{:02}", crate::i18n::tr(neri_px::time::RU_DAY[boot.wday as usize]), boot.hour, boot.min));
+        let s = format!("{}{}  ·  {}", days, crate::i18n::tr("д"), crate::tf!("с {} {:02}:{:02}", "since {} {:02}:{:02}", "desde {} {:02}:{:02}", crate::i18n::tr(neri_px::time::RU_DAY[wday]), hour, min));
         ui.text_in(PX, R::new(r.x + p, y + lh + GAP_INNER, r.w - 2 * p, ui.f.line(PX)), &s, t.text_dim);
     }
 }
