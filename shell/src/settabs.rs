@@ -17,14 +17,34 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     // три раздела: палитра, свои темы (#8), программы в цветах палитры (#17)
     // кнопки разделов справа налево, каждая по своей надписи (по-английски она короче)
     let mut x = b.right();
-    // the studio (page 3) is first from the left, the others keep their numbers
-    for (i, (name, icon, act)) in [("палитра", "", "color_page_pal"), ("темы", "", "color_page_themes"), ("программы", "", "color_page_apps"), ("студия", "", "color_page_studio")].into_iter().enumerate().rev() {
-        let bw = ui.w(PX, name) + 14;
-        x -= bw;
-        ui.button(R::new(x, b.y - 3, bw, 22), name, icon, Tone::Ghost, st.color_page == i as u8, true, Act::SCycle(act));
-        x -= 2;
+    let mut b = b;
+    let flat = crate::settings::flat();
+    if flat {
+        // Orbit: the four sub-pages are a row of pills of their own over the cards
+        let mut px = b.x;
+        for (i, (name, act)) in [("палитра", "color_page_pal"), ("темы", "color_page_themes"), ("программы", "color_page_apps"), ("студия", "color_page_studio")].into_iter().enumerate() {
+            let label = crate::setchrome::cap((ui.tr)(name));
+            let bw = ui.w(PX, name) + 28;
+            let r = R::new(px, b.y, bw, 28);
+            crate::setchrome::pill(ui, r, &label, st.color_page == i as u8);
+            if st.color_page != i as u8 {
+                ui.zone(r, Act::SCycle(act), Cur::Pointer);
+            }
+            px += bw + 6;
+        }
+        b = R::new(b.x, b.y + 40, b.w, b.h - 40);
+        x = b.x - 6;
     }
-    let tw = x - b.x - 6;
+    // the studio (page 3) is first from the left, the others keep their numbers
+    if !flat {
+        for (i, (name, icon, act)) in [("палитра", "", "color_page_pal"), ("темы", "", "color_page_themes"), ("программы", "", "color_page_apps"), ("студия", "", "color_page_studio")].into_iter().enumerate().rev() {
+            let bw = ui.w(PX, name) + 14;
+            x -= bw;
+            ui.button(R::new(x, b.y - 3, bw, 22), name, icon, Tone::Ghost, st.color_page == i as u8, true, Act::SCycle(act));
+            x -= 2;
+        }
+    }
+    let tw = if flat { b.w } else { x - b.x - 6 };
     match st.color_page {
         1 => return crate::themetab::tab(ui, st, b, tw),
         2 => return app_themes(ui, st, b, tw),
