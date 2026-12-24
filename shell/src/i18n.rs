@@ -287,7 +287,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("карточка падает", "the card drops"),
     ("по наведению", "on hover"),
     ("тишина без падений", "no drops in quiet moments"),
-    ("при наборе, на весь экран, в игре и при «не беспокоить» срочные ждут таблеткой", "urgent ones wait as a pill while typing, full screen, in a game or in do not disturb"),
+    ("срочные ждут таблеткой", "urgent ones wait as a pill"),
     ("на 10 минут", "for 10 minutes"),
     ("на 30 минут", "for 30 minutes"),
     ("на час", "for an hour"),

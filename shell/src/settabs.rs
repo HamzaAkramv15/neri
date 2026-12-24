@@ -862,7 +862,7 @@ pub(crate) fn tab_notif(ui: &mut Ui, st: &State, b: R) {
     opt_btn(ui, R::new(lx, y, half, 26), "уведомление", match s.notif_style.as_str() { "card" => "карточка", "both" => "оба", _ => "таблетка" }, Act::SCycle("notif_style"));
     opt_btn(ui, R::new(rx, y, half, 26), "карточка падает", match s.notif_drop_on.as_str() { "click" => "по щелчку", "never" => "никогда", _ => "по наведению" }, Act::SCycle("notif_drop_on"));
     y += 36;
-    ui.toggle(R::new(lx, y, half, 40), "тишина без падений", "при наборе, на весь экран, в игре и при «не беспокоить» срочные ждут таблеткой", s.notif_quiet, Act::SBool("notif_quiet"));
+    ui.toggle(R::new(lx, y, half, 40), "тишина без падений", "срочные ждут таблеткой", s.notif_quiet, Act::SBool("notif_quiet"));
     y += 50;
     let like = |on: bool, v: String| if on { v } else { crate::i18n::tr("как у бара").to_string() };
     ui.slider(R::new(lx, y, half, 40), "непрозрачность острова", (s.island_alpha - 0.25).max(0.0) / 0.75, &like(s.island_alpha > 0.0, format!("{}%", (s.island_alpha * 100.0).round())), 12, Act::SSlider("island_alpha", 0.25, 1.0, 15));

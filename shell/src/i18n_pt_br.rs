@@ -1238,7 +1238,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("on hover", "ao passar o mouse"),
     ("the card drops", "o cartão desce"),
     ("no drops in quiet moments", "sem descer em momentos de silêncio"),
-    ("urgent ones wait as a pill while typing, full screen, in a game or in do not disturb", "urgentes esperam como pílula ao digitar, em tela cheia, em jogo ou em não perturbe"),
+    ("urgent ones wait as a pill", "urgentes esperam como pílula"),
     ("for 10 minutes", "por 10 minutos"),
     ("for 30 minutes", "por 30 minutos"),
     ("for an hour", "por uma hora"),
