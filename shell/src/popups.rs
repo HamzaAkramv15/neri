@@ -258,6 +258,15 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
         let open = st.notif_open.as_deref() == Some(key.as_str());
         let latest = &st.notifs.history[idx[0]];
         let r = R::new(nr.x, y, nr.w, 52);
+        if crate::orbitkit::on(st) {
+            y += group_head_orbit(ui, st, r, &key, latest, idx.len(), open, idx.iter().any(|i| st.notifs.history[*i].critical));
+            if open {
+                for i in &idx {
+                    y += note_card(ui, st, &st.notifs.history[*i], R::new(nr.x + 14, y, nr.w - 14, 0), 0);
+                }
+            }
+            continue;
+        }
         let hov = ui.hover(r);
         ui.cv.pxbox(r, &BoxStyle::new(if hov { t.surface_hi } else { t.surface }, if idx.iter().any(|i| st.notifs.history[*i].critical) { t.ember } else { t.border }));
         ui.zone(r, Act::NotifGroup(key.clone()), Cur::Pointer);
@@ -285,7 +294,86 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
 }
 
 /// одна карточка уведомления в истории; возвращает занятую высоту с зазором
+/// the centre's card (and the group header) in the Orbit look: the card tier of the tokens, the 26 px compact icon box of the spec, the
+/// same header and ghost buttons as a toast
+fn centre_card(ui: &mut Ui, st: &State, r: R, hot: bool, urgent: bool, sel: bool) {
+    use crate::orbitkit as ok;
+    let tk = ok::tok(ui, st);
+    let rad = tk.radii.md;
+    crate::widgetpanel::round_fill(ui, r, rad, if hot { tk.glass.card_hover } else { tk.glass.card });
+    crate::widgetpanel::round_ring(ui, r, rad, 1, if urgent { ui.t.err.alpha(0.85) } else if hot { tk.border.glass_hover } else { tk.border.soft });
+    if sel {
+        crate::widgetpanel::round_ring(ui, r, rad, 2, tk.border.focus);
+    }
+}
+
+fn centre_icon(ui: &mut Ui, st: &State, r: R, icon: &str, urgent: bool) {
+    use crate::orbitkit as ok;
+    let tk = ok::tok(ui, st);
+    let hold = R::new(r.x + 10, r.y + 10, 26, 26);
+    ok::holder(ui, st, hold, if urgent { ui.t.err.alpha(0.16) } else { tk.roles.surface.alpha(0.85) });
+    if icon.is_empty() {
+        ok::glyph(ui, "bell", hold, 14, if urgent { ui.t.err } else { tk.roles.icon_active() });
+    } else {
+        let g = ok::centre(hold, 16, 16);
+        let icon = icon.to_string();
+        ui.app_icon(&icon, g.x, g.y, 16, 1.0);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn group_head_orbit(ui: &mut Ui, st: &State, r: R, key: &str, latest: &crate::notif::Note, n: usize, open: bool, urgent: bool) -> i32 {
+    use crate::orbitkit as ok;
+    let tk = ok::tok(ui, st);
+    let hov = ui.hover(r);
+    centre_card(ui, st, r, hov, urgent, false);
+    ui.zone(r, Act::NotifGroup(key.to_string()), Cur::Pointer);
+    centre_icon(ui, st, r, &latest.icon, urgent);
+    let tx = r.x + 10 + 26 + 8;
+    let aw = ui.text_in(ok::caption(), R::new(tx, r.y + 8, r.w / 2, 14), key, if urgent { ui.t.err } else { tk.roles.accent });
+    let chip = format!("×{n}");
+    let cw = ui.w(ok::micro(), &chip);
+    ui.text_in(ok::micro(), R::new(tx + aw + 8, r.y + 8, cw + 4, 14), &chip, tk.roles.text_sub);
+    ok::glyph(ui, if open { "down" } else { "right" }, R::new(r.right() - 22 - 4 - 22, r.y + 6, 22, 22), 12, tk.roles.text_sub);
+    ok::icon_button(ui, st, R::new(r.right() - 26, r.y + 6, 22, 22), "close", Act::NotifGroupDel(key.to_string()), tk.roles.text_sub, ui.t.text_hi);
+    ui.text_in(ok::body(), R::new(tx, r.y + 26, r.right() - 14 - tx, 18), &latest.summary, tk.roles.text_sub);
+    58
+}
+
+fn note_card_orbit(ui: &mut Ui, st: &State, note: &crate::notif::Note, at: R) -> i32 {
+    use crate::orbitkit as ok;
+    let tk = ok::tok(ui, st);
+    let ch = if note.body.is_empty() { 52 } else { 70 };
+    let r = R::new(at.x, at.y, at.w, ch);
+    centre_card(ui, st, r, ui.hover(r), note.critical, st.notif_sel == Some(note.id));
+    ui.zone(r, Act::NotifClick(note.id), Cur::Pointer);
+    centre_icon(ui, st, r, &note.icon, note.critical);
+    let tx = r.x + 10 + 26 + 8;
+    // the ghost buttons from the right end; the header text stops before them
+    let mut bx = r.right() - 26;
+    let mut btns = vec![("close", Act::NotifDel(note.id)), ("clock", Act::NotifSnooze(note.id)), ("bell-off", Act::NotifMute(note.id))];
+    if note.actions.iter().any(|a| a.0 == "inline-reply") {
+        btns.push(("send", Act::NotifAction(note.id, "inline-reply".into())));
+    }
+    let left_of_buttons = bx - 22 * (btns.len() as i32 - 1);
+    for (icon, act) in btns {
+        ok::icon_button(ui, st, R::new(bx, r.y + 6, 22, 22), icon, act, tk.roles.text_sub, ui.t.text_hi);
+        bx -= 22;
+    }
+    let app = if note.app.is_empty() { crate::i18n::tr("система").to_string() } else { note.app.clone() };
+    let aw = ui.text_in(ok::caption(), R::new(tx, r.y + 8, (left_of_buttons - tx - 40).max(0), 14), &app, if note.critical { ui.t.err } else { tk.roles.accent });
+    ui.text_in(ok::micro(), R::new(tx + aw + 8, r.y + 8, 60, 14), &note.time, tk.roles.text_sub);
+    ui.text_in(ok::title(), R::new(tx, r.y + 24, r.right() - 14 - tx, 16), &note.summary, ui.t.text_hi);
+    if !note.body.is_empty() {
+        ui.text_in(ok::small(), R::new(tx, r.y + 44, r.right() - 14 - tx, 16), &note.body.replace('\n', " "), tk.roles.text_sub);
+    }
+    ch + 6
+}
+
 fn note_card(ui: &mut Ui, st: &State, note: &crate::notif::Note, at: R, _depth: i32) -> i32 {
+    if crate::orbitkit::on(st) {
+        return note_card_orbit(ui, st, note, at);
+    }
     let t = ui.t;
     let _ = st;
     let ch = if note.body.is_empty() { 52 } else { 70 };
