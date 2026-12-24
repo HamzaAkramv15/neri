@@ -1992,7 +1992,6 @@ const PAIRS: &[(&str, &str)] = &[
     ("формы работают у бара сверху", "shapes work with a bar at the top"),
     ("сводка", "overview"),
     ("медиаплеер", "media player"),
-    ("ничего не найдено", "nothing found"),
     ("название дизайна", "design name"),
     ("переименовать", "rename"),
     ("имя", "name"),
