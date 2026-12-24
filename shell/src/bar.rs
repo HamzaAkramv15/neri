@@ -1660,7 +1660,8 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let a = &st.audio;
             let s = if a.muted { "—".to_string() } else { format!("{}", (a.volume * 100.0).round()) };
             let ring = st.set.bar_ring;
-            let w = if ring { crate::panel_look::RING } else { 14 + 5 + ui.w(PX, "100") };
+            // hugs what it shows ("—" when muted, the number otherwise), not the widest possible "100"
+            let w = if ring { crate::panel_look::RING } else { 14 + 5 + ui.w(PX, &s) };
             if !measure {
                 let r = R::new(x, 0, w, bar_h() - 1);
                 let hov = ui.hover(r);
