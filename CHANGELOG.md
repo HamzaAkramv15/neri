@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Pointer no longer vanishes when you type:** the niri look no longer sets `hide-when-typing`, so Super+V and typing in the clipboard search keep the pointer visible; it still hides after 5 s without moving. The clipboard history opens at once at the pointer, and a second Super+V with the pointer outside the window brings it to the pointer.
 - **Widgets, same designs for all:** every widget kind now offers the same ten designs (classic, Japanese, newspaper, double hour, big date, slab, HUD, terminal, wasteland, framed); a kind that draws a design itself keeps its drawing, the others get the design's typeface and frame in their own colour. All the plate options (size, colour, text colour, font, plate, radius, border, shadow, opacity, blur) were already shared.
 - **Settings (Orbit):** bold section titles, a glowing switch, a value chip and drag bubble on sliders, a focus ring on fields, radio cards for sound devices, key caps for shortcuts.
 - Settings in Orbit, polish pass: metric cards (processor, memory, temperature, disk; "Not available" when a reading is missing) on the Status page, a larger switch (40x22) and slider (8 px track, 18 px ringed knob), glass cards with a soft shadow and a light top edge, brighter helper text.
