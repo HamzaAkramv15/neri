@@ -31,6 +31,14 @@ pub fn set_icon_container(shape: usize, fill: usize, accent: C) {
     ICON_ACCENT.store(accent.0, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// `f` runs with no container behind line icons (a glyph that sits inside a bigger container of its module)
+pub fn without_icon_container<T>(f: impl FnOnce() -> T) -> T {
+    let old = ICON_BOX.swap(0, std::sync::atomic::Ordering::Relaxed);
+    let v = f();
+    ICON_BOX.store(old, std::sync::atomic::Ordering::Relaxed);
+    v
+}
+
 pub fn icon_container() -> (usize, usize) {
     let v = ICON_BOX.load(std::sync::atomic::Ordering::Relaxed);
     ((v & 0xff) as usize, ((v >> 8) & 0xff) as usize)

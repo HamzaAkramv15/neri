@@ -314,4 +314,43 @@ mod tests {
             }
         }
     }
+
+    /// the same promise for every bar design of the library: whatever the design lays out, plates never overlap and never cross the bar's ends
+    #[test]
+    fn plates_keep_apart_in_every_design() {
+        let mut fonts = neri_px::font::Fonts::new();
+        let mut icons = neri_px::icons::Icons::new("");
+        let mut checked = 0;
+        for d in crate::barlib::builtin() {
+            for id in ["pill", "bracket", "tag"] {
+                for h in [28, 44, 56] {
+                    let mut set = Settings::default();
+                    crate::barlib::apply(&mut set, &d);
+                    set.bar_pos = "top".into();
+                    set.bar_shape = String::new();
+                    set.bar_notch = false;
+                    set.bar_module_style = id.to_string();
+                    set.bar_height = h;
+                    let st = State::new(set, crate::niri::Niri::default());
+                    let (w, sc) = (1100, 1.5f32);
+                    let (pw, ph) = neri_px::gfx::Canvas::phys_of(w, 80, sc);
+                    let mut buf = vec![0u32; (pw * ph) as usize];
+                    let mut ui = Ui { cv: neri_px::gfx::Canvas::scaled(&mut buf, w, 80, sc), f: &mut fonts, ic: &mut icons, t: st.t, zones: vec![], ptr: None, down: false, anim: false, blink: false, tr: crate::i18n::tr };
+                    PLATES.with(|p| p.borrow_mut().clear());
+                    crate::bar::draw_preview(&mut ui, &st, "", w, crate::bar::bar_h());
+                    let mut v: Vec<R> = PLATES.with(|p| p.borrow().iter().filter(|(i, _)| i == id).map(|(_, r)| *r).collect());
+                    v.sort_by_key(|r| r.x);
+                    for p in v.windows(2) {
+                        assert!(p[1].x - p[0].right() >= 2, "{} {id} h{h}: plates {:?} and {:?} are {} px apart", d.id, p[0], p[1], p[1].x - p[0].right());
+                    }
+                    if let (Some(a), Some(z)) = (v.first(), v.last()) {
+                        assert!(a.x >= 2 && z.right() <= w - 2, "{} {id} h{h}: a plate crosses the bar's end ({} .. {})", d.id, a.x, z.right());
+                    }
+                    assert!(v.iter().all(|r| r.y >= 0 && r.bottom() <= crate::bar::bar_h()), "{} {id} h{h}: a plate leaves the bar", d.id);
+                    checked += v.len();
+                }
+            }
+        }
+        assert!(checked > 500, "only {checked} plates were looked at");
+    }
 }

@@ -1955,7 +1955,9 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let low = bat.pct <= 15 && !bat.charging && !bat.plugged;
             let col = if low { t.ember } else if bat.charging || bat.plugged { t.ok } else { t.red };
             if bat.charging {
-                ui.cv.icon("bolt", x, cy - 7, 2, if hov { t.text_hi } else { t.ok });
+                // the plate of the module is the container: the bolt has none of its own (it would stick out of the plate)
+                let c = if hov { t.text_hi } else { t.ok };
+                neri_px::gfx::without_icon_container(|| ui.cv.icon("bolt", x, cy - 7, 2, c));
             }
             let body = if low { t.ember } else if hov { t.text_hi } else { t.text_dim };
             ui.cv.battery(x + bw, cy - 7, 2, bat.pct as f32 / 100.0, crate::gfx::BatteryColors { body, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
