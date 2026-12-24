@@ -40,7 +40,10 @@ thread_local! {
 /// 0..1 progress of an animation that starts when the widget is first drawn and again whenever `key` changes (a new minute, a new value)
 fn progress(ui: &mut Ui, st: &State, id: u32, slot: u8, key: u32, ms: f32) -> f32 {
     // id 0 is a sample in the settings, 900 the picture tool: both are drawn finished
-    if !st.set.anim() || id == 0 || id >= 900 {
+    // the shared motion module: the global speed, the optional spring, reduce motion (`anim()`) all apply as for panels and dropdowns
+    let m = neri_px::motion::Motion::new(st.set.anim(), st.set.anim_speed, st.set.motion_spring);
+    let dur = m.ms(ms, neri_px::motion::Group::Element);
+    if dur <= 0.0 || id == 0 || id >= 900 {
         return 1.0;
     }
     let started = CLOCKS.with(|c| {
@@ -51,16 +54,16 @@ fn progress(ui: &mut Ui, st: &State, id: u32, slot: u8, key: u32, ms: f32) -> f3
         }
         e.1
     });
-    let p = (started.elapsed().as_secs_f32() * 1000.0 / ms).min(1.0);
+    let p = (started.elapsed().as_secs_f32() * 1000.0 / dur).min(1.0);
     if p < 1.0 {
         ui.anim = true;
     }
-    neri_px::motion::ease_out_cubic(p)
+    m.ease(p)
 }
 
 /// a ring of outer radius `ro` and thickness `th` centred on whole pixel (cx, cy), `frac` of it filled clockwise from the top; antialiased
 /// by coverage on whole pixels (no half-pixel strokes: the centre is the middle of pixel (cx, cy))
-fn ring(ui: &mut Ui, cx: i32, cy: i32, ro: i32, th: i32, frac: f32, on: C, off: C) {
+fn ring(ui: &mut Ui, (cx, cy): (i32, i32), ro: i32, th: i32, frac: f32, on: C, off: C) {
     let mid = ro as f32 - th as f32 / 2.0;
     for py in -ro..=ro {
         for px in -ro..=ro {
@@ -249,7 +252,7 @@ pub(crate) fn rings(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
         let cx = r.x + spread(r.w, 2 * ro, n as i32, i as i32) + ro;
         let cy = top + ro;
         let hot = *share >= 0.8;
-        ring(ui, cx, cy, ro, (ro * 2 / 7).max(4), share * p, if hot { crate::widgets::color(&t, "warn") } else { c }, t.text_faint.alpha(0.28));
+        ring(ui, (cx, cy), ro, (ro * 2 / 7).max(4), share * p, if hot { crate::widgets::color(&t, "warn") } else { c }, t.text_faint.alpha(0.28));
         // the glyph of the meter in the middle (one pixel row for icon and ring centre), the value under the ring in the ring's colour
         let cell = if ro >= 28 { 2 } else { 1 };
         ui.cv.icon(icon_of(name), cx - cell * 7 / 2, cy - cell * 7 / 2, cell, t.text_dim);
