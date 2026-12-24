@@ -610,7 +610,15 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         self.note(crate::a11y::Role::TextInput, placeholder, if masked { "" } else { &f.text }, r, false, focused, true, 0.0);
         let t = self.t;
         self.cv.pxbox(r, &BoxStyle::new(t.code_bg, if focused { t.red } else { t.border }));
-        let inner = R::new(r.x + 10, r.y, r.w - 20, r.h);
+        self.field_text(R::new(r.x + 10, r.y, r.w - 20, r.h), f, placeholder, focused, masked, None);
+        self.zone(r, act, Cur::Text);
+    }
+
+    /// the text of a field inside `inner`: the typed text (scrolled so the cursor shows) or the hint, the selection and the cursor. A look draws
+    /// its own box around it (`field` is the pixel one); `slim` = (hint colour, cursor colour) draws a 2 px cursor that does not cover the hint
+    pub fn field_text(&mut self, inner: R, f: &Field, placeholder: &str, focused: bool, masked: bool, slim: Option<(C, C)>) {
+        let t = self.t;
+        let r = inner;
         let face = font::PX;
         let shown: String = if masked { "■".repeat(f.text.chars().count()) } else { f.text.clone() };
         let before: String = shown.chars().take(f.cur).collect();
@@ -621,8 +629,8 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         self.cv.push_clip(inner);
         if shown.is_empty() {
             // в фокусе подсказка начинается за курсором, иначе он закрывает её первую букву
-            let off = if focused { 12 } else { 0 };
-            self.text_in(face, R::new(inner.x + off, inner.y, inner.w - off, inner.h), placeholder, t.text_faint);
+            let off = if focused { if slim.is_none() { 12 } else { 4 } } else { 0 };
+            self.text_in(face, R::new(inner.x + off, inner.y, inner.w - off, inner.h), placeholder, slim.map_or(t.text_faint, |s| s.0));
         } else {
             let y = inner.y + (inner.h - self.f.line(face)) / 2;
             if f.all {
@@ -634,10 +642,9 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         }
         if focused && self.blink {
             let lh = self.f.line(face);
-            self.cv.fill(R::new(inner.x - shift + bw, r.y + (r.h - lh) / 2, 8, lh), t.ember);
+            self.cv.fill(R::new(inner.x - shift + bw, r.y + (r.h - lh) / 2, if slim.is_some() { 2 } else { 8 }, lh), slim.map_or(t.ember, |s| s.1));
         }
         self.cv.pop_clip();
-        self.zone(r, act, Cur::Text);
     }
 
     /// шапка панели: квадрат-маркер, заголовок, справа — кнопки

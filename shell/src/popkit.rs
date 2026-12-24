@@ -217,6 +217,101 @@ pub fn row(ui: &mut Ui, st: &State, r: R, icon: &str, name: &str, note: &str, on
     ui.zone(r, act, Cur::Pointer);
 }
 
+/// the room a search field gives its magnifier on the left (icon 16, a gap each side) and its text from there on
+pub const FIELD_ICON: i32 = 16;
+pub const FIELD_PAD: i32 = 12;
+
+/// where the text of a search field of `r` starts: after the magnifier, with equal space around it
+pub fn field_text_x(r: R) -> i32 {
+    r.x + FIELD_PAD + FIELD_ICON + 8
+}
+
+/// the search field of the clipboard and the search window (video: a rounded field, the magnifier at the left, a muted key hint at the right):
+/// card glass, a soft ring that turns to the focus colour, the magnifier, the typed text with a slim cursor, and `chip` ("Ctrl F") when it is not empty
+pub fn search(ui: &mut Ui, st: &State, r: R, f: &neri_px::ui::Field, hint: &str, chip: &str, act: Act) {
+    let t = tokens(ui, &st.set);
+    ui.note(neri_px::a11y::Role::TextInput, hint, &f.text, r, false, true, true, 0.0);
+    let rad = t.radii.md.min(r.h / 2);
+    fill(ui, r, rad, t.glass.card);
+    ring(ui, r, rad, t.border.focus);
+    let mag = R::new(r.x + FIELD_PAD, r.y, FIELD_ICON, r.h);
+    icon_in(ui, "search", mag, FIELD_ICON, t.roles.accent);
+    let cw = if chip.is_empty() { 0 } else { keycap_w(ui, chip) + FIELD_PAD / 2 };
+    let tx = field_text_x(r);
+    ui.field_text(R::new(tx, r.y, (r.right() - FIELD_PAD - cw - tx).max(0), r.h), f, hint, true, false, Some((t.roles.text_sub, t.roles.accent)));
+    if cw > 0 {
+        let kw = cw - FIELD_PAD / 2;
+        keycap(ui, st, R::new(r.right() - FIELD_PAD / 2 - kw, r.y + vicon::centre(r.h, KEY_H), kw, KEY_H), chip);
+    }
+    ui.zone(r, act, Cur::Text);
+}
+
+/// a key hint ("Ctrl F", "SUPER + C", the number of a row): small capitals in a ring, the height `KEY_H`
+pub const KEY_H: i32 = 18;
+
+pub fn keycap_w(ui: &mut Ui, text: &str) -> i32 {
+    ui.w(crate::orbitkit::small(), text) + 12
+}
+
+pub fn keycap(ui: &mut Ui, st: &State, r: R, text: &str) {
+    let t = tokens(ui, &st.set);
+    ring(ui, r, t.radii.sm.min(r.h / 2), t.border.glass);
+    let face = crate::orbitkit::small();
+    let tw = ui.w(face, text);
+    ui.text_in(face, crate::orbitkit::centre(r, tw, r.h), text, t.roles.text_sub);
+}
+
+/// the filter chips of a list: "All 99", "Text 81": a pill each, equal gaps, the chosen one in the accent tile colours. `act(i)` is the click
+pub fn chips(ui: &mut Ui, st: &State, r: R, labels: &[(String, String)], chosen: usize, act: impl Fn(usize) -> Act) {
+    let t = tokens(ui, &st.set);
+    let (face, small) = (crate::orbitkit::title(), crate::orbitkit::small());
+    let mut x = r.x;
+    for (i, (name, count)) in labels.iter().enumerate() {
+        let (nw, cw) = (ui.w(face, name), if count.is_empty() { 0 } else { ui.w(small, count) });
+        let w = nw + 20 + if cw > 0 { cw + 6 } else { 0 };
+        let c = R::new(x, r.y, w.min((r.right() - x).max(0)), r.h);
+        let on_ = i == chosen;
+        let hov = ui.hover(c);
+        if on_ || hov {
+            fill(ui, c, c.h / 2, if on_ { t.tile_on_fill } else { t.glass.card_hover });
+        }
+        if on_ {
+            ring(ui, c, c.h / 2, t.tile_on_border);
+        }
+        let ink = if on_ { t.roles.accent } else { t.roles.text_sub };
+        let content = crate::orbitkit::centre(c, nw + if cw > 0 { cw + 6 } else { 0 }, c.h);
+        ui.text_in(face, R::new(content.x, c.y, nw + 2, c.h), name, ink);
+        if cw > 0 {
+            ui.text_in(small, R::new(content.x + nw + 6, c.y, cw + 2, c.h), count, if on_ { ink } else { t.text_muted });
+        }
+        ui.zone(c, act(i), Cur::Pointer);
+        x += w + 6;
+    }
+}
+
+/// the background of a list row: the chosen one lifted (the card fill, a soft ring) with an accent bar at its left edge when `bar`; the one under
+/// the pointer a lighter fill
+pub fn list_row(ui: &mut Ui, st: &State, r: R, chosen: bool, hover: bool, bar: bool) {
+    let t = tokens(ui, &st.set);
+    let rad = t.radii.md.min(r.h / 2);
+    if chosen {
+        fill(ui, r, rad, t.glass.card_active);
+        ring(ui, r, rad, t.border.soft);
+        if bar {
+            fill(ui, R::new(r.x + 2, r.y + 8, 2, (r.h - 16).max(2)), 1, t.roles.accent);
+        }
+    } else if hover {
+        fill(ui, r, rad, t.glass.card_hover);
+    }
+}
+
+/// the tile of a kind (text, image, link): a rounded holder with the glyph centred
+pub fn kind_tile(ui: &mut Ui, st: &State, r: R, icon: &str, ink: C) {
+    let t = tokens(ui, &st.set);
+    fill(ui, r, t.radii.sm.min(r.h / 2), t.glass.card);
+    icon_in(ui, icon, r, 16, ink);
+}
+
 /// `n` equal cells across `w` with a gap: returns their rects of height `h` at (x, y). The widths differ by at most one pixel and the gaps are exact
 pub fn cells(x: i32, y: i32, w: i32, h: i32, n: i32, gap: i32) -> Vec<R> {
     let n = n.max(1);
@@ -262,6 +357,15 @@ mod tests {
         assert_eq!(tr.x - row.x, row.right() - tr.right());
         let th = tokens::size::THUMB;
         assert_eq!(tr.y + vicon::centre(tr.h, th) + th / 2, tr.y + tr.h / 2, "thumb centre on the track centre");
+    }
+
+    #[test]
+    fn the_search_field_spaces_its_parts_equally() {
+        let r = R::new(10, 20, 300, 34);
+        // magnifier: the same space to the left edge and to the text as the field's padding on the other side
+        assert_eq!(field_text_x(r) - (r.x + FIELD_PAD + FIELD_ICON), 8);
+        assert_eq!(vicon::centre(r.h, KEY_H) * 2 + KEY_H, r.h, "the key hint is centred vertically (even leftover)");
+        assert_eq!(vicon::centre(r.h, FIELD_ICON) * 2 + FIELD_ICON, r.h);
     }
 
     #[test]

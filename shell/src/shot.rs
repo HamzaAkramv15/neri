@@ -482,6 +482,7 @@ const TARGETS: &[&str] = &[
     "dock:orbit-hover",
     "launcher:orbit",
     "launcher:orbit-groups",
+    "launcher:orbit-grow",
     "launcher:orbit-calc",
     "launcher:orbit-r0",
     "launcher:orbit-pick",
@@ -1450,7 +1451,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 "setting" => "?caffeine",
                 "all" => "firefox",
                 "search" => "cargo rel",
-                "groups" => "fi",
+                "groups" | "grow" => "fi",
                 "r0" => "",
                 "r1" | "r5" | "r10" => "fi",
                 _ => "",
@@ -1466,6 +1467,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     st.launcher.items.truncate(n);
                     st.launcher.heads.retain(|h| h.0 < n);
                 }
+            }
+            // `launcher:orbit-grow`: typed "fi" a moment ago, the window on its way from the bar alone to the ten results (NERI_SHOT_REVEAL=open:MS)
+            if arg == "grow" {
+                let ms = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| v.split_once(':').and_then(|x| x.1.parse::<u64>().ok())).unwrap_or(0);
+                let g = crate::search::geom::Geo::of(&st.set);
+                st.launcher.h_tw.set((g.box_h(0) as f32, g.box_h(st.launcher.items.len()) as f32, Some(Instant::now() - std::time::Duration::from_millis(ms))));
             }
             crate::launcher::size(&st.set, st.launcher.pick)
         }
@@ -1987,7 +1994,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "osd" => Rv::Osd,
             "power" => Rv::Power,
             "dock" if arg != "hover" => Rv::Dock,
-            "launcher" | "clip" => Rv::Pop,
+            "launcher" if arg != "grow" => Rv::Pop,
+            "clip" => Rv::Pop,
             "walls" => Rv::Fade,
             _ => return None,
         };

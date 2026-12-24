@@ -830,6 +830,12 @@ pub struct Settings {
     pub clip_at_pointer: bool,
     /// clipboard window: opacity of its plate in percent; 0 = like the other windows (`windowAlpha`)
     pub clip_alpha: i32,
+    /// the clipboard window's own corner radius, px; -1 follows the global radius (Orbit look)
+    pub clip_radius: i32,
+    /// its border, px; -1 follows the theme
+    pub clip_border: i32,
+    /// its shadow strength, %; -1 follows the theme
+    pub clip_shadow: i32,
     /// clipboard window: glass blur behind it (still needs the global blur on)
     pub clip_blur: bool,
     /// clipboard window: darken the screen behind it like a dialog (off: a popup over the desktop)
@@ -1496,6 +1502,9 @@ impl Default for Settings {
             clip_exclude: String::new(),
             clip_at_pointer: true,
             clip_alpha: 0,
+            clip_radius: -1,
+            clip_border: -1,
+            clip_shadow: -1,
             clip_blur: true,
             clip_dim: false,
             session_units: false,
@@ -1742,6 +1751,9 @@ impl Settings {
         self.clip_rows = self.clip_rows.clamp(4, 12);
         self.clip_max_items = self.clip_max_items.clamp(50, 2000);
         self.clip_alpha = self.clip_alpha.clamp(0, 100);
+        self.clip_radius = self.clip_radius.clamp(-1, 32);
+        self.clip_border = self.clip_border.clamp(-1, 6);
+        self.clip_shadow = self.clip_shadow.clamp(-1, 100);
         self.clip_auto_clear_days = self.clip_auto_clear_days.clamp(0, 365);
         self.clip_exclude = self.clip_exclude.chars().filter(|c| !c.is_control()).take(400).collect();
         if !["", "12", "24"].contains(&self.greet_hour.as_str()) {

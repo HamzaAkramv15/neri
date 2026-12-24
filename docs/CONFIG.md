@@ -413,6 +413,8 @@ monitors to `/var/lib/neri-greet/look`; the login screen reads them at its next 
 | `clipTabImages` | `true` | show the Images tab in the clipboard filter strip |
 | `clipAtPointer` | `true` | the clipboard history window opens next to the mouse pointer, on the monitor the pointer is on (needs the rebased compositor's pointer query; otherwise it is centred) |
 | `clipAlpha` | `0` | opacity of the clipboard window's plate in percent; `0` = like the other windows (`windowAlpha`); below 35 % it is held at 35 % so the text stays readable |
+| `clipRadius`, `clipBorder` | `-1` | corner radius (0 to 32) and border (0 to 6) of the clipboard window in the Orbit look, px; `-1` follows the global `radius` and the theme |
+| `clipShadow` | `-1` | shadow strength of the clipboard window, % (`0` none; `-1` follows the theme) |
 | `clipBlur` | `true` | glass blur behind the clipboard window (needs the global blur on) |
 | `clipDim` | `false` | darken the screen behind the clipboard window like a dialog; off = a popup over the desktop, a click outside still closes it |
 | `clipExclude` | `""` | app-ids (comma separated) whose copies are never kept in the clipboard history; `neri clip exclude add|remove|list` |

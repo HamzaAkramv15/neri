@@ -422,6 +422,15 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
 }
 
+/// where the running lights of an icon go: `total` px long, 4 px thick, centred in the band along the edge
+fn lights_rect(band: R, vert: bool, total: i32) -> R {
+    if vert {
+        crate::orbitkit::centre(band, 4, total)
+    } else {
+        crate::orbitkit::centre(band, total, 4)
+    }
+}
+
 /// the dock of the Orbit look: one glass plate (the shared plate with the dock's own radius, opacity, border, shadow and blur), line icons for the
 /// launcher and the bin, a lifted rounded tile under the pointer, round lights for running windows (the focused one a wider accent pill), a badge in
 /// the accent, a tooltip on the toast plate. The magnification comes from the shared motion module (hover group, out-back); one centring rule
@@ -558,7 +567,7 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
                 "right" => R::new(pl.right() - 7, r.y, 4, r.h),
                 _ => R::new(r.x, pl.bottom() - 7, r.w, 4),
             };
-            let lights = if vert { ok::centre(band, 4, total) } else { ok::centre(band, total, 4) };
+            let lights = lights_rect(band, vert, total);
             if focused {
                 round_fill(ui, lights, 2, c_.accent);
             } else {
@@ -1051,3 +1060,53 @@ mod tip_tests {
     }
 }
 
+#[cfg(test)]
+mod orbit_tests {
+    use super::*;
+
+    #[test]
+    fn the_lights_are_centred_under_the_icon_with_equal_space() {
+        let band = R::new(100, 60, 52, 4);
+        // one light, three lights, the focused pill: the space left and right differs by at most one pixel
+        for total in [4, 4 * 3 + 4 * 2, 12] {
+            let l = lights_rect(band, false, total);
+            assert_eq!((l.w, l.h), (total, 4));
+            assert!(((l.x - band.x) - (band.right() - l.right())).abs() <= 1, "{total}");
+            assert_eq!(l.y, band.y, "sits on the band");
+        }
+        // along a side edge the same, rotated
+        let side = R::new(8, 100, 4, 52);
+        let l = lights_rect(side, true, 20);
+        assert_eq!((l.w, l.h), (4, 20));
+        assert!(((l.y - side.y) - (side.bottom() - l.bottom())).abs() <= 1);
+    }
+
+    #[test]
+    fn an_icon_of_any_size_is_centred_in_its_slot() {
+        let slot = R::new(14, 0, 52, 64);
+        for isz in [40, 42, 48, 56] {
+            let i = crate::orbitkit::centre(slot, isz, isz);
+            assert!(((i.x - slot.x) - (slot.right() - i.right())).abs() <= 1, "x {isz}");
+            assert!(((i.y - slot.y) - (slot.bottom() - i.bottom())).abs() <= 1, "y {isz}");
+        }
+        // an even size grows by whole pixels about the same centre (the magnification steps by 2)
+        let (a, b) = (crate::orbitkit::centre(slot, 40, 40), crate::orbitkit::centre(slot, 48, 48));
+        assert_eq!((a.x + a.w / 2, a.y + a.h / 2), (b.x + b.w / 2, b.y + b.h / 2));
+    }
+
+    #[test]
+    fn the_tooltip_stays_inside_the_surface_and_off_the_plate() {
+        let (w, h) = (360, 100);
+        let plate = R::new(8, 40, 344, 60);
+        for x in [0, 150, 330] {
+            let icon = R::new(x + 8, 44, 52, 52);
+            for side in ["bottom", "top"] {
+                let p = if side == "top" { R::new(8, 0, 344, 60) } else { plate };
+                let t = tip_rect(side, p, icon, w, 120);
+                assert!(t.x >= 0 && t.right() <= w, "{side} {x}");
+                assert!(t.bottom() <= p.y || t.y >= p.bottom(), "{side} {x}: off the plate");
+            }
+        }
+        let _ = h;
+    }
+}

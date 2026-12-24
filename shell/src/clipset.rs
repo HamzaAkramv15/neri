@@ -15,6 +15,11 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     y += 46;
     crate::schema::toggle(ui, st, R::new(l, y, half, 40), "clip_blur", None);
     crate::schema::toggle(ui, st, R::new(r, y, half, 40), "clip_dim", None);
+    y += 46;
+    crate::schema::slider(ui, st, R::new(l, y, half, 40), "clip_radius");
+    crate::schema::slider(ui, st, R::new(r, y, half, 40), "clip_border");
+    y += 46;
+    crate::schema::slider(ui, st, R::new(l, y, half, 40), "clip_shadow");
     y += 52;
     y = crate::settings::title(ui, b.x, y, b.w, "вид окна истории буфера");
     crate::schema::slider(ui, st, R::new(l, y, half, 40), "clip_width");

@@ -122,6 +122,8 @@ pub struct LState {
     pub opts: SearchOpts,
     /// высота окна, которую показываем сейчас, и когда её считали: плавно догоняет нужную (draw_new)
     pub h_anim: std::cell::Cell<(f32, Option<Instant>)>,
+    /// the Orbit height tween: from, to, when it began
+    pub h_tw: std::cell::Cell<(f32, f32, Option<Instant>)>,
     /// поиск файлов по папкам из настроек (searchFolders); None — выключен. Папки и обход — search/files.rs
     pub files2: Option<(Vec<String>, Arc<crate::search::files::Files>)>,
 }
@@ -219,6 +221,7 @@ impl LState {
         self.scroll = 0;
         self.pick = false;
         self.h_anim.set((0.0, None));
+        self.h_tw.set((0.0, 0.0, None));
         self.counts = std::fs::read_to_string(config::state_dir().join("launch.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         self.last = std::fs::read_to_string(config::state_dir().join("launch-last.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         self.files = (String::new(), vec![]);
@@ -1033,10 +1036,196 @@ fn window_h(ui: &mut Ui, l: &LState, set: &config::Settings, target: i32) -> i32
 }
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
-    draw_new(ui, st, w, h);
+    if crate::orbitkit::on(st) {
+        draw_orbit(ui, st, w, h);
+    } else {
+        draw_pixel(ui, st, w, h);
+    }
 }
 
-fn draw_new(ui: &mut Ui, st: &State, w: i32, h: i32) {
+/// the Orbit height of the window: a tween from the height it had to the one it needs over the popup duration (shared motion: out-cubic, the
+/// group's speed, instant when motion is off). The first frame is already at its height
+fn window_h_orbit(ui: &mut Ui, st: &State, target: i32) -> i32 {
+    use neri_px::motion::{progress, Group};
+    let l = &st.launcher;
+    let m = crate::orbitkit::motion(st, "windows", Group::Popup);
+    let dur = m.normal(Group::Popup);
+    let (from, to, at) = l.h_tw.get();
+    let t = target as f32;
+    let Some(at) = at.filter(|_| dur > 0.0) else {
+        l.h_tw.set((t, t, Some(Instant::now())));
+        l.h_anim.set((t, None));
+        return target;
+    };
+    let cur = from + (to - from) * m.ease(progress(at.elapsed().as_secs_f32() * 1000.0, dur));
+    // a new height starts a new tween from where the window is now
+    l.h_tw.set(if (to - t).abs() > 0.5 { (cur, t, Some(Instant::now())) } else { (from, to, Some(at)) });
+    l.h_anim.set((cur, None));
+    if (cur - t).abs() >= 0.5 {
+        ui.anim = true;
+    }
+    cur.round() as i32
+}
+
+/// the search window in the Orbit look: the shared plate (its own radius, opacity, border, shadow and blur), the search field of the kit, rows
+/// with a lifted chosen one, muted group labels at the left, the letters of the query in the accent, keycaps for Alt+1..9
+fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
+    use crate::orbitkit as ok;
+    use crate::popkit as pk;
+    use neri_px::tokens::Plate;
+    let tk = ok::tok(ui, st);
+    let c_ = tk.roles;
+    let l = &st.launcher;
+    let compact = !l.pick;
+    let g = crate::search::geom::Geo::of(&st.set);
+    let (rowh, rows_max) = if compact { (g.row, g.rows_max as usize) } else { (ROW, 0) };
+    let want_rows = if !compact {
+        0
+    } else if l.items.is_empty() {
+        usize::from(!l.field.text.trim().is_empty())
+    } else {
+        l.items.len()
+    };
+    let fh = if compact { window_h_orbit(ui, st, g.box_h(want_rows)).min(h - 8) } else { h - 8 };
+    let fr = R::new(0, 0, w - 8, fh);
+    let floor = if st.set.readability_guard { 0.9 } else { 0.6 };
+    let s = &st.set;
+    let own = crate::overrides::plate_own(s, s.launcher_radius, s.launcher_alpha, s.launcher_border, s.launcher_shadow, s.launcher_blur, floor, -1, crate::search::geom::FRAME);
+    ok::plate(ui, st, fr, Plate::Popup, &own);
+    ui.zone(fr, Act::Block, Cur::Default);
+    let fx = crate::search::geom::PAD;
+    // the pick window has a header: title, the count, back and close
+    let mut top = crate::search::geom::PAD;
+    if l.pick {
+        let title = if let Some(n) = &l.actions_of {
+            crate::tf!("Что запускать: {}", "What to start: {}", "O que abrir: {}", n)
+        } else {
+            crate::tf!("Выбери программу для сочетания", "Pick an app for the shortcut", "Escolha um app para o atalho")
+        };
+        top = pk::head(ui, st, R::new(fx, top, fr.w - 2 * fx, pk::TILE), "search", &title, &l.items.len().to_string());
+        let close = R::new(fr.right() - fx - ok::HOLDER, fx, ok::HOLDER, pk::TILE);
+        ok::icon_button(ui, st, close, "close", Act::CloseModal, c_.text_sub, c_.text);
+        let bw = ok::action_w(ui.f, "назад");
+        ok::text_button(ui, st, R::new(close.x - 4 - bw, fx + (pk::TILE - ok::ACTION_H) / 2, bw, ok::ACTION_H), "назад", Act::LBack, c_.text_sub);
+    }
+    let field = R::new(fx, top, fr.w - 2 * fx, crate::search::geom::FIELD_H);
+    pk::search(ui, st, field, &l.field, if l.pick { "название программы… Enter — выбрать" } else { "напиши… Enter — запустить" }, "", Act::Block);
+    let typed = l.field.text.trim();
+    let mark_q = match typed.chars().next() {
+        Some('=') | Some('>') => String::new(),
+        Some('?') | Some('/') | Some(':') => typed[1..].trim().to_string(),
+        _ => typed.to_string(),
+    };
+    let list = if compact {
+        R::new(fx, field.bottom() + crate::search::geom::GAP, fr.w - 2 * fx, (fr.h - field.bottom() - crate::search::geom::GAP - crate::search::geom::PAD_BOTTOM).max(0))
+    } else {
+        R::new(fx, field.bottom() + 8, fr.w - 2 * fx, fr.h - field.bottom() - 8 - 34)
+    };
+    let rows = if compact { rows_max } else { (list.h / ROW).max(1) as usize };
+    let scroll = l.scroll.min(l.items.len().saturating_sub(rows));
+    let labw = if l.heads.is_empty() || !l.opts.labels { 0 } else { LABEL_W };
+    let isz = l.opts.icon;
+    ui.cv.push_clip(list);
+    for (vi, it) in l.items.iter().enumerate().skip(scroll).take(rows + 1) {
+        let r = R::new(list.x, list.y + (vi - scroll) as i32 * rowh, list.w, rowh);
+        let sel = R::new(r.x, r.y + 1, r.w, r.h - 2);
+        let cur = vi == l.cur;
+        pk::list_row(ui, st, sel, cur, ui.hover(r), false);
+        ui.zone(r, Act::LRun(vi), Cur::Pointer);
+        if let Some((_, title)) = l.heads.iter().find(|h| h.0 == vi).filter(|_| labw > 0) {
+            let tw = ui.w(ok::title(), title).min(LABEL_W - 16);
+            ui.text_in(ok::title(), R::new(r.x + LABEL_W - 12 - tw, r.y, tw + 2, r.h), title, c_.text_sub);
+        }
+        let mut x = r.x + 10 + labw;
+        match &it.kind {
+            Kind::Sys(_) | Kind::Calc(_) | Kind::Emoji(_) | Kind::Setting(_) | Kind::Cmd(_) | Kind::File(_) | Kind::Act(_) | Kind::Why(_) | Kind::Msg(_) => {
+                pk::icon_in(ui, &it.icon, R::new(x, r.y, 20, r.h), 18, if cur { c_.accent } else { c_.text_sub });
+                x += 30;
+            }
+            Kind::App(_) | Kind::Win(_) | Kind::DAct(..) => {
+                ui.app_icon(&it.icon, x, r.y + vicon_centre(r.h, isz), isz, 1.0);
+                x += isz + 10;
+            }
+        }
+        let keys = if l.heads.is_empty() || vi >= 9 { 0 } else { 18 + 10 };
+        let rest = list.w - (x - r.x) - 10 - keys;
+        let maxw = (rest - ui.w(ok::title(), &it.sub) - 12).max(rest / 3);
+        let raw = !matches!(it.kind, Kind::Sys(_)) && !matches!(&it.kind, Kind::Act(i) if l.acts.get(*i).is_some_and(|a| a.builtin));
+        let shown: String = if raw { it.name.to_string() } else { crate::i18n::tr(&it.name).to_string() };
+        let face = PX;
+        let nw = ui.f.width(face, &shown).min(maxw);
+        let ink = c_.text;
+        // the letters of the query in the accent: the name is drawn in pieces (whole pixels, the pieces end where the next begins)
+        let spans = if nw < ui.f.width(face, &shown) { vec![] } else { neri_px::matchx::spans(&shown, &mark_q) };
+        let name_r = R::new(x, r.y, nw, r.h);
+        if spans.is_empty() {
+            ui.cv.text_in(ui.f, face, name_r, &shown, ink);
+        } else {
+            let (mut at, mut px) = (0, x);
+            let y = r.y + (r.h - ui.f.line(face)) / 2;
+            for (a, z) in spans.into_iter().chain(std::iter::once((shown.len(), shown.len()))) {
+                for (piece, col) in [(&shown[at..a], ink), (&shown[a..z], c_.accent)] {
+                    if !piece.is_empty() {
+                        px += ui.cv.text(ui.f, face, px, y, piece, col);
+                    }
+                }
+                at = z;
+            }
+        }
+        if !it.sub.is_empty() {
+            let sx = x + nw + 10;
+            let sr = R::new(sx, r.y, (r.right() - sx - 10 - keys).max(0), r.h);
+            if matches!(it.kind, Kind::App(_) | Kind::File(_)) {
+                ui.cv.text_in(ui.f, ok::title(), sr, &it.sub, c_.text_sub);
+            } else {
+                ui.text_in(ok::title(), sr, &it.sub, c_.text_sub);
+            }
+        }
+        if keys > 0 {
+            let kr = R::new(r.right() - 10 - 18, r.y + vicon_centre(r.h, pk::KEY_H), 18, pk::KEY_H);
+            pk::keycap(ui, st, kr, &(vi + 1).to_string());
+        }
+    }
+    ui.cv.pop_clip();
+    if l.items.is_empty() && (!compact || want_rows > 0) {
+        let q = l.field.text.trim();
+        let msg = if l.pick && l.actions_of.is_none() && !q.is_empty() {
+            "такой программы нет"
+        } else if l.actions_of.is_some() {
+            "у этого нет своих действий"
+        } else if q.starts_with('/') && q.len() > 1 && l.files.0 != q[1..].trim().to_lowercase() {
+            "ищу файлы…"
+        } else if q == "/" {
+            "/имя — файлы в домашней папке"
+        } else if q == ">" {
+            ">команда — выполнить в терминале"
+        } else {
+            "ничего не нашлось"
+        };
+        if compact {
+            ui.text_in(PX, R::new(list.x + 10, list.y, list.w - 20, g.row), msg, c_.text_sub);
+        } else {
+            neri_px::states::empty_lines(ui, list, msg, None);
+        }
+    }
+    if compact {
+        return;
+    }
+    let hint = if l.pick && l.actions_of.is_some() {
+        "Enter — выбрать · Esc — назад к программам"
+    } else if l.pick {
+        "Enter — выбрать · стрелки — выбор · Esc — назад к сочетаниям"
+    } else {
+        "Enter — запуск · Alt+Enter — действия · Alt+1..9 — строка · = > / ? : — режимы"
+    };
+    ui.text_in(ok::small(), R::new(fx, fr.h - 30, fr.w - 2 * fx, 20), hint, c_.text_sub);
+}
+
+fn vicon_centre(outer: i32, inner: i32) -> i32 {
+    neri_px::vicon::centre(outer, inner)
+}
+
+fn draw_pixel(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
     let l = &st.launcher;
     // окно поиска (не выбор программы для сочетания): без шапки и подсказок, высота по числу результатов, как у KRunner
