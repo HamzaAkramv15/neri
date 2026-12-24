@@ -50,7 +50,9 @@ impl App {
         if same {
             return;
         }
-        let out = self.focus_out();
+        // the clipboard window follows the mouse: the output under the pointer, not the one the keyboard focus is on
+        let ptr = if m == Modal::Clipboard { crate::clipui::pointer_now(&self.st.set) } else { None };
+        let out = ptr.as_ref().map(|p| p.0.clone()).filter(|n| self.output_names().contains(n)).unwrap_or_else(|| self.focus_out());
         let (w, h) = match m {
             Modal::Launcher => launcher::SIZE,
             Modal::Clipboard => crate::clipui::size(&self.st.set),
@@ -113,7 +115,7 @@ impl App {
         // the clipboard window opens where place_at_pointer says (None: the usual centred place)
         if m == Modal::Clipboard {
             let out_size = self.output_size(&out);
-            if let Some((x, y)) = crate::clipui::place_at_pointer(out_size, (w, h)) {
+            if let Some((x, y)) = ptr.as_ref().and_then(|p| crate::clipui::place_at_pointer(p, &out, out_size, (w, h))) {
                 if let Some(sid) = self.find(&SKind::Modal).first().copied() {
                     if let Some(s) = self.surfs.get(&sid) {
                         s.layer.set_anchor(Anchor::TOP | Anchor::LEFT);

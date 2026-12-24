@@ -372,11 +372,42 @@ pub fn size(set: &Settings) -> (i32, i32) {
     (w + 8, layout(set, w).h + 8)
 }
 
-/// Where the window opens. None = the usual place (centred). TODO(CB-7): with the rebased compositor `niri msg pointer-position` gives
-/// the pointer; return the top-left that keeps the window on the screen of the pointer (multi-monitor, fractional scale), `out` being the
-/// output size (w, h) and `win` the window size.
-pub fn place_at_pointer(_out: (i32, i32), _win: (i32, i32)) -> Option<(i32, i32)> {
-    None
+/// Where the window opens. None = the usual place (centred): the setting is off, the compositor is too old to say where the pointer is
+/// (`niri msg pointer-position` arrived with the rebased build), or the pointer is on another output than the one we open on.
+/// `out_name`/`out` are the output's name and logical size, `win` the window size; the result is the window's top-left.
+pub fn place_at_pointer(ptr: &(String, f64, f64), out_name: &str, out: (i32, i32), win: (i32, i32)) -> Option<(i32, i32)> {
+    (ptr.0 == out_name).then(|| place_near(ptr.1, ptr.2, out, win))
+}
+
+/// where the pointer is now: (output name, x, y), None when the setting is off or the compositor cannot say
+pub fn pointer_now(set: &Settings) -> Option<(String, f64, f64)> {
+    if !set.clip_at_pointer {
+        return None;
+    }
+    let raw = std::process::Command::new("niri").args(["msg", "--json", "pointer-position"]).output().ok().filter(|o| o.status.success())?;
+    parse_pointer(&String::from_utf8_lossy(&raw.stdout))
+}
+
+/// `{"output":"eDP-1","x":749.2,"y":668.6}`
+pub fn parse_pointer(json: &str) -> Option<(String, f64, f64)> {
+    let v: serde_json::Value = serde_json::from_str(json.trim()).ok()?;
+    Some((v.get("output")?.as_str()?.to_string(), v.get("x")?.as_f64()?, v.get("y")?.as_f64()?))
+}
+
+/// just below and right of the pointer; when that would run off the screen, to its left or up, and always at least 8 px inside
+pub fn place_near(px: f64, py: f64, out: (i32, i32), win: (i32, i32)) -> (i32, i32) {
+    const GAP: i32 = 10;
+    const EDGE: i32 = 8;
+    let (px, py) = (px.round() as i32, py.round() as i32);
+    let mut x = px + GAP;
+    if x + win.0 > out.0 - EDGE {
+        x = px - GAP - win.0;
+    }
+    let mut y = py + GAP;
+    if y + win.1 > out.1 - EDGE {
+        y = out.1 - EDGE - win.1;
+    }
+    (x.clamp(EDGE, (out.0 - win.0 - EDGE).max(EDGE)), y.clamp(EDGE, (out.1 - win.1 - EDGE).max(EDGE)))
 }
 
 // ── drawing ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1253,6 +1284,27 @@ pub fn mock(st: &mut State, arg: &str) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_pointer_reply_of_the_compositor_is_read() {
+        let (o, x, y) = super::parse_pointer("{\"output\":\"eDP-1\",\"x\":749.25,\"y\":668.68}\n").unwrap();
+        assert_eq!(o, "eDP-1");
+        assert!((x - 749.25).abs() < 1e-9 && (y - 668.68).abs() < 1e-9);
+        assert!(super::parse_pointer("").is_none());
+        assert!(super::parse_pointer("error: unknown command").is_none());
+    }
+
+    #[test]
+    fn the_window_opens_next_to_the_pointer_and_stays_on_the_screen() {
+        let (out, win) = ((1920, 1080), (428, 420));
+        assert_eq!(super::place_near(500.0, 300.0, out, win), (510, 310), "below and right of the pointer");
+        assert_eq!(super::place_near(1800.0, 300.0, out, win).0, 1800 - 10 - 428, "no room on the right: to the left of it");
+        assert_eq!(super::place_near(500.0, 1000.0, out, win).1, 1080 - 8 - 420, "no room below: pushed up");
+        assert_eq!(super::place_near(0.0, 0.0, out, win), (10, 10));
+        let (x, y) = super::place_near(1919.0, 1079.0, out, win);
+        assert!(x >= 8 && x + win.0 <= out.0 - 8 && y >= 8 && y + win.1 <= out.1 - 8, "always inside the screen");
+        assert_eq!(super::place_near(10.0, 10.0, (300, 300), (428, 420)), (8, 8), "a window bigger than the screen sits at the corner");
+    }
+
     use super::*;
 
     #[test]

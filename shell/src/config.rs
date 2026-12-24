@@ -711,6 +711,14 @@ pub struct Settings {
     pub clip_tab_images: bool,
     /// clipboard history: app-ids whose copies are never kept (comma separated)
     pub clip_exclude: String,
+    /// clipboard window: opens at the mouse pointer (false: centred)
+    pub clip_at_pointer: bool,
+    /// clipboard window: opacity of its plate in percent; 0 = like the other windows (`windowAlpha`)
+    pub clip_alpha: i32,
+    /// clipboard window: glass blur behind it (still needs the global blur on)
+    pub clip_blur: bool,
+    /// clipboard window: darken the screen behind it like a dialog (off: a popup over the desktop)
+    pub clip_dim: bool,
     /// the shell is started by systemd as a user service (`neri session enable`) instead of niri's loop
     pub session_units: bool,
     /// открыть при входе программы, что были открыты (session.rs)
@@ -1258,6 +1266,10 @@ impl Default for Settings {
             clip_tab_code: true,
             clip_tab_images: true,
             clip_exclude: String::new(),
+            clip_at_pointer: true,
+            clip_alpha: 0,
+            clip_blur: true,
+            clip_dim: false,
             session_units: false,
             game_gamemode: true,
             session_restore: false,
@@ -1431,6 +1443,7 @@ impl Settings {
         self.clip_width = self.clip_width.clamp(320, 640);
         self.clip_rows = self.clip_rows.clamp(4, 12);
         self.clip_max_items = self.clip_max_items.clamp(50, 2000);
+        self.clip_alpha = self.clip_alpha.clamp(0, 100);
         self.clip_auto_clear_days = self.clip_auto_clear_days.clamp(0, 365);
         self.clip_exclude = self.clip_exclude.chars().filter(|c| !c.is_control()).take(400).collect();
         if !["", "12", "24"].contains(&self.greet_hour.as_str()) {

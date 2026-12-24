@@ -322,6 +322,21 @@ pub(crate) fn as_window(ui: &mut Ui, st: &State, f: impl FnOnce(&mut Ui)) {
     as_panel(ui, st, |ui| with_window_alpha(ui, &st.set, f));
 }
 
+/// the same with an opacity of the window's own (percent; 0 = the shared window density). Never below 35 %: a plate thinner than that
+/// cannot keep its text readable on a busy wallpaper
+pub(crate) fn as_window_own(ui: &mut Ui, st: &State, own_pct: i32, f: impl FnOnce(&mut Ui)) {
+    if own_pct <= 0 {
+        return as_window(ui, st, f);
+    }
+    let own = (own_pct as f32 / 100.0).max(0.35);
+    as_panel(ui, st, |ui| {
+        let saved = ui.t.glass;
+        ui.t.glass = own;
+        f(ui);
+        ui.t.glass = saved;
+    });
+}
+
 pub(crate) fn with_window_alpha(ui: &mut Ui, s: &Settings, f: impl FnOnce(&mut Ui)) {
     let saved = ui.t.glass;
     ui.t.glass = window_density(s.window_alpha, saved);
