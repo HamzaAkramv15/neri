@@ -216,6 +216,15 @@ pub fn pick(st: &State) -> Pick<'_> {
 }
 
 thread_local! {
+    /// the pointer was on the notification pill the last time it was drawn (read by `App::pill_tick`: hover drops the card)
+    static PILL_HOVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn pill_hovered() -> bool {
+    PILL_HOVER.with(|h| h.get())
+}
+
+thread_local! {
     /// последняя нарисованная таблетка: какое уведомление, с какой ширины оно начало раскрываться, какой ширины сейчас и когда
     static LAST: std::cell::Cell<Option<(u32, i32, i32, std::time::Instant)>> = const { std::cell::Cell::new(None) };
     /// самая узкая таблетка за время ухода (для проверки, что она сжимается, а не пропадает): -1 — уход не шёл
@@ -382,7 +391,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             }
             // уходящая таблетка уже не ловит нажатий; зоны кнопок ниже добавлены позже и перехватывают свои щелчки (последняя зона сверху)
             if gone == 0.0 {
-                ui.zone(r, Act::NotifClick(n.id), Cur::Pointer);
+                PILL_HOVER.with(|h| h.set(ui.hover(r)));
+                let drops_on_click = st.set.notif_drop_on == "click" && st.set.notif_style != "card";
+                ui.zone(r, if drops_on_click && !st.notifs.expanded { Act::PillExpand } else { Act::NotifClick(n.id) }, Cur::Pointer);
             }
             // под курсором на готовой таблетке справа две кнопки: отложить на 10 минут и закрыть
 

@@ -133,6 +133,10 @@ bar and widget scripts left out, the file untouched.
 | `saverCalm` | `true` | animations stand still while the power profile is power-saver (settings → devices → power) |
 | `notifMuted` | `""` | apps whose notifications skip the popup and go to history (comma separated) |
 | `islandMedia` | `true` | with `island`: a new track shows artist, title and a position line on the island for a moment (play/pause and next under the pointer) |
+| `notifStyle` | `"pill"` | with `island`: `pill` shows a notification as the pill only (its card drops on hover, click or the `notif expand` command, or at once for an urgent message or an app in `notifAlwaysDrop`); `card` drops long messages at once (the old way); `both` adds the hover drop to that |
+| `notifDropOn` | `"hover"` | what drops the card from the pill: `hover`, `click` or `never` (the card folds back 400 ms after the pointer leaves) |
+| `notifQuiet` | `true` | urgent messages do not drop by themselves while typing, in a full-screen app or a game, or in do not disturb: they wait as the pill |
+| `notifAlwaysDrop` | `""` | apps (comma-separated, like `notifMuted`) whose card always drops at once |
 | `islandCalm` | `true` | with `island`: a message of urgency 0 without a progress value goes to the history without a pill or card |
 | `islandHover` | `true` | with `island`: buttons for remind later and close (pause and next for a track) under the pointer |
 | `islandStyle` | `"plate"` | `plate`, `notch` or `capsule`: the shape of the island pill (flat bar plate, dark notch body, round capsule) |

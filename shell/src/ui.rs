@@ -247,6 +247,8 @@ pub enum Act {
     NotifGroupDel(String),
     NotifAction(u32, String),
     NotifClick(u32),
+    /// the island pill, clicked: drops its card or folds it (notifDropOn = click)
+    PillExpand,
     /// the island's hover buttons: remind later (10 min) and dismiss
     NotifSnooze(u32),
     /// заглушить программу этой записи (из центра)

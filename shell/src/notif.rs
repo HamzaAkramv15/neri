@@ -67,10 +67,34 @@ pub fn snooze_until(hour: u32, min: u32, sec: u32, secs: u64) -> String {
     format!("{:02}:{:02}", t / 3600, t / 60 % 60)
 }
 
+/// whether the card of a notification is on the screen under the island, or only its pill. One rule for every look with an island:
+/// - `card`: long messages drop at once (the old way), short ones are a pill
+/// - `both`: the same, and any message drops when the pointer is on the pill
+/// - `pill` (default): only a pill; the card drops on hover or click (`expanded`), or at once for an urgent message or an app marked
+///   "always drop", unless the moment is quiet (typing, full screen, a game): then it waits as a pill
+pub fn card_shows(style: &str, rich: bool, critical: bool, always: bool, expanded: bool, quiet: bool) -> bool {
+    match style {
+        "card" => rich,
+        "both" => rich || expanded,
+        _ => expanded || ((critical || always) && !quiet),
+    }
+}
+
+/// the same rule for one note, from the state (the card sizes, draws and counts use this one, so they never disagree)
+pub fn card_visible(st: &State, n: &Note) -> bool {
+    let s = &st.set;
+    let quiet = s.notif_quiet && (st.field_focus.is_some() || st.game.fullscreen || st.game.game || dnd_on(s));
+    let expanded = st.notifs.expanded && s.notif_drop_on != "never";
+    card_shows(&s.notif_style, crate::island::rich(n), n.critical, is_muted(&s.notif_always_drop, &n.app), expanded, quiet)
+}
+
 /// what the copy button puts on the clipboard: the title, then the text under it
 pub fn copy_text(n: &Note) -> String {
     if n.body.is_empty() { n.summary.clone() } else { format!("{}\n{}", n.summary, n.body) }
 }
+
+/// how long the pointer may be away from the pill and its card before the card folds back
+pub const PILL_GRACE_MS: u64 = 400;
 
 /// a snoozed card and when it comes back
 pub type Snoozed = (Instant, Note);
@@ -80,6 +104,11 @@ pub struct Notifs {
     pub popups: Vec<u32>,
     pub history: Vec<Note>,
     pub hover: bool,
+    /// the pointer is on the island's pill (set by its drawing): time stands still and the card may drop
+    pub pill_hover: bool,
+    /// the card is dropped from the pill (hover or click) and since when the pointer has been away from both
+    pub expanded: bool,
+    pub away_since: Option<Instant>,
     last: Option<Instant>,
     /// карточки, которые уходят (анимация закрытия): id и с какого мгновения
     pub leaving: Vec<(u32, Instant)>,
@@ -311,7 +340,7 @@ pub fn size(st: &State, f: &mut font::Fonts) -> (i32, i32) {
     for id in &st.notifs.popups {
         if let Some(n) = st.notifs.get(*id) {
             // остров: короткие уведомления — таблетка в баре, карточкой висят только те, где есть что показать
-            if island && !crate::island::rich(n) {
+            if island && !card_visible(st, n) {
                 continue;
             }
             h += card_h(f, n) + 8;
@@ -330,14 +359,14 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     let low = crate::bar::low(&st.set);
     // остров: все карточки стопки одной ширины (по самой широкой), иначе стопка ступенчатая и неровная
     let island_cw = if island {
-        let rich: Vec<&Note> = st.notifs.popups.iter().filter_map(|id| st.notifs.get(*id)).filter(|n| crate::island::rich(n)).collect();
+        let rich: Vec<&Note> = st.notifs.popups.iter().filter_map(|id| st.notifs.get(*id)).filter(|n| card_visible(st, n)).collect();
         rich.iter().map(|n| island_w(ui.f, n)).max().unwrap_or(0)
     } else {
         0
     };
     for id in &st.notifs.popups {
         let Some(n) = st.notifs.get(*id) else { continue };
-        if island && !crate::island::rich(n) {
+        if island && !card_visible(st, n) {
             continue;
         }
         let ch = card_h(ui.f, n);
@@ -392,7 +421,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
         if !n.critical && n.life > 0.0 {
             // остаток — по часам, а не по тику (100 мс): полоса идёт шагами по 2 px каждый кадр;
             // под курсором время стоит, и перерисовывать нечего
-            let ticking = !st.notifs.hover;
+            let ticking = !st.notifs.hover && !st.notifs.pill_hover;
             let left = n.left - if ticking { st.notifs.last.map(|l| l.elapsed().as_secs_f32()).unwrap_or(0.0) } else { 0.0 };
             let lw = (((r.w - if island { 28 } else { 9 }) as f32 * (left / n.life).clamp(0.0, 1.0)) / 2.0).round() as i32 * 2;
             ui.cv.fill(R::new(r.x + if island { 14 } else { 5 }, r.bottom() - 4, lw.min(r.w - if island { 28 } else { 9 }), 2), t.red.fade(0.6));
@@ -691,7 +720,7 @@ impl App {
             ns.popups.retain(|x| *x != id);
             ns.leaving.retain(|x| x.0 != id);
         }
-        if !ns.hover {
+        if !ns.hover && !ns.pill_hover {
             for id in ns.popups.clone() {
                 if ns.leaving.iter().any(|x| x.0 == id) {
                     continue;
@@ -765,7 +794,7 @@ impl App {
 
     pub fn sync_notifs(&mut self) {
         let island = crate::island::on(&self.st);
-        let shown = self.st.notifs.popups.iter().filter(|id| !island || self.st.notifs.get(**id).is_some_and(crate::island::rich)).count();
+        let shown = self.st.notifs.popups.iter().filter(|id| !island || self.st.notifs.get(**id).is_some_and(|n| card_visible(&self.st, n))).count();
         if island {
             // таблетка в баре следует за списком: перерисовать бар
             self.dirty(&SKind::Bar);
@@ -804,6 +833,51 @@ impl App {
 
     /// своя карточка в обход D-Bus: короткое сообщение от самого шелла
     /// puts a card aside for `secs`: it leaves the screen and the history, and a small card says when it comes back
+    /// the pill under the pointer drops the card, a short time after the pointer is gone the card folds back (so it does not flicker)
+    pub fn pill_tick(&mut self) {
+        let hov = crate::island::pill_hovered();
+        let ns = &mut self.st.notifs;
+        if ns.popups.is_empty() {
+            ns.pill_hover = false;
+            if ns.expanded {
+                ns.expanded = false;
+            }
+            ns.away_since = None;
+            return;
+        }
+        let was = ns.pill_hover;
+        ns.pill_hover = hov;
+        let on = self.st.set.notif_drop_on.as_str();
+        let mut changed = was != hov;
+        if hov && on == "hover" && !ns.expanded {
+            ns.expanded = true;
+            changed = true;
+        }
+        if ns.expanded {
+            if hov || ns.hover {
+                ns.away_since = None;
+            } else {
+                let at = *ns.away_since.get_or_insert_with(Instant::now);
+                if at.elapsed() >= std::time::Duration::from_millis(PILL_GRACE_MS) {
+                    ns.expanded = false;
+                    ns.away_since = None;
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.sync_notifs();
+        }
+    }
+
+    /// the pill was clicked (drop on click) or the key was pressed: the card drops or folds
+    pub fn pill_expand_toggle(&mut self) {
+        let ns = &mut self.st.notifs;
+        ns.expanded = !ns.expanded;
+        ns.away_since = None;
+        self.sync_notifs();
+    }
+
     pub fn notif_snooze(&mut self, id: u32, secs: u64) {
         if self.st.notifs.snooze(id, secs) {
             crate::dbus::notif_closed(id, 2);
@@ -1189,6 +1263,19 @@ mod snooze_tests {
         assert_eq!(copy_text(&n), "Title");
         n.body = "Body".into();
         assert_eq!(copy_text(&n), "Title\nBody");
+    }
+
+    #[test]
+    fn the_card_drops_by_the_rules_of_the_style() {
+        // style, rich, critical, always, expanded, quiet
+        assert!(!card_shows("pill", true, false, false, false, false), "a pill first, even for a long message");
+        assert!(card_shows("pill", false, false, false, true, false), "hover or click drops it");
+        assert!(card_shows("pill", false, true, false, false, false), "an urgent one drops at once");
+        assert!(card_shows("pill", false, false, true, false, false), "so does an app marked always drop");
+        assert!(!card_shows("pill", false, true, false, false, true), "but not while typing, full screen or in a game");
+        assert!(card_shows("pill", false, false, false, true, true), "your own hover still works then");
+        assert!(card_shows("card", true, false, false, false, false) && !card_shows("card", false, false, false, true, false), "card: the old way");
+        assert!(card_shows("both", false, false, false, true, false) && card_shows("both", true, false, false, false, false));
     }
 
     #[test]

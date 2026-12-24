@@ -71,7 +71,7 @@ pub fn size(st: &State, f: &mut Fonts) -> (i32, i32) {
     let mut h = 0;
     for id in &st.notifs.popups {
         if let Some(n) = st.notifs.get(*id) {
-            if island && !crate::island::rich(n) {
+            if island && !crate::notif::card_visible(st, n) {
                 continue;
             }
             h += card_h(f, n) + STACK_GAP;
@@ -101,7 +101,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
     let mut y = if island { 0 } else { MARGIN };
     for id in &st.notifs.popups {
         let Some(n) = st.notifs.get(*id) else { continue };
-        if island && !crate::island::rich(n) {
+        if island && !crate::notif::card_visible(st, n) {
             continue;
         }
         let ch = card_h(ui.f, n);
