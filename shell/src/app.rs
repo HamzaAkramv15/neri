@@ -520,6 +520,7 @@ pub struct State {
     pub bar_name: Field,
     /// поле «тихие программы» (настройки → уведомления)
     pub muted_field: Field,
+    pub drop_field: Field,
     pub cast_field: Field,
     /// идёт прицел niri «какое окно спрятать из трансляций»; true — потом вернуть настройки
     pub cast_pick: Option<bool>,
@@ -820,6 +821,7 @@ impl State {
             wcat: 0,
             bar_name: Field::default(),
             muted_field: Field::default(),
+            drop_field: Field::default(),
             cast_field: Field::default(),
             cast_pick: None,
             dock_hover: false,
