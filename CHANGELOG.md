@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- Widgets: seven new kinds (agenda from .ics files, system information, commit heatmap, world clocks, to-do, synced lyrics, uptime) and the riveted "wasteland" clock plate; the six designs that only resembled their pictures now match them, using bundled open-licence fonts (Outfit, Bebas Neue, Instrument Serif, Space Mono, JetBrains Mono, subset; licences in fonts/LICENCES.md), a text turned a quarter turn and vector sun, moon and cloud glyphs. Rings settle with the shared spring and cards rise two pixels under the pointer; each widget still picks its own font in Settings.
 - Widgets: eight new selectable designs: clock "big date", "slab", "display board", "terminal"; vitals "rings" and "thin lines"; weather "big card"; calendar "boxed". Rings and bars sweep in and numbers fade on change through the shared motion module (speed setting, spring option, reduce motion draw the finished state).
 - Build: the shell crate is built for size (the renderer crate keeps full speed), 440 KB smaller; the binary budget is unchanged.
 - Build: the shell crate is built for minimum size (the renderer crate keeps full speed), about 900 KB smaller; the binary budget is unchanged.
