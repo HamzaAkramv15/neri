@@ -72,7 +72,20 @@ fn geo_base(s: &Settings, ow: i32) -> (i32, i32, i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{event_widen, reset_event_widen};
+    use super::{event_widen, notch_content, reset_event_widen, NotchContent::*};
+
+    #[test]
+    fn the_notch_shows_one_thing_by_priority() {
+        // idle, then music starts, a notification arrives, the volume changes, the pointer opens the card, everything closes
+        assert_eq!(notch_content(false, false, false, "auto"), Idle);
+        assert_eq!(notch_content(false, false, true, "auto"), Media);
+        assert_eq!(notch_content(false, true, true, "auto"), Event);
+        assert_eq!(notch_content(false, true, true, "music"), Event);
+        assert_eq!(notch_content(true, true, true, "auto"), Expanded, "an open card is never drawn over by a pill");
+        assert_eq!(notch_content(false, false, true, "auto"), Media, "back to the player when the event is gone");
+        assert_eq!(notch_content(false, false, false, "auto"), Idle);
+        assert_eq!(notch_content(false, false, true, "clock"), Idle, "show = clock keeps the clock even while playing");
+    }
 
     #[test]
     fn the_notch_plate_widens_gradually_and_back() {
@@ -674,6 +687,28 @@ fn notch_core(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     pw
 }
 
+/// what the notch shows right now; exactly one, by priority: the open card, then an event (notification, volume or brightness pill), then
+/// the player, then the idle clock
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NotchContent {
+    Idle,
+    Media,
+    Event,
+    Expanded,
+}
+
+pub fn notch_content(open: bool, event: bool, playing: bool, show: &str) -> NotchContent {
+    if open {
+        NotchContent::Expanded
+    } else if event {
+        NotchContent::Event
+    } else if playing && show != "clock" {
+        NotchContent::Media
+    } else {
+        NotchContent::Idle
+    }
+}
+
 fn notch_style(s: &Settings) -> &str {
     if s.bar_notch_panel.is_empty() { &s.bar_panel } else { &s.bar_notch_panel }
 }
@@ -705,7 +740,10 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     let chev = if dynamic && click_mode { 22 } else { 0 };
     let cw = row(ui, st, out, &mut list.iter(), Flow { from: 0, dir: 1, draw: false, room: tw }).min(room) + chev;
     // событие (уведомление, громкость…): плашка шире, чтобы таблетке острова было где раскрыться
-    let event = dynamic && set.island && !matches!(crate::island::pick(st), crate::island::Pick::Nothing);
+    // one thing at a time: an event (notification, volume pill) never draws over an open card, the card never over an event
+    let was_open = dynamic && NOTCH_OPEN.with(|o| o.get());
+    let content = notch_content(was_open, dynamic && set.island && !matches!(crate::island::pick(st), crate::island::Pick::Nothing), st.media.playing() && !st.media.title.is_empty(), &set.bar_notch_show);
+    let event = content == NotchContent::Event;
     let mut want_w = if embedded || set.bar_notch_fit { cw + 2 * pad } else { (w * set.num("bar_width_pc") / 100).max(cw + 2 * pad) };
     let motion = crate::island::motion(st);
     let widen = event_widen(event, motion.normal(neri_px::motion::Group::Panel), motion.close(neri_px::motion::Group::Panel), std::time::Instant::now());
@@ -732,7 +770,6 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
         (cur_x, cur_w)
     };
     let (y0, base_h) = (0, bar_h());
-    let was_open = dynamic && NOTCH_OPEN.with(|o| o.get());
     // где выемка сейчас (по прошлой раскрытости): по этому прямоугольнику решаем, над ней ли мышь
     let (p_prev, _) = NOTCH_ANIM.with(|a| a.get());
     let (px_prev, pw_prev) = ex_at(ease(p_prev));
@@ -804,13 +841,24 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     // модули — по центру верхней строки плашки (у закрытой она по содержимому)
     // при событии: содержимое прижато к левому полю, а таблетка острова занимает остаток плашки (с просветом), без съехавшего центра
     let centred = cur_x + (cur_w - (cw - chev)) / 2 - chev / 2;
-    let rx = if embedded && widen > 0.0 { centred + (((cur_x + pad) - centred) as f32 * widen).round() as i32 } else { centred };
-    let free = (rx + cw - chev + if event && embedded { crate::island::NOTCH_GAP } else { 0 }, cur_x + cur_w - pad - chev);
+    let rx = centred;
+    let right = cur_x + cur_w - pad - chev;
+    // the event takes the whole plate: its left edge glides from the end of the live row to the left padding while the row fades out under it
+    let after_row = rx + cw - chev + crate::island::NOTCH_GAP;
+    let free_l = if event { after_row + (((cur_x + pad) - after_row) as f32 * widen).round() as i32 } else { rx + cw - chev };
+    let free = (free_l, right);
     crate::island::set_span(free.0.min(free.1), free.1);
     if event {
         crate::island::draw(ui, st, w, bar_h(), free, embedded);
     }
-    row(ui, st, out, &mut list.iter(), Flow { from: rx, dir: 1, draw: true, room: tw });
+    if !event || widen < 0.98 {
+        let old = ui.cv.opacity;
+        if event {
+            ui.cv.opacity = old * (1.0 - widen);
+        }
+        row(ui, st, out, &mut list.iter(), Flow { from: rx, dir: 1, draw: true, room: tw });
+        ui.cv.opacity = old;
+    }
     if chev > 0 {
         // по щелчку: стрелка у правого края плашки открывает и закрывает карточку
         let c = R::new(cur_x + cur_w - pad - 18, y0 + 4, 18, base_h - 8);
@@ -967,10 +1015,35 @@ fn orbit_dash(ui: &mut Ui, st: &State, body: R) {
         pk::tile(ui, st, cell, crate::control::icon_of(st, k, icon), crate::i18n::tr(name), &crate::control::tile_sub(st, k, on_), on_, None, Act::Tile(k));
     }
     // right: the notifications, grouped by app (the newest app first), with a count
+    // the clock and the weather first: they must never go missing while music plays
+    let tm = local_now();
+    let time = crate::clock::clock_text(&tm, false);
+    let big = font::px(22);
+    let tw = ui.w(big, &time);
+    ui.text(big, rr.x + 2, rr.y, &time, c.text);
+    let date = neri_px::i18n::long_date(crate::i18n::tr(crate::clock::RU_DAY_FULL[tm.wday as usize]), tm.day as u32, (tm.mon - 1) as usize, crate::i18n::tr(crate::clock::RU_MON[(tm.mon - 1) as usize]));
+    let bl = ui.f.line(big);
+    ui.text_in(font::px(12), R::new(rr.x + 2, rr.y + bl, rr.w, 16), &date, c.text_sub);
+    match crate::weather::ready(st) {
+        Some(wt) => {
+            let ws = crate::weather::deg(wt.temp);
+            let ww = ui.w(PX, &ws);
+            if rr.w > tw + ww + 40 {
+                pk::icon_in(ui, crate::weather::icon(wt.code, wt.day), R::new(rr.right() - ww - 26, rr.y + 2, 20, 20), 16, c.accent);
+                ui.text_right(PX, R::new(rr.x, rr.y + 2, rr.w, 20), &ws, c.text);
+            }
+        }
+        None => {
+            let msg = crate::weather::status(st, "города ещё нет");
+            let msg = ui.f.elide(font::px(12), &msg, rr.w - tw - 8);
+            ui.text_right(font::px(12), R::new(rr.x + tw + 8, rr.y + 4, rr.w - tw - 8, 16), &msg, c.text_sub);
+        }
+    }
     let hist: Vec<&crate::notif::Note> = st.notifs.history.iter().rev().collect();
     let head = format!("{} {}", crate::i18n::tr("уведомления"), if hist.is_empty() { String::new() } else { format!("({})", hist.len()) });
-    ui.text_in(PX, R::new(rr.x, rr.y, rr.w, lh), head.trim_end(), c.text);
-    let mut y = rr.y + lh + 6;
+    let hy = rr.y + bl + 20;
+    ui.text_in(PX, R::new(rr.x, hy, rr.w, lh), head.trim_end(), c.text);
+    let mut y = hy + lh + 4;
     if hist.is_empty() {
         ui.text_in(font::px(13), R::new(rr.x, y, rr.w, lh), crate::i18n::tr("тихо. ничего нового"), c.text_sub);
     }
@@ -990,7 +1063,16 @@ fn orbit_dash(ui: &mut Ui, st: &State, body: R) {
             if y + 30 > rr.bottom() {
                 break;
             }
-            pk::row(ui, st, R::new(rr.x, y, rr.w, 30), "bell", &n.summary, "", false, true, Act::NotifClick(n.id));
+            let row = R::new(rr.x, y, rr.w, 30);
+            pk::row(ui, st, row, "bell", &n.summary, "", false, true, Act::NotifClick(n.id));
+            // a close button on the row: dismisses it from the history without leaving the card
+            let x = R::new(row.right() - 26, y + 3, 24, 24);
+            let hv = ui.hover(x);
+            if hv {
+                pk::fill(ui, x, 12, t.glass.card_active);
+            }
+            pk::icon_in(ui, "close", x, 12, if hv { c.text } else { c.text_sub });
+            ui.zone(x, Act::NotifDel(n.id), Cur::Pointer);
             y += 34;
         }
     }
@@ -1719,7 +1801,14 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let playing = me.playing() && !me.title.is_empty();
             let show = st.set.bar_notch_show.as_str();
             if playing && show != "clock" {
-                return module(ui, st, out, "media", x, measure);
+                // the clock stays: the player on the left, the time compact beside it
+                let wm = module(ui, st, out, "media", x, measure);
+                let time = crate::clock::clock_text(&local_now(), false);
+                let tw = ui.w(PX, &time);
+                if !measure {
+                    ui.text_in(PX, R::new(x + wm + 10, 0, tw, bar_h() - 1), &time, t.text_hi);
+                }
+                return wm + 10 + tw;
             }
             if show == "music" {
                 return 0;

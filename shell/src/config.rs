@@ -2018,12 +2018,18 @@ impl Settings {
 
     /// плеер виден и без всплывашки звука: модуль `media` в баре или виджет музыки
     pub fn media_placed(&self) -> bool {
-        self.on_bar("media") || crate::widgetkind::any_needs(&self.widgets, crate::widgetkind::Need::Media)
+        self.on_bar("media") || self.notch_media() || crate::widgetkind::any_needs(&self.widgets, crate::widgetkind::Need::Media)
     }
 
     /// эквалайзер рисуется вне всплывашек: в модуле `media` (если не выключен) или в виджете музыки
     pub fn viz_placed(&self) -> bool {
-        (self.on_bar("media") && self.media_viz != "off") || crate::widgetkind::any_needs(&self.widgets, crate::widgetkind::Need::Media)
+        ((self.on_bar("media") || self.notch_media()) && self.media_viz != "off") || crate::widgetkind::any_needs(&self.widgets, crate::widgetkind::Need::Media)
+    }
+
+    /// the notch (or its card) can show the player: the equaliser and the progress need audio levels and redraws like the `media` module does.
+    /// Before this the notch was not counted, so no audio was captured for it and its bars never moved
+    pub fn notch_media(&self) -> bool {
+        self.on_bar("notch") && self.bar_notch_show != "clock"
     }
 
     /// модули стороны бара: 0 — слева, 1 — по центру, 2 — справа, 3 — выемки
