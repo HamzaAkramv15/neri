@@ -560,7 +560,10 @@ pub fn round_spans(h: i32, rt: i32, rb: i32) -> Vec<(i32, i32)> {
         .collect()
 }
 
-pub fn draw_osd(ui: &mut Ui, st: &State, w: i32, _h: i32) {
+pub fn draw_osd(ui: &mut Ui, st: &State, w: i32, h: i32) {
+    if crate::orbitkit::on(st) {
+        return crate::osd::draw(ui, st, w, h);
+    }
     let t = ui.t;
     let Some((kind, _)) = st.osd else { return };
     let fr = R::new(0, 0, w - 8, 56);

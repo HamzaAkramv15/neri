@@ -108,6 +108,7 @@ mod niricfg;
 mod notif;
 mod notifcentre;
 mod orbitkit;
+mod osd;
 mod toast;
 mod need;
 mod night;
