@@ -187,9 +187,14 @@ pub enum Kind {
 /// accent border, accent text); hover brightens the fill; the press shrinks it 2 px through the shared follow motion
 #[allow(clippy::too_many_arguments)]
 pub fn button<A: Action>(ui: &mut Ui<'_, '_, A>, r: R, text: &str, face: crate::font::Face, kind: Kind, sel: bool, enabled: bool, radius: i32, act: A) -> bool {
+    button_i(ui, r, text, "", face, kind, sel, enabled, radius, act)
+}
+
+/// `button` with a line glyph before the label (the glyph yields to a long label, as the old button did)
+#[allow(clippy::too_many_arguments)]
+pub fn button_i<A: Action>(ui: &mut Ui<'_, '_, A>, r: R, text: &str, icon: &str, face: crate::font::Face, kind: Kind, sel: bool, enabled: bool, radius: i32, act: A) -> bool {
     let k = tok(ui);
-    let t = ui.t;
-    ui.note(crate::a11y::Role::Button, text, "", r, false, sel, enabled, 0.0);
+    ui.note(crate::a11y::Role::Button, if text.is_empty() { icon } else { text }, "", r, false, sel, enabled, 0.0);
     let hov = enabled && ui.hover(r);
     let down = hov && ui.down;
     let (p, run) = crate::motion::follow((r.x, r.y + 1_000_000), if down { 1.0 } else { 0.0 });
@@ -204,20 +209,80 @@ pub fn button<A: Action>(ui: &mut Ui<'_, '_, A>, r: R, text: &str, face: crate::
         Kind::Plain => (if hov { k.glass.card_hover } else { k.glass.card }, if hov { k.border.glass_hover } else { k.border.soft }, k.roles.text),
     };
     let (fill, fg) = if enabled { (fill, fg) } else { (fill.alpha(0.5), k.text_muted) };
-    ui.cv.rounded(pr, rad, fill);
+    if fill.a() > 0 {
+        ui.cv.rounded(pr, rad, fill);
+    }
     if line.a() > 0 {
         ui.cv.round_outline(pr, rad, line);
     }
     let mut face = face;
-    while face.px > 11 && ui.f.width(face, (ui.tr)(text)) > pr.w - 8 {
+    let shown = (ui.tr)(text);
+    while face.px > 11 && ui.f.width(face, shown) > pr.w - 8 {
         face = crate::font::px(face.px - 1);
     }
-    ui.cv.text_center(ui.f, face, pr, (ui.tr)(text), fg);
+    let tw = ui.f.width(face, shown);
+    // the glyph yields to a long label
+    let gw = if icon.is_empty() || (tw > 0 && tw + 14 + 6 + 16 > pr.w) { 0 } else { 14 };
+    let gap = if gw > 0 && tw > 0 { 6 } else { 0 };
+    let x0 = pr.x + (pr.w - (gw + gap + tw)) / 2;
+    if gw > 0 {
+        glyph(ui, menu_icon(icon), R::new(x0, pr.y, gw, pr.h), gw, fg);
+    }
+    if tw > 0 {
+        ui.cv.text_in(ui.f, face, R::new(x0 + gw + gap, pr.y, tw + 2, pr.h), shown, fg);
+    }
     if enabled {
         ui.zone(r, act, Cur::Pointer);
     }
-    let _ = t;
     hov
+}
+
+/// the drop-in for `Ui::button` in the Orbit look: an icon-only button is the round line-icon one (the Primary one an accent disc), a button with
+/// a label is a pill of its tone (Ghost: no plate until hovered). In the other looks it is `Ui::button` itself
+#[allow(clippy::too_many_arguments)]
+pub fn btn<A: Action>(ui: &mut Ui<'_, '_, A>, r: R, text: &str, icon: &str, tone: crate::ui::Tone, sel: bool, enabled: bool, act: A) -> bool {
+    use crate::ui::Tone;
+    if !on() {
+        return ui.button(r, text, icon, tone, sel, enabled, act);
+    }
+    if text.is_empty() {
+        if tone == Tone::Primary {
+            let k = tok(ui);
+            let hov = enabled && ui.hover(r);
+            let (p, run) = crate::motion::follow((r.x, r.y + 1_000_000), if hov && ui.down { 1.0 } else { 0.0 });
+            ui.anim |= run;
+            let d = r.inset((p * 2.0).round() as i32);
+            let fill = if !enabled { k.roles.accent.alpha(0.4) } else if hov { k.roles.accent.lerp(crate::theme::WHITE, 0.18) } else { k.roles.accent };
+            ui.cv.rounded(d, d.h / 2, fill);
+            glyph(ui, menu_icon(icon), d, if r.h >= 28 { 16 } else { 12 }, k.on_accent);
+            if enabled {
+                ui.zone(r, act, Cur::Pointer);
+            }
+            return hov;
+        }
+        return icon_btn(ui, r, icon, sel, enabled, act);
+    }
+    let kind = match tone {
+        Tone::Primary => Kind::Primary,
+        Tone::Danger => Kind::Danger,
+        Tone::Ghost => Kind::Ghost,
+        Tone::Plain => Kind::Plain,
+    };
+    button_i(ui, r, text, icon, crate::font::PX, kind, sel, enabled, 0, act)
+}
+
+/// a floating plate (bars, hints, tool strips): glass at the dense popup tier with its soft shadow, round (`pill`: a capsule); `old` is the box that
+/// the other looks draw
+pub fn panel<A: Action>(ui: &mut Ui<'_, '_, A>, r: R, pill: bool, old: &BoxStyle) {
+    if on() {
+        let k = tok(ui);
+        let fill = k.glass.popup_solid;
+        let fill = fill.alpha((fill.a() as f32 / 255.0).max(0.9));
+        let rad = if pill { tokens::pill(r.h) } else { k.radii.lg.min(r.h / 2) };
+        ui.cv.glass(r, rad, fill, k.border.glass, k.border.highlight, 6);
+    } else {
+        ui.cv.pxbox(r, old);
+    }
 }
 
 /// the frame of a reveal through the shared motion module (the same kinds the shell uses: dropdown/popup = Pop, window = Window, toast = Side);
