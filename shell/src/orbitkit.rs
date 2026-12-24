@@ -186,7 +186,7 @@ pub fn text_button(ui: &mut Ui, st: &State, r: R, label: &str, act: Act, ink: C)
 
 /// the padding on each side of an action label, and its height
 pub const ACTION_PAD: i32 = 10;
-pub const ACTION_H: i32 = 22;
+pub const ACTION_H: i32 = BTN;
 pub const ACTION_GAP: i32 = 4;
 
 pub fn action_w(f: &mut font::Fonts, label: &str) -> i32 {

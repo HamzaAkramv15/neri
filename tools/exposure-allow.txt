@@ -213,3 +213,4 @@ menu.rs ORBIT_ROW_H allow menu row height of the Orbit look: 32 px, the hit targ
 orbitkit.rs BTN allow hit target of a round icon button in a card or toast: 28 px floor (glyph is the GLYPH token)
 modchip.rs SHEET_W allow width of the contact sheet picture (a shot target, not a user surface)
 modchip.rs SHEET_ROW allow row height of the contact sheet picture (a shot target, not a user surface)
+notif.rs PILL_GRACE_MS allow a flicker guard of 400 ms, a motion constant (moves to the shared Motion tokens)

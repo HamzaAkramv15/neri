@@ -193,6 +193,7 @@ impl App {
                     "island" => s.island = !s.island,
                     "island_media" => s.island_media = !s.island_media,
                     "island_calm" => s.island_calm = !s.island_calm,
+                    "notif_quiet" => s.notif_quiet = !s.notif_quiet,
                     "island_hover" => s.island_hover = !s.island_hover,
                     "island_osd" => s.island_osd = !s.island_osd,
                     "caffeine_auto" => s.caffeine_auto = !s.caffeine_auto,
@@ -337,6 +338,16 @@ impl App {
                     }
                     .into();
                     self.settings_changed();
+                }
+                "notif_style" => {
+                    s.notif_style = cycle(&[("pill", ""), ("card", ""), ("both", "")], &s.notif_style).into();
+                    self.settings_changed();
+                    self.sync_notifs();
+                }
+                "notif_drop_on" => {
+                    s.notif_drop_on = cycle(&[("hover", ""), ("click", ""), ("never", "")], &s.notif_drop_on).into();
+                    self.settings_changed();
+                    self.sync_notifs();
                 }
                 "island_style" => {
                     s.island_style = cycle(&[("plate", ""), ("notch", ""), ("capsule", "")], &s.island_style).into();

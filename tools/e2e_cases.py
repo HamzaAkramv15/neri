@@ -734,6 +734,11 @@ def case_islandbtn(e):
             e.click("bar", act)
             nid = e.out().split("(")[-1].rstrip(")\n ")
             time.sleep(0.6)
+            if act == "NotifSnooze":
+                # the clock button opens a small menu of choices (10 min, 30 min, 1 h, 3 h, tomorrow); pick the first
+                e.check("Menu(0)" in e.zones("menu"), "the snooze button opens a menu of choices")
+                e.click("menu", "Menu(0)")
+                time.sleep(0.6)
             e.send("t:hover none", 1.0)
             zs = e.zones("bar")
             e.check(f"NotifClick({nid})" not in zs, f"{act}: message {nid} is gone from the bar")

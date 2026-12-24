@@ -216,6 +216,15 @@ pub fn pick(st: &State) -> Pick<'_> {
 }
 
 thread_local! {
+    /// the pointer was on the notification pill the last time it was drawn (read by `App::pill_tick`: hover drops the card)
+    static PILL_HOVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn pill_hovered() -> bool {
+    PILL_HOVER.with(|h| h.get())
+}
+
+thread_local! {
     /// последняя нарисованная таблетка: какое уведомление, с какой ширины оно начало раскрываться, какой ширины сейчас и когда
     static LAST: std::cell::Cell<Option<(u32, i32, i32, std::time::Instant)>> = const { std::cell::Cell::new(None) };
     /// самая узкая таблетка за время ухода (для проверки, что она сжимается, а не пропадает): -1 — уход не шёл
@@ -356,7 +365,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             }
             // under the pointer the buttons take the right end: the text is shortened to end before them
             let shown = if buttons {
-                let (bw, _) = hover_buttons_size(ph);
+                let (bw, bh) = hover_buttons_size(ph);
+                let bw = bw + bh;
                 let avail = (full - 36 - icon_w - chips - bw - 8).max(40);
                 let tw = ui.w(PX, &text);
                 ui.f.elide(PX, &text, avail.min(tw))
@@ -381,18 +391,21 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             }
             // уходящая таблетка уже не ловит нажатий; зоны кнопок ниже добавлены позже и перехватывают свои щелчки (последняя зона сверху)
             if gone == 0.0 {
-                ui.zone(r, Act::NotifClick(n.id), Cur::Pointer);
+                PILL_HOVER.with(|h| h.set(ui.hover(r)));
+                let drops_on_click = st.set.notif_drop_on == "click" && st.set.notif_style != "card";
+                ui.zone(r, if drops_on_click && !st.notifs.expanded { Act::PillExpand } else { Act::NotifClick(n.id) }, Cur::Pointer);
             }
             // под курсором на готовой таблетке справа две кнопки: отложить на 10 минут и закрыть
 
             if buttons {
                 let (bw, bh) = hover_buttons_size(ph);
+                let bw = bw + bh; // copy, snooze, close
                 let b = R::new(r.right() - bw - 6, py + (ph - bh) / 2, bw, bh);
                 pill(ui, b, bh / 2, t.surface, t.border);
-                for (i, (icon, act)) in [("clock", Act::NotifSnooze(n.id)), ("close", Act::NotifDismiss(n.id))].into_iter().enumerate() {
-                    let cell = R::new(b.x + i as i32 * (bw / 2), b.y, bw / 2, bh);
+                for (i, (icon, act)) in [("copy", Act::NotifCopy(n.id)), ("clock", Act::NotifSnooze(n.id)), ("close", Act::NotifDismiss(n.id))].into_iter().enumerate() {
+                    let cell = R::new(b.x + i as i32 * (bw / 3), b.y, bw / 3, bh);
                     let hot = ui.hover(cell);
-                    ui.cv.icon(icon, cell.x + (cell.w - 14) / 2, cell.y + (cell.h - 14) / 2, 2, if hot { t.text_hi } else { t.text_dim });
+                    crate::popkit::icon_in(ui, icon, cell, 14, if hot { t.text_hi } else { t.text_dim });
                     ui.zone(cell, act, Cur::Pointer);
                 }
             }

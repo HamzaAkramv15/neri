@@ -64,7 +64,7 @@ impl App {
                 // виджет музыки, бар с модулем media), а не все бары и виджеты на всех мониторах
                 self.st.viz = v;
                 let (s, pop) = (&self.st.set, crate::popups::shows_viz(&self.st));
-                let bar = s.on_bar("media") && s.media_viz != "off";
+                let bar = (s.on_bar("media") || s.notch_media()) && s.media_viz != "off";
                 let ws: Vec<u32> = s.widgets.iter().filter(|w| w.on && w.kind == "media").map(|w| w.id).collect();
                 self.dirty_where(|k| match k {
                     SKind::Popup => pop,

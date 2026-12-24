@@ -241,15 +241,14 @@ pub fn ring(ui: &mut Ui, st: &State, x: i32, cy: i32, c: crate::gfx::C, on: bool
     }
 }
 
-/// press feedback for a bare bar icon: a round wash behind it that fades in under the pointer (140 ms) and deepens while the button is down.
-/// Every clickable bar item without a ring of its own uses this one helper
-pub fn touch(ui: &mut Ui, st: &State, r: R, key: i32, c: crate::gfx::C) {
-    let hov = ui.hover(r);
-    let k = tween(ui, st, (key, r.x), if hov { if ui.down { 1.6 } else { 1.0 } } else { 0.0 }, 140.0);
-    if k > 0.02 {
+/// press feedback for a bare bar item: a round wash behind it that glides in under the pointer over the shared hover token (140 ms, the same
+/// `popkit::hot` every control uses; at once with reduce motion) and deepens while the button is down. Items that draw their own ring skip it
+pub fn touch(ui: &mut Ui, st: &State, r: R, c: crate::gfx::C) {
+    let (k, down) = crate::popkit::hot(ui, st, r, true);
+    let a = 0.10 * k + if down { 0.10 } else { 0.0 };
+    if a > 0.01 {
         let d = r.h.min(r.w.max(24));
-        let w = R::new(r.x + (r.w - d) / 2, r.y + (r.h - d) / 2, d, d);
-        crate::widgetpanel::round_fill(ui, w, d / 2, c.alpha((0.10 * k).min(0.3)));
+        crate::widgetpanel::round_fill(ui, R::new(r.x + (r.w - d) / 2, r.y + (r.h - d) / 2, d, d), d / 2, c.alpha(a));
     }
 }
 
