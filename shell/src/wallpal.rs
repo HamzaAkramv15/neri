@@ -380,6 +380,16 @@ pub fn colours_of(img: &image::DynamicImage, scheme: &str) -> Option<Colours> {
     p.accent.map(|a| (pack(a), p.secondary.map(pack)))
 }
 
+/// the ten colour roles of the Orbit look (docs/DESIGN-TOKENS.md) from a wallpaper's palette: the accent and the second colour the engine chose give
+/// the two leading hues; the roles themselves (neutral ground, text, status colours) are built and lifted to the readability floors by
+/// `neri_px::tokens::Roles::from_seed`. None when the picture has no colour worth leading with (the desktop keeps the roles it had)
+pub fn roles_of(p: &Palette, light: bool) -> Option<neri_px::tokens::Roles> {
+    use neri_px::tokens::Roles;
+    let seed = |c: [u8; 3]| Roles::seed_of(neri_px::gfx::C::hex(pack(c)));
+    let first = seed(p.accent?);
+    Some(Roles::from_seed(first, p.secondary.map(seed), light))
+}
+
 /// the palette of a card's picture (a deck thumbnail), in a scheme
 pub fn palette_of_img(img: &crate::gfx::Img, scheme: &str) -> Palette {
     let step = (img.w.max(img.h) as u32).div_ceil(LONG_SIDE).max(1) as i32;
@@ -458,6 +468,13 @@ pub fn probe(args: &[&str]) -> i32 {
         let p = palette(&ex, m);
         println!("  {k:8} {}", p.swatches.iter().map(|c| hex(*c)).collect::<Vec<_>>().join(" "));
         println!("           accent {}  secondary {}  neutral tint {}", p.accent.map(hex).unwrap_or("-".into()), p.secondary.map(hex).unwrap_or("-".into()), p.neutral.map(hex).unwrap_or("-".into()));
+        // the ten roles of the Orbit look (docs/DESIGN-TOKENS.md), dark and light
+        for light in [false, true] {
+            if let Some(r) = roles_of(&p, light) {
+                let h = |c: neri_px::gfx::C| c.hex_str();
+                println!("           orbit {:5} bg {} surface {} accent {} accent2 {} text {} sub {} border {} ok {} warn {} err {}", if light { "light" } else { "dark" }, h(r.background), h(r.surface), h(r.accent), h(r.accent2), h(r.text), h(r.text_sub), h(r.border), h(r.success), h(r.warning), h(r.error));
+            }
+        }
     }
     0
 }
@@ -638,5 +655,59 @@ mod tests {
         let (c, cw, ch) = visible_crop(&img, w, h, 1.0);
         assert_eq!((cw, ch), (40, 40));
         assert!(c.as_chunks::<3>().0.iter().all(|p| p[1] == 200 && p[0] == 0 && p[2] == 0));
+    }
+
+    /// a picture of `w` x `h` made by `f(x, y)`
+    fn synth(w: usize, h: usize, f: impl Fn(usize, usize) -> [u8; 3]) -> Vec<u8> {
+        let mut v = Vec::with_capacity(w * h * 3);
+        for y in 0..h {
+            for x in 0..w {
+                v.extend(f(x, y));
+            }
+        }
+        v
+    }
+
+    /// the token engine on every kind of wallpaper: bright sky, near-black, busy noise, a grey fog, a single saturated colour, in all five
+    /// modes and both themes: the text keeps 4.5:1 (the roles are lifted to 10 and 5), icons and statuses 3:1, on the ground and on the surface
+    #[test]
+    fn the_ten_roles_keep_their_floors_on_bright_dark_busy_and_grey_wallpapers() {
+        use neri_px::theme::contrast;
+        let (w, h) = (96usize, 60usize);
+        let mut seed = 7u32;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 24) as u8
+        };
+        let noise: Vec<u8> = (0..w * h * 3).map(|_| rnd()).collect();
+        let pics: Vec<(&str, Vec<u8>)> = vec![
+            ("bright sky", synth(w, h, |_, y| if y < 40 { [235, 242, 250] } else { [250, 200, 120] })),
+            ("near black", synth(w, h, |x, _| if x < 6 { [180, 40, 90] } else { [8, 8, 12] })),
+            ("busy", noise),
+            ("grey fog", synth(w, h, |x, y| { let g = 120 + ((x + y) % 20) as u8; [g, g, g] })),
+            ("one colour", synth(w, h, |_, _| [20, 200, 90])),
+            ("sunset", synth(w, h, |_, y| [(255 - y * 3) as u8, (90 + y) as u8, (60 + y * 2) as u8])),
+        ];
+        let mut made = 0;
+        for (name, img) in &pics {
+            let ex = extract(img, w, h);
+            for mode in [Mode::Picture, Mode::Tonal, Mode::Vivid, Mode::Muted, Mode::Mono] {
+                let p = palette(&ex, mode);
+                for light in [false, true] {
+                    let Some(r) = roles_of(&p, light) else { continue };
+                    made += 1;
+                    let worst = |c| [r.background, r.surface].iter().map(|g| contrast(c, *g)).fold(f32::MAX, f32::min);
+                    let who = format!("{name} {mode:?} light={light}");
+                    for (role, c, need) in [("text", r.text, 10.0), ("text_sub", r.text_sub, 5.0), ("accent", r.accent, 4.6), ("accent2", r.accent2, 4.5), ("success", r.success, 4.5), ("warning", r.warning, 4.5), ("error", r.error, 4.5)] {
+                        let got = worst(c);
+                        assert!(got >= need - 0.02, "{who}: {role} {got:.2}:1, needs {need}");
+                        assert!(got >= 4.5 || role.starts_with("accent") || role == "success", "{who}: {role}");
+                    }
+                    let t = neri_px::tokens::Tokens::derive(r, 0.8, 16);
+                    assert!(contrast(t.on_accent, r.accent) >= 4.5, "{who}: text on the accent");
+                }
+            }
+        }
+        assert!(made >= 30, "the pictures gave roles ({made})");
     }
 }

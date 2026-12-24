@@ -80,6 +80,7 @@ mod schema;
 mod sdnotify;
 mod svcunits;
 mod gallery;
+mod tokgallery;
 mod gpu;
 mod health;
 mod games;

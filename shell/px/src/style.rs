@@ -62,6 +62,8 @@ pub struct Style {
 
 impl Style {
     pub const PIXEL: Style = Style { corners: Corners::Notch, radius: 0, shadow: Shadow::Hard, bevel: true, cells: true, smooth: false };
+    /// the Orbit look: round corners (the radius is the person's global one, 16 by default), soft shadow, smooth line icons, no bevel, no cells
+    pub const ORBIT: Style = Style { corners: Corners::Round, radius: 16, shadow: Shadow::Soft, bevel: false, cells: false, smooth: true };
     pub const PLAIN: Style = Style { corners: Corners::Round, radius: 8, shadow: Shadow::Soft, bevel: false, cells: false, smooth: true };
 
     fn pack(self) -> u32 {
@@ -118,7 +120,7 @@ mod tests {
     #[test]
     fn pack_is_lossless_and_the_static_starts_as_pixel() {
         assert_eq!(Style::PIXEL.pack(), 0x30);
-        for s in [Style::PIXEL, Style::PLAIN, Style { corners: Corners::Square, radius: 255, shadow: Shadow::Off, bevel: true, cells: false, smooth: true }] {
+        for s in [Style::PIXEL, Style::PLAIN, Style::ORBIT, Style { corners: Corners::Square, radius: 255, shadow: Shadow::Off, bevel: true, cells: false, smooth: true }] {
             assert_eq!(Style::unpack(s.pack()), s);
         }
     }

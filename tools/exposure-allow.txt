@@ -145,3 +145,5 @@ search/geom.rs GAP allow default of the KRunner-matched launcher geometry (measu
 search/geom.rs PAD_BOTTOM allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
 search/geom.rs FRAME allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
 notifcentre.rs MAX_FIELD allow a safety limit on a saved text, not a look
+tokgallery.rs W allow the size of the token gallery picture (a test picture, not a surface)
+tokgallery.rs H allow the size of the token gallery picture (a test picture, not a surface)

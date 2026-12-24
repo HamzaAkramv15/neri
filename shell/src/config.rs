@@ -292,6 +292,13 @@ pub struct Settings {
     pub light: bool,
     /// общий вид всех модулей (style.json): neri — пиксельный, plain — нейтральный
     pub preset: String,
+    /// the look: orbit (the new look: tokens, glass, rounded), hybrid (what Neri was before), pixel (a name kept for the pixel-only design), plain.
+    /// Empty or unknown: read from `preset`. `set_look` keeps `preset` and the companions in step
+    pub look: String,
+    /// the version of the look migration: 1 = the file was checked once (`migrate_look`); an old file without it is checked on its next start
+    pub look_v: u32,
+    /// the motion module's spring (stiffness 150, damping 18) in place of the out-cubic ease for movement
+    pub motion_spring: bool,
     /// notch | round | square; пусто — как у пресета
     pub corners: String,
     /// радиус скругления; -1 — как у пресета
@@ -898,6 +905,17 @@ pub struct Settings {
     pub override_shadow: String,
 }
 
+/// the look a NEW settings file starts with, and the one an old file moves to when its owner never customised the look. It stays "hybrid"
+/// until the surface jobs of the Orbit look (bar, popups, widgets, settings, notifications, launcher) have landed; then this one word is
+/// changed to "orbit" and the golden pictures are updated (docs/DESIGN-TOKENS.md, "Switching the default")
+pub const DEFAULT_LOOK: &str = "hybrid";
+
+/// the keys that mean "this person made the look their own": a file with none of them has only ever seen the default look
+const LOOK_CUSTOM_KEYS: [&str; 24] = [
+    "preset", "palette", "accent", "colors", "tint", "glass", "lift", "inner", "light", "corners", "radius", "shadow", "iconPixel", "iconTint", "iconStyle", "fontShell", "fontFiles", "fontView", "font", "blurShell",
+    "reveal", "revealGrain", "highContrast", "wallAccent",
+];
+
 /// группа модуля — только для переноса старых настроек (migrate_seps)
 /// какие ключи настроек принадлежат странице настроек: их сбрасывает «сбросить страницу». Нет в списке —
 /// у страницы нет кнопки (клавиши, обновления, Bluetooth, скриншоты: их состояние лежит не только здесь).
@@ -905,11 +923,11 @@ pub struct Settings {
 pub fn page_keys(tab: &str) -> &'static [&'static str] {
     match tab {
         "color" => &["palette", "accent", "tint", "light", "glass", "readabilityGuard", "windowAlpha", "lift", "inner", "dim", "wallAccent", "wallScheme", "wallSkwd", "wallSkwdColors", "themeGtk4", "themeApps", "templatesOff"],
-        "look" => &["preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
+        "look" => &["look", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
         "fonts" => &["fontShell", "fontFiles", "fontView", "fontUi", "fontPt", "fontSize", "fontMono", "browserMenus", "browserFont", "terminalFish", "fetchFull"],
         "access" => &["highContrast", "reduceMotion"],
         "power" => &["lockAfter", "screenOffAfter", "lockSleep", "profileBattery", "profileAc", "kbdLight", "kbdIdleSecs", "caffeineMinutes", "caffeineAuto"],
-        "anim" => &["animations", "animSpeed", "animClose", "reveal", "revealGrain", "anims"],
+        "anim" => &["animations", "animSpeed", "motionSpring", "animClose", "reveal", "revealGrain", "anims"],
         "wall" => &["wallDir", "wallFit", "wallPixel", "wallTone", "wallDim", "wallHand", "wallCard", "wallDeckDim", "wallSlide", "wallRadius", "wallCardAlpha", "wallShadow", "wallKanji"],
         "bar" => &["bar*", "taskWidth", "cpuStyle", "tempStyle", "trayMode", "trayPixel", "batHideFull", "privacyMic", "privacyCam", "privacyScreen", "mediaViz", "mediaView", "controlTiles"],
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
@@ -1138,7 +1156,10 @@ impl Default for Settings {
             anim_speed: 1.0,
             reveal: "dither".into(),
             reveal_grain: 1,
-            preset: "neri".into(),
+            preset: if DEFAULT_LOOK == "orbit" { "plain" } else { "neri" }.into(),
+            look: DEFAULT_LOOK.into(),
+            look_v: 1,
+            motion_spring: false,
             corners: String::new(),
             radius: -1,
             shadow: "soft".into(),
@@ -1474,6 +1495,7 @@ impl Settings {
                 s.migrate(&t);
                 s.migrate_theme_apps(&t);
                 s.migrate_seps();
+                s.migrate_look(&t, DEFAULT_LOOK);
                 // Bibata больше не ставится: свой пиксельный курсор
                 if s.cursor == "bibata" {
                     s.cursor = "neri".into();
@@ -1520,6 +1542,10 @@ impl Settings {
                 *v = "neri".into();
             }
         }
+        // the look and the preset agree: an unknown look is read from the preset; a known one decides it
+        let l = neri_px::look::LookId::resolve(&self.look, &self.preset);
+        self.look = l.id().into();
+        self.preset = if l.smooth() { "plain" } else { "neri" }.into();
         let name = |s: &mut String| {
             s.retain(|c| !c.is_control() && !"\"\\'`$;,{}<>|&#=".contains(c));
             if s.chars().count() > 64 {
@@ -1910,6 +1936,57 @@ impl Settings {
         }
     }
 
+    /// the look of this file: the `look` key; a file from before the key (no `look`, no `lookV`) is checked once. It moves to the shipped default
+    /// look only when its owner never customised the look (none of `LOOK_CUSTOM_KEYS` in the file); otherwise it keeps what they see
+    /// (hybrid, or plain for `preset` plain) and the control "go back to the previous look" stays in settings. `target` is `DEFAULT_LOOK`
+    fn migrate_look(&mut self, raw: &str, target: &str) {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) else { return };
+        let Some(o) = v.as_object() else { return };
+        if o.contains_key("look") || o.contains_key("lookV") {
+            self.look_v = 1;
+            return;
+        }
+        let custom = LOOK_CUSTOM_KEYS.iter().any(|k| o.contains_key(*k));
+        let keep = if self.preset == "plain" { "plain" } else { "hybrid" };
+        if custom {
+            self.look = keep.into();
+        } else {
+            self.set_look(target);
+        }
+        self.look_v = 1;
+    }
+
+    /// the look of the settings as an id
+    pub fn look_id(&self) -> neri_px::look::LookId {
+        neri_px::look::LookId::resolve(&self.look, &self.preset)
+    }
+
+    /// choose a look and bring along what it needs to look right: `preset` (so the old tests of "plain" still read it), the reveal, the icon
+    /// kind and the glass. The person's own colours, corners, radius and shadow stay
+    pub fn set_look(&mut self, id: &str) {
+        let Some(l) = neri_px::look::LookId::from_id(id) else { return };
+        let d = Settings::default();
+        self.look = l.id().into();
+        self.preset = if l.smooth() { "plain" } else { "neri" }.into();
+        match l {
+            neri_px::look::LookId::Orbit => {
+                self.reveal = "fade".into();
+                self.icon_pixel = false;
+                self.glass = neri_px::tokens::ORBIT_OPACITY;
+            }
+            neri_px::look::LookId::Plain => {
+                self.reveal = "fade".into();
+                self.icon_pixel = false;
+                self.glass = 1.0;
+            }
+            _ => {
+                self.reveal = d.reveal;
+                self.icon_pixel = d.icon_pixel;
+                self.glass = d.glass;
+            }
+        }
+    }
+
     /// раньше бар сам ставил разделитель между группами модулей; теперь это модуль "sep"
     fn migrate_seps(&mut self) {
         if self.bar_v >= 1 {
@@ -1982,9 +2059,9 @@ impl Settings {
     /// то, что шелл отдаёт всем модулям (~/.config/neri/style.json); те же ключи читает neri_px::look.
     /// Необязательное выкладывается, только когда задано: иначе решает пресет
     pub fn style_value(&self) -> serde_json::Value {
-        const KEYS: [&str; 24] = [
-            "preset", "palette", "accent", "tint", "glass", "lift", "inner", "light", "lang", "reveal", "revealGrain", "animations", "animSpeed", "lite", "iconTheme", "blurShell", "iconPixel", "iconTint",
-            "fontShell", "fontFiles", "fontView", "highContrast", "reduceMotion", "readabilityGuard",
+        const KEYS: [&str; 26] = [
+            "preset", "look", "palette", "accent", "tint", "glass", "lift", "inner", "light", "lang", "reveal", "revealGrain", "animations", "animSpeed", "lite", "iconTheme", "blurShell", "iconPixel", "iconTint",
+            "fontShell", "fontFiles", "fontView", "highContrast", "reduceMotion", "readabilityGuard", "motionSpring",
         ];
         let all = serde_json::to_value(self).unwrap_or_default();
         let mut o = serde_json::Map::new();
@@ -2007,8 +2084,22 @@ impl Settings {
         if self.wall_accent && neri_px::theme::parse_hex(&self.accent2).is_some() {
             colors.entry("bright".to_string()).or_insert_with(|| self.accent2.clone());
         }
+        // the wallpaper's second colour is also the Orbit look's second accent
+        if self.wall_accent && neri_px::theme::parse_hex(&self.accent2).is_some() {
+            colors.entry("accent2".to_string()).or_insert_with(|| self.accent2.clone());
+        }
         if !colors.is_empty() {
             o.insert("colors".into(), serde_json::to_value(&colors).unwrap_or_default());
+        }
+        // the motion module: the six groups' multipliers, from the per-group animation settings (windows, popups, menus, widgets)
+        let mut mult = serde_json::Map::new();
+        // two old groups per new one (popups + notifs, widgets + dock): the first listed wins
+        for (id, a) in ANIM_GROUPS.iter().filter_map(|g| self.anims.get(g.0).map(|a| (g.0, a))) {
+            let g = neri_px::motion::Group::of_anim_id(id);
+            mult.entry(g.id().to_string()).or_insert_with(|| (a.speed as f64).into());
+        }
+        if !mult.is_empty() {
+            o.insert("motionMult".into(), serde_json::Value::Object(mult));
         }
         serde_json::Value::Object(o)
     }
@@ -2411,6 +2502,84 @@ mod tests {
             restored.sanitize();
             assert_eq!(restored.lang, "pt-BR");
         }
+    }
+}
+
+#[cfg(test)]
+mod look_tests {
+    use super::*;
+
+    fn load(raw: &str, target: &str) -> Settings {
+        let mut s = Settings::lenient(raw);
+        s.migrate_look(raw, target);
+        s.sanitize();
+        s
+    }
+
+    #[test]
+    fn an_old_file_that_never_customised_the_look_moves_to_the_new_default() {
+        for raw in ["{}", r#"{"lang":"ru","dock":true}"#, r#"{"barFloat":true,"widgets":[]}"#] {
+            let s = load(raw, "orbit");
+            assert_eq!((s.look.as_str(), s.preset.as_str(), s.look_v), ("orbit", "plain", 1), "{raw}");
+            assert!(!s.icon_pixel && s.reveal == "fade");
+        }
+    }
+
+    #[test]
+    fn an_old_file_that_customised_the_look_keeps_what_the_person_sees() {
+        for raw in [r##"{"accent":"#d9577c"}"##, r#"{"palette":"ash"}"#, r#"{"corners":"notch"}"#, r#"{"glass":0.7}"#, r#"{"preset":"neri"}"#, r##"{"colors":{"bg":"#101010"}}"##] {
+            let s = load(raw, "orbit");
+            assert_eq!(s.look, "hybrid", "{raw}");
+            assert_eq!(s.preset, "neri", "{raw}");
+        }
+        let plain = load(r#"{"preset":"plain"}"#, "orbit");
+        assert_eq!((plain.look.as_str(), plain.preset.as_str()), ("plain", "plain"), "the neutral look stays neutral");
+        // the owner's own colour is untouched
+        assert_eq!(load(r##"{"accent":"#6184ce","glass":0.7}"##, "orbit").glass, 0.7);
+    }
+
+    #[test]
+    fn a_file_that_already_has_a_look_is_never_moved_and_a_wrong_name_is_read_from_the_preset() {
+        let s = load(r#"{"look":"hybrid","lookV":1}"#, "orbit");
+        assert_eq!(s.look, "hybrid");
+        let s = load(r#"{"look":"pixel"}"#, "orbit");
+        assert_eq!((s.look.as_str(), s.preset.as_str()), ("pixel", "neri"));
+        let s = load(r#"{"look":"nonsense","preset":"plain"}"#, "orbit");
+        assert_eq!(s.look, "plain");
+        // the migration runs once: the second start sees lookV
+        let again = serde_json::to_string(&load("{}", "orbit")).unwrap();
+        assert_eq!(load(&again, "hybrid").look, "orbit", "a saved file keeps the look it was given");
+    }
+
+    #[test]
+    fn the_shipped_default_is_consistent_and_one_word_flips_it() {
+        let d = Settings::default();
+        assert_eq!(d.look, DEFAULT_LOOK);
+        assert_eq!(d.look_id().id(), DEFAULT_LOOK);
+        assert!(neri_px::look::LookId::from_id(DEFAULT_LOOK).is_some());
+        let mut s = Settings::default();
+        s.set_look("orbit");
+        assert_eq!((s.look.as_str(), s.preset.as_str(), s.glass), ("orbit", "plain", neri_px::tokens::ORBIT_OPACITY));
+        s.set_look("hybrid");
+        assert_eq!((s.look.as_str(), s.preset.as_str(), s.glass), ("hybrid", "neri", Settings::default().glass), "going back restores the old look's companions");
+        s.set_look("nonsense");
+        assert_eq!(s.look, "hybrid");
+    }
+
+    #[test]
+    fn the_style_file_carries_the_look_the_spring_and_the_group_multipliers() {
+        let mut s = Settings::default();
+        s.set_look("orbit");
+        s.motion_spring = true;
+        s.anims.insert("popups".into(), Anim { speed: 1.5, ..Anim::default() });
+        s.anims.insert("notifs".into(), Anim { speed: 2.0, ..Anim::default() });
+        let v = s.style_value();
+        assert_eq!(v["look"], "orbit");
+        assert_eq!(v["motionSpring"], true);
+        assert_eq!(v["motionMult"]["popup"], 1.5, "popups and notifications share the popup group: the first listed wins");
+        let l = neri_px::look::Look::from_json(&v, Some(false));
+        assert_eq!(l.id, neri_px::look::LookId::Orbit);
+        assert!(l.motion.spring);
     }
 }
 

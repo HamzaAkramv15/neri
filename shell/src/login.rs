@@ -17,8 +17,8 @@ use neri_px::gfx::{Img, R};
 use neri_px::ui::Tone;
 
 /// ключи настроек, которые читает экран входа (neri_px::look::Look::from_json, data::Opts, kdl.rs)
-const KEYS: [&str; 26] = [
-    "preset", "corners", "radius", "shadow", "palette", "accent", "tint", "glass", "lift", "inner", "light", "lang", "reveal", "revealGrain", "animations", "animSpeed", "lite", "wallKanji", "fontShell", "greetUsers", "greetDim", "greetClock",
+const KEYS: [&str; 27] = [
+    "look", "preset", "corners", "radius", "shadow", "palette", "accent", "tint", "glass", "lift", "inner", "light", "lang", "reveal", "revealGrain", "animations", "animSpeed", "lite", "wallKanji", "fontShell", "greetUsers", "greetDim", "greetClock",
     "greetHost", "greetPower", "greetOff", "greetNumlock",
 ];
 
