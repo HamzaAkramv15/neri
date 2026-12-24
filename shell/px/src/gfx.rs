@@ -36,6 +36,17 @@ pub fn icon_container() -> (usize, usize) {
     ((v & 0xff) as usize, ((v >> 8) & 0xff) as usize)
 }
 
+/// the size of a line icon in px (the glyph grid is 16 units: 16 draws it 1:1); the bar sets it from its thickness
+static ICON_PX: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(14);
+
+pub fn set_icon_px(px: i32) {
+    ICON_PX.store(px.clamp(12, 24), std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn icon_px() -> i32 {
+    ICON_PX.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// true on a light theme: the tinted design keeps the ink there (its colours are made for dark plates)
 static ICON_LIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -980,7 +991,9 @@ impl<'a> Canvas<'a> {
             // гладкие и векторные значки не отражаем: только место
             return self.unmirrored(x, 7 * cell, |cv, px| cv.icon(name, px - cv.ox, y, cell, c));
         }
-        if vector_icons() && self.icon_vector(name, x, y, 7 * cell, c, St::FULL) {
+        // the bar draws its 14 px icons at the size its thickness allows (a token, see baricons::px_for_bar), centred on the same cell
+        let d = if cell == 2 { icon_px() - 14 } else { 0 };
+        if vector_icons() && self.icon_vector(name, x - d / 2, y - d / 2, 7 * cell + d, c, St::FULL) {
             return;
         }
         if self.style.smooth {

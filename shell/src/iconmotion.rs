@@ -74,7 +74,7 @@ pub fn swing(ui: &mut Ui, st: &State, key: &'static str, count: u32) -> f32 {
 
 /// a glyph in its state, 14 px centred in the cell; in the pixel style (or when the line set lacks it) the plain pixel glyph
 pub fn draw(ui: &mut Ui, name: &str, cell: R, c: C, state: St) {
-    if neri_px::gfx::vector_icons() && ui.cv.icon_st(name, cell, 14, c, state) {
+    if neri_px::gfx::vector_icons() && ui.cv.icon_st(name, cell, neri_px::gfx::icon_px(), c, state) {
         return;
     }
     ui.cv.icon_in(name, cell, 2, c);

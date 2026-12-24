@@ -1939,7 +1939,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let hov = ui.hover(r);
                 let c = if hov { t.text_hi } else if st.caffeine.on { t.warn } else { t.text_faint };
                 if crate::orbitkit::on(st) {
-                    crate::popkit::icon_in(ui, "coffee", R::new(x, crate::panel_look::icon_y(cy), 14, 14), 14, c);
+                    crate::popkit::icon_in(ui, "coffee", R::new(x, crate::panel_look::icon_y(cy), 14, 14), neri_px::gfx::icon_px(), c);
                 } else {
                     ui.cv.icon("coffee", x, cy - 7, 2, c);
                 }

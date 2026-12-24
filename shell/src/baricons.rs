@@ -85,6 +85,11 @@ pub fn glyph_of(module: &str) -> &'static str {
     }
 }
 
+/// the size of the bar's icons for a bar thickness: the glyph grid is 16 units, so a bar with room draws it 1:1 (the reference bars do)
+pub fn px_for_bar(bar_h: i32) -> i32 {
+    if bar_h >= 36 { 16 } else { 14 }
+}
+
 /// the container shapes (none first) and fills of an icon: the shape is chosen for the whole bar or per icon, the fill for the whole bar
 pub const SHAPES: [&str; 8] = neri_px::vicon::SHAPES;
 pub const FILLS: [&str; 5] = ["none", "outline", "soft", "accent", "glass"];
@@ -182,7 +187,7 @@ pub fn pick(s: &Settings, module: &str) -> Pick {
 
 /// the design in force until dropped, then the previous one again
 pub struct Scope {
-    was: (bool, Design, (usize, usize)),
+    was: (bool, Design, (usize, usize), i32),
 }
 
 pub fn enter(p: Pick, light: bool) -> Scope {
@@ -192,7 +197,8 @@ pub fn enter(p: Pick, light: bool) -> Scope {
 /// the same with a container (shape and fill indexes, the accent)
 pub fn enter_with(p: Pick, light: bool, container: (usize, usize), accent: neri_px::gfx::C) -> Scope {
     neri_px::gfx::set_icon_light(light);
-    let was = (neri_px::gfx::vector_icons(), neri_px::gfx::icon_design(), neri_px::gfx::icon_container());
+    let was = (neri_px::gfx::vector_icons(), neri_px::gfx::icon_design(), neri_px::gfx::icon_container(), neri_px::gfx::icon_px());
+    neri_px::gfx::set_icon_px(px_for_bar(crate::bar::bar_h()));
     neri_px::gfx::set_icon_container(container.0, container.1, accent);
     match p {
         Pick::Pixel => neri_px::gfx::set_vector_icons(false),
@@ -208,6 +214,7 @@ impl Drop for Scope {
     fn drop(&mut self) {
         neri_px::gfx::set_vector_icons(self.was.0);
         neri_px::gfx::set_icon_design(self.was.1);
+        neri_px::gfx::set_icon_px(self.was.3);
         neri_px::gfx::set_icon_container(self.was.2 .0, self.was.2 .1, neri_px::gfx::C(0xff8b_7bff));
     }
 }
@@ -223,6 +230,14 @@ pub fn scope(s: &Settings, module: &str, accent: neri_px::gfx::C) -> Scope {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icons_grow_with_the_bar_and_never_shrink_below_the_old_size() {
+        assert_eq!(px_for_bar(28), 14);
+        assert_eq!(px_for_bar(35), 14);
+        assert_eq!(px_for_bar(36), 16);
+        assert_eq!(px_for_bar(56), 16);
+    }
 
     #[test]
     fn every_design_has_an_id_a_label_and_round_trips() {
