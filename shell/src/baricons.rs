@@ -9,7 +9,7 @@ use neri_px::vicon::DESIGNS;
 use neri_px::vicon::Design;
 
 /// the design ids, in the order the picker shows them; "pixel" is the 7x7 bitmap set
-pub const IDS: [&str; 9] = ["line", "bold", "filled", "capsule", "badge", "tile", "tinted", "dot", "pixel"];
+pub const IDS: [&str; 8] = ["line", "filled", "capsule", "badge", "tile", "tinted", "dot", "pixel"];
 
 /// the modules that draw an icon of their own (the ones a design can be chosen for one by one)
 pub const MODULES: [&str; 14] = ["launcher", "net", "bt", "vol", "bat", "profile", "night", "caffeine", "media", "weather", "clock", "notif", "power", "control"];
@@ -122,8 +122,11 @@ pub fn fill_of<'a>(s: &'a Settings, module: &str) -> &'a str {
     s.bar_icon_fills.get(module).map(String::as_str).filter(|i| FILLS.contains(i)).or(Some(s.bar_icon_fill.as_str()).filter(|i| FILLS.contains(i))).unwrap_or("none")
 }
 
+/// a design that is no longer offered (too close to the fine line) but still loads from an old settings file
+pub const LEGACY: [&str; 1] = ["bold"];
+
 pub fn valid(id: &str) -> bool {
-    IDS.contains(&id)
+    IDS.contains(&id) || LEGACY.contains(&id)
 }
 
 /// the name of a design in plain words (a Russian key of the translation table)
