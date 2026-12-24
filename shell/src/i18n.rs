@@ -190,6 +190,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("пиксельный", "pixel"),
     ("нейтральный", "neutral"),
     ("орбита", "Orbit"),
+    ("вид настроек", "settings design"),
     ("студия", "studio"),
     ("вид рабочего стола", "the look of the desktop"),
     ("стекло, углы, тень", "glass, corners, shadow"),

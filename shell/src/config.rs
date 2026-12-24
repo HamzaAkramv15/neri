@@ -297,6 +297,9 @@ pub struct Settings {
     pub look: String,
     /// the version of the look migration: 1 = the file was checked once (`migrate_look`); an old file without it is checked on its next start
     pub look_v: u32,
+    /// the design of the Settings window: "orbit" (the default: sidebar sections, cards, Orbit controls, whatever the look is), "auto" (flat only when the
+    /// look itself is flat) or "classic" (the old pages)
+    pub settings_look: String,
     /// the motion module's spring (stiffness 150, damping 18) in place of the out-cubic ease for movement
     pub motion_spring: bool,
     /// notch | round | square; пусто — как у пресета
@@ -968,7 +971,7 @@ const LOOK_CUSTOM_KEYS: [&str; 24] = [
 pub fn page_keys(tab: &str) -> &'static [&'static str] {
     match tab {
         "color" => &["palette", "accent", "tint", "light", "glass", "readabilityGuard", "windowAlpha", "lift", "inner", "dim", "wallAccent", "wallScheme", "wallSkwd", "wallSkwdColors", "themeGtk4", "themeApps", "templatesOff"],
-        "look" => &["look", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
+        "look" => &["look", "settingsLook", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
         "fonts" => &["fontShell", "fontFiles", "fontView", "fontUi", "fontPt", "fontSize", "fontMono", "browserMenus", "browserFont", "terminalFish", "fetchFull"],
         "access" => &["highContrast", "reduceMotion"],
         "power" => &["lockAfter", "screenOffAfter", "lockSleep", "profileBattery", "profileAc", "kbdLight", "kbdIdleSecs", "caffeineMinutes", "caffeineAuto"],
@@ -1205,6 +1208,7 @@ impl Default for Settings {
             preset: if DEFAULT_LOOK == "orbit" { "plain" } else { "neri" }.into(),
             look: DEFAULT_LOOK.into(),
             look_v: 1,
+            settings_look: "orbit".into(),
             motion_spring: false,
             corners: String::new(),
             radius: -1,
@@ -1827,6 +1831,9 @@ impl Settings {
         }
         if self.widget_alpha != 0.0 {
             self.widget_alpha = self.widget_alpha.clamp(0.2, 1.0);
+        }
+        if !matches!(self.settings_look.as_str(), "orbit" | "auto" | "classic") {
+            self.settings_look = "orbit".into();
         }
         if !crate::widgetpanel::valid_look(&self.widget_look) {
             self.widget_look = "plain".into();

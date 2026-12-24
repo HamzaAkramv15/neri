@@ -164,8 +164,25 @@ pub fn find(id: &str) -> Option<&'static Tab> {
 
 /// the flat looks (Orbit, neutral): the window is a card sidebar, a big page title, tinted selection (same test as `Ui::flat`)
 pub(crate) fn flat() -> bool {
+    match MODE.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => true,
+        2 => false,
+        _ => look_flat(),
+    }
+}
+
+/// the look itself is flat (the shell's style, not the Settings window's own)
+fn look_flat() -> bool {
     let s = neri_px::style::current();
     !s.bevel && s.corners == neri_px::style::Corners::Round
+}
+
+/// 0 = follow the look, 1 = Orbit pages always, 2 = the old pages (the `settingsLook` setting, read at the start of every draw: clicks and the wheel
+/// come after a draw, so they see the same answer)
+static MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+fn sync_mode(s: &crate::config::Settings) {
+    MODE.store(match s.settings_look.as_str() { "classic" => 2, "auto" => 0, _ => 1 }, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// the visible part of the page: the strip of pages makes the flat looks start lower
@@ -236,8 +253,25 @@ pub fn matching(st: &State, query: &str) -> Vec<&'static Tab> {
 }
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
-    neri_px::ui::SETTINGS_POLISH.store(true, std::sync::atomic::Ordering::Relaxed);
+    sync_mode(&st.set);
+    neri_px::ui::SETTINGS_POLISH.store(flat(), std::sync::atomic::Ordering::Relaxed);
+    // the Orbit design in a pixel look: the style and the colour roles of the window are Orbit's for the time of the draw (the accent, the palette
+    // and light/dark stay the person's), then everything is put back
+    let saved = (neri_px::style::current(), ui.cv.style, ui.t, neri_px::gfx::vector_icons());
+    let own = flat() && !look_flat();
+    if own {
+        neri_px::style::set(neri_px::style::Style::ORBIT);
+        ui.cv.style = neri_px::style::Style::ORBIT;
+        ui.t = orbit_theme(&ui.t);
+        neri_px::gfx::set_vector_icons(true);
+    }
     draw_window(ui, st, w, h);
+    if own {
+        neri_px::style::set(saved.0);
+        ui.cv.style = saved.1;
+        ui.t = saved.2;
+        neri_px::gfx::set_vector_icons(saved.3);
+    }
     neri_px::ui::SETTINGS_POLISH.store(false, std::sync::atomic::Ordering::Relaxed);
 }
 
@@ -864,4 +898,13 @@ mod tests {
             assert!(tab_matches(tb, tb.id) || tab_matches(tb, tb.name), "{}", tb.id);
         }
     }
+}
+
+/// the colours of the Orbit design built from the person's own theme: their accent, their light or dark, their glass and readability guard
+fn orbit_theme(t: &neri_px::theme::Theme) -> neri_px::theme::Theme {
+    use neri_px::tokens::Roles;
+    let roles = Roles::from_accent(t.red, None, t.light);
+    let mut o = neri_px::theme::Theme::from_roles(&roles, t.glass.max(0.5), 1.0);
+    o.plate_floor = t.plate_floor;
+    o
 }

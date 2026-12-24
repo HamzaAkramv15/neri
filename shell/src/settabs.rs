@@ -518,6 +518,13 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     opt_btn(ui, R::new(b.x, y, half, 26), "тень", shadow_name(&s.shadow), Act::SCycle("shadow"));
     let rad = if s.radius < 0 { "как у стиля".to_string() } else { format!("{} px", s.radius) };
     opt_btn(ui, R::new(b.x + half + 20, y, half, 26), "радиус углов", &rad, Act::SCycle("radius"));
+    y += 34;
+    let sl = match s.settings_look.as_str() {
+        "auto" => "авто",
+        "classic" => "классический",
+        _ => "орбита",
+    };
+    opt_btn(ui, R::new(b.x, y, half, 26), "вид настроек", sl, Act::SCycle("settings_look"));
     y += 38;
     // пиксельность и лёгкий режим — первыми: их ищут, когда стиль надоел или стол тормозит
     y = title(ui, b.x, y, b.w, "пиксельность и нагрузка");

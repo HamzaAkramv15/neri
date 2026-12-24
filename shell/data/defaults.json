@@ -337,6 +337,7 @@
   "widgetPanel": "glass",
   "widgetAlpha": 0.0,
   "widgetLook": "plain",
+  "settingsLook": "orbit",
   "widgetRadius": -1,
   "widgetBorder": -1,
   "widgetShadow": -1,

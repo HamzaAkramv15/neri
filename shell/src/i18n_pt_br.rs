@@ -2044,6 +2044,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("Japanese", "japonês"),
     ("newspaper", "jornal"),
     ("save as a new design", "salvar como novo design"),
+    ("settings design", "design das configurações"),
     ("design saved", "design salvo"),
     ("could not save the design", "não foi possível salvar o design"),
     ("my designs", "meus designs"),
