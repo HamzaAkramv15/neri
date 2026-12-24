@@ -662,13 +662,13 @@ fn icon_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         let hov = ui.hover(r);
         ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
         let name = if id.is_empty() { "как у панелей" } else { crate::baricons::label(id) };
-        ui.text_in(PX, R::new(r.x + 10, r.y, 120, rh), name, if on { t.text_hi } else { t.text });
+        ui.text_in(PX, R::new(r.x + 10, r.y, 150, rh), name, if on { t.text_hi } else { t.text });
         let mut set = s.clone();
         set.bar_icon_style = id.to_string();
         set.bar_icon_styles.clear();
         set.bar_width_pc = 100;
         let st2 = State::new(set, crate::niri::Niri::default());
-        crate::panel_look::preview(ui, &st2, R::new(r.x + 136, r.y + 3, r.w - 140, rh - 6));
+        crate::panel_look::preview(ui, &st2, R::new(r.x + 166, r.y + 3, r.w - 170, rh - 6));
         ui.zone(r, Act::SCycle(crate::baricons::pick_key(id)), Cur::Pointer);
         y += rh + 6;
     }
