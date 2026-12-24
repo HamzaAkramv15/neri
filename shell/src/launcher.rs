@@ -1133,8 +1133,8 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
         pk::list_row(ui, st, sel, cur, ui.hover(r), false);
         ui.zone(r, Act::LRun(vi), Cur::Pointer);
         if let Some((_, title)) = l.heads.iter().find(|h| h.0 == vi).filter(|_| labw > 0) {
-            let tw = ui.w(ok::title(), title).min(LABEL_W - 16);
-            ui.text_in(ok::title(), R::new(r.x + LABEL_W - 12 - tw, r.y, tw + 2, r.h), title, c_.text_sub);
+            let tw = ui.w(PX, title).min(LABEL_W - 16);
+            ui.text_in(PX, R::new(r.x + LABEL_W - 12 - tw, r.y, tw + 2, r.h), title, c_.text_sub);
         }
         let mut x = r.x + 10 + labw;
         match &it.kind {
@@ -1149,7 +1149,7 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
         }
         let keys = if l.heads.is_empty() || vi >= 9 { 0 } else { 18 + 10 };
         let rest = list.w - (x - r.x) - 10 - keys;
-        let maxw = (rest - ui.w(ok::title(), &it.sub) - 12).max(rest / 3);
+        let maxw = (rest - ui.w(PX, &it.sub) - 12).max(rest / 3);
         let raw = !matches!(it.kind, Kind::Sys(_)) && !matches!(&it.kind, Kind::Act(i) if l.acts.get(*i).is_some_and(|a| a.builtin));
         let shown: String = if raw { it.name.to_string() } else { crate::i18n::tr(&it.name).to_string() };
         let face = PX;
@@ -1176,9 +1176,9 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
             let sx = x + nw + 10;
             let sr = R::new(sx, r.y, (r.right() - sx - 10 - keys).max(0), r.h);
             if matches!(it.kind, Kind::App(_) | Kind::File(_)) {
-                ui.cv.text_in(ui.f, ok::title(), sr, &it.sub, c_.text_sub);
+                ui.cv.text_in(ui.f, PX, sr, &it.sub, c_.text_sub);
             } else {
-                ui.text_in(ok::title(), sr, &it.sub, c_.text_sub);
+                ui.text_in(PX, sr, &it.sub, c_.text_sub);
             }
         }
         if keys > 0 {

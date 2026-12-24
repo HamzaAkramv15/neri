@@ -475,7 +475,8 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
             _ => R::new(r.x, r.y - d, r.w, r.h),
         }
     };
-    let tile_of = |r: R| r.inset(3);
+    // the tile of a slot stays inside the plate: the slot across the edge, the plate along it, 3 px in
+    let tile_of = |r: R| if vert { R::new(pl.x + 3, r.y + 3, pl.w - 6, r.h - 6) } else { R::new(r.x + 3, pl.y + 3, r.w - 6, pl.h - 6) };
     let m = ok::motion(st, "dock", Group::Hover);
     if s.dock_launcher {
         let r = slot(pos);

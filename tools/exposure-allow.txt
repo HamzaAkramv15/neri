@@ -203,3 +203,7 @@ osd.rs INSET allow gap between the capsule and its round tile
 orbitkit.rs ACTION_PAD allow padding of a text action (token step 10)
 orbitkit.rs ACTION_H allow height of a text action (spec: 22)
 orbitkit.rs ACTION_GAP allow gap between text actions
+dock.rs ROOM allow the room the Orbit plate leaves around itself for its shadow (token blur 16 capped at 8)
+popkit.rs FIELD_ICON allow magnifier size of the search field (icon scale step 16)
+popkit.rs FIELD_PAD allow padding of the search field (token step 12)
+popkit.rs KEY_H allow height of a keycap (spec: 18)
