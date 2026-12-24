@@ -544,7 +544,7 @@ mod title_tests {
     #[test]
     fn a_browser_title_loses_the_site_and_the_browser() {
         assert_eq!(clean_title("Doja Cat - Woman (Official Video) - YouTube - Mozilla Firefox"), "Doja Cat - Woman (Official Video)");
-        assert_eq!(clean_title("Песня \u{2014} Группа | YouTube"), "Песня \u{2014} Группа");
+        assert_eq!(clean_title("Песня \u{2014} Группа | YouTube"), "Песня \u{2014} Группа"); // i18n-ok
         assert_eq!(clean_title("YouTube"), "YouTube", "nothing but the suffix stays");
         assert_eq!(clean_title("My Firefox tips"), "My Firefox tips", "only a tail after a separator goes");
         assert_eq!(clean_title("  plain  "), "plain");
