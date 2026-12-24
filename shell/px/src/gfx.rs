@@ -1315,6 +1315,44 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// everything drawn so far, scaled by `scale` about the layout point (cx, cy): the grow of a popup that comes out of its trigger
+    /// (motion.rs `Frame::scale`). The copy is read bilinearly and the edge of the scaled picture is soft; with `scale` 1 nothing is touched
+    pub fn zoom_about(&mut self, cx: f32, cy: f32, scale: f32) {
+        if (scale - 1.0).abs() < 0.002 || scale <= 0.0 {
+            return;
+        }
+        let (pw, ph) = (self.pw, self.ph);
+        if self.buf.len() < (pw * ph) as usize {
+            return;
+        }
+        let src: Vec<u32> = self.buf[..(pw * ph) as usize].to_vec();
+        let (ax, ay) = ((cx + self.ox as f32) * self.s, (cy + self.oy as f32) * self.s);
+        let inv = 1.0 / scale;
+        let at = |x: i32, y: i32| -> u32 {
+            if x < 0 || y < 0 || x >= pw || y >= ph {
+                0
+            } else {
+                src[(y * pw + x) as usize]
+            }
+        };
+        for y in 0..ph {
+            for x in 0..pw {
+                let u = (x as f32 + 0.5 - ax) * inv + ax - 0.5;
+                let v = (y as f32 + 0.5 - ay) * inv + ay - 0.5;
+                let (x0, y0) = (u.floor() as i32, v.floor() as i32);
+                let (tx, ty) = (u - x0 as f32, v - y0 as f32);
+                let (p00, p10, p01, p11) = (at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1));
+                let mix = |shift: u32| {
+                    let c = |q: u32| ((q >> shift) & 255) as f32;
+                    let top = c(p00) + (c(p10) - c(p00)) * tx;
+                    let bot = c(p01) + (c(p11) - c(p01)) * tx;
+                    ((top + (bot - top) * ty).round() as u32).min(255) << shift
+                };
+                self.buf[(y * pw + x) as usize] = mix(24) | mix(16) | mix(8) | mix(0);
+            }
+        }
+    }
+
     /// картинка ближайшим соседом на r без смешивания и прозрачности (обои на весь экран):
     /// строка картинки пересчитывается один раз, её повтор — копия готовой строки, при равной
     /// ширине — копия строки целиком. На 1080p это ~1 мс против ~10 у image_scaled
@@ -2195,5 +2233,28 @@ mod mirror_tests {
         cv.fill(R::new(0, 0, 100, 1), C::hex(0xffffff));
         drop(cv);
         assert_eq!(cols(&b, w, 0), (80..100).collect::<Vec<_>>(), "a clip on the left of the layout is on the right of the surface");
+    }
+}
+
+#[cfg(test)]
+mod zoom_tests {
+    use super::*;
+
+    #[test]
+    fn zoom_about_keeps_the_anchor_and_grows_the_rest() {
+        let (w, h) = (40, 40);
+        let mut buf = vec![0u32; (w * h) as usize];
+        let mut cv = Canvas::new(&mut buf, w, h);
+        cv.fill(R::new(10, 0, 20, 20), C(0xffffffff));
+        cv.zoom_about(20.0, 0.0, 1.5);
+        // the top edge stays on the anchor row, the width grows from 20 to 30 about x = 20
+        let on = |x: i32, y: i32| buf[(y * w + x) as usize] >> 24 > 127;
+        assert!(on(20, 0) && on(6, 5) && on(33, 5), "grown sideways");
+        assert!(!on(3, 5) && !on(37, 5));
+        assert!(on(20, 29) && !on(20, 32), "grown downwards to 30 rows");
+        // scale 1 is a no-op
+        let before = buf.clone();
+        Canvas::new(&mut buf, w, h).zoom_about(20.0, 0.0, 1.0);
+        assert_eq!(before, buf);
     }
 }
