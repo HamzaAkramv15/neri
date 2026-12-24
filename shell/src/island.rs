@@ -273,7 +273,8 @@ pub fn line(n: &Note) -> String {
 
 /// ширина таблетки с полным содержимым `inner` px: поля с обеих сторон, не уже 150 и не шире 520 или бара
 pub fn pill_width(inner: i32, bar_w: i32) -> i32 {
-    (inner + 36).clamp(150, 520.min((bar_w - 40).max(150)))
+    // never wider than 360 px or two fifths of the bar (a long title is cut with an ellipsis, the full text is in the card and the tooltip)
+    (inner + 36).clamp(150, (bar_w * 2 / 5).clamp(150, 360))
 }
 
 /// просвет между содержимым выемки (часы) и таблеткой острова внутри неё
@@ -371,7 +372,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
                 let tw = ui.w(PX, &text);
                 ui.f.elide(PX, &text, avail.min(tw))
             } else {
-                text.clone()
+                // one line that fits: a longer one ends with an ellipsis (the whole text is in the card on hover)
+                let avail = (full - 36 - icon_w - chips).max(40);
+                ui.f.elide(PX, &text, avail)
             };
             ui.text_in(PX, R::new(x + icon_w, py, full, ph), &shown, t.text);
             // a message with a value (download, copy): a thin bar along the bottom edge of the pill
@@ -601,8 +604,9 @@ mod tests {
     #[test]
     fn the_pill_is_never_tiny_or_wider_than_the_bar() {
         assert_eq!(pill_width(10, 1920), 150);
-        assert_eq!(pill_width(2000, 1920), 520);
-        assert_eq!(pill_width(2000, 400), 360, "a narrow bar bounds it");
+        assert_eq!(pill_width(2000, 1920), 360, "a long title stops at 360 px");
+        assert_eq!(pill_width(2000, 600), 240, "and at two fifths of a narrow bar");
+        assert_eq!(pill_width(2000, 300), 150, "never narrower than the minimum");
         assert_eq!(pill_width(200, 1920), 236);
     }
 

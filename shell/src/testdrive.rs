@@ -104,6 +104,40 @@ impl App {
                 let rows: String = self.st.notifs.history.iter().map(|n| format!("{}\n", n.summary)).collect();
                 let _ = std::fs::write(out, format!("count {}\n{rows}", self.st.notifs.history.len())); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
             }
+            // `t:fakemusic`: a playing player on the shell's own state and a synthetic equaliser stream every 30 ms (no sound device is touched);
+            // `t:volsweep`: eight volume steps a second for three seconds. Both are for NERI_PROFILE measurements in a nested session
+            Some("fakemusic") => {
+                let me = &mut self.st.media;
+                me.status = "Playing".into();
+                me.title = "Midnight City".into();
+                me.artist = "M83".into();
+                me.length = 240.0;
+                me.at = std::time::Instant::now();
+                let tx = self.tx.clone();
+                std::thread::spawn(move || {
+                    for k in 0..400u32 {
+                        let v: Vec<f32> = (0..crate::audio::BANDS).map(|b| 0.5 + 0.5 * ((k as f32 * 0.35) + b as f32 * 0.9).sin()).collect();
+                        if tx.send(crate::app::Msg::Viz(v)).is_err() {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(30));
+                    }
+                });
+                self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Popup));
+            }
+            Some("volsweep") => {
+                let (tx, mut a) = (self.tx.clone(), self.st.audio.clone());
+                a.ready = true;
+                std::thread::spawn(move || {
+                    for k in 0..24u32 {
+                        a.volume = 0.30 + 0.01 * (k % 24) as f64;
+                        if tx.send(crate::app::Msg::Audio(a.clone())).is_err() {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(125));
+                    }
+                });
+            }
             Some("clearnotifs") => {
                 self.st.notifs.history.clear();
                 self.st.notifs.popups.clear();

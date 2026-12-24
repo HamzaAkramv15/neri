@@ -75,6 +75,19 @@ mod tests {
     use super::{event_widen, notch_content, reset_event_widen, NotchContent::*};
 
     #[test]
+    fn the_equaliser_bar_is_redrawn_only_when_a_bar_height_changes() {
+        let mut v = vec![0.0f32; 24];
+        let a = super::eq_heights(&v, true);
+        v[0] = 0.9; // a band the small equaliser does not show
+        assert_eq!(super::eq_heights(&v, true), a, "an unseen band changes nothing on the bar");
+        v[2] += 0.01; // less than a pixel
+        assert_eq!(super::eq_heights(&v, true), a);
+        v[2] = 1.0;
+        assert_ne!(super::eq_heights(&v, true), a);
+        assert_eq!(super::eq_heights(&v, false), [2; 5], "paused: flat bars whatever the levels");
+    }
+
+    #[test]
     fn the_notch_shows_one_thing_by_priority() {
         // idle, then music starts, a notification arrives, the volume changes, the pointer opens the card, everything closes
         assert_eq!(notch_content(false, false, false, "auto"), Idle);
@@ -653,6 +666,23 @@ fn event_widen(event: bool, open_ms: f32, close_ms: f32, now: std::time::Instant
     }
     let e = ease((now.saturating_duration_since(since).as_secs_f32() * 1000.0 / ms).min(1.0));
     if event { e } else { 1.0 - e }
+}
+
+/// the notch card is open (its music page draws every band, the closed notch only the five of the small equaliser)
+pub fn notch_is_open() -> bool {
+    NOTCH_OPEN.with(|o| o.get())
+}
+
+/// the heights, in pixels, of the five bars of the small equaliser for these levels; what is drawn depends on nothing else, so a new frame whose
+/// heights equal the last one would be the same picture and is not drawn
+pub fn eq_heights(viz: &[f32], playing: bool) -> [i32; 5] {
+    let mut h = [2; 5];
+    if playing {
+        for (i, x) in h.iter_mut().enumerate() {
+            *x = (2.0 + viz.get(i * 4 + 2).copied().unwrap_or(0.0) * 12.0).round() as i32;
+        }
+    }
+    h
 }
 
 /// «выемка» (динамический остров, как у crest, latto и Ripple — своя реализация) и для самостоятельной формы «notch», и внутри любого верхнего бара
@@ -1749,8 +1779,10 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let a = &st.audio;
             let s = if a.muted { "—".to_string() } else { format!("{}", (a.volume * 100.0).round()) };
             let ring = st.set.bar_ring;
-            // hugs what it shows ("—" when muted, the number otherwise), not the widest possible "100"
-            let w = if ring { crate::panel_look::RING } else { 14 + 5 + ui.w(PX, &s) };
+            // a fixed slot for the number ("00"; "000" only from 100 %), so a volume step or a mute never moves the modules after it: a width
+            // that followed the text re-laid the whole bar on every step
+            let slot = ui.w(PX, if (a.volume * 100.0).round() >= 100.0 && !a.muted { "000" } else { "00" });
+            let w = if ring { crate::panel_look::RING } else { 14 + 5 + slot };
             if !measure {
                 let r = R::new(x, 0, w, bar_h() - 1);
                 let hov = ui.hover(r);
@@ -1780,15 +1812,15 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 // маленький эквалайзер: 5 столбиков (mediaViz = off — без него, #13)
                 let eq = st.set.media_viz != "off";
                 if eq {
-                    for i in 0..5 {
-                        let v = st.viz.get(i * 4 + 2).copied().unwrap_or(0.0);
-                        let hh = if me.playing() { (2.0 + v * 12.0).round() as i32 } else { 2 };
+                    for (i, hh) in eq_heights(&st.viz, me.playing()).into_iter().enumerate() {
                         ui.cv.fill(R::new(x + i as i32 * 3, cy + 7 - hh, 2, hh), t.red);
                     }
                 } else {
                     ui.cv.icon("music", x, cy - 6, 2, if me.playing() { t.red } else { t.text_faint });
                 }
                 let label = if me.artist.is_empty() { me.title.clone() } else { format!("{} — {}", me.artist, me.title) };
+                // one line of the module's width, an ellipsis on a character boundary (the whole title is in the card)
+                let label = ui.f.elide(PX, &label, w - 20);
                 ui.text_in(PX, R::new(x + 20, 0, w - 20, bar_h() - 1), &label, if hov { t.text_hi } else { t.text_dim });
                 ui.zone(r, Act::Popup("media"), Cur::Pointer);
             }

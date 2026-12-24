@@ -403,6 +403,9 @@ pub struct State {
     pub themes: Vec<crate::bundle::Card>,
     pub theme_note: String,
     pub viz: Vec<f32>,
+    /// what the last equaliser redraw of the bar showed (bar heights, or all bands quantised while the notch card is open), and when
+    pub viz_sig: Vec<i32>,
+    pub viz_bar_at: Instant,
     /// куда тянут полосу позиции (доля трека); перемотка — когда отпустят
     pub seek: Option<f32>,
     pub net: net::NetState,
@@ -739,6 +742,8 @@ impl State {
             themes: vec![],
             theme_note: String::new(),
             viz: vec![],
+            viz_sig: vec![],
+            viz_bar_at: Instant::now(),
             seek: None,
             net: net::NetState::default(),
             bt: net::BtState::default(),

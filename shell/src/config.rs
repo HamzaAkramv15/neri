@@ -2048,7 +2048,9 @@ impl Settings {
     /// the notch (or its card) can show the player: the equaliser and the progress need audio levels and redraws like the `media` module does.
     /// Before this the notch was not counted, so no audio was captured for it and its bars never moved
     pub fn notch_media(&self) -> bool {
-        self.on_bar("notch") && self.bar_notch_show != "clock"
+        // the notch is either the "notch" module on a bar side, or the hug notch of its own (`barNotch`) whose modules are `barNotchMods`
+        let hosts = self.on_bar("notch") || (self.bar_notch && self.bar_notch_mods.iter().any(|m| m == "notchdyn" || m == "media"));
+        hosts && self.bar_notch_show != "clock"
     }
 
     /// модули стороны бара: 0 — слева, 1 — по центру, 2 — справа, 3 — выемки
@@ -2445,6 +2447,21 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_hug_notch_with_a_live_part_wants_the_equaliser_and_the_weather() {
+        // the owner's real shape: barNotch on, the live part in the notch's own list, no "notch" module on any bar side
+        let j = serde_json::json!({"barNotch": true, "barNotchMods": ["launcher", "workspaces", "sep", "notchdyn", "sep", "net", "vol", "bat", "control"], "barLeft": ["clock"], "barCenter": [], "barRight": ["tray"]});
+        let mut s = super::Settings::lenient(&j.to_string());
+        s.sanitize();
+        assert!(s.notch_media(), "the notch shows the player, so it needs the audio levels");
+        assert!(s.viz_placed() && s.media_placed());
+        s.bar_notch_show = "clock".into();
+        assert!(!s.notch_media(), "a notch that only shows the clock does not");
+        s.bar_notch_show = "auto".into();
+        s.bar_notch = false;
+        assert!(!s.notch_media(), "and no notch, no demand");
+    }
+
     #[test]
     fn a_custom_bind_with_a_bad_app_or_action_is_dropped_on_load() {
         let ok = |app: &str, action: &str| {
