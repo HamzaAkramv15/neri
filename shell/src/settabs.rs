@@ -167,11 +167,22 @@ fn app_themes(ui: &mut Ui, st: &State, b: R, tw: i32) {
 pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let s = &st.set;
-    let y0 = title(ui, b.x, b.y, b.w, "виджеты рабочего стола");
+    // flat looks: pills over the page; the catalogue of cards is the first page, the rest keep their own drawing under the pills
+    let nav = crate::settings::flat();
+    let desk = !nav || st.widget_desk;
+    let y0 = if nav {
+        let y = crate::setwidgets::pills(ui, st, b);
+        if crate::setwidgets::page(st) == crate::setwidgets::Page::Catalog {
+            return crate::setwidgets::catalog(ui, st, b, y);
+        }
+        y
+    } else {
+        title(ui, b.x, b.y, b.w, "виджеты рабочего стола")
+    };
     // список слева
     let lw = 200;
     let mut y = y0;
-    for w in &s.widgets {
+    for w in s.widgets.iter().filter(|_| desk) {
         let r = R::new(b.x, y, lw, 28);
         let sel = st.sel_widget == w.id;
         ui.button(r, "", "", Tone::Ghost, sel, true, Act::SWidgetSel(w.id));
@@ -188,14 +199,14 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
         y += 30;
     }
     y += 8;
-    ui.text_in(PX, R::new(b.x, y, lw, 20), "добавить:", t.text_dim);
+    ui.text_in(PX, R::new(b.x, y, lw, 20), if desk { "добавить:" } else { "" }, t.text_dim);
     y += 22;
-    for (i, (k, n)) in crate::widgetkind::kinds().enumerate() {
+    for (i, (k, n)) in crate::widgetkind::kinds().filter(|_| desk).enumerate() {
         let r = R::new(b.x + (i as i32 % 2) * (lw / 2 + 2), y + (i as i32 / 2) * 28, lw / 2 - 2, 24);
         ui.button(r, n, "", Tone::Plain, false, true, Act::SWidgetAdd(k));
     }
     // параметры справа
-    let px = b.x + lw + 20;
+    let px = if desk { b.x + lw + 20 } else { b.x };
     let pw = b.right() - px;
     // правая часть: четыре страницы кнопками в ряд (обзор, подложки, раскладки, скрипты); нажатие ещё раз — назад к параметрам виджета
     let pages: [(&str, &str, bool, &str); 4] = [
@@ -206,10 +217,10 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
     ];
     // два на два: в узкой правой части четыре кнопки в ряд обрезали подписи («Anordnungen», «disposiciones»)
     let bw2 = (pw - 6) / 2;
-    for (i, (name, icon, on, key)) in pages.into_iter().enumerate() {
+    for (i, (name, icon, on, key)) in pages.into_iter().enumerate().filter(|_| !nav) {
         ui.button(R::new(px + (i as i32 % 2) * (bw2 + 6), y0 + (i as i32 / 2) * 30, bw2, 24), name, icon, if on { Tone::Primary } else { Tone::Plain }, on, true, Act::SCycle(key));
     }
-    let y0 = y0 + 64;
+    let y0 = if nav { y0 } else { y0 + 64 };
     if st.widget_gallery {
         // каталог: поиск, категории; каждый вид настоящим кодом рисования, в малом размере, на двухцветном фоне; кнопка или щелчок добавляет
         let mut y = y0;

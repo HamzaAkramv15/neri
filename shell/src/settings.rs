@@ -247,7 +247,13 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         crate::setchrome::side(ui, st, h, &sub);
         let searching = !st.search_field.text.trim().is_empty();
         let tb = find(st.stab).unwrap_or(&GROUPS[0].1[0]);
-        crate::setchrome::head(ui, if searching { "поиск" } else { tb.name }, if searching { "" } else { desc(tb.id) }, w);
+        let tx = crate::setchrome::head(ui, if searching { "поиск" } else { tb.name }, if searching { "" } else { desc(tb.id) }, w);
+        // controls beside the title (the widgets page: edit the desktop)
+        if tb.id == "widgets" && !searching {
+            let label = crate::setchrome::cap(&(ui.tr)("расставить"));
+            let bw = ui.w(PX, "расставить") + 40;
+            ui.button(R::new(tx + 24, 16, bw, 28), &label, "drag", Tone::Plain, false, true, Act::SEdit);
+        }
         crate::setchrome::strip(ui, st, w);
     } else {
         ui.header(R::new(1, 1, fr.w - 2, 30), "gear", "настройки", &sub);

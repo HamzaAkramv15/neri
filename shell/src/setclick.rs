@@ -534,7 +534,16 @@ impl App {
                     self.st.wcat = k.trim_start_matches("wcat_").parse().unwrap_or(0);
                     self.dirty(&SKind::Modal);
                 }
+                "widget_catalog" | "widget_desk" => {
+                    self.st.widget_gallery = false;
+                    self.st.widget_panels = false;
+                    self.st.widget_layouts = false;
+                    self.st.widget_scripts = false;
+                    self.st.widget_desk = *k == "widget_desk";
+                    self.dirty(&SKind::Modal);
+                }
                 "widget_gallery" => {
+                    self.st.widget_desk = false;
                     self.st.widget_gallery = !self.st.widget_gallery;
                     self.st.widget_panels = false;
                     self.st.widget_layouts = false;
@@ -542,6 +551,7 @@ impl App {
                     self.dirty(&SKind::Modal);
                 }
                 "widget_panels" => {
+                    self.st.widget_desk = false;
                     self.st.widget_panels = !self.st.widget_panels;
                     self.st.widget_gallery = false;
                     self.st.widget_layouts = false;
@@ -549,6 +559,7 @@ impl App {
                     self.dirty(&SKind::Modal);
                 }
                 "widget_layouts" => {
+                    self.st.widget_desk = false;
                     self.st.widget_layouts = !self.st.widget_layouts;
                     self.st.widget_scripts = false;
                     self.st.widget_panels = false;
@@ -556,6 +567,7 @@ impl App {
                     self.dirty(&SKind::Modal);
                 }
                 "widget_scripts" => {
+                    self.st.widget_desk = false;
                     self.st.widget_scripts = !self.st.widget_scripts;
                     self.st.widget_layouts = false;
                     self.st.widget_panels = false;
@@ -1133,6 +1145,7 @@ impl App {
             }
             Act::SWidgetSel(id) => {
                 self.st.sel_widget = *id;
+                self.st.widget_desk = true;
                 self.st.widget_scripts = false;
                 self.st.widget_layouts = false;
                 self.st.widget_panels = false;

@@ -303,6 +303,8 @@ pub struct State {
     pub layout_note: Option<String>,
     /// вкладка «виджеты»: справа список готовых скриптов вместо параметров виджета
     pub widget_scripts: bool,
+    /// flat looks: the widgets tab shows the widgets on the desktop (list and parameters) instead of the catalogue
+    pub widget_desk: bool,
     /// справа в настройках виджетов — раскладки, а не параметры виджета
     pub widget_layouts: bool,
     /// справа в настройках виджетов — стили подложек и отделка
@@ -670,6 +672,7 @@ impl State {
             sel_widget: 0,
             layout_note: None,
             widget_scripts: false,
+            widget_desk: false,
             widget_layouts: false,
             widget_panels: false,
             widget_gallery: false,

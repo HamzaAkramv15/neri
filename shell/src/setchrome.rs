@@ -89,7 +89,7 @@ pub fn cap(s: &str) -> String {
 
 /// icon centred in a square of side `side` (the one helper for every icon tile)
 pub fn icon_tile(ui: &mut Ui, r: R, icon: &str, fill: crate::gfx::C, ink: crate::gfx::C) {
-    ui.cv.pxbox(r, &BoxStyle { notch: 10, ..BoxStyle::new(fill, crate::theme::CLEAR) });
+    ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(fill, crate::theme::CLEAR) });
     let cell = if r.w >= 32 { 3 } else { 2 };
     ui.cv.icon_in(icon, r, cell, ink);
 }
@@ -118,10 +118,10 @@ pub fn side(ui: &mut Ui, st: &State, h: i32, foot: &str) {
         let on = i == open;
         let hov = ui.hover(r);
         if on {
-            ui.cv.pxbox(r, &BoxStyle { notch: 10, ..BoxStyle::new(t.red.alpha(0.16), crate::theme::CLEAR) });
+            ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(t.red.alpha(0.16), crate::theme::CLEAR) });
             ui.cv.pxbox(R::new(r.x, r.y + 7, 3, r.h - 14), &BoxStyle { notch: 32, ..BoxStyle::new(t.red, crate::theme::CLEAR) });
         } else if hov {
-            ui.cv.pxbox(r, &BoxStyle { notch: 10, ..BoxStyle::new(t.surface_hi.alpha(0.5), crate::theme::CLEAR) });
+            ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(t.surface_hi.alpha(0.5), crate::theme::CLEAR) });
         }
         let tile = R::new(r.x + 8, r.y + (r.h - TILE) / 2, TILE, TILE);
         icon_tile(ui, tile, s.icon, if on { t.red.alpha(0.18) } else { t.surface_hi.alpha(if hov { 0.7 } else { 0.4 }) }, if on { t.red } else { t.text_dim });
@@ -136,14 +136,25 @@ pub fn side(ui: &mut Ui, st: &State, h: i32, foot: &str) {
 }
 
 /// big bold title, one-line subtitle; the controls are drawn by the caller on the right of the same rows
-pub fn head(ui: &mut Ui, title: &str, sub: &str, w: i32) {
+pub fn head(ui: &mut Ui, title: &str, sub: &str, w: i32) -> i32 {
     let t = ui.t;
-    ui.cv.text_in(ui.f, bold(26), R::new(BODY_X, 14, w - BODY_X - 330, 34), &cap((ui.tr)(title)), t.text_hi);
+    let tw = ui.cv.text_in(ui.f, bold(26), R::new(BODY_X, 14, w - BODY_X - 330, 34), &cap((ui.tr)(title)), t.text_hi);
     if !sub.is_empty() {
         let s = cap((ui.tr)(sub));
         let s = ui.f.elide(PX, &s, w - BODY_X - 60);
         ui.cv.text_in(ui.f, PX, R::new(BODY_X, 50, w - BODY_X - 60, 20), &s, t.text_faint);
     }
+    BODY_X + tw
+}
+
+/// one pill (page strips, widget pages): tinted with accent text when open, a faint plate otherwise; the label is centred in it
+pub fn pill(ui: &mut Ui, r: R, label: &str, on: bool) {
+    let t = ui.t;
+    let hov = ui.hover(r);
+    let (fill, line) = if on { (t.red.alpha(0.18), t.red.alpha(0.55)) } else { (t.surface.alpha(if hov { 0.8 } else { 0.5 }), t.border.alpha(if hov { 0.9 } else { 0.5 })) };
+    ui.cv.pxbox(r, &BoxStyle { notch: 32, ..BoxStyle::new(fill, line) });
+    let label = ui.f.elide(if on { PXB } else { PX }, label, r.w - 12);
+    ui.cv.text_center(ui.f, if on { PXB } else { PX }, r, &label, if on { t.red } else { t.text_dim });
 }
 
 /// the pages of the open section as pills; the open one is a tinted pill with accent text
@@ -152,7 +163,6 @@ pub fn strip(ui: &mut Ui, st: &State, w: i32) {
     if tabs.is_empty() {
         return;
     }
-    let t = ui.t;
     let room = w - 6 - BODY_X - 30;
     let mut want: Vec<i32> = tabs.iter().map(|tb| ui.w(PX, tb.name) + 28).collect();
     let total: i32 = want.iter().sum::<i32>() + 6 * (want.len() as i32 - 1);
@@ -164,13 +174,7 @@ pub fn strip(ui: &mut Ui, st: &State, w: i32) {
     for (tb, pw) in tabs.iter().zip(want) {
         let r = R::new(x, STRIP_Y, pw, PILL_H);
         let on = tb.id == st.stab;
-        let hov = ui.hover(r);
-        let (fill, line) = if on { (t.red.alpha(0.18), t.red.alpha(0.55)) } else { (t.surface.alpha(if hov { 0.8 } else { 0.5 }), t.border.alpha(if hov { 0.9 } else { 0.5 })) };
-        ui.cv.pxbox(r, &BoxStyle { notch: 32, ..BoxStyle::new(fill, line) });
-        let name = cap((ui.tr)(tb.name));
-        let name = ui.f.elide(PX, &name, pw - 12);
-        let c = if on { t.red } else { t.text_dim };
-        ui.cv.text_center(ui.f, if on { PXB } else { PX }, r, &name, c);
+        pill(ui, r, &cap((ui.tr)(tb.name)), on);
         ui.note(neri_px::a11y::Role::Button, tb.name, "", r, false, on, true, 0.0);
         ui.zone(r, Act::STab(tb.id), Cur::Pointer);
         x += pw + 6;

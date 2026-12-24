@@ -1084,6 +1084,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.stab = "widgets";
                 st.sscroll = (330, "widgets");
                 st.widget_gallery = false;
+                st.widget_desk = true;
             }
             if arg == "widgets-gallery" || arg == "widgets-gallery-end" {
                 st.stab = "widgets";
