@@ -17,32 +17,49 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     // три раздела: палитра, свои темы (#8), программы в цветах палитры (#17)
     // кнопки разделов справа налево, каждая по своей надписи (по-английски она короче)
     let mut x = b.right();
-    for (i, (name, icon, act)) in [("палитра", "drop", "color_page_pal"), ("темы", "grid", "color_page_themes"), ("программы", "term", "color_page_apps")].into_iter().enumerate().rev() {
-        let bw = ui.w(PX, name) + 36;
+    // the studio (page 3) is first from the left, the others keep their numbers
+    for (i, (name, icon, act)) in [("палитра", "", "color_page_pal"), ("темы", "", "color_page_themes"), ("программы", "", "color_page_apps"), ("студия", "", "color_page_studio")].into_iter().enumerate().rev() {
+        let bw = ui.w(PX, name) + 14;
         x -= bw;
         ui.button(R::new(x, b.y - 3, bw, 22), name, icon, Tone::Ghost, st.color_page == i as u8, true, Act::SCycle(act));
-        x -= 6;
+        x -= 2;
     }
     let tw = x - b.x - 6;
     match st.color_page {
         1 => return crate::themetab::tab(ui, st, b, tw),
         2 => return app_themes(ui, st, b, tw),
+        3 => return crate::studio::tab(ui, st, b, tw),
         _ => {}
     }
     let mut y = title(ui, b.x, b.y, tw, "палитра — красит весь райс");
-    let cw = (b.w - 6 * 8) / 7;
-    for (i, p) in PRESETS.iter().enumerate() {
-        let r = R::new(b.x + i as i32 * (cw + 8), y, cw, 64);
-        let sel = s.accent.is_empty() && s.palette == p.id;
-        let hov = ui.hover(r);
-        ui.cv.pxbox(r, &BoxStyle::new(if sel { t.selection } else { t.surface }, if sel { t.ember } else if hov { t.red } else { t.border }).bevel(true).shadow(2));
-        let sw = R::new(r.x + 8, r.y + 8, r.w - 16, 26);
-        let c = C(0xff000000 | p.accent);
-        ui.cv.pxbox(sw, &BoxStyle::new(c, c.lerp(WHITE, 0.3)).bevel(true));
-        ui.text_center(PX, R::new(r.x, r.y + 38, r.w, 22), p.name, if sel { t.text_hi } else { t.text_dim });
-        ui.zone(r, Act::SPreset(i), Cur::Pointer);
+    if crate::settings::flat() {
+        // preview tiles: every palette as a small window in its own colours, four to a row
+        let (cols, gap) = (4, 12);
+        let cw = (b.w - (cols - 1) * gap) / cols;
+        for (i, p) in PRESETS.iter().enumerate() {
+            let r = R::new(b.x + (i as i32 % cols) * (cw + gap), y + (i as i32 / cols) * (crate::setcard::TILE_H + gap), cw, crate::setcard::TILE_H);
+            let sel = s.accent.is_empty() && s.palette == p.id;
+            let name = crate::setchrome::cap((ui.tr)(p.name));
+            crate::setcard::theme_tile(ui, r, p.accent, false, &name, sel);
+            ui.zone(r, Act::SPreset(i), Cur::Pointer);
+        }
+        y += ((PRESETS.len() as i32 + cols - 1) / cols) * (crate::setcard::TILE_H + gap) + 4;
+    } else {
+        let cw = (b.w - 6 * 8) / 7;
+        for (i, p) in PRESETS.iter().enumerate() {
+            let r = R::new(b.x + i as i32 * (cw + 8), y, cw, 64);
+            let sel = s.accent.is_empty() && s.palette == p.id;
+            let hov = ui.hover(r);
+            ui.cv.pxbox(r, &BoxStyle::new(if sel { t.selection } else { t.surface }, if sel { t.ember } else if hov { t.red } else { t.border }).bevel(true).shadow(2));
+            let sw = R::new(r.x + 8, r.y + 8, r.w - 16, 26);
+            let c = C(0xff000000 | p.accent);
+            ui.cv.pxbox(sw, &BoxStyle::new(c, c.lerp(WHITE, 0.3)).bevel(true));
+            ui.text_center(PX, R::new(r.x, r.y + 38, r.w, 22), p.name, if sel { t.text_hi } else { t.text_dim });
+            ui.zone(r, Act::SPreset(i), Cur::Pointer);
+        }
+        y += 76;
+
     }
-    y += 76;
     // палитра из обоев (#26): акцент из картинки, от него фон, панели, рамки и 16 цветов терминала;
     // та же галочка, что во вкладке «обои», пресет её снимает
     let ph = if s.wall_skwd && s.wall_skwd_colors { "палитру ведёт skwd-wall" } else { "акцент из картинки, с новыми обоями — заново" };
@@ -165,11 +182,22 @@ fn app_themes(ui: &mut Ui, st: &State, b: R, tw: i32) {
 pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let s = &st.set;
-    let y0 = title(ui, b.x, b.y, b.w, "виджеты рабочего стола");
+    // flat looks: pills over the page; the catalogue of cards is the first page, the rest keep their own drawing under the pills
+    let nav = crate::settings::flat();
+    let desk = !nav || st.widget_desk;
+    let y0 = if nav {
+        let y = crate::setwidgets::pills(ui, st, b);
+        if crate::setwidgets::page(st) == crate::setwidgets::Page::Catalog {
+            return crate::setwidgets::catalog(ui, st, b, y);
+        }
+        y
+    } else {
+        title(ui, b.x, b.y, b.w, "виджеты рабочего стола")
+    };
     // список слева
     let lw = 200;
     let mut y = y0;
-    for w in &s.widgets {
+    for w in s.widgets.iter().filter(|_| desk) {
         let r = R::new(b.x, y, lw, 28);
         let sel = st.sel_widget == w.id;
         ui.button(r, "", "", Tone::Ghost, sel, true, Act::SWidgetSel(w.id));
@@ -186,14 +214,14 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
         y += 30;
     }
     y += 8;
-    ui.text_in(PX, R::new(b.x, y, lw, 20), "добавить:", t.text_dim);
+    ui.text_in(PX, R::new(b.x, y, lw, 20), if desk { "добавить:" } else { "" }, t.text_dim);
     y += 22;
-    for (i, (k, n)) in crate::widgetkind::kinds().enumerate() {
+    for (i, (k, n)) in crate::widgetkind::kinds().filter(|_| desk).enumerate() {
         let r = R::new(b.x + (i as i32 % 2) * (lw / 2 + 2), y + (i as i32 / 2) * 28, lw / 2 - 2, 24);
         ui.button(r, n, "", Tone::Plain, false, true, Act::SWidgetAdd(k));
     }
     // параметры справа
-    let px = b.x + lw + 20;
+    let px = if desk { b.x + lw + 20 } else { b.x };
     let pw = b.right() - px;
     // правая часть: четыре страницы кнопками в ряд (обзор, подложки, раскладки, скрипты); нажатие ещё раз — назад к параметрам виджета
     let pages: [(&str, &str, bool, &str); 4] = [
@@ -204,10 +232,10 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
     ];
     // два на два: в узкой правой части четыре кнопки в ряд обрезали подписи («Anordnungen», «disposiciones»)
     let bw2 = (pw - 6) / 2;
-    for (i, (name, icon, on, key)) in pages.into_iter().enumerate() {
+    for (i, (name, icon, on, key)) in pages.into_iter().enumerate().filter(|_| !nav) {
         ui.button(R::new(px + (i as i32 % 2) * (bw2 + 6), y0 + (i as i32 / 2) * 30, bw2, 24), name, icon, if on { Tone::Primary } else { Tone::Plain }, on, true, Act::SCycle(key));
     }
-    let y0 = y0 + 64;
+    let y0 = if nav { y0 } else { y0 + 64 };
     if st.widget_gallery {
         // каталог: поиск, категории; каждый вид настоящим кодом рисования, в малом размере, на двухцветном фоне; кнопка или щелчок добавляет
         let mut y = y0;
@@ -510,7 +538,7 @@ fn corners_name(id: &str) -> &'static str {
     }
 }
 
-fn shadow_name(id: &str) -> &'static str {
+pub(crate) fn shadow_name(id: &str) -> &'static str {
     match id {
         "hard" => "жёсткая",
         "soft" => "мягкая",

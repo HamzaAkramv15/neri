@@ -122,6 +122,7 @@ const TARGETS: &[&str] = &[
     "settings:bar-notch",
     "settings:bar-clock",
     "settings:color-themes",
+    "settings:color-studio",
     "settings:color-apps",
     "settings:color-apps-scroll",
     "settings:color-catalog",
@@ -1047,6 +1048,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.color_page = match arg {
                 "color-themes" => 1,
                 "color-apps" | "color-apps-scroll" | "color-catalog" => 2,
+                "color-studio" => 3,
                 _ => 0,
             };
             // #27: итог перекраски — свой fastfetch, своя палитра starship, шаблоны с разным итогом
@@ -1141,6 +1143,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.stab = "widgets";
                 st.sscroll = (330, "widgets");
                 st.widget_gallery = false;
+                st.widget_desk = true;
             }
             if arg == "widgets-gallery" || arg == "widgets-gallery-end" {
                 st.stab = "widgets";
@@ -1956,7 +1959,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 ui.cv.ox = 0;
                 ui.cv.oy = 0;
             }
-            "settings" | "welcome" => crate::settings::draw(&mut ui, st, w, h),
+            "settings" | "welcome" => {
+                // a single frame shows the finished state: no glide or page fade left over from the previous target
+                st.side_fx.set((0, 0, None));
+                st.page_fx.set(None);
+                crate::settings::draw(&mut ui, st, w, h)
+            }
             "launcher" => crate::launcher::draw(&mut ui, st, w, h),
             "clip" => crate::clipui::draw(&mut ui, st, w, h),
             "reply" => crate::reply::draw(&mut ui, st, w, h),

@@ -11,6 +11,8 @@ use std::process::Command;
 pub enum Kind {
     Px,
     Jp,
+    /// the bold weight of the smooth sans (page titles, card names); the pixel faces have none and fall back to Px
+    Bold,
 }
 
 #[derive(Clone, Copy, Hash, Eq, PartialEq, Debug)]
@@ -21,6 +23,11 @@ pub struct Face {
 
 pub const PX: Face = Face { kind: Kind::Px, px: 16 };
 pub const PX24: Face = Face { kind: Kind::Px, px: 24 };
+pub const PXB: Face = Face { kind: Kind::Bold, px: 16 };
+
+pub fn bold(size: u16) -> Face {
+    Face { kind: Kind::Bold, px: size }
+}
 
 pub fn px(size: u16) -> Face {
     Face { kind: Kind::Px, px: size }
@@ -82,6 +89,7 @@ pub struct Fonts {
     // индексы в srcs: порядок поиска глифа для каждого вида
     chain_px: Vec<usize>,
     chain_jp: Vec<usize>,
+    chain_bold: Vec<usize>,
     /// покрытие: вид, знак и во сколько раз экран крупнее раскладки (1.25 — родные пиксели экрана)
     cache: HashMap<(Face, char, u16), Option<Glyph>>,
     adv_cache: HashMap<(Face, char), i32>,
@@ -202,6 +210,11 @@ impl Fonts {
                 }
             }
         }
+        // the bold weight takes the same size correction as the regular sans
+        let bold = if plain_sans { bundled_file("NotoSans-Bold.ttf", &mut srcs) } else { None };
+        if let (Some(b), Some(c)) = (bold, custom) {
+            srcs[b].k = srcs[c].k;
+        }
         let dot = add("DotGothic16", Some("dotgothic"), true, &mut srcs);
         let mono = add("Monocraft", Some("monocraft"), true, &mut srcs)
             .or_else(|| add("Terminess Nerd Font Mono", Some("terminess"), true, &mut srcs));
@@ -226,10 +239,12 @@ impl Fonts {
         // свой гладкий шрифт виджета ведёт и японскую цепочку: иероглифы тем же гладким начертанием, а не клетками DotGothic
         let smooth_custom = custom.filter(|c| !srcs[*c].pixel);
         let chain_jp = chain(&[smooth_custom, dot, tiny, cjk, sans]);
+        let chain_bold = chain(&[bold, custom, tiny, mono, dot, sans, arabic, emoji_mono, cjk, emoji]);
         let mut f = Fonts {
             srcs,
             chain_px,
             chain_jp,
+            chain_bold,
             cache: HashMap::new(),
             adv_cache: HashMap::new(),
             ellipsis: "…",
@@ -254,14 +269,16 @@ impl Fonts {
         }
         let chain_px: Vec<usize> = (0..srcs.len()).collect();
         let chain_jp: Vec<usize> = chain_px.iter().rev().copied().collect();
+        let chain_bold = chain_px.clone();
         let ellipsis = if srcs[0].font.glyph_id('…').0 == 0 { ".." } else { "…" };
-        Fonts { srcs, chain_px, chain_jp, cache: HashMap::new(), adv_cache: HashMap::new(), ellipsis }
+        Fonts { srcs, chain_px, chain_jp, chain_bold, cache: HashMap::new(), adv_cache: HashMap::new(), ellipsis }
     }
 
     fn chain(&self, k: Kind) -> &[usize] {
         match k {
             Kind::Px => &self.chain_px,
             Kind::Jp => &self.chain_jp,
+            Kind::Bold => &self.chain_bold,
         }
     }
 

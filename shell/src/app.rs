@@ -286,6 +286,10 @@ pub struct State {
     /// высота содержимого открытой вкладки и списка вкладок с прошлого кадра
     pub sscroll_h: std::cell::Cell<i32>,
     pub stab_scroll: i32,
+    /// the settings page that is showing and when it came: the page switch fades and rises in (settings.rs)
+    /// the sidebar selection glide: from y, to y, start (setchrome.rs)
+    pub side_fx: std::cell::Cell<(i32, i32, Option<std::time::Instant>)>,
+    pub page_fx: std::cell::Cell<Option<(&'static str, std::time::Instant)>>,
     pub stab_h: std::cell::Cell<i32>,
     pub hex: Field,
     pub field_focus: Option<&'static str>,
@@ -301,6 +305,8 @@ pub struct State {
     pub layout_note: Option<String>,
     /// вкладка «виджеты»: справа список готовых скриптов вместо параметров виджета
     pub widget_scripts: bool,
+    /// flat looks: the widgets tab shows the widgets on the desktop (list and parameters) instead of the catalogue
+    pub widget_desk: bool,
     /// справа в настройках виджетов — раскладки, а не параметры виджета
     pub widget_layouts: bool,
     /// справа в настройках виджетов — стили подложек и отделка
@@ -656,6 +662,8 @@ impl State {
             sscroll: (0, ""),
             sscroll_h: Default::default(),
             stab_scroll: 0,
+            side_fx: std::cell::Cell::new((0, 0, None)),
+            page_fx: std::cell::Cell::new(None),
             stab_h: Default::default(),
             hex: Field::default(),
             field_focus: None,
@@ -667,6 +675,7 @@ impl State {
             sel_widget: 0,
             layout_note: None,
             widget_scripts: false,
+            widget_desk: false,
             widget_layouts: false,
             widget_panels: false,
             widget_gallery: false,

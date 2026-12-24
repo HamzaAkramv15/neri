@@ -396,8 +396,9 @@ impl App {
                     s.temp_style = if s.temp_style == "compact" { "full" } else { "compact" }.into();
                     self.settings_changed();
                 }
-                "color_page_pal" | "color_page_themes" | "color_page_apps" => {
+                "color_page_pal" | "color_page_themes" | "color_page_apps" | "color_page_studio" => {
                     self.st.color_page = match *k {
+                        "color_page_studio" => 3,
                         "color_page_themes" => 1,
                         "color_page_apps" => 2,
                         _ => 0,
@@ -498,6 +499,10 @@ impl App {
                     s.set_look(next);
                     self.settings_changed();
                 }
+                "look_orbit" | "look_hybrid" | "look_plain" => {
+                    s.set_look(&k["look_".len()..]);
+                    self.settings_changed();
+                }
                 "look_back" => {
                     s.set_look("hybrid");
                     self.settings_changed();
@@ -541,7 +546,16 @@ impl App {
                     self.st.wcat = k.trim_start_matches("wcat_").parse().unwrap_or(0);
                     self.dirty(&SKind::Modal);
                 }
+                "widget_catalog" | "widget_desk" => {
+                    self.st.widget_gallery = false;
+                    self.st.widget_panels = false;
+                    self.st.widget_layouts = false;
+                    self.st.widget_scripts = false;
+                    self.st.widget_desk = *k == "widget_desk";
+                    self.dirty(&SKind::Modal);
+                }
                 "widget_gallery" => {
+                    self.st.widget_desk = false;
                     self.st.widget_gallery = !self.st.widget_gallery;
                     self.st.widget_panels = false;
                     self.st.widget_layouts = false;
@@ -549,6 +563,7 @@ impl App {
                     self.dirty(&SKind::Modal);
                 }
                 "widget_panels" => {
+                    self.st.widget_desk = false;
                     self.st.widget_panels = !self.st.widget_panels;
                     self.st.widget_gallery = false;
                     self.st.widget_layouts = false;
@@ -556,6 +571,7 @@ impl App {
                     self.dirty(&SKind::Modal);
                 }
                 "widget_layouts" => {
+                    self.st.widget_desk = false;
                     self.st.widget_layouts = !self.st.widget_layouts;
                     self.st.widget_scripts = false;
                     self.st.widget_panels = false;
@@ -563,6 +579,7 @@ impl App {
                     self.dirty(&SKind::Modal);
                 }
                 "widget_scripts" => {
+                    self.st.widget_desk = false;
                     self.st.widget_scripts = !self.st.widget_scripts;
                     self.st.widget_layouts = false;
                     self.st.widget_panels = false;
@@ -1140,6 +1157,7 @@ impl App {
             }
             Act::SWidgetSel(id) => {
                 self.st.sel_widget = *id;
+                self.st.widget_desk = true;
                 self.st.widget_scripts = false;
                 self.st.widget_layouts = false;
                 self.st.widget_panels = false;

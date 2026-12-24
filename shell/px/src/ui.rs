@@ -344,6 +344,10 @@ thread_local! {
     static TIPS: std::cell::RefCell<Vec<(R, &'static str)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// size of the pill switch (SPEC.md: 34x18)
+pub const SWITCH_W: i32 = 34;
+pub const SWITCH_H: i32 = 18;
+
 pub struct Ui<'a, 'b, A> {
     pub cv: Canvas<'b>,
     pub f: &'a mut Fonts,
@@ -523,11 +527,41 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         self.button(r, "", icon, Tone::Ghost, false, true, act)
     }
 
-    /// пиксельный флажок: квадрат с «лампочкой» внутри и подпись
+    /// the flat looks (Orbit, neutral): round corners and no bevel; the controls become a switch and a slider with a knob
+    pub fn flat(&self) -> bool {
+        !self.cv.style.bevel && self.cv.style.corners == crate::style::Corners::Round
+    }
+
+    /// the pill switch of the flat looks at animation value `k` (0 off, 1 on): the track and the knob move and blend together
+    pub fn switch(&mut self, sw: R, k: f32) {
+        let t = self.t;
+        let (fill, line) = (t.surface_hi.lerp(t.red, k), t.border.lerp(t.red, k));
+        self.cv.pxbox(sw, &BoxStyle { notch: 32, ..BoxStyle::new(fill, line) });
+        let knob = SWITCH_H - 4;
+        let kx = sw.x + 2 + (k * (sw.w - 4 - knob) as f32).round() as i32;
+        self.cv.pxbox(R::new(kx, sw.y + 2, knob, knob), &BoxStyle { notch: 32, ..BoxStyle::new(t.text_dim.lerp(t.on_accent, k), CLEAR) });
+    }
+
+    /// пиксельный флажок: квадрат с «лампочкой» внутри и подпись; в плоских видах — переключатель 34x18 справа
     pub fn toggle(&mut self, r: R, text: &str, hint: &str, on: bool, act: A) {
         self.note(crate::a11y::Role::Toggle, text, hint, r, on, false, true, 0.0);
         let t = self.t;
         let hov = self.hover(r);
+        if self.flat() {
+            if hov {
+                self.cv.pxbox(R::new(r.x - 4, r.y, r.w + 8, r.h), &BoxStyle::new(t.surface_hi.alpha(0.35), CLEAR));
+            }
+            let sw = R::new(r.right() - SWITCH_W, r.y + 3, SWITCH_W, SWITCH_H);
+            let (k, run) = crate::motion::follow((sw.x, sw.y), if on { 1.0 } else { 0.0 });
+            self.anim |= run;
+            self.switch(sw, k);
+            self.text_in(font::PX, R::new(r.x, r.y + 2, r.w - SWITCH_W - 10, 20), text, t.text);
+            if !hint.is_empty() {
+                self.text_in(font::PX, R::new(r.x, r.y + 22, r.w, 16), hint, t.text_faint);
+            }
+            self.zone(r, act, Cur::Pointer);
+            return;
+        }
         let b = R::new(r.x, r.y + 4, 16, 16);
         self.cv.pxbox(b, &BoxStyle::new(t.code_bg, if hov { t.red } else { t.border }));
         if on {
@@ -546,9 +580,22 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         self.note(crate::a11y::Role::Slider, text, vtext, R::new(r.x, r.y, r.w, 40), false, false, true, v);
         let t = self.t;
         self.text_in(font::PX, R::new(r.x, r.y, r.w - 80, 20), text, t.text);
-        self.text_right(font::PX, R::new(r.x, r.y, r.w, 20), vtext, t.red);
-        let g = R::new(r.x, r.y + 24, r.w, 12);
+        // the value is lifted a little toward the text colour: accent text alone fell under the readability floor on busy pictures at low glass
+        self.text_right(font::PX, R::new(r.x, r.y, r.w, 20), vtext, t.red.lerp(t.text_hi, 0.3));
         let hov = self.hover(R::new(r.x, r.y + 18, r.w, 22));
+        if self.flat() {
+            let tr = R::new(r.x, r.y + 27, r.w, 6);
+            self.cv.pxbox(tr, &BoxStyle { notch: 32, ..BoxStyle::new(t.surface_hi, CLEAR) });
+            let fw = ((tr.w - 14) as f32 * v.clamp(0.0, 1.0)).round() as i32 + 7;
+            self.cv.pxbox(R::new(tr.x, tr.y, fw, tr.h), &BoxStyle { notch: 32, ..BoxStyle::new(t.red, CLEAR) });
+            let (g, run) = crate::motion::follow((tr.x, tr.y), if hov { 1.0 } else { 0.0 });
+            self.anim |= run;
+            let k = 14 + 2 * g.round() as i32;
+            self.cv.pxbox(R::new(tr.x + fw - 7 - (k - 14) / 2, tr.cy() - k / 2, k, k), &BoxStyle { notch: 32, ..BoxStyle::new(t.text_hi, t.red).shadow(1) });
+            self.zone(R::new(r.x, r.y + 18, r.w, 22), act, Cur::Pointer);
+            return;
+        }
+        let g = R::new(r.x, r.y + 24, r.w, 12);
         self.cv.gauge(g, segments, v, if hov { t.ember } else { t.red }, if hov { t.surface_hi } else { t.surface.lerp(t.border, 0.3) }, 2);
         self.zone(R::new(r.x, r.y + 18, r.w, 22), act, Cur::Pointer);
     }
@@ -610,7 +657,9 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
     /// рамка окна шелла: стекло, контур, тень
     pub fn frame(&mut self, r: R, accent: bool) {
         let t = self.t;
-        self.cv.pxbox(r, &BoxStyle::new(t.glass_bg(), if accent { t.red } else { t.border }).shadow(6));
+        // flat looks: a thin rim that leans to the accent
+        let rim = if accent { t.red } else if self.flat() { t.border.lerp(t.red, 0.4) } else { t.border };
+        self.cv.pxbox(r, &BoxStyle::new(t.glass_bg(), rim).shadow(6));
         self.zone(r, A::block(), Cur::Default);
     }
 }
