@@ -61,6 +61,12 @@ pub fn snooze_secs(button: u32, hour: u32, min: u32, sec: u32) -> u64 {
     }
 }
 
+/// the clock time a snooze of `secs` ends at, as "18:45" (`hour`, `min`, `sec` are the local time now)
+pub fn snooze_until(hour: u32, min: u32, sec: u32, secs: u64) -> String {
+    let t = (hour as u64 * 3600 + min as u64 * 60 + sec as u64 + secs) % 86_400;
+    format!("{:02}:{:02}", t / 3600, t / 60 % 60)
+}
+
 /// what the copy button puts on the clipboard: the title, then the text under it
 pub fn copy_text(n: &Note) -> String {
     if n.body.is_empty() { n.summary.clone() } else { format!("{}\n{}", n.summary, n.body) }
@@ -797,6 +803,17 @@ impl App {
     }
 
     /// своя карточка в обход D-Bus: короткое сообщение от самого шелла
+    /// puts a card aside for `secs`: it leaves the screen and the history, and a small card says when it comes back
+    pub fn notif_snooze(&mut self, id: u32, secs: u64) {
+        if self.st.notifs.snooze(id, secs) {
+            crate::dbus::notif_closed(id, 2);
+            self.sync_notifs();
+            let tm = neri_px::time::local_now();
+            let until = snooze_until(tm.hour, tm.min, tm.sec, secs);
+            self.toast_note(&crate::tf!("отложено до {}", "snoozed until {}", "adiado até {}", until), "");
+        }
+    }
+
     pub fn toast_note(&mut self, summary: &str, body: &str) {
         self.toast_note_plus(summary, body, None);
     }
@@ -1172,6 +1189,13 @@ mod snooze_tests {
         assert_eq!(copy_text(&n), "Title");
         n.body = "Body".into();
         assert_eq!(copy_text(&n), "Title\nBody");
+    }
+
+    #[test]
+    fn a_snooze_says_when_the_card_comes_back() {
+        assert_eq!(snooze_until(18, 35, 0, 600), "18:45");
+        assert_eq!(snooze_until(23, 50, 30, 3600), "00:50");
+        assert_eq!(snooze_until(10, 0, 0, snooze_secs(0x112, 10, 0, 0)), "09:00");
     }
 
     #[test]
