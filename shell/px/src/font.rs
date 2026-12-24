@@ -192,7 +192,7 @@ impl Fonts {
         let generic = matches!(family.to_lowercase().as_str(), "sans" | "sans-serif" | "serif" | "monospace");
         // «sans» без уточнений — наш Noto Sans: одинаковый у всех. Любое другое имя — что скажет fontconfig
         let plain_sans = matches!(family.to_lowercase().as_str(), "sans" | "sans-serif");
-        let custom = if plain_sans { bundled_sans(&mut srcs).or_else(|| add(family, None, false, &mut srcs)) } else if family.is_empty() || family.eq_ignore_ascii_case("tiny5") { None } else { add(family, (!generic).then_some(family), !generic && is_pixel_family(family), &mut srcs) };
+        let custom = if let Some(own) = family.strip_prefix("Neri ").map(|n| format!("Neri{}.ttf", n.replace(' ', ""))).filter(|_| family.starts_with("Neri ")) { bundled_file(&own, &mut srcs).or_else(|| add(family, Some(family), false, &mut srcs)) } else if plain_sans { bundled_sans(&mut srcs).or_else(|| add(family, None, false, &mut srcs)) } else if family.is_empty() || family.eq_ignore_ascii_case("tiny5") { None } else { add(family, (!generic).then_some(family), !generic && is_pixel_family(family), &mut srcs) };
         let tiny = add("Tiny5", Some("tiny5"), true, &mut srcs).or_else(|| embedded(&mut srcs));
         if let Some(c) = custom {
             if !srcs[c].pixel {

@@ -1441,6 +1441,36 @@ impl<'a> Canvas<'a> {
         pen - x
     }
 
+    /// a line turned a quarter turn anticlockwise: it reads from the bottom up, the letter tops point left. (x, y) is the top-left of the
+    /// box that is face.line() wide and as tall as the text; returns the text length. Same glyphs, same coverage, whole device pixels
+    pub fn text_up(&mut self, fonts: &mut Fonts, face: Face, x: i32, y: i32, s: &str, c: C) -> i32 {
+        let len = fonts.width(face, s);
+        if NO_TEXT.load(std::sync::atomic::Ordering::Relaxed) || self.mirror {
+            return len;
+        }
+        let col = self.eff(c);
+        let dev = self.s;
+        let cl = self.dclip();
+        let bx = self.dx(x + self.ox + fonts.ascent(face));
+        let mut pen = self.dx(y + self.oy + len);
+        for ch in crate::rtl::visual(s).chars() {
+            let Some(g) = fonts.glyph_at(face, ch, dev) else { continue };
+            let (gw, gh, gl, gt, adv) = (g.w, g.h, g.left, g.top, g.adv);
+            for j in 0..gh {
+                for i in 0..gw {
+                    let cov = g.cov[(j * gw + i) as usize];
+                    if cov == 0 {
+                        continue;
+                    }
+                    let p = if cov == 255 { col } else { scale_premul(col, cov as f32 / 255.0) };
+                    self.put_dev(bx + gt + j, pen - (gl + i) - 1, p, cl);
+                }
+            }
+            pen -= self.dx(adv);
+        }
+        len
+    }
+
     /// текст, отцентрированный по вертикали в r; обрезается многоточием по ширине r
     pub fn text_in(&mut self, fonts: &mut Fonts, face: Face, r: R, s: &str, c: C) -> i32 {
         let y = r.y + (r.h - fonts.line(face)) / 2;

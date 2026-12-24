@@ -719,6 +719,7 @@ pub(crate) fn draw_clock(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
         "slab" => return crate::widgetdesign::slab(ui, st, w, r, c),
         "hud" => return crate::widgetdesign::hud(ui, st, w, r, c),
         "terminal" => return crate::widgetdesign::terminal(ui, st, w, r, c),
+        "wasteland" => return crate::widgetmore::wasteland(ui, w, r, c),
         _ => {}
     }
     let tm = local_now();
