@@ -161,6 +161,7 @@ impl App {
                 SKind::Catcher => {}
                 SKind::Modal => match st.modal {
                     Some(Modal::Launcher) => crate::bar::as_window(&mut ui, st, |ui| crate::launcher::draw(ui, st, w, h)),
+                    Some(Modal::Clipboard) => crate::bar::as_window(&mut ui, st, |ui| crate::clipui::draw(ui, st, w, h)),
                     Some(Modal::Power) => crate::bar::as_window(&mut ui, st, |ui| crate::power::draw(ui, st, w, h)),
                     Some(Modal::Displays) => crate::displaymode::draw(&mut ui, st, w, h),
                     Some(Modal::Settings) => {

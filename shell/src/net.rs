@@ -31,6 +31,8 @@ pub struct NetState {
     pub nets: Vec<WifiNet>,
     pub active: Vec<(String, String, String)>,
     pub busy: bool,
+    /// a radio scan is running: the page says «searching…» (busy is for connecting and switching)
+    pub scanning: bool,
     pub msg: String,
     /// сети не хватило пароля: всплывашка открывает под ней поле
     pub ask: String,
@@ -162,7 +164,9 @@ pub fn query_wifi(rescan: bool) -> NetState {
 pub fn refresh_wifi(tx: Sender<Msg>) {
     std::thread::spawn(move || {
         // the page shows the list NetworkManager already has (10 ms) and only then waits for a fresh radio scan (5-7 s here) in the background
-        let _ = tx.send(Msg::Net(query_wifi(false)));
+        let mut known = query_wifi(false);
+        known.scanning = true; // «ищу сети…» until the scan below is back
+        let _ = tx.send(Msg::Net(known));
         let _ = tx.send(Msg::Net(query_wifi(true)));
     });
 }

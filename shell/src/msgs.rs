@@ -249,6 +249,9 @@ impl App {
                 }
                 self.dirty(&SKind::Modal);
             }
+            Msg::CList(lines) => self.clip_list(lines),
+            Msg::CImg(k, img, full) => self.clip_img(k, img, full),
+            Msg::CText(k, t) => self.clip_text(k, t),
             Msg::ClipThumb(k, img) => {
                 if self.st.modal == Some(Modal::Launcher) {
                     self.st.launcher.thumbs.insert(k, img);
