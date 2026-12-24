@@ -134,13 +134,24 @@ pub fn glyph(ui: &mut Ui, name: &str, cell: R, size: i32, c: C) {
 
 /// a 6 px rounded track with its fill; `v` 0..1. The fill is never narrower than its own height while `v` > 0 (a round dot, not a sliver)
 pub fn track(ui: &mut Ui, r: R, v: f32, fill: C, rail: C) {
+    // a rectangle with no room (a narrow pill, a layout that ran out of width) draws nothing instead of panicking in clamp
+    if r.w <= 0 || r.h <= 0 {
+        return;
+    }
     let rad = r.h / 2;
     round_fill(ui, r, rad, rail);
-    let v = v.clamp(0.0, 1.0);
-    if v > 0.0 {
-        let w = ((r.w as f32 * v).round() as i32).clamp(r.h, r.w);
+    if let Some(w) = track_fill(r.w, r.h, v) {
         round_fill(ui, R::new(r.x, r.y, w, r.h), rad, fill);
     }
+}
+
+/// the width of a track's fill: None for no value or no room; never narrower than the track's height (a round dot), never wider than the track, whatever the sizes
+pub fn track_fill(w: i32, h: i32, v: f32) -> Option<i32> {
+    let v = v.clamp(0.0, 1.0);
+    if w <= 0 || h <= 0 || v <= 0.0 {
+        return None;
+    }
+    Some(((w as f32 * v).round() as i32).clamp(h.min(w), w))
 }
 
 /// the round ghost icon button (22 px in a toast): a faint disc under the pointer, the glyph centred and brighter
@@ -184,6 +195,24 @@ pub const HOLDER: i32 = size::ICON_BTN;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_track_fill_never_panics_whatever_the_room() {
+        // the volume pop-up crashed the shell with a track 43 px too narrow (min 6, max -43)
+        for w in [-100, -43, -1, 0, 1, 5, 6, 7, 100, 4000] {
+            for h in [-3, 0, 1, 6, 12] {
+                for v in [-1.0, 0.0, 0.001, 0.5, 1.0, 7.0, f32::NAN] {
+                    if let Some(f) = track_fill(w, h, v) {
+                        assert!(f >= h.min(w) && f <= w, "{w} {h} {v}: {f}");
+                    }
+                }
+            }
+        }
+        assert_eq!(track_fill(100, 6, 0.0), None);
+        assert_eq!(track_fill(-43, 6, 0.5), None);
+        assert_eq!(track_fill(100, 6, 0.01), Some(6));
+        assert_eq!(track_fill(100, 6, 1.0), Some(100));
+    }
+
     use super::*;
 
     #[test]

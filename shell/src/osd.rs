@@ -60,6 +60,10 @@ pub fn content(ui: &mut Ui, st: &State, r: R, m: &Model) {
         None => ok::glyph(ui, m.icon, tile, if tile.h >= 30 { 16 } else { 14 }, ink),
     }
     let (x0, x1) = (tile.right() + 10, r.right() - 14);
+    // too narrow for text and a track (the island pill): the tile alone says it, no negative widths
+    if x1 - x0 < 24 {
+        return;
+    }
     let face = ok::body();
     let lh = ui.f.line(face);
     match m.value {

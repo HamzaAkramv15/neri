@@ -118,7 +118,7 @@ pub(crate) fn act_of(st: &State, k: &str) -> Act {
 }
 
 /// значок по состоянию: колокольчик и звук — перечёркнуты
-fn icon_of(st: &State, k: &str, icon: &'static str) -> &'static str {
+pub(crate) fn icon_of(st: &State, k: &str, icon: &'static str) -> &'static str {
     match k {
         "dnd" if !crate::notif::dnd_on(&st.set) => "bell",
         "mute" if st.audio.muted => "mute",
@@ -258,7 +258,7 @@ const O_GAP: i32 = tokens::GAP_ROW;
 const O_ROW: i32 = 30;
 const O_TABS: i32 = 44;
 
-fn tiles_of(st: &State) -> Vec<&'static (&'static str, &'static str, &'static str)> {
+pub(crate) fn tiles_of(st: &State) -> Vec<&'static (&'static str, &'static str, &'static str)> {
     st.set.control_tiles.iter().filter_map(|k| TILES.iter().find(|x| x.0 == k)).take(MAX).collect()
 }
 
@@ -272,7 +272,7 @@ fn orbit_size(st: &State) -> (i32, i32) {
 }
 
 /// the subtitle of a tile: on or off (the pending and failed states say so in the hero line)
-fn tile_sub(st: &State, k: &str, on: bool) -> String {
+pub(crate) fn tile_sub(st: &State, k: &str, on: bool) -> String {
     match k {
         "profile" if st.prof.present => st.prof.active.clone(),
         "wifi" if on => st.net.active.iter().find(|a| a.1 == "wifi").map(|a| a.0.clone()).unwrap_or_else(|| crate::i18n::tr("вкл").to_string()),
@@ -286,7 +286,7 @@ fn tile_sub(st: &State, k: &str, on: bool) -> String {
 }
 
 /// a horizontal slider row: a 30 px icon button, the 6 px track, the percentage. The drag zone is exactly the track
-fn hslider(ui: &mut Ui, st: &State, r: R, icon: &str, (v, off): (f32, bool), press: Act, drag: Act) {
+pub(crate) fn hslider(ui: &mut Ui, st: &State, r: R, icon: &str, (v, off): (f32, bool), press: Act, drag: Act) {
     let t = crate::popkit::tokens(ui, &st.set);
     let c = t.roles;
     let btn = R::new(r.x, r.y, O_ROW, O_ROW);

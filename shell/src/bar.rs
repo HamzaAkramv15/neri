@@ -548,6 +548,30 @@ fn notch_silhouette(ui: &mut Ui, x0: i32, pw: i32, y0: i32, hh: i32, paint: Notc
     }
 }
 
+/// the Orbit body of the notch and of the island: ONE shape for pill, banner and panel, flat top flush with the screen edge (its top corners
+/// and ring are drawn above the edge and clipped away), round lower corners, one glass fill, a soft ring only on the sides and the bottom.
+/// `rad` is the notch's own radius setting (9 = untouched: the Orbit token), `alpha` the plate opacity, `e` how open it is (the shadow grows)
+pub fn orbit_body(ui: &mut Ui, st: &State, r: R, rad: i32, alpha: f32, e: f32) {
+    let s = &st.set;
+    let tk = crate::orbitkit::tok(ui, st);
+    let rad = if rad == 9 { neri_px::tokens::ORBIT_RADIUS } else { rad }.clamp(0, (r.h).min(r.w / 2));
+    let full = R::new(r.x, r.y - rad - 2, r.w, r.h + rad + 2);
+    ui.cv.push_clip(R::new(r.x - 24, r.y, r.w + 48, r.h + 24));
+    if s.bar_notch_shadow && e > 0.02 {
+        crate::widgetpanel::soft_shadow(ui, full, rad, ui.t.shade.alpha(1.0), tk.shadow_bar.alpha * e, tk.shadow_bar.blur, tk.shadow_bar.dy);
+    }
+    ui.cv.pop_clip();
+    ui.cv.push_clip(r);
+    if s.bar_notch_blur {
+        ui.cv.blur_round(full, rad);
+    }
+    crate::widgetpanel::round_fill(ui, full, rad, tk.glass.card.alpha(alpha.clamp(0.0, 1.0)));
+    if s.bar_notch_border {
+        crate::widgetpanel::round_ring(ui, full, rad, 1, tk.border.soft.alpha(0.55));
+    }
+    ui.cv.pop_clip();
+}
+
 /// раскрытость выемки 0..1: к цели (1 — открыта) за ~0,18 с; без анимаций в настройках — сразу. Пока идёт, просит новые кадры
 fn notch_progress(ui: &mut Ui, st: &State, open: bool) -> f32 {
     if let Some(f) = NOTCH_FREEZE.with(|x| x.get()) {
@@ -671,9 +695,12 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
             list.pop();
         }
     }
+    // Orbit: one body, flat top flush with the screen edge, round lower corners, no flared ears (standalone and embedded alike)
+    let orbit = crate::orbitkit::on(st);
+    let ear = if embedded || orbit { 0 } else { EAR };
     let pad = if embedded { set.num("bar_notch_pad") } else { 14 };
     let has_tasks = list.iter().any(|m| m == "tasks");
-    let room = (w - 2 * EAR - 2 * pad).max(120);
+    let room = (w - 2 * ear - 2 * pad).max(120);
     let tw = if has_tasks { tasks_width(st, out, room * 6 / 10) } else { 0 };
     let chev = if dynamic && click_mode { 22 } else { 0 };
     let cw = row(ui, st, out, &mut list.iter(), Flow { from: 0, dir: 1, draw: false, room: tw }).min(room) + chev;
@@ -688,7 +715,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
             ui.anim = true;
         }
     }
-    let pw = if embedded { want_w.max(set.num("bar_notch_width")) } else { want_w.clamp(160, w - 2 * EAR) };
+    let pw = if embedded { want_w.max(set.num("bar_notch_width")) } else { want_w.clamp(160, w - 2 * ear) };
     if measure {
         return pw;
     }
@@ -710,7 +737,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     let (p_prev, _) = NOTCH_ANIM.with(|a| a.get());
     let (px_prev, pw_prev) = ex_at(ease(p_prev));
     let hh_prev = base_h + (CARD as f32 * ease(p_prev)).round() as i32;
-    let hover = ui.hover(R::new(px_prev - if embedded { 4 } else { EAR }, y0, pw_prev + if embedded { 8 } else { 2 * EAR }, hh_prev)) || NOTCH_FORCE.with(|f| f.get());
+    let hover = ui.hover(R::new(px_prev - if embedded { 4 } else { ear }, y0, pw_prev + if embedded { 8 } else { 2 * ear }, hh_prev)) || NOTCH_FORCE.with(|f| f.get());
     // одна всплывающая вещь за раз: карточка не открывается поверх панели от бара или меню и во время расстановки модулей рукой
     let busy = st.popup.is_some() || st.menu.is_some() || st.bar_editing;
     let open = dynamic && hover && !busy && (!click_mode || was_open);
@@ -741,7 +768,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     let a_now = if set.bar_notch_alpha > 0.0 { a } else { a + (a.max(0.9) - a) * e };
     let body_fill = base.alpha(a_now);
     let rad = set.num("bar_notch_radius");
-    let sil = R::new(cur_x - if embedded { 0 } else { EAR }, y0, cur_w + if embedded { 0 } else { 2 * EAR }, hh);
+    let sil = R::new(cur_x - ear, y0, cur_w + 2 * ear, hh);
     // закрытая выемка в баре невидима: бар выглядит как без неё, меняется только поведение; плашка появляется при открытии
     // в раздельном баре закрытую плашку рисует сам бар (как остальные группы); в сплошном — по настройке «плашка выемки»
     let draw_plate = !embedded || e > 0.02 || (set.bar_notch_plate == "always" && !split(set));
@@ -755,6 +782,8 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
         ui.cv.blur_rect(sil, rad);
     }
     if !draw_plate {
+    } else if orbit && set.bar_notch_color.is_empty() {
+        orbit_body(ui, st, sil, rad, if embedded { set.bar_alpha + (set.bar_alpha.max(0.9) - set.bar_alpha) * e } else { a_now }, e);
     } else if embedded && set.bar_notch_color.is_empty() && crate::widgetpanel::valid_style(notch_style(set)) {
         // выемка в баре одного стиля с баром: тот же «стиль плашки», рамка и скругление из настроек; верхняя кромка уходит за край поверхности
         let mut o = crate::widgetpanel::Opts::bar(set);
@@ -799,7 +828,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
         ui.cv.pop_clip();
         ui.cv.opacity = old;
     }
-    let shape_rect = R::new(cur_x - if embedded { 4 } else { EAR }, y0, cur_w + if embedded { 8 } else { 2 * EAR }, hh + 2);
+    let shape_rect = R::new(cur_x - if embedded { 4 } else { ear }, y0, cur_w + if embedded { 8 } else { 2 * ear }, hh + 2);
     if embedded {
         INPUT_EXTRA.with(|x| x.borrow_mut().push(shape_rect));
     } else {
@@ -814,7 +843,10 @@ fn notch_card(ui: &mut Ui, st: &State, out: &str, r: R) {
     let tab = NOTCH_TAB.with(|x| x.get()).min(4);
     const TABS: [(&str, &str); 5] = [("сводка", "clock"), ("музыка", "music"), ("календарь", "cal"), ("система", "cpu"), ("уведомления", "bell")];
     let tw = r.w / 5;
-    for (i, (name, icon)) in TABS.iter().enumerate() {
+    if crate::orbitkit::on(st) {
+        orbit_tabs(ui, st, R::new(r.x, r.y, r.w, 28), &TABS, tab);
+    }
+    for (i, (name, icon)) in TABS.iter().enumerate().filter(|_| !crate::orbitkit::on(st)) {
         ui.button(R::new(r.x + i as i32 * tw, r.y, tw - 4, 24), name, icon, Tone::Ghost, i == tab, true, Act::NotchTab(i));
     }
     // скольжение: содержимое выезжает со стороны новой вкладки и проявляется за ~0,14 с
@@ -832,7 +864,8 @@ fn notch_card(ui: &mut Ui, st: &State, out: &str, r: R) {
     };
     ui.cv.opacity = old_op * (0.25 + 0.75 * k);
     ui.cv.ox += dx;
-    let body = R::new(r.x, r.y + 32, r.w, r.h - 32);
+    let top = if crate::orbitkit::on(st) { 36 } else { 32 };
+    let body = R::new(r.x, r.y + top, r.w, r.h - top);
     ui.cv.push_clip(R::new(body.x - dx.abs() - 2, body.y - 2, body.w + 2 * dx.abs() + 4, body.h + 4));
     notch_tab_body(ui, st, out, body, tab);
     ui.cv.pop_clip();
@@ -841,10 +874,171 @@ fn notch_card(ui: &mut Ui, st: &State, out: &str, r: R) {
     let _ = t;
 }
 
+/// the tab row of the Orbit panel: one glass pill, the active page an accent capsule, icon and name centred in each cell
+fn orbit_tabs(ui: &mut Ui, st: &State, r: R, tabs: &[(&str, &str)], active: usize) {
+    use crate::popkit as pk;
+    let t = pk::tokens(ui, &st.set);
+    pk::fill(ui, r, r.h / 2, t.glass.card);
+    pk::ring(ui, r, r.h / 2, t.border.soft);
+    let n = tabs.len() as i32;
+    for (i, cell) in pk::cells(r.x + 2, r.y + 2, r.w - 4, r.h - 4, n, 0).into_iter().enumerate() {
+        let on_ = i == active;
+        let hv = pk::hot(ui, st, cell, !on_);
+        if on_ {
+            pk::fill(ui, cell, cell.h / 2, t.roles.accent);
+        } else if hv.0 > 0.0 {
+            pk::fill(ui, cell, cell.h / 2, t.glass.card_hover.alpha(t.glass.card_hover.a() as f32 / 255.0 * hv.0));
+        }
+        let ink = if on_ { t.on_accent } else { t.roles.text };
+        let label = crate::i18n::tr(tabs[i].0);
+        let lw = ui.w(PX, label);
+        // icon + gap + name, centred as one group
+        let gw = 14 + 6 + lw;
+        let gx = cell.x + (cell.w - gw) / 2;
+        pk::icon_in(ui, tabs[i].1, R::new(gx, cell.y, 14, cell.h), 14, ink);
+        ui.text_in(PX, R::new(gx + 20, cell.y, lw + 4, cell.h), label, ink);
+        if !on_ {
+            ui.zone(cell, Act::NotchTab(i), Cur::Pointer);
+        }
+    }
+}
+
+/// the dashboard page of the Orbit panel (video): what plays on the left, volume and brightness over the quick tiles in the middle, the
+/// notifications grouped by app on the right. Columns share one gap; everything sits on the shared popup kit
+fn orbit_dash(ui: &mut Ui, st: &State, body: R) {
+    use crate::popkit as pk;
+    let t = pk::tokens(ui, &st.set);
+    let c = t.roles;
+    let gap = neri_px::tokens::GAP_ROW + 4;
+    let lw = body.w * 28 / 100;
+    let mw = body.w * 40 / 100;
+    let (l, m, rr) = (R::new(body.x, body.y, lw, body.h), R::new(body.x + lw + gap, body.y, mw, body.h), R::new(body.x + lw + mw + 2 * gap, body.y, body.w - lw - mw - 2 * gap, body.h));
+    // left: round cover, title, artist, seek line, transport
+    let me = &st.media;
+    let d = 76;
+    let cover = R::new(l.x + (l.w - d) / 2, l.y, d, d);
+    match st.art.get(&me.art).cloned().flatten() {
+        Some(img) => {
+            ui.cv.style.radius = (d / 2) as u8;
+            ui.cv.image_scaled(&img, cover, 1.0);
+        }
+        None => {
+            pk::fill(ui, cover, d / 2, t.glass.card_active);
+            pk::icon_in(ui, "music", cover, 24, c.text_sub);
+        }
+    }
+    let (title, artist) = if me.title.is_empty() { (crate::i18n::tr("тишина — ничего не играет").to_string(), String::new()) } else { (me.title.clone(), me.artist.clone()) };
+    let lh = ui.f.line(PX);
+    let ty = cover.bottom() + 6;
+    let (title, artist) = (ui.f.elide(PX, &title, l.w), ui.f.elide(font::px(13), &artist, l.w));
+    ui.text_center(PX, R::new(l.x, ty, l.w, lh), &title, c.text);
+    ui.text_center(font::px(13), R::new(l.x, ty + lh, l.w, lh), &artist, c.text_sub);
+    let sy = ty + 2 * lh + 6;
+    let seek = R::new(l.x + 4, sy, l.w - 8, 4);
+    pk::fill(ui, seek, 2, t.glass.card_active);
+    if me.length > 0.0 {
+        let fw = (seek.w as f64 * (me.now_pos() / me.length).clamp(0.0, 1.0)) as i32;
+        pk::fill(ui, R::new(seek.x, seek.y, fw.max(4), 4), 2, c.accent);
+    }
+    ui.zone(R::new(seek.x, seek.y - 5, seek.w, 14), Act::MediaSeek, Cur::Pointer);
+    let by = sy + 10;
+    let bh = (body.bottom() - by).clamp(20, 32);
+    for (k, (icon, act)) in [("prev", Act::MediaPrev), (if me.playing() { "pause" } else { "play" }, Act::MediaPlay), ("next", Act::MediaNext)].into_iter().enumerate() {
+        let cell = R::new(l.x + (l.w - 3 * bh) / 2 + k as i32 * bh, by, bh, bh);
+        if k == 1 {
+            pk::fill(ui, cell, bh / 2, t.glass.card_active);
+        }
+        pk::icon_in(ui, icon, cell, 14, c.text);
+        ui.zone(cell, act, Cur::Pointer);
+    }
+    // middle: two sliders, then the first four quick tiles in a 2 x 2 grid
+    let a = &st.audio;
+    let row = 28;
+    crate::control::hslider(ui, st, R::new(m.x, m.y, m.w, row), if a.muted { "mute" } else { "speaker" }, (a.volume.min(1.0) as f32, a.muted), Act::VolMute, Act::VolSlider);
+    crate::control::hslider(ui, st, R::new(m.x, m.y + row + 6, m.w, row), "sun", (st.bright.unwrap_or(0.0), st.bright.is_none()), Act::Block, if st.bright.is_some() { Act::CtlBrightH } else { Act::Block });
+    let tiles = crate::control::tiles_of(st);
+    let th = neri_px::tokens::size::TILE_H;
+    let ty0 = m.y + 2 * row + 6 + gap;
+    let th = th.min(((m.bottom() - ty0) - 6) / 2).max(36);
+    for (i, (k, name, icon)) in tiles.iter().take(4).enumerate() {
+        let cells = pk::cells(m.x, ty0 + (i as i32 / 2) * (th + 6), m.w, th, 2, 6);
+        let cell = cells[i % 2];
+        let on_ = crate::control::lit(st, k);
+        pk::tile(ui, st, cell, crate::control::icon_of(st, k, icon), crate::i18n::tr(name), &crate::control::tile_sub(st, k, on_), on_, None, Act::Tile(k));
+    }
+    // right: the notifications, grouped by app (the newest app first), with a count
+    let hist: Vec<&crate::notif::Note> = st.notifs.history.iter().rev().collect();
+    let head = format!("{} {}", crate::i18n::tr("уведомления"), if hist.is_empty() { String::new() } else { format!("({})", hist.len()) });
+    ui.text_in(PX, R::new(rr.x, rr.y, rr.w, lh), head.trim_end(), c.text);
+    let mut y = rr.y + lh + 6;
+    if hist.is_empty() {
+        ui.text_in(font::px(13), R::new(rr.x, y, rr.w, lh), crate::i18n::tr("тихо. ничего нового"), c.text_sub);
+    }
+    let mut apps: Vec<&str> = vec![];
+    for n in &hist {
+        if !apps.contains(&n.app.as_str()) {
+            apps.push(&n.app);
+        }
+    }
+    for app in apps {
+        if y + 22 > rr.bottom() {
+            break;
+        }
+        ui.text_in(font::px(12), R::new(rr.x + 2, y, rr.w, 16), &app.to_lowercase(), c.text_sub);
+        y += 18;
+        for n in hist.iter().filter(|n| n.app == app).take(2) {
+            if y + 30 > rr.bottom() {
+                break;
+            }
+            pk::row(ui, st, R::new(rr.x, y, rr.w, 30), "bell", &n.summary, "", false, true, Act::NotifClick(n.id));
+            y += 34;
+        }
+    }
+}
+
+/// the system page of the Orbit panel (video: "Your computer"): processor and memory each on a card with a live line graph, temperature and
+/// storage beside them
+fn orbit_system(ui: &mut Ui, st: &State, body: R) {
+    use crate::popkit as pk;
+    let t = pk::tokens(ui, &st.set);
+    let c = t.roles;
+    let s = &st.sys;
+    let gap = 8;
+    let cw = (body.w - 2 * gap) * 36 / 100;
+    let side = body.w - 2 * cw - 2 * gap;
+    let lh = ui.f.line(PX);
+    for (i, (name, src, val, sub)) in [("процессор", "cpu", format!("{:.0}%", s.cpu * 100.0), String::new()), ("память", "ram", format!("{:.0}%", s.mem * 100.0), crate::tf!("{:.1} / {:.0} ГБ", "{:.1} / {:.0} GB", "{:.1} / {:.0} GB", s.mem_used, s.mem_total))].into_iter().enumerate() {
+        let r = R::new(body.x + i as i32 * (cw + gap), body.y, cw, body.h);
+        pk::card(ui, st, r, false);
+        ui.text_in(PX, R::new(r.x + 12, r.y + 8, r.w - 24, lh), crate::i18n::tr(name), c.text_sub);
+        ui.text_right(font::px(22), R::new(r.x, r.y + 6, r.w - 12, lh + 6), &val, c.text);
+        if !sub.is_empty() {
+            ui.text_in(font::px(12), R::new(r.x + 12, r.y + 8 + lh, r.w - 24, 16), &sub, c.text_sub);
+        }
+        let (ser, full) = s.series(src);
+        let data: Vec<f32> = ser.tail(140).iter().map(|v| v / full).collect();
+        crate::widgets::graph(ui, R::new(r.x + 12, r.y + 8 + lh + 22, r.w - 24, r.h - lh - 42), &data, "line", "scroll", st.sys_phase(), c.accent, None);
+    }
+    let sx = body.x + 2 * (cw + gap);
+    let half = (body.h - gap) / 2;
+    let tr = R::new(sx, body.y, side, half);
+    pk::card(ui, st, tr, false);
+    ui.text_in(PX, R::new(tr.x + 12, tr.y + 8, tr.w - 24, lh), crate::i18n::tr("температура"), c.text_sub);
+    ui.text_in(font::px(22), R::new(tr.x + 12, tr.y + 8 + lh, tr.w - 24, lh + 6), &format!("{:.0}°C", s.temp), c.text);
+    let dr = R::new(sx, body.y + half + gap, side, body.h - half - gap);
+    pk::card(ui, st, dr, false);
+    ui.text_in(PX, R::new(dr.x + 12, dr.y + 8, dr.w - 24, lh), crate::i18n::tr("диск"), c.text_sub);
+    ui.text_right(PX, R::new(dr.x, dr.y + 8, dr.w - 12, lh), &format!("{:.0}%", s.disk * 100.0), c.text);
+    let bar = R::new(dr.x + 12, dr.y + 8 + lh + 10, dr.w - 24, 6);
+    pk::fill(ui, bar, 3, t.glass.card_active);
+    pk::fill(ui, R::new(bar.x, bar.y, ((bar.w as f32 * s.disk.clamp(0.0, 1.0)) as i32).max(6), 6), 3, c.accent);
+}
+
 fn notch_tab_body(ui: &mut Ui, st: &State, out: &str, body: R, tab: usize) {
     let t = ui.t;
     let c = crate::widgets::color(&t, "accent");
     match tab {
+        0 if crate::orbitkit::on(st) => orbit_dash(ui, st, body),
         0 => {
             // сводка: время и дата, погода справа, снизу — сеть, звук, батарея
             let tm = local_now();
@@ -868,6 +1062,7 @@ fn notch_tab_body(ui: &mut Ui, st: &State, out: &str, body: R, tab: usize) {
         }
         1 => crate::widgets::media_card(ui, st, body.inset(2), "bars", c, true, true),
         2 => crate::widgets::calendar(ui, st, body.inset(2), 0, c, true),
+        3 if crate::orbitkit::on(st) => orbit_system(ui, st, body),
         3 => {
             let mut wv = crate::config::Widget::new(0, "vitals");
             wv.size = "m".into();
@@ -1605,7 +1800,14 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let r = R::new(x - 2, 0, w + 4, bar_h() - 1);
                 let hov = ui.hover(r);
                 let c = if hov { t.text_hi } else if st.caffeine.on { t.warn } else { t.text_faint };
-                ui.cv.icon("coffee", x, cy - 7, 2, c);
+                if crate::orbitkit::on(st) {
+                    crate::panel_look::touch(ui, st, R::new(x - 6, cy - 12, w + 12, 24), 7101, c);
+                }
+                if crate::orbitkit::on(st) {
+                    crate::popkit::icon_in(ui, "coffee", R::new(x, crate::panel_look::icon_y(cy), 14, 14), 14, c);
+                } else {
+                    ui.cv.icon("coffee", x, cy - 7, 2, c);
+                }
                 if let Some(s) = &left {
                     ui.text_in(PX, R::new(x + 18, 0, tw, bar_h() - 1), s, t.warn);
                 }
