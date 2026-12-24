@@ -66,6 +66,7 @@ impl App {
         let need = (pw * ph * 4) as usize;
         if s.pool.as_ref().map(|p| p.len() < need).unwrap_or(true) {
             s.pool = SlotPool::new(need * 2, &self.shm).ok();
+            crate::prof::note(&format!("POOL new {:?} {}x{} need={} kB", s.kind, pw, ph, need / 1024));
         }
         let Some(pool) = s.pool.as_mut() else {
             self.surfs.insert(id, s);
