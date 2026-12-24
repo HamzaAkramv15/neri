@@ -537,13 +537,13 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
             if hov {
                 self.cv.pxbox(R::new(r.x - 4, r.y, r.w + 8, r.h), &BoxStyle::new(t.surface_hi.alpha(0.35), CLEAR));
             }
-            let sw = R::new(r.right() - 34, r.y + 3, 34, 18);
+            let sw = R::new(r.right() - 26, r.y + 5, 26, 14);
             self.cv.pxbox(sw, &BoxStyle { notch: 32, ..BoxStyle::new(if on { t.red } else { t.surface_hi }, if on { t.red } else { t.border }) });
-            let kx = if on { sw.right() - 16 } else { sw.x + 2 };
-            self.cv.pxbox(R::new(kx, sw.y + 2, 14, 14), &BoxStyle { notch: 32, ..BoxStyle::new(if on { t.on_accent } else { t.text_dim }, CLEAR) });
-            self.text_in(font::PX, R::new(r.x, r.y + 2, r.w - 44, 20), text, t.text);
+            let kx = if on { sw.right() - 12 } else { sw.x + 2 };
+            self.cv.pxbox(R::new(kx, sw.y + 2, 10, 10), &BoxStyle { notch: 32, ..BoxStyle::new(if on { t.on_accent } else { t.text_dim }, CLEAR) });
+            self.text_in(font::PX, R::new(r.x, r.y + 2, r.w - 30, 20), text, t.text);
             if !hint.is_empty() {
-                self.text_in(font::PX, R::new(r.x, r.y + 22, r.w - 44, 16), hint, t.text_faint);
+                self.text_in(font::PX, R::new(r.x, r.y + 22, r.w, 16), hint, t.text_faint);
             }
             self.zone(r, act, Cur::Pointer);
             return;

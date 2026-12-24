@@ -999,7 +999,7 @@ const DE: &[(&str, &str)] = &[
     ("screen sharing", "Bildschirmfreigabe"),
     ("screen visible again", "Bildschirm wieder sichtbar"),
     ("screen {}", "Bildschirm {}"),
-    ("screen-share picker", "Auswahl für die Bildschirmfreigabe"),
+    ("screen-share picker", "Auswahl für Bildschirmfreigabe"),
     ("screen: not chosen yet", "Bildschirm: noch nicht gewählt"),
     ("screens", "Bildschirme"),
     ("screens — drag them to arrange", "Bildschirme — zum Anordnen ziehen"),

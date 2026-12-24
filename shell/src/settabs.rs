@@ -18,11 +18,11 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     // кнопки разделов справа налево, каждая по своей надписи (по-английски она короче)
     let mut x = b.right();
     // the studio (page 3) is first from the left, the others keep their numbers
-    for (i, (name, icon, act)) in [("палитра", "drop", "color_page_pal"), ("темы", "grid", "color_page_themes"), ("программы", "term", "color_page_apps"), ("студия", "gear", "color_page_studio")].into_iter().enumerate().rev() {
-        let bw = ui.w(PX, name) + 36;
+    for (i, (name, icon, act)) in [("палитра", "", "color_page_pal"), ("темы", "", "color_page_themes"), ("программы", "", "color_page_apps"), ("студия", "", "color_page_studio")].into_iter().enumerate().rev() {
+        let bw = ui.w(PX, name) + 14;
         x -= bw;
         ui.button(R::new(x, b.y - 3, bw, 22), name, icon, Tone::Ghost, st.color_page == i as u8, true, Act::SCycle(act));
-        x -= 6;
+        x -= 2;
     }
     let tw = x - b.x - 6;
     match st.color_page {

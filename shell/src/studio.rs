@@ -21,17 +21,17 @@ const LOOKS: [(LookId, &str, &str, Style); 3] = [
 
 fn who(v: &str) -> &'static str {
     match v {
-        "surface" => "своё значение окна",
-        "global" => "общее значение",
+        "surface" => "своё",
+        "global" => "общее",
         _ => "как общее",
     }
 }
 
 fn who_global(v: &str) -> &'static str {
     if v == "global" {
-        "общее значение"
+        "общее"
     } else {
-        "своё значение окна"
+        "своё"
     }
 }
 
@@ -40,7 +40,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, head_w: i32) {
     let s = &st.set;
     let half = (b.w - 20) / 2;
     let x2 = b.x + half + 20;
-    let mut y = title(ui, b.x, b.y, head_w, "вид всего рабочего стола");
+    let mut y = title(ui, b.x, b.y, head_w, "вид рабочего стола");
     // the look switch: a card per look, the picture is drawn in that look's own shape
     let cw = (b.w - 2 * 10) / 3;
     let now = s.look_id();
@@ -66,10 +66,10 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, head_w: i32) {
         y += 34;
     }
     y += 6;
-    y = title(ui, b.x, y, head_w, "стекло, углы, размытие, тень");
+    y = title(ui, b.x, y, b.w, "стекло, углы, тень");
     let pct = |v: f32| format!("{:.0}%", v * 100.0);
     ui.slider(R::new(b.x, y, half, 40), "плотность панелей", (s.glass - 0.15) / 0.85, &pct(s.glass), 12, Act::SSlider("glass", 0.15, 1.0, 17));
-    ui.slider(R::new(x2, y, half, 40), "сила размытия (выше — тяжелее для видеокарты)", (s.blur_strength - 1) as f32 / 7.0, &format!("{}/8", s.blur_strength), 7, Act::SSlider("blur_strength", 1.0, 8.0, 7));
+    ui.slider(R::new(x2, y, half, 40), "сила размытия", (s.blur_strength - 1) as f32 / 7.0, &format!("{}/8", s.blur_strength), 7, Act::SSlider("blur_strength", 1.0, 8.0, 7));
     y += 50;
     let rad = if s.radius < 0 { "как у стиля".to_string() } else { format!("{} px", s.radius) };
     opt_btn(ui, R::new(b.x, y, half, 26), "радиус углов", &rad, Act::SCycle("radius"));
@@ -78,8 +78,8 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, head_w: i32) {
     ui.toggle(R::new(b.x, y, half, 26), "размытие под панелями", "", s.blur_shell, Act::SBool("blur_shell"));
     ui.toggle(R::new(x2, y, half, 26), "размытие под терминалами", "", s.blur_term, Act::SBool("blur_term"));
     y += 40;
-    y = title(ui, b.x, y, head_w, "кто главнее: окно или общее");
-    ui.text_in(PX, R::new(b.x, y, b.w, 18), "общее значение навязано окнам, свои значения хранятся, но не действуют", t.text_faint);
+    y = title(ui, b.x, y, b.w, "окно или общее");
+    ui.text_in(PX, R::new(b.x, y, b.w, 18), "общее навязано окнам, свои значения хранятся, но не действуют", t.text_faint);
     y += 24;
     ui.toggle(R::new(b.x, y, b.w, 26), "общее главнее своего везде", "", s.override_mode == "global", Act::SCycle("override_mode"));
     y += 36;
