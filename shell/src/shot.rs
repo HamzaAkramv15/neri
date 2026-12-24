@@ -1935,7 +1935,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 ui.cv.ox = 0;
                 ui.cv.oy = 0;
             }
-            "settings" | "welcome" => crate::settings::draw(&mut ui, st, w, h),
+            "settings" | "welcome" => {
+                // a single frame shows the finished state: no glide or page fade left over from the previous target
+                st.side_fx.set((0, 0, None));
+                st.page_fx.set(None);
+                crate::settings::draw(&mut ui, st, w, h)
+            }
             "launcher" => crate::launcher::draw(&mut ui, st, w, h),
             "clip" => crate::clipui::draw(&mut ui, st, w, h),
             "reply" => crate::reply::draw(&mut ui, st, w, h),

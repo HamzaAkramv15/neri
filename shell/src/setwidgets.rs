@@ -120,7 +120,7 @@ pub fn catalog(ui: &mut Ui, st: &State, b: R, y0: i32) {
     ui.cv.pxbox(cr, &BoxStyle { notch: 1, ..BoxStyle::new(if hov { t.surface_hi } else { t.surface.alpha(0.7) }, if hov { t.red.alpha(0.6) } else { t.border.alpha(0.6) }) });
     let cname = cap((ui.tr)(crate::widgetkind::CATS[st.wcat.min(4)]));
     ui.cv.text_in(ui.f, PX, R::new(cr.x + 12, cr.y, cr.w - 40, cr.h), &cname, t.text);
-    ui.cv.icon_in("down", R::new(cr.right() - 28, cr.y, 20, cr.h), 1, t.text_dim);
+    ui.cv.icon_in("down", R::new(cr.right() - 28, cr.y, 22, cr.h), 2, t.text_dim);
     ui.zone(cr, Act::SCycle(["wcat_1", "wcat_2", "wcat_3", "wcat_4", "wcat_0"][st.wcat.min(4) % 5]), Cur::Pointer);
     y += 48;
     let cap_s = (ui.tr)("каталог").to_uppercase();

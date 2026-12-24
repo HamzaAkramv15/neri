@@ -181,3 +181,5 @@ panel_look.rs ORB_ACTIVE allow diameter of the active workspace orb (the pixel r
 panel_look.rs ICON allow side of the bar icons (7 cells of 2 px: the icon grid of the whole bar); moves with the density token when CU4 lands
 settings.rs WELCOME allow size of the first-run wizard layout, a measurement
 icongallery.rs SC_ROW allow the layout of the icon scales picture (a test picture, not a surface)
+setcard.rs LIFT allow how far a hovered card rises, a measurement of the motion
+setcard.rs TILE_H allow height of a theme preview tile, a measurement of the card

@@ -392,7 +392,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     if st.search_field.text.trim().is_empty() {
         let pg = R::new(body.x, body.y - off, body.w, body.h);
         if flat {
-            if crate::setchrome::sect_begin(tb.id, pg.y) {
+            if crate::setchrome::sect_begin(tb.id, pg.y, (pg.x, pg.w)) {
                 // first draw of a page: once invisibly, to learn where its sections end (the cards behind them)
                 ui.cv.push_clip(R::new(0, 0, 0, 0));
                 (tb.draw)(ui, st, pg);
@@ -400,7 +400,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
                 crate::setchrome::sect_end(ui.cv.reach);
                 ui.cv.reach = i32::MIN;
                 ui.zones.truncate(z0);
-                crate::setchrome::sect_begin(tb.id, pg.y);
+                crate::setchrome::sect_begin(tb.id, pg.y, (pg.x, pg.w));
             }
             (tb.draw)(ui, st, pg);
             if crate::setchrome::sect_end(ui.cv.reach) {
@@ -493,6 +493,26 @@ pub fn card(ui: &mut Ui, r: R, caption: &str) -> i32 {
 /// число в пикселях: ‹ значение › — щелчок по стрелке или колесо меняют на шаг
 pub fn num_btn(ui: &mut Ui, r: R, label: &str, v: i32, key: &'static str) {
     let t = ui.t;
+    if flat() {
+        // a row: the label on the left, a chip with ‹ value › on the right
+        let cw = 124.min(r.w / 2);
+        let chip = R::new(r.right() - cw, r.y, cw, r.h);
+        let hov = ui.hover(r);
+        if hov {
+            ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(t.surface_hi.alpha(0.3), crate::theme::CLEAR) });
+        }
+        ui.text_in(PX, R::new(r.x, r.y, r.w - cw - 14, r.h), label, t.text);
+        ui.cv.pxbox(chip, &BoxStyle { notch: 1, ..BoxStyle::new(t.surface.alpha(0.6), if hov { t.red.alpha(0.6) } else { t.border.alpha(0.6) }) });
+        ui.zone(r, Act::SNum(key, 1), Cur::Pointer);
+        let (l, rr) = (R::new(chip.x + 2, chip.y, 24, chip.h), R::new(chip.right() - 26, chip.y, 24, chip.h));
+        for (b, icon) in [(l, "left"), (rr, "right")] {
+            ui.cv.icon_in(icon, b, 2, if ui.hover(b) { t.text_hi } else { t.red });
+        }
+        ui.zone(l, Act::SNum(key, -1), Cur::Pointer);
+        ui.zone(rr, Act::SNum(key, 1), Cur::Pointer);
+        ui.cv.text_center(ui.f, PX, R::new(l.right(), chip.y, rr.x - l.right(), chip.h), &format!("{v}"), t.text_hi);
+        return;
+    }
     let hov = ui.hover(r);
     ui.cv.pxbox(r, &BoxStyle::new(if hov { t.surface_hi } else { t.surface }, if hov { t.red } else { t.border }).bevel(true));
     ui.text_in(PX, R::new(r.x + 8, r.y, r.w - 84, r.h), label, t.text_dim);
@@ -509,6 +529,25 @@ pub fn num_btn(ui: &mut Ui, r: R, label: &str, v: i32, key: &'static str) {
 /// кнопка выбора: подпись слева, значение справа; подписи — всё место, что значение не заняло
 pub fn opt_btn(ui: &mut Ui, r: R, label: &str, val: &str, act: Act) {
     let t = ui.t;
+    if flat() {
+        // a row: the label on the left, the value in a combo chip with a chevron on the right (the whole row is the click)
+        let hov = ui.hover(r);
+        if hov {
+            ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(t.surface_hi.alpha(0.3), crate::theme::CLEAR) });
+        }
+        let lw = ui.w(PX, label);
+        let tv = (ui.tr)(val).to_string();
+        let vw = ui.f.width(PX, &tv);
+        let cw = (vw + 40).clamp(96, (r.w - lw - 24).max(96)).min(r.w * 3 / 5);
+        let chip = R::new(r.right() - cw, r.y, cw, r.h);
+        ui.text_in(PX, R::new(r.x, r.y, r.w - cw - 14, r.h), label, t.text);
+        ui.cv.pxbox(chip, &BoxStyle { notch: 1, ..BoxStyle::new(t.surface.alpha(0.6), if hov { t.red.alpha(0.6) } else { t.border.alpha(0.6) }) });
+        let v = ui.f.elide(PX, &tv, cw - 40);
+        ui.cv.text_in(ui.f, PX, R::new(chip.x + 12, chip.y, cw - 36, chip.h), &v, t.text_hi);
+        ui.cv.icon_in("down", R::new(chip.right() - 26, chip.y, 22, chip.h), 2, t.text_dim);
+        ui.zone(r, act, Cur::Pointer);
+        return;
+    }
     let hov = ui.hover(r);
     ui.cv.pxbox(r, &BoxStyle::new(if hov { t.surface_hi } else { t.surface }, if hov { t.red } else { t.border }).bevel(true));
     // значение не наезжает на подпись: длинное — с многоточием, подписи — не меньше трети

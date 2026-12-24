@@ -346,6 +346,56 @@ impl Motion {
     }
 }
 
+// ---- controls that follow a target (switch knob, hover grow, card lift) ----
+// A control asks `follow(key, target)` every frame; `key` is the control's place (x, y). The value moves to a new target over FAST with out-cubic,
+// and `running` says another frame is needed. A control seen for the first time starts at its target (scrolling a page never animates).
+// With motion off (`set_enabled(false)`: the switch, reduced motion, lite mode) the value is the target at once.
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static ENABLED: AtomicBool = AtomicBool::new(true);
+
+pub fn set_enabled(on: bool) {
+    ENABLED.store(on, Ordering::Relaxed);
+}
+
+#[derive(Default)]
+pub struct Follower {
+    at: HashMap<(i32, i32), (f32, f32, f32)>,
+}
+
+impl Follower {
+    /// one control at time `now` (ms): the value to draw and whether it is still moving
+    pub fn step(&mut self, key: (i32, i32), to: f32, now: f32, on: bool) -> (f32, bool) {
+        if !on {
+            self.at.remove(&key);
+            return (to, false);
+        }
+        if self.at.len() > 512 {
+            self.at.clear();
+        }
+        let e = self.at.entry(key).or_insert((to, to, now - FAST));
+        let cur = if now - e.2 < FAST { e.0 + (e.1 - e.0) * ease_out_cubic(progress(now - e.2, FAST)) } else { e.1 };
+        if (e.1 - to).abs() > f32::EPSILON {
+            *e = (cur, to, now);
+            return (cur, true);
+        }
+        (cur, now - e.2 < FAST)
+    }
+}
+
+thread_local! {
+    static FOLLOWER: std::cell::RefCell<(Follower, std::time::Instant)> = std::cell::RefCell::new((Follower::default(), std::time::Instant::now()));
+}
+
+pub fn follow(key: (i32, i32), to: f32) -> (f32, bool) {
+    FOLLOWER.with(|f| {
+        let mut f = f.borrow_mut();
+        let now = f.1.elapsed().as_secs_f32() * 1000.0;
+        f.0.step(key, to, now, ENABLED.load(Ordering::Relaxed))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -499,5 +549,21 @@ mod tests {
         assert_eq!(m.colour(a, b, 240.0, 240.0), b);
         let mid = m.colour(a, b, 120.0, 240.0);
         assert!(mid.0 & 0xff > 0x80, "out_cubic is ahead of linear");
+    }
+
+    #[test]
+    fn a_control_follows_its_target_over_the_fast_token() {
+        let mut f = Follower::default();
+        // first sight: no animation
+        assert_eq!(f.step((1, 1), 0.0, 1000.0, true), (0.0, false));
+        // the target flips: it starts where it was and runs
+        let (v0, run) = f.step((1, 1), 1.0, 1010.0, true);
+        assert!(run && v0.abs() < 1e-6);
+        let (mid, run) = f.step((1, 1), 1.0, 1010.0 + FAST / 2.0, true);
+        assert!(run && mid > 0.5 && mid < 1.0, "out-cubic is past halfway at half the time: {mid}");
+        let (end, run) = f.step((1, 1), 1.0, 1010.0 + FAST + 1.0, true);
+        assert_eq!((end, run), (1.0, false));
+        // motion off: the target at once
+        assert_eq!(f.step((1, 1), 0.0, 5000.0, false), (0.0, false));
     }
 }

@@ -9,6 +9,8 @@ use neri_px::font::{bold, PX};
 pub const CARD_H: i32 = 184;
 pub const GAP: i32 = 12;
 const PAD: i32 = 14;
+/// how far a hovered card rises
+const LIFT: i32 = 2;
 /// odd on purpose: the icon is 21 px (cell 3) and an odd tile centres it on whole pixels
 pub const TILE: i32 = 43;
 
@@ -46,8 +48,11 @@ pub fn grid_h(n: i32, w: i32) -> i32 {
 
 pub fn card(ui: &mut Ui, r: R, s: &Spec) {
     let t = ui.t;
-    let hov = ui.hover(r);
-    ui.cv.pxbox(r, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface.alpha(if hov { 0.8 } else { 0.6 }), if hov { t.red.alpha(0.5) } else { t.border.alpha(0.45) }) });
+    // hover lifts the card by 2 px and brightens its plate and rim (shared motion: FAST, out-cubic)
+    let (h, run) = neri_px::motion::follow((r.x, r.y), if ui.hover(r) { 1.0 } else { 0.0 });
+    ui.anim |= run;
+    let r = R::new(r.x, r.y - (h * LIFT as f32).round() as i32, r.w, r.h);
+    ui.cv.pxbox(r, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface.alpha(0.6 + 0.2 * h), t.border.alpha(0.45 + 0.1 * h).lerp(t.red.alpha(0.6), h)) });
     let tile = R::new(r.x + PAD, r.y + PAD, TILE, TILE);
     icon_tile(ui, tile, s.icon, t.red.alpha(0.16), t.red);
     let tx = tile.right() + 10;
@@ -68,4 +73,32 @@ pub fn card(ui: &mut Ui, r: R, s: &Spec) {
         ui.cv.pxbox(br, &BoxStyle { notch: 32, ..BoxStyle::new(t.red.alpha(0.18), crate::theme::CLEAR) });
         ui.cv.text_center(ui.f, PX, br, b, t.red);
     }
+}
+
+/// a theme as a small window: three dots, a sidebar block, text bars and a button in the theme's own colours (the preview tile of the libraries)
+pub const TILE_H: i32 = 112;
+
+pub fn theme_tile(ui: &mut Ui, r: R, accent: u32, light: bool, name: &str, sel: bool) {
+    let t = ui.t;
+    let th = neri_px::theme::Theme::new(accent, 1.0, 1.0, 0.0, 1.0, light);
+    let ac = C(0xff000000 | accent);
+    let (h, run) = neri_px::motion::follow((r.x, r.y), if ui.hover(r) { 1.0 } else { 0.0 });
+    ui.anim |= run;
+    let r = R::new(r.x, r.y - (h * LIFT as f32).round() as i32, r.w, r.h);
+    let line = if sel { ac } else { t.border.alpha(0.5).lerp(ac.alpha(0.7), h) };
+    ui.cv.pxbox(r, &BoxStyle { notch: 2, stroke: if sel { 2 } else { 1 }, ..BoxStyle::new(t.surface.alpha(0.6), line) });
+    // the window
+    let w = R::new(r.x + 10, r.y + 10, r.w - 20, r.h - 44);
+    ui.cv.pxbox(w, &BoxStyle { notch: 1, ..BoxStyle::new(th.panel, th.border) });
+    for (i, c) in [th.err, th.warn, th.ok].into_iter().enumerate() {
+        ui.cv.pxbox(R::new(w.x + 8 + i as i32 * 9, w.y + 7, 6, 6), &BoxStyle { notch: 32, ..BoxStyle::new(c, crate::theme::CLEAR) });
+    }
+    ui.cv.pxbox(R::new(w.x + 8, w.y + 20, 22, w.h - 28), &BoxStyle { notch: 1, ..BoxStyle::new(th.surface_hi, crate::theme::CLEAR) });
+    let bx = w.x + 38;
+    let bw = w.right() - 8 - bx;
+    for (i, (f, c)) in [(0.9, ac), (0.65, th.text_dim), (0.8, th.text_dim), (0.45, th.text_dim)].into_iter().enumerate() {
+        ui.cv.pxbox(R::new(bx, w.y + 21 + i as i32 * 9, (bw as f32 * f) as i32, 4), &BoxStyle { notch: 32, ..BoxStyle::new(c, crate::theme::CLEAR) });
+    }
+    ui.cv.pxbox(R::new(w.right() - 8 - 26, w.bottom() - 13, 26, 6), &BoxStyle { notch: 32, ..BoxStyle::new(ac, crate::theme::CLEAR) });
+    ui.cv.text_center(ui.f, PX, R::new(r.x + 8, r.bottom() - 30, r.w - 16, 24), name, if sel { t.text_hi } else { t.text_dim });
 }

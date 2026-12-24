@@ -441,7 +441,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let half = (b.w - 20) / 2;
     let mut y = title(ui, b.x, b.y, b.w, "картинка");
-    let pv = R::new(b.x, y, 256, 144);
+    let pv = if crate::settings::flat() { R::new(b.x, y, 352, 198) } else { R::new(b.x, y, 256, 144) };
     preview(ui, st, pv);
     let (rx, rw) = (pv.right() + 16, b.right() - pv.right() - 16);
     let mut ry = y + 2;

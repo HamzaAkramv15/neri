@@ -118,6 +118,7 @@ fn glide(ui: &mut Ui, st: &State, to: i32) -> i32 {
 /// sidebar card, logo row, search field, the sections, the version line
 pub fn side(ui: &mut Ui, st: &State, h: i32, foot: &str) {
     let t = ui.t;
+    neri_px::motion::set_enabled(neri_px::motion::Motion::new(st.set.anim(), st.set.anim_speed, false).fast(neri_px::motion::Group::Hover) > 0.0);
     let card = R::new(FRAME_PAD, FRAME_PAD, SIDE_W, h - 6 - 2 * FRAME_PAD);
     ui.cv.pxbox(card, &BoxStyle::new(t.surface.alpha(0.6 * t.glass.max(0.5)), t.border.alpha(0.55)));
     // logo row
@@ -220,6 +221,8 @@ const CARD_GAP: i32 = 12;
 struct Sect {
     tab: &'static str,
     origin: i32,
+    /// the page's left edge and width: the cards span the page, whatever width a title was given
+    span: (i32, i32),
     prev: Vec<i32>,
     prev_end: i32,
     cur: Vec<i32>,
@@ -232,7 +235,7 @@ thread_local! {
 }
 
 /// a page starts drawing at `origin` (its top, scrolled); true when the extents of the sections are not known yet
-pub fn sect_begin(tab: &'static str, origin: i32) -> bool {
+pub fn sect_begin(tab: &'static str, origin: i32, span: (i32, i32)) -> bool {
     SECT.with(|s| {
         let mut s = s.borrow_mut();
         if s.tab != tab {
@@ -242,6 +245,7 @@ pub fn sect_begin(tab: &'static str, origin: i32) -> bool {
             s.prev_end = s.cur_end;
         }
         s.origin = origin;
+        s.span = span;
         !s.measured && s.prev.is_empty()
     })
 }
@@ -268,7 +272,7 @@ pub fn section(ui: &mut Ui, x: i32, y: i32, w: i32, caption: &str) -> i32 {
         s.cur.push(rel);
         let top = *s.prev.get(i)? + if i == 0 { 0 } else { CARD_GAP };
         let end = s.prev.get(i + 1).map_or(s.prev_end + 12, |n| n + 2);
-        Some(R::new(x - 12, s.origin + top, w + 24, (end - top).max(40)))
+        Some(R::new(s.span.0 - 12, s.origin + top, s.span.1 + 24, (end - top).max(40)))
     });
     if let Some(r) = plate {
         ui.cv.pxbox(r, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface.alpha(0.72), t.border.alpha(0.45)) });
