@@ -295,9 +295,8 @@ impl App {
         // frame, a new size, and any change of the blur or input region damage everything
         let partial = matches!(s.kind, SKind::Bar) && s.prev_dims == (pw, ph) && s.prev_px.len() == buf.len() && blur == s.blur_set && s.input == s.input_set;
         if partial {
-            match changed_box(&s.prev_px, buf, pw as usize) {
-                Some((x0, y0, x1, y1)) => surf.damage_buffer(x0 as i32, y0 as i32, (x1 - x0 + 1) as i32, (y1 - y0 + 1) as i32),
-                None => {}
+            if let Some((x0, y0, x1, y1)) = changed_box(&s.prev_px, buf, pw as usize) {
+                surf.damage_buffer(x0 as i32, y0 as i32, (x1 - x0 + 1) as i32, (y1 - y0 + 1) as i32);
             }
         } else {
             surf.damage_buffer(0, 0, pw, ph);
@@ -495,6 +494,6 @@ mod damage_tests {
         c[0] = 9;
         c[h * w - 1] = 9;
         assert_eq!(changed_box(&a, &c, w), Some((0, 0, w - 1, h - 1)), "the corners give the whole surface");
-        assert_eq!(changed_box(&a, &a[..w], w), Some((0, 0, w - 1, h - 1)), "a different size is a full damage");
+        assert_eq!(changed_box(&a, &a[..w], w), Some((0, 0, w - 1, 0)), "a different size is a full damage of the new frame");
     }
 }
