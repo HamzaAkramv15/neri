@@ -197,7 +197,7 @@ pub(crate) fn round_fill(ui: &mut Ui, r: R, rad: i32, c: C) {
 }
 
 /// рамка скруглённой формы: прямые стороны заливками, углы — по пикселям с покрытием «наружный круг минус внутренний»
-fn round_ring(ui: &mut Ui, r: R, rad: i32, bw: i32, c: C) {
+pub(crate) fn round_ring(ui: &mut Ui, r: R, rad: i32, bw: i32, c: C) {
     let rad = rad.min(r.w / 2).min(r.h / 2).max(0);
     if bw <= 0 {
         return;

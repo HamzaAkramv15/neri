@@ -59,7 +59,12 @@ pub fn preview(ui: &mut Ui, st: &State, r: R) {
         ui.text_center(crate::font::PX, r, "образец — на картинках: боковой бар и выемка рисуются отдельной поверхностью", t.text_faint);
         return;
     }
-    let (m, side, th) = crate::bar::geo(s, r.w);
+    // the sample is narrow: a bar that takes a part of the screen would leave no room for its modules, so a short one is shown whole
+    let mut wide = s.clone();
+    if r.w * wide.bar_width_pc / 100 < 460 {
+        wide.bar_width_pc = 100;
+    }
+    let (m, side, th) = crate::bar::geo(&wide, r.w);
     let sw = (r.w - 2 * side).max(40);
     let y0 = if crate::bar::low(s) { r.bottom() - m - th } else { r.y + m };
     let out = st.niri.ws.first().map(|w| w.output.clone()).unwrap_or_default();
@@ -184,11 +189,27 @@ pub fn hover_under(ui: &mut Ui, st: &State, r: R) {
     }
 }
 
+/// a round ring button of 24 px with the icon inside: the ring in `c` (the state colour), a faint fill when `on`, a stronger one under the pointer
+pub fn ring(ui: &mut Ui, x: i32, cy: i32, c: crate::gfx::C, on: bool, hov: bool) {
+    let r = R::new(x, cy - RING / 2, RING, RING);
+    if on || hov {
+        crate::widgetpanel::round_fill(ui, r, RING / 2, c.alpha(if hov { 0.22 } else { 0.10 }));
+    }
+    crate::widgetpanel::round_ring(ui, r, RING / 2, 1, c);
+}
+
+/// width of a ring button
+pub const RING: i32 = 24;
+
 // ── workspaces ──────────────────────────────────────────────────────────────
 
 const DOT: i32 = 8;
 const DOT_LONG: i32 = 22;
 const DOT_GAP: i32 = 6;
+/// one slot of the orbs style: a small dot, the active one bigger and filled
+const ORB_SLOT: i32 = 16;
+const ORB: i32 = 7;
+const ORB_ACTIVE: i32 = 11;
 const CELL: i32 = 22;
 const CELL_GAP: i32 = 2;
 
@@ -199,6 +220,7 @@ pub fn ws_width(n: i32, style: &str, active_at: Option<usize>) -> i32 {
     }
     match style {
         "dots" => (n - 1) * DOT + (if active_at.is_some() { DOT_LONG } else { DOT }) + (n - 1) * DOT_GAP + 8,
+        "orbs" => n * ORB_SLOT,
         _ => n * CELL + (n - 1) * CELL_GAP,
     }
 }
@@ -221,7 +243,25 @@ pub fn workspaces(ui: &mut Ui, st: &State, out: &str, x: i32, cy: i32, measure: 
             ui.anim = true;
         }
         let label = ws.name.as_ref().and_then(|n| n.chars().next()).map(|c| c.to_string()).unwrap_or_else(|| ws.idx.to_string());
-        let cell = if style == "dots" {
+        let cell = if style == "orbs" {
+            let slot = R::new(wx, cy - 11, ORB_SLOT, 22);
+            let hov = ui.hover(slot);
+            let d = if ws.active { ORB_ACTIVE } else if hov { ORB + 2 } else { ORB };
+            let c = if blink {
+                CLEAR
+            } else if ws.active {
+                t.red
+            } else if ws.urgent {
+                t.ember
+            } else if busy || hov {
+                t.text_dim
+            } else {
+                t.text_faint.alpha(0.55)
+            };
+            crate::widgetpanel::round_fill(ui, R::new(wx + (ORB_SLOT - d) / 2, cy - d / 2, d, d), d / 2, c);
+            wx += ORB_SLOT;
+            slot
+        } else if style == "dots" {
             let cw = if ws.active { DOT_LONG } else { DOT };
             let r = R::new(wx, cy - DOT / 2, cw, DOT);
             let hit = R::new(wx - DOT_GAP / 2, cy - 11, cw + DOT_GAP, 22);
@@ -268,8 +308,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_default_shadow_needs_the_room_it_always_had() {
-        assert_eq!(shade(&Settings::default()), 3);
+    fn the_default_shadow_room_follows_its_size() {
+        assert_eq!(shade(&Settings::default()), 8);
     }
 
     #[test]

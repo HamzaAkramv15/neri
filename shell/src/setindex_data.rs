@@ -193,7 +193,7 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "bar", label: "край экрана", kw: "" },
     Entry { tab: "bar", label: "плавает", kw: "" },
     Entry { tab: "bar", label: "отступ от краёв", kw: "" },
-    Entry { tab: "bar", label: "толщина бара, px", kw: "высота размер" },
+    Entry { tab: "bar", label: "толщина бара, px", kw: "" },
     Entry { tab: "bar", label: "модули середины", kw: "" },
     Entry { tab: "bar", label: "стиль", kw: "" },
     Entry { tab: "bar", label: "трей клетками", kw: "tray pixel icons system tray" },

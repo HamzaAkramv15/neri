@@ -434,7 +434,7 @@ impl App {
                     self.settings_changed();
                 }
                 "bar_ws_style" => {
-                    s.bar_ws_style = cycle(&[("boxes", ""), ("dots", ""), ("numbers", ""), ("circles", "")], &s.bar_ws_style).into();
+                    s.bar_ws_style = cycle(&[("boxes", ""), ("dots", ""), ("orbs", ""), ("numbers", ""), ("circles", "")], &s.bar_ws_style).into();
                     self.settings_changed();
                 }
                 "bar_hover" => {

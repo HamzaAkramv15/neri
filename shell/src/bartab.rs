@@ -537,6 +537,7 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     opt_btn(ui, cell(&mut y), "цп/память", cpu, Act::SCycle("cpu_style"));
     let ws = match s.bar_ws_style.as_str() {
         "dots" => "точки",
+        "orbs" => "шарики",
         "numbers" => "цифры",
         "circles" => "кружки",
         _ => "клетки",

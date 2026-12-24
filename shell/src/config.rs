@@ -456,6 +456,10 @@ pub struct Settings {
     pub bar_blur: bool,
     /// блик у кромки плашки и глянец стиля «иней»
     pub bar_highlight: bool,
+    /// Wi-Fi, Bluetooth and sound as round ring buttons (ring in the state colour)
+    pub bar_ring: bool,
+    /// a small clock glyph and a thin divider in the clock module
+    pub bar_clock_glyph: bool,
     /// тень плашки бара: сила в % от задуманной стилем (0 — без тени), размер (px) и сдвиг вниз (px)
     pub bar_shadow: i32,
     pub bar_shadow_size: i32,
@@ -1091,9 +1095,9 @@ impl Default for Settings {
             theme_gtk4: true,
             wall_skwd: false,
             wall_skwd_colors: true,
-            bar_left: v(&["launcher", "sep", "workspaces", "sep", "mode", "tasks"]),
+            bar_left: v(&["workspaces"]),
             bar_center: v(&["clock"]),
-            bar_right: v(&["sep", "net", "bt", "kb", "vol", "bat", "profile", "caffeine", "sep", "power"]),
+            bar_right: v(&["net", "bt", "vol", "notif", "bat", "sep", "tray"]),
             cpu_style: "gauge".into(),
             temp_style: "full".into(),
             tray_mode: "icons".into(),
@@ -1134,7 +1138,7 @@ impl Default for Settings {
             bar_ink: String::new(),
             bar_accent: String::new(),
             bar_alpha: 0.0,
-            popup_follow_bar: true,
+            popup_follow_bar: false,
             popup_alpha: 0.0,
             popup_radius: -1,
             popup_border: -1,
@@ -1159,7 +1163,7 @@ impl Default for Settings {
             week_numbers: false,
             arabic_digits: false,
             task_width: 190,
-            bar_sep: "dots".into(),
+            bar_sep: "gap".into(),
             bar_sep_w: 10,
             bar_sep_color: "border".into(),
             bar_gap: 8,
@@ -1168,23 +1172,25 @@ impl Default for Settings {
             bar_mid: 12,
             bar_task_gap: 4,
             bar_v: 1,
-            bar_float: false,
+            bar_float: true,
             bar_split: false,
             bar_pills: false,
             bar_pill_unit: "group".into(),
             bar_blur: true,
             bar_highlight: true,
-            bar_shadow: 100,
-            bar_shadow_size: 3,
-            bar_shadow_dy: 3,
-            bar_ws_style: "boxes".into(),
+            bar_ring: true,
+            bar_clock_glyph: true,
+            bar_shadow: 70,
+            bar_shadow_size: 8,
+            bar_shadow_dy: 4,
+            bar_ws_style: "orbs".into(),
             bar_hover: "module".into(),
             kbd_light: "idle_battery".into(),
             kbd_idle_secs: 20,
-            bar_width_pc: 100,
+            bar_width_pc: 40,
             bar_outputs: vec![],
             bar_margin: 6,
-            bar_height: 32,
+            bar_height: 40,
             bar_center_align: "center".into(),
             bar_pos: "top".into(),
             greet_users: "list".into(),
@@ -1262,9 +1268,9 @@ impl Default for Settings {
             widget_radius: -1,
             widget_border: -1,
             widget_shadow: -1,
-            bar_panel: String::new(),
-            bar_radius: -1,
-            bar_border: -1,
+            bar_panel: "glass".into(),
+            bar_radius: 20,
+            bar_border: 1,
             bar_split_gap: 6,
             binds: Default::default(),
             binds_alt: Default::default(),
@@ -1528,7 +1534,7 @@ impl Settings {
         self.bar_shadow_dy = self.bar_shadow_dy.clamp(0, 12);
         for (v, ok, d) in [
             (&mut self.bar_pill_unit, &["group", "module"][..], "group"),
-            (&mut self.bar_ws_style, &["boxes", "dots", "numbers", "circles"][..], "boxes"),
+            (&mut self.bar_ws_style, &["boxes", "dots", "orbs", "numbers", "circles"][..], "boxes"),
             (&mut self.bar_hover, &["module", "soft", "line", "none"][..], "module"),
         ] {
             if !ok.contains(&v.as_str()) {
@@ -2242,7 +2248,7 @@ mod tests {
         let s = load(r#"{"palette": "ash", "lang": "en", "fontUi": ""}"#);
         assert_eq!(s.bar_right, Settings::default().bar_right);
         // свой barRight без widgets — как написан
-        assert_eq!(load(r#"{"barRight": ["vol", "settings"]}"#).bar_right, ["vol", "settings"]);
+        assert_eq!(load(r#"{"barV": 1, "barRight": ["vol", "settings"]}"#).bar_right, ["vol", "settings"]);
         // настоящий старый формат: флаги модулей и часы → список
         let s = load(r#"{"barKb": false, "barCpu": false, "clockX": 10}"#);
         assert_eq!(s.widgets.len(), 1);

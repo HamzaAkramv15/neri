@@ -13,7 +13,7 @@ pub const SCHEMA: u32 = 1;
 
 /// ключи настроек (JSON, camelCase), которые входят в дизайн бара; остальное — не его дело
 pub const KEYS: &[&str] = &[
-    "barLeft", "barCenter", "barRight", "barPos", "barFloat", "barSplit", "barPills", "barPillUnit", "barBlur", "barHighlight", "barShadow", "barShadowSize", "barShadowDy", "barWsStyle", "barHover", "barPanel", "barRadius", "barBorder", "barSplitGap", "barWidthPc",
+    "barLeft", "barCenter", "barRight", "barPos", "barFloat", "barSplit", "barPills", "barPillUnit", "barBlur", "barHighlight", "barRing", "barClockGlyph", "barShadow", "barShadowSize", "barShadowDy", "barWsStyle", "barHover", "barPanel", "barRadius", "barBorder", "barSplitGap", "barWidthPc",
     "barMargin", "barHeight", "barCenterAlign", "barSep", "barSepW", "barSepColor", "barGap", "barPadL", "barPadR", "barMid", "barTaskGap", "barFont", "barInk",
     "barAccent", "barAlpha", "barShape", "barNotchFit", "barNotchDynamic", "barNotchOpen", "barNotch", "barNotchMods", "barNotchShow", "barNotchPlate", "barNotchWidth", "barNotchPad", "barNotchAlpha", "barNotchBlur", "barNotchBorder", "barNotchShadow", "barNotchColor", "barNotchPanel", "popupFollowBar", "popupAlpha", "popupRadius", "popupBorder", "popupShadow", "popupBlur", "barNotchInk", "barNotchAccent", "barNotchSpeed", "barNotchRadius", "clockDate", "clockSeconds", "dateStyle", "barFree", "barDx", "barDy",
 ];
@@ -87,8 +87,46 @@ pub(crate) fn strs(v: &[&str]) -> Value {
     json!(v)
 }
 
+/// the look the bar had before the glass orbit became the default: every other built-in design starts from it, so a design only says what it changes
+const CLASSIC: &str = "barFloat=false barSplit=false barPills=false barWidthPc=100 barHeight=32 barRadius=-1 barBorder=-1 barPanel= barShadow=100 barShadowSize=3 barShadowDy=3 barWsStyle=boxes barRing=false barClockGlyph=false barSep=dots barLeft=launcher|sep|workspaces|sep|mode|tasks barCenter=clock barRight=sep|net|bt|kb|vol|bat|profile|caffeine|sep|power";
+
+/// `key=value key=value`: a bool, a number, a `a|b|c` list (for the module groups) or a text; an empty value is an empty text (an empty list for the groups)
+pub(crate) fn parse_spec(spec: &str) -> Vec<(String, Value)> {
+    spec.split_whitespace()
+        .filter_map(|kv| {
+            let (k, v) = kv.split_once('=')?;
+            let val = if k == "barLeft" || k == "barCenter" || k == "barRight" {
+                json!(v.split('|').filter(|x| !x.is_empty()).collect::<Vec<_>>())
+            } else if let Ok(b) = v.parse::<bool>() {
+                json!(b)
+            } else if let Ok(n) = v.parse::<i64>() {
+                json!(n)
+            } else if let Ok(f) = v.parse::<f64>() {
+                json!(f)
+            } else {
+                json!(v)
+            };
+            Some((k.to_string(), val))
+        })
+        .collect()
+}
+
+/// a built-in design from a spec text on top of the classic look
+pub(crate) fn mk_spec(id: &str, name: &str, spec: &str) -> BarDesign {
+    let mut d = mk(id, name, &[]);
+    for (k, v) in parse_spec(spec) {
+        d.settings.insert(k, v);
+    }
+    d
+}
+
 pub(crate) fn mk(id: &str, name: &str, over: &[(&str, Value)]) -> BarDesign {
     let mut settings = snapshot(&Settings::default());
+    if id != "default" && id != "orbit" {
+        for (k, v) in parse_spec(CLASSIC) {
+            settings.insert(k, v);
+        }
+    }
     for (k, v) in over {
         settings.insert((*k).to_string(), v.clone());
     }
@@ -100,6 +138,7 @@ pub(crate) fn mk(id: &str, name: &str, over: &[(&str, Value)]) -> BarDesign {
 pub fn builtin() -> Vec<BarDesign> {
     let mut v = vec![
         mk("default", "по умолчанию", &[]),
+        mk("classic", "прежний вид", &[]),
         mk("panel", "панель", &[("barFloat", json!(false)), ("barSplit", json!(false)), ("barPills", json!(false))]),
         mk("float", "плавающий", &[("barFloat", json!(true)), ("barSplit", json!(false)), ("barPills", json!(false))]),
         mk("split", "раздельный", &[("barFloat", json!(true)), ("barSplit", json!(true)), ("barPills", json!(false))]),
@@ -385,7 +424,7 @@ mod tests {
         assert_ne!(a.id, b.id);
         // копия встроенного — своя, встроенный не изменился
         let before = builtin();
-        let c = duplicate_in(&d, &before[1], "panel — copy").unwrap();
+        let c = duplicate_in(&d, before.iter().find(|x| x.id == "panel").unwrap(), "panel — copy").unwrap();
         assert!(!c.builtin && c.parent == "panel");
         assert_eq!(builtin(), before);
         // изменить свой: настройки записываются, id остаётся

@@ -76,6 +76,20 @@ const TARGETS: &[&str] = &[
     "bar:d-ml4w",
     "bar:d-macos-like",
     "bar:d-windows-like",
+    "bar:d-default",
+    "bar:d-classic",
+    "bar:d-halcyon-pills",
+    "bar:d-ricing-pastel",
+    "bar:d-dock-bar",
+    "bar:d-quickshell-hud",
+    "bar:d-halo-strip",
+    "bar:d-vertical-rail",
+    "bar:d-ornate-pills",
+    "bar:d-tri-capsule",
+    "bar:d-bare-text",
+    "bar:d-tags-bar",
+    "bar:d-city-chips",
+    "bar:d-task-tabs",
     "bar:compact",
     "bar:updates",
     "bar:sys",
@@ -823,7 +837,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             for i in 0..40 {
                 sy.h_gpu_load.push(((i * 5 % 13) as f32 / 13.0) * 0.9);
             }
-        } else {
+        } else if design.is_none() {
             st.set.bar_width_pc = 100;
         }
         shoot(st, res, "bar", path);
@@ -1857,6 +1871,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 // боковой — столбец уже обоев: под ним просто стол, без кандзи обоев
                 if !crate::bar::vert(&st.set) {
                     crate::wall::draw(&mut ui, st, w, h);
+                    // the wallpaper's own lettering is not part of the bar: the checks should not read it
+                    let _ = neri_px::gfx::take_text();
                 }
                 neri_px::gfx::text_layer();
                 if crate::bar::vert(&st.set) {

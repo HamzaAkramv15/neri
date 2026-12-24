@@ -95,6 +95,8 @@ mod tests {
     #[test]
     fn shapes() {
         let mut s = crate::config::Settings::default();
+        s.bar_float = false;
+        s.bar_width_pc = 100;
         assert_eq!(super::geo(&s, 1920), (0, 0, super::bar_h()));
         s.bar_float = true;
         assert_eq!(super::geo(&s, 1920), (6, 6, super::bar_h() + super::shade(&s)));
@@ -1277,14 +1279,20 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let off = !st.sys.online;
             // по маршруту по умолчанию (sys.rs), а не по списку nmcli: тот есть, только пока открыта всплывашка
             let wifi = st.sys.wifi;
+            let ring = st.set.bar_ring;
             let w = if off { 14 + 6 + ui.w(PX, "нет сети") } else { 14 };
+            let w = if ring { crate::panel_look::RING + if off { 6 + ui.w(PX, "нет сети") } else { 0 } } else { w };
             if !measure {
                 let r = R::new(x - 2, 0, w + 4, bar_h() - 1);
                 let hov = ui.hover(r);
                 let c = if off { t.ember } else if hov { t.text_hi } else { t.text };
-                ui.cv.icon(if wifi { "wifi" } else { "lan" }, x, cy - 7, 2, c);
+                let ix = if ring { x + 5 } else { x };
+                if ring {
+                    crate::panel_look::ring(ui, x, cy, if off { t.ember } else if st.sys.online { t.ok } else { t.text_faint }, !off, hov);
+                }
+                ui.cv.icon(if wifi { "wifi" } else { "lan" }, ix, cy - 7, 2, c);
                 if off {
-                    ui.text_in(PX, R::new(x + 20, 0, w, bar_h() - 1), "нет сети", t.ember);
+                    ui.text_in(PX, R::new(x + if ring { crate::panel_look::RING + 6 } else { 20 }, 0, w, bar_h() - 1), "нет сети", t.ember);
                 }
                 ui.zone(r, Act::Popup("net"), Cur::Pointer);
                 ui.tip(r, "net");
@@ -1308,13 +1316,17 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             }
             let n = st.bt.devices.iter().filter(|d| d.connected).count();
             let label = if n > 0 { n.to_string() } else { String::new() };
-            let w = 14 + if n > 0 { 4 + ui.w(PX, &label) } else { 0 };
+            let ring = st.set.bar_ring;
+            let w = if ring { crate::panel_look::RING } else { 14 + if n > 0 { 4 + ui.w(PX, &label) } else { 0 } };
             if !measure {
                 let r = R::new(x - 2, 0, w + 4, bar_h() - 1);
                 let hov = ui.hover(r);
                 let c = if !st.bt.powered { t.text_faint } else if hov { t.text_hi } else if n > 0 { t.red } else { t.text_dim };
-                ui.cv.icon("bt", x, cy - 7, 2, c);
-                if n > 0 {
+                if ring {
+                    crate::panel_look::ring(ui, x, cy, if !st.bt.powered { t.text_faint } else if n > 0 { t.ok } else { t.red }, st.bt.powered, hov);
+                }
+                ui.cv.icon("bt", if ring { x + 5 } else { x }, cy - 7, 2, c);
+                if n > 0 && !ring {
                     ui.text_in(PX, R::new(x + 18, 0, 40, bar_h() - 1), &label, t.text);
                 }
                 ui.zone(r, Act::Popup("bt"), Cur::Pointer);
@@ -1442,12 +1454,18 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
         "vol" => {
             let a = &st.audio;
             let s = if a.muted { "—".to_string() } else { format!("{}", (a.volume * 100.0).round()) };
-            let w = 14 + 5 + ui.w(PX, "100");
+            let ring = st.set.bar_ring;
+            let w = if ring { crate::panel_look::RING } else { 14 + 5 + ui.w(PX, "100") };
             if !measure {
                 let r = R::new(x, 0, w, bar_h() - 1);
                 let hov = ui.hover(r);
-                ui.cv.icon(if a.muted { "mute" } else { "speaker" }, x, cy - 7, 2, if a.muted { t.text_faint } else if hov { t.text_hi } else { t.text });
-                ui.text_in(PX, R::new(x + 19, 0, w - 19, bar_h() - 1), &s, if a.muted { t.text_faint } else { t.text });
+                if ring {
+                    crate::panel_look::ring(ui, x, cy, if a.muted { t.text_faint } else { t.red }, !a.muted, hov);
+                }
+                ui.cv.icon(if a.muted { "mute" } else { "speaker" }, if ring { x + 5 } else { x }, cy - 7, 2, if a.muted { t.text_faint } else if hov { t.text_hi } else { t.text });
+                if !ring {
+                    ui.text_in(PX, R::new(x + 19, 0, w - 19, bar_h() - 1), &s, if a.muted { t.text_faint } else { t.text });
+                }
                 ui.zone(r, Act::Popup("sound"), Cur::Pointer);
                 ui.tip(r, "vol");
             }
@@ -1510,17 +1528,25 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let time = crate::clock::clock_text(&tm, st.set.clock_seconds);
             let date = bar_date(&tm, &st.set.date_style, crate::i18n::tr(RU_DAY[tm.wday as usize]));
             let tw = ui.w(PX, &time);
-            let dw = if st.set.clock_date { ui.w(PX, &date) + 6 } else { 0 };
-            let w = tw + dw;
+            let glyph = if st.set.bar_clock_glyph { 20 } else { 0 };
+            let div = if st.set.bar_clock_glyph && st.set.clock_date { 10 } else { 0 };
+            let dw = if st.set.clock_date { ui.w(PX, &date) + 6 + div } else { 0 };
+            let w = glyph + tw + dw;
             if !measure {
                 let r = R::new(x - 4, 0, w + 8, bar_h() - 1);
                 let hov = ui.hover(r) || st.popup_is("cal");
                 if hov {
                     ui.cv.fill(R::new(x - 4, bar_h() - 3, w + 8, 2), t.red);
                 }
-                ui.text_in(PX, R::new(x, 0, tw, bar_h() - 1), &time, if hov { t.text_hi } else { t.text });
+                if glyph > 0 {
+                    ui.cv.icon("clock", x, cy - 7, 2, if hov { t.text_hi } else { t.text });
+                }
+                ui.text_in(PX, R::new(x + glyph, 0, tw, bar_h() - 1), &time, if hov { t.text_hi } else { t.text });
                 if st.set.clock_date {
-                    ui.text_in(PX, R::new(x + tw + 6, 0, dw, bar_h() - 1), &date, t.text_dim);
+                    if div > 0 {
+                        ui.cv.fill(R::new(x + glyph + tw + 8, cy - 6, 1, 12), t.text_faint);
+                    }
+                    ui.text_in(PX, R::new(x + glyph + tw + 6 + div, 0, dw, bar_h() - 1), &date, t.text_dim);
                 }
                 ui.zone(r, Act::Popup("cal"), Cur::Pointer);
                 ui.tip(r, "clock");
@@ -1661,8 +1687,6 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
 // ── боковой бар ──────────────────────────────────────────────────────────────
 // Столбец толщиной H: левая группа сверху, правая снизу, середина по центру. Ширина модулей одна
 // (W), высота своя; числа без подписей единиц, где они не влезают, часы — часами над минутами.
-
-/// ширина содержимого столбца (линия со стороны стола — вне её)
 
 /// x содержимого: у левого бара линия справа, у правого слева
 fn vx(st: &State) -> i32 {
