@@ -461,6 +461,7 @@ impl App {
         match self.surf_kind(sid) {
             Some(SKind::Modal) => match self.st.modal {
                 Some(Modal::Launcher) => self.launcher_key(e),
+                Some(Modal::Clipboard) => self.clip_key(e),
                 Some(Modal::Power) => self.power_key(e),
                 Some(Modal::Displays) => self.dm_key(e),
                 Some(Modal::Settings) => self.settings_key(e),

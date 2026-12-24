@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 impl App {
     // ── тик: часы, датчики, файл настроек ───────────────────────────────────
     pub(crate) fn tick_interval(&self) -> Duration {
-        let fast = !self.st.notifs.popups.is_empty() || self.st.osd.is_some() || self.st.field_focus.is_some() || self.st.modal == Some(Modal::Launcher) || self.st.walls.set_at.is_some() || self.st.walls.leaving.is_some();
+        let fast = !self.st.notifs.popups.is_empty() || self.st.osd.is_some() || self.st.field_focus.is_some() || matches!(self.st.modal, Some(Modal::Launcher | Modal::Clipboard)) || self.st.walls.set_at.is_some() || self.st.walls.leaving.is_some();
         let fast = fast || self.st.upd.busy.is_some() || self.st.dock_leave.is_some() || !self.st.dock_bounce.is_empty();
         // заблокированный экран: четыре тика в секунду (мигание курсора — раз в полсекунды, часы — раз в секунду), а не десять
         let ms = if fast { 100 } else if self.jelly_on() { 125 } else if self.st.locked { 250 } else { 1000 };
@@ -112,7 +112,7 @@ impl App {
         let blink = (self.st.started.elapsed().as_millis() / 500).is_multiple_of(2);
         if blink != self.st.blink {
             self.st.blink = blink;
-            if self.st.field_focus.is_some() || self.st.locked || self.st.modal == Some(Modal::Launcher) {
+            if self.st.field_focus.is_some() || self.st.locked || matches!(self.st.modal, Some(Modal::Launcher | Modal::Clipboard)) {
                 self.dirty(&SKind::Modal);
                 self.dirty_where(|k| matches!(k, SKind::Widget(_) | SKind::Popup));
                 for l in self.lock_surfs.iter_mut() {
