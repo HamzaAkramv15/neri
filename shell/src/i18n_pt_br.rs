@@ -2200,6 +2200,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("own modules in the centre", "módulos próprios no centro"),
     ("notch fill", "preenchimento do entalhe"),
     ("like the bar", "como a barra"),
+    ("reset the notch to the bar", "voltar o notch à barra"),
     ("slow", "lenta"),
     ("notch opacity", "opacidade do entalhe"),
     ("blur behind the notch", "desfoque atrás do entalhe"),
