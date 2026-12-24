@@ -1015,7 +1015,7 @@ pub const NUMS: &[(&str, i32, i32, i32)] = &[
     ("bar_notch_width", 0, 600, 20),
     ("bar_notch_pad", 0, 24, 2),
     ("bar_margin", 0, 32, 2),
-    ("bar_height", 24, 56, 2),
+    ("bar_height", 28, 56, 2),
     ("win_radius", 0, 24, 2),
     ("win_border", 0, 8, 1),
     ("reveal_grain", 1, 4, 1),
