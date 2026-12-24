@@ -110,21 +110,25 @@ pub(crate) fn hover_lift(ui: &mut Ui, st: &State, id: u32, r: R) -> i32 {
 /// by coverage on whole pixels (no half-pixel strokes: the centre is the middle of pixel (cx, cy))
 fn ring(ui: &mut Ui, (cx, cy): (i32, i32), ro: i32, th: i32, frac: f32, on: C, off: C) {
     let mid = ro as f32 - th as f32 / 2.0;
-    for py in -ro..=ro {
-        for px in -ro..=ro {
-            let (fx, fy) = (px as f32, py as f32);
-            let d = ((fx * fx + fy * fy).sqrt() - mid).abs() - th as f32 / 2.0;
-            let cover = (0.5 - d).clamp(0.0, 1.0);
-            if cover <= 0.0 {
-                continue;
-            }
+    let half = th as f32 / 2.0;
+    let r = R::new(cx - ro - 1, cy - ro - 1, 2 * ro + 3, 2 * ro + 3);
+    let k = ro as f32 + 1.5;
+    for (col, lo, hi) in [(off, frac, 1.0), (on, 0.0, frac)] {
+        if hi <= lo {
+            continue;
+        }
+        ui.cv.shape(r, col, move |x, y| {
+            let (fx, fy) = (x - k, y - k);
             let mut a = fx.atan2(-fy);
             if a < 0.0 {
                 a += std::f32::consts::TAU;
             }
-            let c = if a / std::f32::consts::TAU <= frac { on } else { off };
-            ui.cv.fill(R::new(cx + px, cy + py, 1, 1), c.alpha(c.a() as f32 / 255.0 * cover));
-        }
+            let t = a / std::f32::consts::TAU;
+            if t < lo || t > hi {
+                return 10.0;
+            }
+            ((fx * fx + fy * fy).sqrt() - mid).abs() - half
+        });
     }
 }
 
@@ -187,22 +191,10 @@ fn fit(ui: &mut Ui, s: &str, max_w: i32, max_h: i32, sizes: &[u16]) -> font::Fac
     face
 }
 
-/// coverage 0..1 of a pixel centre at signed distance `d` (negative inside): a one pixel antialiased edge
-fn cover(d: f32) -> f32 {
-    (0.5 - d).clamp(0.0, 1.0)
-}
-
-/// paints `dist(x, y)` (signed distance in px from the glyph centre, negative inside) over the square of side `size` centred on (cx, cy)
+/// paints `dist(x, y)` (signed distance in px from the glyph centre, negative inside) over the square of side `size` centred on (cx, cy); sharp at any scale
 fn sdf(ui: &mut Ui, (cx, cy): (i32, i32), size: i32, c: C, dist: impl Fn(f32, f32) -> f32) {
     let h = size / 2 + 1;
-    for py in -h..=h {
-        for px in -h..=h {
-            let k = cover(dist(px as f32, py as f32));
-            if k > 0.0 {
-                ui.cv.fill(R::new(cx + px, cy + py, 1, 1), c.alpha(c.a() as f32 / 255.0 * k));
-            }
-        }
-    }
+    ui.cv.shape(R::new(cx - h, cy - h, 2 * h + 1, 2 * h + 1), c, |x, y| dist(x - h as f32 - 0.5, y - h as f32 - 0.5));
 }
 
 fn circle(x: f32, y: f32, cx: f32, cy: f32, r: f32) -> f32 {
@@ -295,17 +287,10 @@ pub(crate) fn disc(ui: &mut Ui, at: (i32, i32), r: i32, c: C) {
 /// a filled rounded rectangle, radius `rad`, antialiased on whole pixels
 pub(crate) fn rrect(ui: &mut Ui, r: R, rad: i32, c: C) {
     let (hw, hh, rad) = (r.w as f32 / 2.0, r.h as f32 / 2.0, rad as f32);
-    for py in 0..r.h {
-        for px in 0..r.w {
-            let (x, y) = (px as f32 + 0.5 - hw, py as f32 + 0.5 - hh);
-            let (qx, qy) = (x.abs() - (hw - rad), y.abs() - (hh - rad));
-            let d = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - rad;
-            let k = cover(d);
-            if k > 0.0 {
-                ui.cv.fill(R::new(r.x + px, r.y + py, 1, 1), c.alpha(c.a() as f32 / 255.0 * k));
-            }
-        }
-    }
+    ui.cv.shape(r, c, move |x, y| {
+        let (qx, qy) = ((x - hw).abs() - (hw - rad), (y - hh).abs() - (hh - rad));
+        (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - rad
+    });
 }
 
 /// the one pixel outline of a rounded rectangle
@@ -315,20 +300,15 @@ pub(crate) fn rframe_plain(ui: &mut Ui, r: R, rad: i32, c: C) {
 
 /// the rounded frame of a boxed card (radius `rad`, one pixel line) with the span [gap.0, gap.1) of its top edge left open for a caption
 fn rframe(ui: &mut Ui, r: R, rad: i32, c: C, gap: Option<(i32, i32)>) {
-    let (hw, hh) = (r.w as f32 / 2.0, r.h as f32 / 2.0);
-    let rad = rad as f32;
-    for py in 0..r.h {
-        for px in 0..r.w {
-            let (x, y) = (px as f32 + 0.5 - hw, py as f32 + 0.5 - hh);
-            let (qx, qy) = (x.abs() - (hw - rad), y.abs() - (hh - rad));
-            let d = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - rad;
-            let k = cover(d.abs() - 0.5);
-            if k <= 0.0 || (py <= 1 && gap.is_some_and(|(a, b)| px >= a && px < b)) {
-                continue;
-            }
-            ui.cv.fill(R::new(r.x + px, r.y + py, 1, 1), c.alpha(c.a() as f32 / 255.0 * k));
+    let (hw, hh, rad) = (r.w as f32 / 2.0, r.h as f32 / 2.0, rad as f32);
+    ui.cv.shape(r, c, move |x, y| {
+        if y < 2.0 && gap.is_some_and(|(a, b)| x >= a as f32 && x < b as f32) {
+            return 10.0;
         }
-    }
+        let (qx, qy) = ((x - hw).abs() - (hw - rad), (y - hh).abs() - (hh - rad));
+        let d = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - rad;
+        d.abs() - 0.5
+    });
 }
 
 /// «большая дата»: огромное число дня, вертикально день недели, справа тонкий месяц, время и черта (Neri Condensed / Neri Thin)

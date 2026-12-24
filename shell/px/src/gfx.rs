@@ -1467,6 +1467,28 @@ impl<'a> Canvas<'a> {
         pen - x
     }
 
+    /// a vector shape painted at the screen's own resolution (sharp at every scale, 1.25 and 1.5 included): `dist(x, y)` is the signed distance in
+    /// layout px (negative inside) of the point (x, y) measured from the top-left corner of `r`; the edge is one device pixel of coverage
+    pub fn shape(&mut self, r: R, c: C, dist: impl Fn(f32, f32) -> f32) {
+        if self.mirror || c.a() == 0 {
+            return;
+        }
+        let col = self.eff(c);
+        let (s, cl) = (self.s, self.dclip());
+        let (ox, oy) = ((r.x + self.ox) as f32 * s, (r.y + self.oy) as f32 * s);
+        let (x0, y0) = (ox.round() as i32, oy.round() as i32);
+        let (x1, y1) = (((r.x + r.w + self.ox) as f32 * s).round() as i32, ((r.y + r.h + self.oy) as f32 * s).round() as i32);
+        for dy in y0..y1 {
+            for dx in x0..x1 {
+                let d = dist((dx as f32 + 0.5 - ox) / s, (dy as f32 + 0.5 - oy) / s);
+                let cov = (0.5 - d * s).clamp(0.0, 1.0);
+                if cov > 0.0 {
+                    self.put_dev(dx, dy, if cov >= 1.0 { col } else { scale_premul(col, cov) }, cl);
+                }
+            }
+        }
+    }
+
     /// a line turned a quarter turn anticlockwise: it reads from the bottom up, the letter tops point left. (x, y) is the top-left of the
     /// box that is face.line() wide and as tall as the text; returns the text length. Same glyphs, same coverage, whole device pixels
     pub fn text_up(&mut self, fonts: &mut Fonts, face: Face, x: i32, y: i32, s: &str, c: C) -> i32 {
