@@ -192,6 +192,7 @@ impl ScreenCast {
         (0, r)
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn select_sources(&self, _handle: ObjectPath<'_>, session_handle: ObjectPath<'_>, _app_id: &str, options: HashMap<String, OwnedValue>, #[zbus(header)] hdr: zbus::message::Header<'_>, #[zbus(connection)] conn: &zbus::Connection) -> (u32, HashMap<String, OwnedValue>) {
         if !from_portal(&hdr, conn).await {
             return (2, HashMap::new());
@@ -203,6 +204,7 @@ impl ScreenCast {
         (0, HashMap::new())
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn start(&self, _handle: ObjectPath<'_>, session_handle: ObjectPath<'_>, _app_id: &str, _parent_window: &str, _options: HashMap<String, OwnedValue>, #[zbus(header)] hdr: zbus::message::Header<'_>, #[zbus(connection)] conn: &zbus::Connection) -> (u32, HashMap<String, OwnedValue>) {
         if !from_portal(&hdr, conn).await {
             return (2, HashMap::new());
