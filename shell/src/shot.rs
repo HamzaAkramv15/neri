@@ -643,7 +643,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 // кадр анимации: notch-frame25 — на четверти раскрытия
                 let pct: f32 = arg[i + 5..].parse().unwrap_or(50.0);
                 crate::bar::set_notch_state(true, 1);
-                crate::bar::set_notch_frame(Some(pct / 100.0));
+                // the percent is how far the shape has opened (not the time): undo the OutCubic of the notch
+                crate::bar::set_notch_frame(Some(1.0 - (1.0 - (pct / 100.0).clamp(0.0, 1.0)).cbrt()));
             } else {
                 crate::bar::set_notch_state(false, 0);
             }
