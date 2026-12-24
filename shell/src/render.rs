@@ -153,7 +153,7 @@ impl App {
                 SKind::Bar => crate::bar::draw(&mut ui, st, &s.output, w, h),
                 SKind::Dim => {
                     // затемнение цветом фона темы, а не чёрным: стол остаётся виден
-                    let a = if matches!(st.modal, Some(crate::app::Modal::Settings | crate::app::Modal::Walls)) { st.set.dim * 0.7 } else { st.set.dim };
+                    let a = if matches!(st.modal, Some(crate::app::Modal::Settings | crate::app::Modal::Walls)) { st.set.dim * 0.7 } else if st.modal == Some(crate::app::Modal::Clipboard) && !st.set.clip_dim { 0.0 } else { st.set.dim };
                     ui.cv.opacity = 1.0;
                     ui.cv.oy = 0;
                     ui.cv.clear(st.t.bg.alpha(a * k));
@@ -161,6 +161,7 @@ impl App {
                 SKind::Catcher => {}
                 SKind::Modal => match st.modal {
                     Some(Modal::Launcher) => crate::bar::as_window(&mut ui, st, |ui| crate::launcher::draw(ui, st, w, h)),
+                    Some(Modal::Clipboard) => crate::bar::as_window_own(&mut ui, st, st.set.clip_alpha, |ui| crate::clipui::draw(ui, st, w, h)),
                     Some(Modal::Power) => crate::bar::as_window(&mut ui, st, |ui| crate::power::draw(ui, st, w, h)),
                     Some(Modal::Displays) => crate::displaymode::draw(&mut ui, st, w, h),
                     Some(Modal::Settings) => {
@@ -208,7 +209,7 @@ impl App {
             // размытие — с первой трети проявления (#18: раньше ждало конца анимации и появлялось
             // рывком): под почти пустыми клетками ещё не нужно, дальше идёт вместе с панелью
             // (прямоугольники размытия сдвигаются с её всплытием); при закрытии гаснет так же
-            blur = if !st.set.blur_on() || k < 0.35 {
+            blur = if !st.set.blur_on() || k < 0.35 || (matches!(s.kind, SKind::Modal) && st.modal == Some(crate::app::Modal::Clipboard) && !st.set.clip_blur) {
                 vec![]
             } else if let SKind::Title(_) = s.kind {
                 s.input.clone().unwrap_or_else(|| vec![R::new(0, 0, s.w, s.h)])

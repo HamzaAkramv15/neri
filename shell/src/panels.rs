@@ -50,9 +50,12 @@ impl App {
         if same {
             return;
         }
-        let out = self.focus_out();
+        // the clipboard window follows the mouse: the output under the pointer, not the one the keyboard focus is on
+        let ptr = if m == Modal::Clipboard { crate::clipui::pointer_now(&self.st.set) } else { None };
+        let out = ptr.as_ref().map(|p| p.0.clone()).filter(|n| self.output_names().contains(n)).unwrap_or_else(|| self.focus_out());
         let (w, h) = match m {
             Modal::Launcher => launcher::SIZE,
+            Modal::Clipboard => crate::clipui::size(&self.st.set),
             Modal::Power => crate::power::SIZE,
             Modal::Displays => crate::displaymode::SIZE,
             Modal::Settings => crate::settings::SIZE,
@@ -77,6 +80,7 @@ impl App {
                     launcher::load_clip(self.tx.clone());
                 }
             }
+            Modal::Clipboard => self.clip_open(),
             Modal::Power => self.st.power_cur = 0,
             Modal::Displays => self.dm_open(),
             Modal::Reply | Modal::Walls => {}
@@ -99,6 +103,7 @@ impl App {
         let (anchor, size) = if deck { (Anchor::all(), (0, 0)) } else { (Anchor::empty(), (w, h + 12)) };
         self.mk(SKind::Modal, &out, Layer::Overlay, match m {
             Modal::Launcher => "neri-launcher",
+            Modal::Clipboard => "neri-clipboard",
             Modal::Power => "neri-power",
             Modal::Displays => "neri-displays",
             Modal::Settings => "neri-settings",
@@ -107,6 +112,19 @@ impl App {
             Modal::Cheat => "neri-cheat",
             Modal::Gallery => "neri-gallery",
         }, anchor, size, (0, 0, 0, 0), -1, KeyboardInteractivity::Exclusive);
+        // the clipboard window opens where place_at_pointer says (None: the usual centred place)
+        if m == Modal::Clipboard {
+            let out_size = self.output_size(&out);
+            if let Some((x, y)) = ptr.as_ref().and_then(|p| crate::clipui::place_at_pointer(p, &out, out_size, (w, h))) {
+                if let Some(sid) = self.find(&SKind::Modal).first().copied() {
+                    if let Some(s) = self.surfs.get(&sid) {
+                        s.layer.set_anchor(Anchor::TOP | Anchor::LEFT);
+                    }
+                    self.modal_at = Some((sid, (x, y)));
+                    self.move_surface(sid, x, y);
+                }
+            }
+        }
         // a window that takes over from another one (settings <-> the app picker for a shortcut) starts part-way into its reveal:
         // the old window is gone at once, so starting from nothing would leave a hole in the picture for a fifth of a second
         if self.keep_dim && !deck {
@@ -176,6 +194,9 @@ impl App {
         }
         if self.st.modal == Some(Modal::Launcher) {
             self.st.launcher.thumbs_free();
+        }
+        if self.st.modal == Some(Modal::Clipboard) {
+            self.clip_free();
         }
         // код настроек и выбора обоев велик, а нужен изредка: через полминуты — из памяти. После
         // лаунчера и прочих частых окон — нет: выгрузка задевает и горячий код (бар, тик), а он

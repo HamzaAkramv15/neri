@@ -356,6 +356,29 @@ monitors to `/var/lib/neri-greet/look`; the login screen reads them at its next 
 | `gameApps` | `""` | your games' app-ids, comma separated; `name*` matches the start |
 | `gameNtsync` | `true` | `PROTON_USE_NTSYNC=1` for Proton when the kernel has `/dev/ntsync` (from the next login) |
 | `gameGpuEcoOk` | `false` | the dedicated graphics card is switched off by the laptop on purpose (battery): the games page stops treating it as a problem and says so quietly |
+| `clipWidth` | `420` | width of the clipboard history window in pixels |
+| `clipRows` | `8` | how many history entries are visible at once; this sets the height of the window |
+| `clipMaxItems` | `500` | how many entries the clipboard history keeps; the oldest are dropped first (applies when the watchers next start) |
+| `clipAutoClearDays` | `0` | erase history entries older than this many days (0 = never); pinned items always stay |
+| `clipCompact` | `false` | use shorter rows in the clipboard history |
+| `clipKindTiles` | `true` | show a tile with the kind icon (text, link, code, image, colour, path) at the left of each row |
+| `clipShowSource` | `true` | show the app a copy came from under each row (nothing is shown when it is not known) |
+| `clipShowAge` | `true` | show how long ago an entry was copied |
+| `clipShowBadges` | `true` | show the numbers 1 to 9 at the right of the first rows |
+| `clipShowFooter` | `true` | show the line of key hints at the bottom of the clipboard window |
+| `clipPreview` | `true` | let Space open a large preview of the selected entry (image zoom, find in text) |
+| `clipDigitsPlain` | `false` | 1 to 9 copy the Nth entry without Alt while the search field is empty |
+| `clipSkipPasswords` | `true` | never store a copy that a password manager marks as secret (x-kde-passwordManagerHint); on by default. Applies when the watchers next start |
+| `clipTabPinned` | `true` | show the Pinned tab in the clipboard filter strip |
+| `clipTabText` | `true` | show the Text tab in the clipboard filter strip |
+| `clipTabLinks` | `true` | show the Links tab in the clipboard filter strip |
+| `clipTabCode` | `true` | show the Code tab in the clipboard filter strip |
+| `clipTabImages` | `true` | show the Images tab in the clipboard filter strip |
+| `clipAtPointer` | `true` | the clipboard history window opens next to the mouse pointer, on the monitor the pointer is on (needs the rebased compositor's pointer query; otherwise it is centred) |
+| `clipAlpha` | `0` | opacity of the clipboard window's plate in percent; `0` = like the other windows (`windowAlpha`); below 35 % it is held at 35 % so the text stays readable |
+| `clipBlur` | `true` | glass blur behind the clipboard window (needs the global blur on) |
+| `clipDim` | `false` | darken the screen behind the clipboard window like a dialog; off = a popup over the desktop, a click outside still closes it |
+| `clipExclude` | `""` | app-ids (comma separated) whose copies are never kept in the clipboard history; `neri clip exclude add|remove|list` |
 | `sessionUnits` | `false` | the shell is started by systemd as a user service (`neri session enable`) instead of niri's start loop: restart on failure, a watchdog, the reason of every exit in `journalctl --user -u neri-shell` (from the next login) |
 | `gameGamemode` | `true` | the focused game is registered with gamemoded (no `gamemoderun %command%` needed) |
 
@@ -411,7 +434,7 @@ installer writes them to `~/.local/state/neri/packages-needed`; `neri update nee
 
 | Key | Default | Meaning |
 |---|---|---|
-| `widgetAutoBack` | `true` | a bare widget whose wallpaper is too uneven for readable text (neither the light nor the dark ink would reach 4.5:1) gets a soft plate by itself; calm wallpapers keep the clean bare look |
+| `widgetAutoPlate` | `false` | opt-in (replaces the old `widgetAutoBack`, which is ignored): a bare widget whose wallpaper is too uneven for readable text (neither the light nor the dark ink would reach 4.5:1) gets a soft plate by itself; calm wallpapers keep the clean bare look |
 | `keepPlayingOpaque` | `true` | a program that is making sound keeps full opacity while it is not focused (no fade over a browser video or a game); the shell writes a generated window rule while it plays |
 | `updateCheck`, `updateEvery` | `true`, `6` | check by itself at login and every N hours (only a check and a card: installing is your click) |
 | `updateChannel` | `"release"` | `release` (tags) or `main` (every commit) |
@@ -568,6 +591,8 @@ passes extra mpv options. The look (palette, language, font) is the viewer's (`f
 | `recordAudio` | `off` | sound of screen recordings: `off`, `mic` (default microphone), `system` (what is playing) |
 | `recordDir` | `""` | folder of screen recordings; empty: the Videos folder of your home (separate from the screenshot folder) |
 | `recordFps` | `0` | frames per second of recordings: `0` as the screen, or `30` / `60` |
+| `recordQuality` | `normal` | recording quality: `normal`, `high` (larger files), `small` |
+| `recordShare` | `false` | also make a copy under 16 MB for WhatsApp after every recording (`name-share.mp4`) |
 
 ## neri-agents
 

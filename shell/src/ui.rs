@@ -28,6 +28,8 @@ pub enum Act {
     LPin(usize),
     LDel(usize),
     LWipe,
+    /// the clipboard window: an operation (clipui.rs OP_*) and a row
+    Clip(u8, usize),
     // питание
     PowerDo(usize),
     // настройки

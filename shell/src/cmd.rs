@@ -642,6 +642,7 @@ pub fn run(args: &[String], me: &str) -> i32 {
         Some("doctor") if a.get(1) == Some(&"games") => crate::gameboost::doctor(&y),
         Some("doctor") if a.contains(&"--json") => crate::doctor::run_json(&y),
         Some("doctor") => crate::doctor::run(&y),
+        Some("clip") => crate::clipwatch::cli(&a[1..]),
         Some("report") => crate::report::run(&y, &a[1..]),
         // первая настройка — окно самого шелла: язык, вид, бар, клавиши, niri, модули
         Some("setup") => send(&y, &a.get(1).map_or("welcome".to_string(), |s| format!("welcome {s}"))),
