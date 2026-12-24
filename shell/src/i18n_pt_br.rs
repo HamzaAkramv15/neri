@@ -974,7 +974,6 @@ const PT_BR: &[(&str, &str)] = &[
     ("bar module plates", "placas dos módulos da barra"),
     ("space between modules", "espaço entre os módulos"),
     ("a plate of its own for one module (click: next):", "placa própria para um módulo (clique: próxima):"),
-    ("pill", "pílula"),
     ("square plate", "placa quadrada"),
     ("underline", "sublinhado"),
     ("dot mark", "ponto"),

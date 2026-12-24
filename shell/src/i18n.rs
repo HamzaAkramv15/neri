@@ -1185,7 +1185,6 @@ const PAIRS: &[(&str, &str)] = &[
     ("плашки модулей бара", "bar module plates"),
     ("расстояние между модулями", "space between modules"),
     ("своя плашка у отдельного модуля (клик — следующая):", "a plate of its own for one module (click: next):"),
-    ("таблетка", "pill"),
     ("квадрат", "square plate"),
     ("подчёркивание", "underline"),
     ("точка", "dot mark"),
