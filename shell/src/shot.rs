@@ -342,6 +342,23 @@ const TARGETS: &[&str] = &[
     "widget:vitals-l",
     "widget:week-s",
     "widget:week-l",
+    "widget:clock-slab",
+    "widget:clock-bigdate",
+    "widget:clock-hud",
+    "widget:clock-terminal",
+    "widget:clock-wasteland",
+    "widget:vitals-rings",
+    "widget:vitals-lines",
+    "widget:vitals-lines-l",
+    "widget:weather-big",
+    "widget:cal-boxed",
+    "widget:agenda",
+    "widget:fetch",
+    "widget:heatmap",
+    "widget:world",
+    "widget:todo",
+    "widget:lyrics",
+    "widget:uptime",
     "popup:weather",
     "popup:weather-none",
     "notif",
@@ -1647,6 +1664,13 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     w.size = "s".into();
                 } else if var.ends_with("-l") {
                     w.size = "l".into();
+                }
+            }
+            // any design of the kind by its id in the suffix: widget:vitals-rings-l, widget:clock-hud-s
+            if let Some(d) = crate::widgetkind::get(k).and_then(|kd| var.split('-').find(|p| !p.is_empty() && kd.designs.iter().any(|x| x.0 == *p))) {
+                w.design = d.into();
+                if let Some(z) = var.split('-').find(|p| matches!(*p, "s" | "m" | "l")) {
+                    w.size = z.into();
                 }
             }
             // -bare: the widget with its plate off (the forced-plate test, shell/tests/bare_widgets.rs)

@@ -53,7 +53,7 @@ pub const PANEL: Opt = Opt::Choice { key: "panel", label: "стиль подло
 /// цвет текста, шрифт и (у часов) формат часов: свои у каждого виджета; пусто — как у темы и шелла
 pub(crate) const INK_VALUES: Values = &[("", "как в теме"), ("#ffffff", "белый"), ("#111111", "чёрный"), ("#f3e9d2", "тёплый"), ("#d6e4ff", "холодный")];
 pub const INK: Opt = Opt::Choice { key: "ink", label: "цвет текста", icon: "image", values: INK_VALUES };
-pub(crate) const FONT_VALUES: Values = &[("", "как у шелла"), ("sans", "sans"), ("Monocraft", "Monocraft"), ("DotGothic16", "DotGothic16"), ("JetBrains Mono", "JetBrains Mono"), ("Noto Serif", "Noto Serif")];
+pub(crate) const FONT_VALUES: Values = &[("", "как у шелла"), ("sans", "sans"), ("Neri Slab", "Neri Slab"), ("Neri Medium", "Neri Medium"), ("Neri Thin", "Neri Thin"), ("Neri Condensed", "Neri Condensed"), ("Neri Serif Italic", "Neri Serif Italic"), ("Neri Space Mono", "Neri Space Mono"), ("Neri Mono", "Neri Mono"), ("Neri Mono Bold", "Neri Mono Bold"), ("Monocraft", "Monocraft"), ("DotGothic16", "DotGothic16"), ("JetBrains Mono", "JetBrains Mono"), ("Noto Serif", "Noto Serif")];
 pub const FONT: Opt = Opt::Choice { key: "font", label: "шрифт", icon: "grid", values: FONT_VALUES };
 const HOURS_VALUES: Values = &[("", "как в системе"), ("24", "24 часа"), ("12", "12 часов")];
 const HOURS: Opt = Opt::Choice { key: "hours", label: "формат часов", icon: "clock", values: HOURS_VALUES };
@@ -97,11 +97,11 @@ pub const REGISTRY: &[Kind] = &[
     Kind { id: "net", name: "сеть", sizes: [(220, 80), (300, 108), (440, 164)], needs: &[Seconds], card: false, in_wizard: true, opts: &[STYLE, ANIM, LABEL], designs: NO_DESIGNS, draw: w::draw_net },
     Kind { id: "media", name: "музыка", sizes: [(320, 96), (400, 120), (500, 154)], needs: &[Media], card: false, in_wizard: true, opts: &[EQUALIZER, LABEL], designs: NO_DESIGNS, draw: w::draw_media },
     Kind { id: "cal", name: "календарь", sizes: [(236, 204), (280, 236), (350, 300)], needs: &[], card: false, in_wizard: true, opts: &[], designs: crate::caldesign::DESIGNS, draw: w::draw_cal },
-    Kind { id: "weather", name: "погода", sizes: [(230, 80), (300, 142), (390, 166)], needs: &[Weather], card: false, in_wizard: true, opts: &[], designs: NO_DESIGNS, draw: w::draw_weather },
+    Kind { id: "weather", name: "погода", sizes: [(230, 80), (300, 142), (390, 166)], needs: &[Weather], card: false, in_wizard: true, opts: &[], designs: crate::widgetdesign::WEATHER, draw: w::draw_weather },
     Kind { id: "bt", name: "bluetooth", sizes: [(230, 60), (300, 104), (380, 148)], needs: &[], card: false, in_wizard: true, opts: &[], designs: NO_DESIGNS, draw: w::draw_bt },
     Kind { id: "script", name: "скрипт", sizes: [(220, 48), (300, 94), (400, 144)], needs: &[], card: false, in_wizard: false, opts: &[Opt::Script], designs: NO_DESIGNS, draw: w::draw_script },
     Kind { id: "sky", name: "небо", sizes: [(300, 148), (380, 188), (480, 236)], needs: &[Seconds, Weather], card: true, in_wizard: true, opts: &[], designs: NO_DESIGNS, draw: w::draw_sky },
-    Kind { id: "vitals", name: "состояние", sizes: [(284, 108), (324, 152), (380, 196)], needs: &[Seconds], card: true, in_wizard: true, opts: &[], designs: NO_DESIGNS, draw: w::draw_vitals },
+    Kind { id: "vitals", name: "состояние", sizes: [(284, 108), (324, 152), (380, 196)], needs: &[Seconds], card: true, in_wizard: true, opts: &[], designs: crate::widgetdesign::VITALS, draw: w::draw_vitals },
     Kind { id: "battery", name: "батарея", sizes: [(232, 106), (252, 134), (290, 176)], needs: &[Seconds], card: true, in_wizard: false, opts: &[], designs: NO_DESIGNS, draw: w::draw_battery },
     Kind { id: "quick", name: "быстрые", sizes: [(216, 80), (216, 136), (264, 160)], needs: &[], card: true, in_wizard: false, opts: &[], designs: NO_DESIGNS, draw: w::draw_quick },
     Kind { id: "year", name: "год", sizes: [(252, 112), (320, 140), (420, 172)], needs: &[], card: false, in_wizard: false, opts: &[], designs: crate::yearbar::DESIGNS, draw: crate::yearbar::draw },
@@ -110,6 +110,13 @@ pub const REGISTRY: &[Kind] = &[
     Kind { id: "moon", name: "луна", sizes: [(220, 112), (260, 140), (320, 184)], needs: &[], card: false, in_wizard: false, opts: &[], designs: crate::moon::DESIGNS, draw: crate::moon::draw },
     Kind { id: "quote", name: "цитата", sizes: [(252, 112), (300, 150), (380, 190)], needs: &[], card: false, in_wizard: false, opts: &[], designs: crate::quotes::DESIGNS, draw: crate::quotes::draw },
     Kind { id: "week", name: "неделя", sizes: [(340, 108), (424, 120), (540, 144)], needs: &[], card: true, in_wizard: true, opts: &[], designs: NO_DESIGNS, draw: w::draw_week },
+    Kind { id: "agenda", name: "повестка", sizes: [(280, 140), (320, 196), (380, 260)], needs: &[], card: true, in_wizard: false, opts: &[], designs: NO_DESIGNS, draw: crate::widgetmore::agenda },
+    Kind { id: "fetch", name: "система", sizes: [(300, 150), (340, 170), (400, 190)], needs: &[], card: true, in_wizard: false, opts: &[], designs: NO_DESIGNS, draw: crate::widgetmore::fetch },
+    Kind { id: "heatmap", name: "коммиты", sizes: [(360, 116), (480, 132), (640, 160)], needs: &[], card: true, in_wizard: false, opts: &[], designs: NO_DESIGNS, draw: crate::widgetmore::heatmap },
+    Kind { id: "world", name: "мировые часы", sizes: [(250, 100), (280, 150), (320, 250)], needs: &[Seconds], card: true, in_wizard: false, opts: &[], designs: NO_DESIGNS, draw: crate::widgetmore::world },
+    Kind { id: "todo", name: "дела", sizes: [(250, 140), (280, 200), (330, 260)], needs: &[], card: true, in_wizard: false, opts: &[], designs: NO_DESIGNS, draw: crate::widgetmore::todo },
+    Kind { id: "lyrics", name: "текст песни", sizes: [(300, 190), (360, 220), (420, 260)], needs: &[Media], card: true, in_wizard: false, opts: &[], designs: NO_DESIGNS, draw: crate::widgetmore::lyrics },
+    Kind { id: "uptime", name: "аптайм", sizes: [(200, 84), (260, 110), (340, 150)], needs: &[Seconds], card: true, in_wizard: false, opts: &[DATE], designs: NO_DESIGNS, draw: crate::widgetmore::uptime },
 ];
 
 /// catalogue categories: (id, name); the first is "all"
@@ -118,9 +125,9 @@ pub const CATS: [&str; 5] = ["все", "время", "система", "меди
 /// the category (index into CATS, never 0) of a kind
 pub fn category(id: &str) -> usize {
     match id {
-        "clock" | "cal" | "year" | "countdown" | "moon" | "weather" | "sky" => 1,
-        "graph" | "net" | "bt" | "script" | "vitals" | "battery" | "quick" => 2,
-        "media" => 3,
+        "clock" | "cal" | "year" | "countdown" | "moon" | "weather" | "sky" | "world" | "agenda" | "uptime" => 1,
+        "graph" | "net" | "bt" | "script" | "vitals" | "battery" | "quick" | "fetch" | "heatmap" => 2,
+        "media" | "lyrics" => 3,
         _ => 4,
     }
 }

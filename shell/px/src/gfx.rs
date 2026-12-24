@@ -1467,6 +1467,58 @@ impl<'a> Canvas<'a> {
         pen - x
     }
 
+    /// a vector shape painted at the screen's own resolution (sharp at every scale, 1.25 and 1.5 included): `dist(x, y)` is the signed distance in
+    /// layout px (negative inside) of the point (x, y) measured from the top-left corner of `r`; the edge is one device pixel of coverage
+    pub fn shape(&mut self, r: R, c: C, dist: impl Fn(f32, f32) -> f32) {
+        if self.mirror || c.a() == 0 {
+            return;
+        }
+        let col = self.eff(c);
+        let (s, cl) = (self.s, self.dclip());
+        let (ox, oy) = ((r.x + self.ox) as f32 * s, (r.y + self.oy) as f32 * s);
+        let (x0, y0) = (ox.round() as i32, oy.round() as i32);
+        let (x1, y1) = (((r.x + r.w + self.ox) as f32 * s).round() as i32, ((r.y + r.h + self.oy) as f32 * s).round() as i32);
+        for dy in y0..y1 {
+            for dx in x0..x1 {
+                let d = dist((dx as f32 + 0.5 - ox) / s, (dy as f32 + 0.5 - oy) / s);
+                let cov = (0.5 - d * s).clamp(0.0, 1.0);
+                if cov > 0.0 {
+                    self.put_dev(dx, dy, if cov >= 1.0 { col } else { scale_premul(col, cov) }, cl);
+                }
+            }
+        }
+    }
+
+    /// a line turned a quarter turn anticlockwise: it reads from the bottom up, the letter tops point left. (x, y) is the top-left of the
+    /// box that is face.line() wide and as tall as the text; returns the text length. Same glyphs, same coverage, whole device pixels
+    pub fn text_up(&mut self, fonts: &mut Fonts, face: Face, x: i32, y: i32, s: &str, c: C) -> i32 {
+        let len = fonts.width(face, s);
+        if NO_TEXT.load(std::sync::atomic::Ordering::Relaxed) || self.mirror {
+            return len;
+        }
+        let col = self.eff(c);
+        let dev = self.s;
+        let cl = self.dclip();
+        let bx = self.dx(x + self.ox + fonts.ascent(face));
+        let mut pen = self.dx(y + self.oy + len);
+        for ch in crate::rtl::visual(s).chars() {
+            let Some(g) = fonts.glyph_at(face, ch, dev) else { continue };
+            let (gw, gh, gl, gt, adv) = (g.w, g.h, g.left, g.top, g.adv);
+            for j in 0..gh {
+                for i in 0..gw {
+                    let cov = g.cov[(j * gw + i) as usize];
+                    if cov == 0 {
+                        continue;
+                    }
+                    let p = if cov == 255 { col } else { scale_premul(col, cov as f32 / 255.0) };
+                    self.put_dev(bx + gt + j, pen - (gl + i) - 1, p, cl);
+                }
+            }
+            pen -= self.dx(adv);
+        }
+        len
+    }
+
     /// текст, отцентрированный по вертикали в r; обрезается многоточием по ширине r
     pub fn text_in(&mut self, fonts: &mut Fonts, face: Face, r: R, s: &str, c: C) -> i32 {
         let y = r.y + (r.h - fonts.line(face)) / 2;
