@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 
 pub const SIZE: (i32, i32) = (1060, 660);
+/// the size the first-run wizard is laid out for (frame included)
+const WELCOME: (i32, i32) = (806, 606);
 pub(crate) const SIDE_W: i32 = 168;
 const ROW_H: i32 = 26;
 const HEAD_H: i32 = 22;
@@ -235,7 +237,14 @@ pub fn matching(st: &State, query: &str) -> Vec<&'static Tab> {
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     if st.welcome.is_some() {
-        return crate::welcome::draw(ui, st, w, h);
+        // the first-run wizard keeps its own 800x600 layout, centred in the larger settings window
+        let (dx, dy) = ((w - WELCOME.0) / 2, (h - WELCOME.1) / 2);
+        ui.cv.ox += dx;
+        ui.cv.oy += dy;
+        crate::welcome::draw(ui, st, WELCOME.0, WELCOME.1);
+        ui.cv.ox -= dx;
+        ui.cv.oy -= dy;
+        return;
     }
     let t = ui.t;
     let fr = R::new(0, 0, w - 6, h - 6);
@@ -431,7 +440,7 @@ impl App {
     pub fn settings_scroll(&mut self, d: i32) -> bool {
         let (w, h) = SIZE;
         let (view, own) = match &self.st.welcome {
-            Some(wz) => (crate::welcome::body_rect(wz, w, h).h, wz.own_scroll()),
+            Some(wz) => (crate::welcome::body_rect(wz, WELCOME.0, WELCOME.1).h, wz.own_scroll()),
             None => (body_of(&self.st, w, h).h, find(self.st.stab).is_some_and(|t| t.own_scroll) && self.st.search_field.text.trim().is_empty()),
         };
         let max = (self.st.sscroll_h.get() - view).max(0);
