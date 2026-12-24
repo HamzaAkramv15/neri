@@ -1228,6 +1228,67 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// a ready premultiplied ARGB picture (sw x sh) turned by `angle` (radians, clockwise) and scaled by `scale` about its centre,
+    /// which lands on (cx, cy): the card hand of the wallpaper deck. Output pixels are whole; the source is read bilinearly and
+    /// outside it is clear, so the edge of the turned card is soft instead of stepped
+    #[allow(clippy::too_many_arguments)]
+    pub fn image_xform(&mut self, src: &[u32], sw: i32, sh: i32, cx: i32, cy: i32, angle: f32, scale: f32, k: f32) {
+        if self.mirror {
+            let cx = self.w - 1 - cx;
+            let a = -angle;
+            self.mirror = false;
+            self.image_xform(src, sw, sh, cx, cy, a, scale, k);
+            self.mirror = true;
+            return;
+        }
+        if sw <= 0 || sh <= 0 || scale <= 0.0 || src.len() < (sw as usize) * (sh as usize) {
+            return;
+        }
+        let k = k * self.opacity;
+        let (sn, cs) = angle.sin_cos();
+        let (hw, hh) = (sw as f32 * 0.5 * scale, sh as f32 * 0.5 * scale);
+        let ex = (hw * cs.abs() + hh * sn.abs()).ceil() as i32 + 1;
+        let ey = (hw * sn.abs() + hh * cs.abs()).ceil() as i32 + 1;
+        let bb = R::new(cx - ex, cy - ey, 2 * ex, 2 * ey).inter(&R::new(0, 0, self.w, self.h));
+        let inv = 1.0 / scale;
+        let at = |x: i32, y: i32| -> u32 {
+            if x < 0 || y < 0 || x >= sw || y >= sh {
+                0
+            } else {
+                src[(y * sw + x) as usize]
+            }
+        };
+        for y in bb.y..bb.bottom() {
+            for x in bb.x..bb.right() {
+                let (dx, dy) = ((x - cx) as f32 + 0.5, (y - cy) as f32 + 0.5);
+                // back into the card: turn by -angle, undo the scale
+                let u = (dx * cs + dy * sn) * inv + sw as f32 * 0.5 - 0.5;
+                let v = (-dx * sn + dy * cs) * inv + sh as f32 * 0.5 - 0.5;
+                if u < -1.0 || v < -1.0 || u > sw as f32 || v > sh as f32 {
+                    continue;
+                }
+                let (x0, y0) = (u.floor() as i32, v.floor() as i32);
+                let (tx, ty) = (u - x0 as f32, v - y0 as f32);
+                let (p00, p10, p01, p11) = (at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1));
+                if (p00 | p10 | p01 | p11) >> 24 == 0 {
+                    continue;
+                }
+                let mix = |shift: u32| {
+                    let c = |q: u32| ((q >> shift) & 255) as f32;
+                    let top = c(p00) + (c(p10) - c(p00)) * tx;
+                    let bot = c(p01) + (c(p11) - c(p01)) * tx;
+                    ((top + (bot - top) * ty).round() as u32).min(255) << shift
+                };
+                let q = mix(24) | mix(16) | mix(8) | mix(0);
+                if q >> 24 == 0 {
+                    continue;
+                }
+                let q = if k >= 1.0 { q } else { scale_premul(q, k) };
+                self.put(x, y, q);
+            }
+        }
+    }
+
     /// картинка ближайшим соседом на r без смешивания и прозрачности (обои на весь экран):
     /// строка картинки пересчитывается один раз, её повтор — копия готовой строки, при равной
     /// ширине — копия строки целиком. На 1080p это ~1 мс против ~10 у image_scaled

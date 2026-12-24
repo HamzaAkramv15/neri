@@ -123,6 +123,7 @@ mod kbdcap;
 mod kbdcolor;
 mod kbdgeo;
 mod kbdlab;
+mod wallcolour;
 mod wallpal;
 #[cfg(test)]
 mod wallstudy;

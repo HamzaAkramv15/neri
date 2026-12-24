@@ -238,6 +238,8 @@ pub enum Msg {
     WallsListed(u64, std::path::PathBuf, Vec<std::path::PathBuf>, usize, usize),
     /// миниатюра для выбора обоев (walls.rs): номер открытия, клетка, картинка
     WallThumb(u64, usize, Option<crate::gfx::Img>),
+    /// the accents of the deck's cards, read ahead (walls.rs, wallcolour.rs): opening number, (card, accent)
+    WallsColours(u64, Vec<(usize, Option<u32>)>),
     /// ответ окна выбора neri-files из выбора обоев: папка ли, что выбрано, вернуться ли в настройки
     WallsAsked(bool, Option<String>, bool),
     /// папка обоев из окна выбора, открытого из настроек (None — отменили)
