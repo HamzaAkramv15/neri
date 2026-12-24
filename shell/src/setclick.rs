@@ -714,6 +714,14 @@ impl App {
                     s.kbd_adapt_profile = cycle(&[("natural", ""), ("accurate", ""), ("vivid", ""), ("cinematic", ""), ("subtle", "")], &s.kbd_adapt_profile).into();
                     self.settings_changed();
                 }
+                "kbd_adapt_saturation" => {
+                    s.kbd_adapt_saturation = crate::kbdcolor::next_step(&[1.0, 1.25, 1.5, 2.0, 0.5, 0.75], s.kbd_adapt_saturation);
+                    self.settings_changed();
+                }
+                "kbd_adapt_brightness" => {
+                    s.kbd_adapt_brightness = crate::kbdcolor::next_step(&[1.0, 1.25, 1.5, 0.5, 0.75], s.kbd_adapt_brightness);
+                    self.settings_changed();
+                }
                 "kbd_adapt_mode" => {
                     s.kbd_adapt_mode = cycle(&[("screen", ""), ("window", ""), ("program", "")], &s.kbd_adapt_mode).into();
                     self.settings_changed();

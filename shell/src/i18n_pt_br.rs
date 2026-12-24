@@ -59,6 +59,8 @@ const PT_BR: &[(&str, &str)] = &[
     ("calmer in power saver", "mais calmo na economia de energia"),
     ("keyboard colour from the screen", "cor do teclado pela tela"),
     ("keyboard follows", "o teclado segue"),
+    ("light saturation", "saturação da luz"),
+    ("light brightness", "brilho da luz"),
     ("the program", "o programa"),
     ("the screen", "a tela"),
     ("the window", "a janela"),

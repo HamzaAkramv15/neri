@@ -90,6 +90,8 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "power", label: "гаснет через, с", kw: "" },
     Entry { tab: "power", label: "частота обновления", kw: "keyboard rgb colour light update rate speed eco battery cpu fast" },
     Entry { tab: "power", label: "стиль света", kw: "keyboard rgb colour color light style profile accurate natural vivid cinematic subtle" },
+    Entry { tab: "power", label: "насыщенность света", kw: "keyboard rgb colour saturation vivid colourful" },
+    Entry { tab: "power", label: "яркость света", kw: "keyboard rgb brightness dim bright" },
     Entry { tab: "power", label: "клавиатура следует", kw: "keyboard rgb colour color screen program adaptive" },
     Entry { tab: "bar", label: "раздельный", kw: "" },
     Entry { tab: "widgets", label: "прозрачность подложки", kw: "" },

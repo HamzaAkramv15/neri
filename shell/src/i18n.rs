@@ -360,6 +360,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("тише в режиме экономии", "calmer in power saver"),
     ("цвет клавиатуры по экрану", "keyboard colour from the screen"),
     ("клавиатура следует", "keyboard follows"),
+    ("насыщенность света", "light saturation"),
+    ("яркость света", "light brightness"),
     ("программе", "the program"),
     ("экрану", "the screen"),
     ("окну", "the window"),

@@ -8,6 +8,8 @@
   "kbdAdaptProfile": "natural",
   "kbdAdaptRate": "balanced",
   "kbdAdaptGamma": 2.2,
+  "kbdAdaptSaturation": 1.0,
+  "kbdAdaptBrightness": 1.0,
   "kbdAdaptBattery": "slower",
   "saverCalm": true,
   "notifMuted": "",

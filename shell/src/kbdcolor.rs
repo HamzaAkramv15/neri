@@ -133,9 +133,11 @@ struct Params {
     profile: Profile,
     /// the output's size in logical pixels, to turn the focused window's fractions into a region to capture (the "window" mode copies only that)
     out_size: (i32, i32),
+    /// `kbdAdaptSaturation` and `kbdAdaptBrightness`: the person's taste on top of the profile (1.0, 1.0: none)
+    tune: (f32, f32),
 }
 
-static PARAMS: std::sync::Mutex<Params> = std::sync::Mutex::new(Params { screen: false, output: String::new(), interval_ms: 500, focus: None, profile: Profile::Natural, out_size: (0, 0) });
+static PARAMS: std::sync::Mutex<Params> = std::sync::Mutex::new(Params { screen: false, output: String::new(), interval_ms: 500, focus: None, profile: Profile::Natural, out_size: (0, 0), tune: (1.0, 1.0) });
 
 /// the keyboard's response correction (`kbdAdaptGamma`, f32 bits): colour bytes are raised to this power before they are sent, so a keyboard whose
 /// LEDs are driven linearly (most are: half the byte is half the light, where a screen gives a fifth) shows a mid-tone as dark as the screen would.
@@ -148,6 +150,13 @@ pub fn device_bytes(rgb: [u8; 3], gamma: f32) -> [u8; 3] {
         return rgb;
     }
     rgb.map(|b| ((b as f32 / 255.0).powf(gamma) * 255.0).round() as u8)
+}
+
+/// the next value of a list of steps after the one nearest to `cur` (a settings button that cycles; a value set by hand between steps moves on from
+/// the nearest)
+pub fn next_step(steps: &[f32], cur: f32) -> f32 {
+    let i = steps.iter().enumerate().min_by(|a, b| (a.1 - cur).abs().total_cmp(&(b.1 - cur).abs())).map(|x| x.0).unwrap_or(0);
+    steps[(i + 1) % steps.len()]
 }
 
 /// counts every time the shell wants the sampler to look at once (a new focus, a new screen, a new look): the sampler compares it with the one it
@@ -531,7 +540,7 @@ fn sampler(tx: Sender<Job>, wake: std::sync::mpsc::Receiver<()>) {
             None => tgt,
         };
         smooth = Some(next);
-        let out = lab::treat(next, p.profile);
+        let out = lab::tune(lab::treat(next, p.profile), p.tune.0, p.tune.1);
         // is the picture moving (a video, a scroll)? two moving looks in a row turn the quick mode on, four still ones turn it off. A look that was asked
         // for (a new focus) says nothing about motion
         let d = prev_out.map(|q| lab::delta_e(q, out)).unwrap_or(0.0);
@@ -642,6 +651,8 @@ pub struct Ctx<'a> {
     pub out_size: (i32, i32),
     /// `kbdAdaptGamma`: the keyboard's response correction (1.0: none)
     pub gamma: f32,
+    /// `kbdAdaptSaturation` and `kbdAdaptBrightness` (1.0, 1.0: the look as it is)
+    pub tune: (f32, f32),
     /// `kbdAdaptRate`: eco, balanced or fast
     pub rate: &'a str,
     /// `kbdAdaptBattery`: what the screen mode does on battery: slower, same or off
@@ -676,9 +687,9 @@ impl State {
         // screen, every window counting for its area
         let focus = if c.mode == "window" { c.focus.map(|r| (r, 0.0)) } else { None };
         let profile = Profile::from_name(c.profile);
-        let next = Params { screen, output: c.output.to_string(), interval_ms: interval.unwrap_or(500), focus, profile, out_size: c.out_size };
+        let next = Params { screen, output: c.output.to_string(), interval_ms: interval.unwrap_or(500), focus, profile, out_size: c.out_size, tune: c.tune };
         let changed = PARAMS.lock().map(|mut p| {
-            let differs = p.screen != next.screen || p.output != next.output || p.interval_ms != next.interval_ms || p.focus != next.focus || p.profile != next.profile || p.out_size != next.out_size;
+            let differs = p.screen != next.screen || p.output != next.output || p.interval_ms != next.interval_ms || p.focus != next.focus || p.profile != next.profile || p.out_size != next.out_size || p.tune != next.tune;
             if differs {
                 *p = next;
             }
@@ -895,7 +906,7 @@ mod tests {
     fn no_keyboard_means_nothing_is_sent() {
         // NERI_NO_KBD (set by the test runner's environment in the gate) or no asusd: update() must not panic or spawn work
         let mut s = State::default();
-        let c = |on| Ctx { on, mode: "screen", app_id: "kitty", accent: 0xa78bfa, output: "", paused: false, battery: false, focus: None, profile: "natural", out_size: (1920, 1080), gamma: 2.2, battery_pct: None, rate: "balanced", battery_policy: "slower" };
+        let c = |on| Ctx { on, mode: "screen", app_id: "kitty", accent: 0xa78bfa, output: "", paused: false, battery: false, focus: None, profile: "natural", out_size: (1920, 1080), gamma: 2.2, tune: (1.0, 1.0), battery_pct: None, rate: "balanced", battery_policy: "slower" };
         s.update(&c(true));
         s.update(&c(false));
     }
@@ -954,7 +965,7 @@ mod tests {
         let (wtx, wrx) = channel::<()>();
         let _ = WAKE.set(std::sync::Mutex::new(wtx));
         if let Ok(mut p) = PARAMS.lock() {
-            *p = Params { screen: true, output: String::new(), interval_ms: 400, focus: None, profile: Profile::Natural, out_size: (944, 1022) };
+            *p = Params { screen: true, output: String::new(), interval_ms: 400, focus: None, profile: Profile::Natural, out_size: (944, 1022), tune: (1.0, 1.0) };
         }
         POKES.fetch_add(1, Ordering::Relaxed);
         std::thread::spawn(move || sampler(tx, wrx));

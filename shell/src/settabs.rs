@@ -577,6 +577,11 @@ pub(crate) fn tab_power(ui: &mut Ui, st: &State, b: R) {
                 opt_btn(ui, R::new(lx, y, half, 26), "частота обновления", rate, Act::SCycle("kbd_adapt_rate"));
                 opt_btn(ui, R::new(rx, y, half, 26), "от батареи", bat, Act::SCycle("kbd_adapt_battery"));
                 y += 34;
+                let sat = format!("{}%", (s.kbd_adapt_saturation * 100.0).round());
+                let bri = format!("{}%", (s.kbd_adapt_brightness * 100.0).round());
+                opt_btn(ui, R::new(lx, y, half, 26), "насыщенность света", &sat, Act::SCycle("kbd_adapt_saturation"));
+                opt_btn(ui, R::new(rx, y, half, 26), "яркость света", &bri, Act::SCycle("kbd_adapt_brightness"));
+                y += 34;
             }
         }
     }

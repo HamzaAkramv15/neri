@@ -460,6 +460,15 @@ pub fn treat(t: Lab, p: Profile) -> Lab {
     Lab::lch(l, c, t.hue())
 }
 
+/// the person's own taste on top of the look (`kbdAdaptSaturation`, `kbdAdaptBrightness`): chroma and lightness scaled after `treat`, in OKLab, so
+/// the hue is never touched and the gamut fit in `to_srgb` still keeps it. (1.0, 1.0) returns the colour unchanged, bit for bit
+pub fn tune(t: Lab, saturation: f32, brightness: f32) -> Lab {
+    if (saturation - 1.0).abs() < 1e-3 && (brightness - 1.0).abs() < 1e-3 {
+        return t;
+    }
+    Lab::lch((t.l * brightness).clamp(0.0, 1.0), t.chroma() * saturation.max(0.0), t.hue())
+}
+
 /// the keyboard colour for a picture, start to end
 #[cfg(test)]
 pub fn colour_of_picture(rgb: &[u8], width: usize, region: Option<(Region, f32)>, prev_hue: Option<f32>, p: Profile) -> ([u8; 3], Option<f32>) {
@@ -803,5 +812,21 @@ mod tests {
             std::hint::black_box(colour_of_picture(&px, 96, None, None, Profile::Natural));
         }
         eprintln!("ANALYSIS ms each: {:.3}", t.elapsed().as_secs_f64() * 1000.0 / 200.0);
+    }
+
+    #[test]
+    fn tune_at_one_changes_nothing_and_keeps_the_hue_otherwise() {
+        let t = treat(target(&analyse(&flat([40, 200, 70], 400), 20, None, None)), Profile::Natural);
+        assert_eq!(tune(t, 1.0, 1.0), t);
+        let more = tune(t, 1.5, 1.0);
+        assert!(more.chroma() > t.chroma() * 1.4 && (more.hue() - t.hue()).abs() < 0.01);
+        let grey = tune(t, 0.0, 1.0);
+        assert!(grey.chroma() < 1e-4);
+        let dim = tune(t, 1.0, 0.6);
+        assert!((dim.l - t.l * 0.6).abs() < 1e-4 && (dim.hue() - t.hue()).abs() < 0.01);
+        assert!(tune(t, 1.0, 9.0).l <= 1.0);
+        // a colour too strong for the LEDs still loses chroma, never its hue
+        let loud = to_srgb(tune(t, 2.0, 1.0));
+        assert!(loud.iter().all(|c| *c <= 255));
     }
 }

@@ -413,6 +413,10 @@ pub struct Settings {
     pub kbd_adapt_rate: String,
     /// the keyboard's response correction, 1.0 to 3.0 (1.0: none): colour bytes are raised to this power before they are sent; `neri-shell kbd-probe --ramp` shows which value suits the LEDs
     pub kbd_adapt_gamma: f32,
+    /// how colourful the adaptive keyboard is on top of its look, 0.0 to 2.0 (1.0: the look as it is); chroma in OKLab, the hue is never touched
+    pub kbd_adapt_saturation: f32,
+    /// how bright the adaptive keyboard is on top of its look, 0.3 to 1.5 (1.0: the look as it is)
+    pub kbd_adapt_brightness: f32,
     /// what the screen mode does on battery: "slower" (looks half as often, and stops below 20 %: default), "same" or "off"
     pub kbd_adapt_battery: String,
     /// с какого дня начинается неделя в календаре: mon | sun | sat
@@ -1093,6 +1097,8 @@ impl Default for Settings {
             kbd_adapt_profile: "natural".into(),
             kbd_adapt_rate: "balanced".into(),
             kbd_adapt_gamma: 2.2,
+            kbd_adapt_saturation: 1.0,
+            kbd_adapt_brightness: 1.0,
             kbd_adapt_battery: "slower".into(),
             island: false,
             profile_battery: String::new(),
@@ -1416,6 +1422,8 @@ impl Settings {
             self.kbd_adapt_profile = "natural".into();
         }
         self.kbd_adapt_gamma = if self.kbd_adapt_gamma.is_finite() { self.kbd_adapt_gamma.clamp(1.0, 3.0) } else { 2.2 };
+        self.kbd_adapt_saturation = if self.kbd_adapt_saturation.is_finite() { self.kbd_adapt_saturation.clamp(0.0, 2.0) } else { 1.0 };
+        self.kbd_adapt_brightness = if self.kbd_adapt_brightness.is_finite() { self.kbd_adapt_brightness.clamp(0.3, 1.5) } else { 1.0 };
         if !["eco", "balanced", "fast"].contains(&self.kbd_adapt_rate.as_str()) {
             self.kbd_adapt_rate = "balanced".into();
         }
