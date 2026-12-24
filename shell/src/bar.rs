@@ -168,7 +168,7 @@ pub fn island_covers(st: &State) -> bool {
 }
 
 /// высота открытой карточки выемки и запас под неё в поверхности
-const CARD: i32 = 244;
+const CARD: i32 = 232;
 pub const EXP: i32 = CARD + 26;
 
 thread_local! {
@@ -864,7 +864,8 @@ fn notch_card(ui: &mut Ui, st: &State, out: &str, r: R) {
     };
     ui.cv.opacity = old_op * (0.25 + 0.75 * k);
     ui.cv.ox += dx;
-    let body = R::new(r.x, r.y + if crate::orbitkit::on(st) { 36 } else { 32 }, r.w, r.h - 36);
+    let top = if crate::orbitkit::on(st) { 36 } else { 32 };
+    let body = R::new(r.x, r.y + top, r.w, r.h - top);
     ui.cv.push_clip(R::new(body.x - dx.abs() - 2, body.y - 2, body.w + 2 * dx.abs() + 4, body.h + 4));
     notch_tab_body(ui, st, out, body, tab);
     ui.cv.pop_clip();
@@ -926,7 +927,7 @@ fn orbit_dash(ui: &mut Ui, st: &State, body: R) {
             pk::icon_in(ui, "music", cover, 24, c.text_sub);
         }
     }
-    let (title, artist) = if me.title.is_empty() { (crate::i18n::tr("ничего не играет").to_string(), String::new()) } else { (me.title.clone(), me.artist.clone()) };
+    let (title, artist) = if me.title.is_empty() { (crate::i18n::tr("тишина — ничего не играет").to_string(), String::new()) } else { (me.title.clone(), me.artist.clone()) };
     let lh = ui.f.line(PX);
     let ty = cover.bottom() + 6;
     let (title, artist) = (ui.f.elide(PX, &title, l.w), ui.f.elide(font::px(13), &artist, l.w));
