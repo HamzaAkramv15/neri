@@ -470,6 +470,7 @@ const TARGETS: &[&str] = &[
     "icons",
     "barsheet:modules",
     "barsheet:icons",
+    "barsheet:shapes",
     "gallery",
     "gallery:light",
     "gallery:sakura",
@@ -600,7 +601,15 @@ pub fn run(args: &[String]) -> i32 {
         let orbit_pic = orbit_pic && t.ends_with("-orbit");
         let (style_before, theme_before) = (neri_px::style::current(), st.t);
         let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel);
-        shoot(&mut st, &mut res, t, &path);
+        // NERI_SHOT_REPEAT=N draws the target N times and reports the time of each frame (how heavy a page is when it is redrawn)
+        let repeat = std::env::var("NERI_SHOT_REPEAT").ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(1).max(1);
+        for k in 0..repeat {
+            let t0 = std::time::Instant::now();
+            shoot(&mut st, &mut res, t, &path);
+            if repeat > 1 {
+                eprintln!("shot-repeat {t} frame {k}: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
         if orbit_pic {
             (st.set.look, st.set.preset, st.set.reveal, st.set.glass, st.set.icon_pixel) = look_before;
             neri_px::gfx::set_vector_icons(st.set.vector_icons());

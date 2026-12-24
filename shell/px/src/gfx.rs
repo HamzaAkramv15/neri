@@ -1095,6 +1095,21 @@ impl<'a> Canvas<'a> {
         }
         let (bw, bh) = crate::vicon::container_box(shape, size);
         let (bx, by) = (x - (bw - size) / 2, y - (bh - size) / 2);
+        self.draw_container(bx, by, bw, bh, shape, fill, c)
+    }
+
+    /// the container of the bar's icons (shape and fill from `set_icon_container`) around a text module: drawn exactly in `r`
+    pub fn text_container(&mut self, r: R, c: C) {
+        let (shape, fill) = icon_container();
+        if shape == 0 || shape >= crate::vicon::SHAPES.len() || r.w < 4 || r.h < 4 {
+            return;
+        }
+        // a wide box (text) takes a capsule where a circle, ring or hexagon would shrink to its height
+        let shape = if matches!(shape, 1 | 2 | 7) && r.w * 2 > r.h * 3 { 5 } else { shape };
+        self.draw_container(r.x, r.y, r.w, r.h, shape, fill, c);
+    }
+
+    fn draw_container(&mut self, bx: i32, by: i32, bw: i32, bh: i32, shape: usize, fill: usize, c: C) -> C {
         let accent = C(ICON_ACCENT.load(std::sync::atomic::Ordering::Relaxed));
         let white = C(0xffff_ffff);
         // (colour of the body, colour of the line) for the fill; none draws the line only
