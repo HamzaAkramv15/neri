@@ -279,7 +279,7 @@ impl App {
     /// окно по запросу: сначала пароли, потом выбор экрана; ничего нет — ни одной поверхности
     pub fn sync_panel(&mut self) {
         let want = if !self.auth.is_empty() {
-            Some(("neri-auth", polkit::SIZE))
+            Some(("neri-auth", polkit::size(&self.look)))
         } else {
             self.pick.as_ref().map(|p| ("neri-screen", screen::size(p)))
         };
@@ -386,7 +386,7 @@ impl App {
             {
                 let mut ui: Ui = neri_px::ui::Ui { cv: Canvas::scaled(out, w, h, dev), f: &mut self.fonts, ic: &mut self.icons, t: self.look.theme, zones: vec![], ptr, down, anim: false, blink: true, tr: crate::i18n::tr };
                 if !self.auth.is_empty() {
-                    polkit::draw(&mut ui, &self.auth, w, h - 12);
+                    polkit::draw(&mut ui, &self.look, &self.auth, w, h - 12);
                 } else if let Some(p) = &self.pick {
                     screen::draw(&mut ui, p, w, h - 12);
                 }

@@ -19,6 +19,11 @@ use zbus::blocking::Connection;
 use zbus::zvariant::{OwnedValue, Value};
 
 pub const SIZE: (i32, i32) = (446, 248);
+
+/// the dialog's size in the look in use: the Orbit one has the header row, the type scale and the room for the shadow
+pub fn size(look: &neri_px::look::Look) -> (i32, i32) {
+    if look.id == neri_px::look::LookId::Orbit { (446, 284) } else { SIZE }
+}
 const PATH: &str = "/org/neri/PolkitAgent";
 pub const SOCKET: &str = "/run/polkit/agent-helper.socket";
 pub const HELPERS: &[&str] = &["/usr/lib/polkit-1/polkit-agent-helper-1", "/usr/libexec/polkit-agent-helper-1", "/usr/lib/policykit-1/polkit-agent-helper-1", "/usr/libexec/polkit-1/polkit-agent-helper-1"];
@@ -285,7 +290,69 @@ pub fn spawn(tx: Sender<Msg>) {
         .ok();
 }
 
-pub fn draw(ui: &mut Ui, auth: &[Req], w: i32, h: i32) {
+/// the dialog in the Orbit look: the glass plate of the tokens, a 32 px lock tile with the title, the message and the action in the type scale,
+/// the user, the field, the status line and two buttons. Same functions as the old dialog: field, cancel, ok, the shake of a wrong password
+fn draw_orbit(ui: &mut Ui, look: &neri_px::look::Look, auth: &[Req], w: i32, h: i32) {
+    use neri_px::{tokens::ty, vicon};
+    let t = ui.t;
+    let tk = &look.tokens;
+    let Some(r) = auth.first() else { return };
+    let mut fr = R::new(6, 6, w - 18, h - 18);
+    if let Some(s) = r.shake {
+        let ms = s.elapsed().as_secs_f32() * 1000.0;
+        if ms < neri_px::motion::shake_total_ms() {
+            fr.x += (neri_px::motion::shake_dx(ms) * 0.5).round() as i32;
+            ui.anim = true;
+        }
+    }
+    let p = tk.plate(neri_px::tokens::Plate::PopupSolid);
+    ui.cv.glass(fr, p.radius, p.fill, p.border, tk.border.highlight, 6);
+    ui.zone(fr, <Act as neri_px::ui::Action>::block(), Cur::Default);
+    let (x, iw) = (fr.x + 16, fr.w - 32);
+    let (small, body, title) = (neri_px::font::px(ty::SMALL as u16), neri_px::font::px(ty::BODY as u16), neri_px::font::px(ty::TITLE as u16));
+    // header: the tile, the title, how many more wait
+    let tile = R::new(x, fr.y + 16, 32, 32);
+    ui.cv.rounded(tile, tk.radii.sm, tk.roles.accent.alpha(0.16));
+    let g = vicon::centre(32, 16);
+    ui.cv.icon_px("lock", tile.x + g, tile.y + g, 16, tk.roles.accent);
+    ui.text_in(title, R::new(tile.right() + 12, tile.y, iw - 44, 32), "нужен пароль", t.text_hi);
+    if auth.len() > 1 {
+        let more = crate::tf!("ещё {}", "{} more", "mais {}", auth.len() - 1);
+        ui.text_right(small, R::new(x, tile.y, iw, 32), &more, tk.roles.text_sub);
+    }
+    // the message polkit gives is already in the session's language: not translated
+    ui.cv.text_wrap(ui.f, body, R::new(x, tile.bottom() + 12, iw, 40), &r.message, t.text_hi, 2);
+    ui.cv.text_in(ui.f, small, R::new(x, tile.bottom() + 56, iw, 16), &r.action, tk.roles.text_sub);
+    let uy = tile.bottom() + 80;
+    ui.cv.icon_px("user", x, uy + 1, 14, tk.roles.text_sub);
+    ui.cv.text_in(ui.f, body, R::new(x + 22, uy, iw - 22, 16), &r.user, t.text);
+    let fl = R::new(x, uy + 24, iw, 32);
+    let ph = if r.prompt.is_empty() || r.prompt.to_lowercase().starts_with("password") { "пароль" } else { r.prompt.as_str() };
+    ui.field(fl, &r.field, ph, !r.busy, !r.echo, Act::AuthField);
+    let (status, sc) = if r.busy {
+        ("проверяю…".to_string(), tk.roles.text_sub)
+    } else if !r.info.is_empty() {
+        (r.info.clone(), tk.roles.warning)
+    } else if r.fails > 0 {
+        (crate::tf!("неверно ×{}", "wrong ×{}", "incorreta ×{}", r.fails), t.err)
+    } else {
+        ("enter — подтвердить".to_string(), tk.roles.text_sub)
+    };
+    ui.text_in(small, R::new(x, fl.bottom() + 6, iw, 16), &status, sc);
+    let by = fr.bottom() - 16 - size_btn();
+    ui.button(R::new(fr.right() - 16 - 220, by, 104, size_btn()), "отмена", "close", Tone::Plain, false, true, Act::AuthCancel);
+    ui.button(R::new(fr.right() - 16 - 104, by, 104, size_btn()), "ок", "check", Tone::Primary, false, !r.busy, Act::AuthOk);
+    ui.zone(fl, Act::AuthField, Cur::Text);
+}
+
+fn size_btn() -> i32 {
+    neri_px::tokens::size::BUTTON_H
+}
+
+pub fn draw(ui: &mut Ui, look: &neri_px::look::Look, auth: &[Req], w: i32, h: i32) {
+    if look.id == neri_px::look::LookId::Orbit {
+        return draw_orbit(ui, look, auth, w, h);
+    }
     let t = ui.t;
     let Some(r) = auth.first() else { return };
     let mut fr = R::new(0, 0, w - 6, h - 6);

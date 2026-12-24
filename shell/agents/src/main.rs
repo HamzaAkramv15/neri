@@ -103,6 +103,10 @@ fn shot(args: &[String]) -> i32 {
         }
     }
     let mut look = look::Look::load("agents");
+    // NERI_SHOT_LOOK=orbit: the picture in that look whatever the person's own settings are (the golden picture of the Orbit dialog)
+    if let Some(id) = std::env::var("NERI_SHOT_LOOK").ok().filter(|v| look::LookId::from_id(v).is_some()) {
+        look = look::Look::from_json(&serde_json::json!({ "look": id, "preset": "plain", "glass": 0.8 }), Some(false));
+    }
     look.animations = false;
     if !lang.is_empty() {
         look.lang = lang.clone();
@@ -116,11 +120,11 @@ fn shot(args: &[String]) -> i32 {
     let reqs = polkit::mock();
     let pick = screen::mock();
     for name in ["auth", "pick"] {
-        let (w, h) = if name == "auth" { polkit::SIZE } else { screen::size(&pick) };
+        let (w, h) = if name == "auth" { polkit::size(&look) } else { screen::size(&pick) };
         let mut buf = vec![0u32; (w * h) as usize];
         let mut ui = neri_px::ui::Ui { cv: gfx::Canvas::new(&mut buf, w, h), f: &mut fonts, ic: &mut ic, t: look.theme, zones: vec![], ptr: None, down: false, anim: false, blink: false, tr: i18n::tr };
         if name == "auth" {
-            polkit::draw(&mut ui, &reqs, w, h);
+            polkit::draw(&mut ui, &look, &reqs, w, h);
         } else {
             screen::draw(&mut ui, &pick, w, h);
         }
