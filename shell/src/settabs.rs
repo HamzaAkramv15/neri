@@ -1097,9 +1097,7 @@ pub(crate) fn tab_about(ui: &mut Ui, st: &State, b: R) {
     // версия Neri; версия шелла ниже — neri, на котором он стоит
     let nw = ui.w(face, "NERI");
     ui.text(PX, b.x + nw + 12, y + ui.f.line(face) - 22, neri_px::brand::VERSION, t.text_dim);
-    let (fw, fh) = neri_px::brand::mark_size(4);
-    neri_px::brand::mark_frame(ui, b.right() - fw - 6, y, 4, 1.0, st.set.anim().then_some(st.jelly));
-    y += ui.f.line(face).max(fh) + 4;
+    y += ui.f.line(face) + 8;
     ui.text_in(PX, R::new(b.x, y, b.w, 20), &crate::tf!("neri-shell {} — лёгкий Wayland-шелл для niri на Rust", "neri-shell {} — a lightweight Wayland shell for niri, written in Rust", "neri-shell {} — um shell Wayland leve para niri, escrito em Rust", crate::version_for_pictures()), t.text_dim);
     y += 26;
     // форк: честно говорим, чей он; ссылка — на оригинал

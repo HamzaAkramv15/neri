@@ -307,6 +307,8 @@ pub struct State {
     pub widget_scripts: bool,
     /// flat looks: the widgets tab shows the widgets on the desktop (list and parameters) instead of the catalogue
     pub widget_desk: bool,
+    /// the category list of the widgets catalogue is open
+    pub wcat_open: bool,
     /// справа в настройках виджетов — раскладки, а не параметры виджета
     pub widget_layouts: bool,
     /// справа в настройках виджетов — стили подложек и отделка
@@ -676,6 +678,7 @@ impl State {
             layout_note: None,
             widget_scripts: false,
             widget_desk: false,
+            wcat_open: false,
             widget_layouts: false,
             widget_panels: false,
             widget_gallery: false,

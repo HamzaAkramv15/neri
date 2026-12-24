@@ -114,14 +114,14 @@ pub fn catalog(ui: &mut Ui, st: &State, b: R, y0: i32) {
     let mut y = y0;
     let cat_w = 150;
     ui.field(R::new(b.x, y, b.w - cat_w - 10, 32), &st.wcat_field, "найти виджет…", st.field_focus == Some("wcat_q"), false, Act::SField("wcat_q"));
-    // the category: a combo that steps through the list on a click
+    // the category: a combo that opens a list under it
     let cr = R::new(b.right() - cat_w, y, cat_w, 32);
     let hov = ui.hover(cr);
     ui.cv.pxbox(cr, &BoxStyle { notch: 1, ..BoxStyle::new(if hov { t.surface_hi } else { t.surface.alpha(0.7) }, if hov { t.red.alpha(0.6) } else { t.border.alpha(0.6) }) });
     let cname = cap((ui.tr)(crate::widgetkind::CATS[st.wcat.min(4)]));
     ui.cv.text_in(ui.f, PX, R::new(cr.x + 12, cr.y, cr.w - 40, cr.h), &cname, t.text);
     ui.cv.icon_in("down", R::new(cr.right() - 28, cr.y, 22, cr.h), 2, t.text_dim);
-    ui.zone(cr, Act::SCycle(["wcat_1", "wcat_2", "wcat_3", "wcat_4", "wcat_0"][st.wcat.min(4) % 5]), Cur::Pointer);
+    ui.zone(cr, Act::SCycle("wcat_open"), Cur::Pointer);
     y += 48;
     let cap_s = (ui.tr)("каталог").to_uppercase();
     ui.cv.text_in(ui.f, PX, R::new(b.x, y, b.w, 16), &cap_s, t.text_faint);
@@ -154,8 +154,35 @@ pub fn catalog(ui: &mut Ui, st: &State, b: R, y0: i32) {
     }
     if n == 0 {
         neri_px::states::empty_state(ui, R::new(b.x, y, b.w, 150), "search", "ничего не нашлось", "", None);
+        category_list(ui, st, cr);
         return;
     }
     // reserve the scroll length
     ui.cv.reach = ui.cv.reach.max(y + setcard::grid_h(n, b.w));
+    category_list(ui, st, cr);
+}
+
+/// the open category list under the combo: a glass plate over the cards, the chosen row marked; a click anywhere else closes it
+fn category_list(ui: &mut Ui, st: &State, cr: R) {
+    if !st.wcat_open {
+        return;
+    }
+    let t = ui.t;
+    let page = R::new(0, 0, 4000, ui.cv.reach.max(2000));
+    ui.zone(page, Act::SCycle("wcat_close"), Cur::Default);
+    const ROW: i32 = 32;
+    let n = crate::widgetkind::CATS.len().min(5) as i32;
+    let pl = R::new(cr.x, cr.bottom() + 4, cr.w, n * ROW + 8);
+    ui.cv.pxbox(pl, &BoxStyle { notch: 2, ..BoxStyle::new(t.panel, t.border).shadow(2) });
+    for i in 0..n {
+        let r = R::new(pl.x + 4, pl.y + 4 + i * ROW, pl.w - 8, ROW);
+        let on = st.wcat == i as usize;
+        let hov = ui.hover(r);
+        if on || hov {
+            ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(if on { t.selection } else { t.surface_hi.alpha(0.6) }, crate::theme::CLEAR) });
+        }
+        let name = cap((ui.tr)(crate::widgetkind::CATS[i as usize]));
+        ui.cv.text_in(ui.f, PX, R::new(r.x + 10, r.y, r.w - 20, r.h), &name, if on { t.text_hi } else { t.text });
+        ui.zone(r, Act::SCycle(["wcat_0", "wcat_1", "wcat_2", "wcat_3", "wcat_4"][i as usize]), Cur::Pointer);
+    }
 }

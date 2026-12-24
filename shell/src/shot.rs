@@ -134,6 +134,7 @@ const TARGETS: &[&str] = &[
     "settings:widgets-gallery",
     "settings:widgets-gallery-end",
     "settings:widgets-surface",
+    "settings:widgets-cats",
     "settings:startup",
     "settings:launcher",
     "settings:search-long",
@@ -1144,6 +1145,11 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.sscroll = (330, "widgets");
                 st.widget_gallery = false;
                 st.widget_desk = true;
+            }
+            if arg == "widgets-cats" {
+                st.stab = "widgets";
+                st.wcat_open = true;
+                st.wcat = 2;
             }
             if arg == "widgets-gallery" || arg == "widgets-gallery-end" {
                 st.stab = "widgets";
