@@ -69,6 +69,16 @@ pub fn motion(st: &State, anim: &str, group: Group) -> Motion {
     Motion::new(st.set.anim(), st.set.anim_speed.max(0.1), st.set.motion_spring).with_mult(group, k)
 }
 
+/// the frame of the reveal that the OSD (Pop) and the power menu (Window) use in the Orbit look, `el` ms after it began (closing: the fade-out);
+/// the second value is true when it is over. The live renderer and the animation strips of `shot` both ask this one function
+pub fn reveal_frame(st: &State, osd: bool, closing: bool, el: f32) -> (neri_px::motion::Frame, bool) {
+    use neri_px::motion::Reveal;
+    let (anim, group, kind) = if osd { ("notifs", Group::Popup, Reveal::Pop) } else { ("windows", Group::Window, Reveal::Window) };
+    let m = motion(st, anim, group);
+    let dur = if closing { m.close(group) } else { m.normal(group) };
+    (m.reveal(kind, el, dur, !closing, 0.0), dur <= 0.0 || el >= dur)
+}
+
 // ---------------------------------------------------------------- the plate
 
 /// what a surface chooses for itself besides the token defaults (each already resolved by the shared who-wins rule): -1 / 0.0 = the token

@@ -83,6 +83,8 @@ impl App {
         let down = self.press.as_ref().map(|p| p.sid == id && p.button == 0x110).unwrap_or(false);
         let mut done_closing = false;
         let blur: Vec<R>;
+        // a zoom that the reveal asks for: scale and the logical point it is about (applied to the finished picture)
+        let mut post: Option<(f32, i32, i32)> = None;
         {
             let mut ui = Ui {
                 cv: {
@@ -110,6 +112,19 @@ impl App {
                 SKind::Modal | SKind::Popup | SKind::Menu | SKind::Dim | SKind::Catcher | SKind::Osd | SKind::EditBar | SKind::Widget(_) | SKind::Dock | SKind::CurtainBadge => reveal_of(st, &s, group),
                 _ => (1.0, true),
             };
+            // the Orbit look: the OSD and the power menu open and close through the shared motion module (Pop and Window reveals)
+            let orbit = orbit_frame(st, &s);
+            let (k, finished) = match &orbit {
+                Some((_, fin)) => (1.0, *fin),
+                None => (k, finished),
+            };
+            let kb = orbit.map_or(k, |(f, _)| f.alpha);
+            if let Some((f, _)) = orbit {
+                if (f.scale - 1.0).abs() > 0.002 {
+                    let c = if s.kind == SKind::Osd { crate::osd::place(st, s.w, s.h) } else { R::new(0, 0, s.w, s.h) };
+                    post = Some((f.scale, c.x + c.w / 2, c.y + c.h / 2));
+                }
+            }
             if !finished {
                 ui.anim = true;
             }
@@ -125,10 +140,10 @@ impl App {
                 SKind::Menu => 4,
                 _ => 0,
             };
-            ui.cv.opacity = (0.35 + 0.65 * k).min(1.0);
+            ui.cv.opacity = orbit.map_or((0.35 + 0.65 * k).min(1.0), |(f, _)| f.alpha);
             // без движения — сразу на своём месте, только проявление
             let moves = st.set.anims.get(group).is_none_or(|a| a.motion);
-            ui.cv.oy = if moves { rise - ((1.0 - k) * rise as f32).round() as i32 } else { rise };
+            ui.cv.oy = if let Some((f, _)) = orbit { rise + f.dy.round() as i32 } else if moves { rise - ((1.0 - k) * rise as f32).round() as i32 } else { rise };
             let (w, h) = (s.w, s.h - rise);
             // the readability guard (K-12): text on a see-through panel gets a backing, so the density behind it is what the guard promises
             // two passes when the guard has something to do: the first finds the text, the second draws one soft card behind each block of it
@@ -209,7 +224,7 @@ impl App {
             // размытие — с первой трети проявления (#18: раньше ждало конца анимации и появлялось
             // рывком): под почти пустыми клетками ещё не нужно, дальше идёт вместе с панелью
             // (прямоугольники размытия сдвигаются с её всплытием); при закрытии гаснет так же
-            blur = if !(if s.kind == SKind::Notifs { crate::notifcentre::blur_on(&st.set) } else { st.set.blur_on() }) || k < 0.35 || (matches!(s.kind, SKind::Modal) && st.modal == Some(crate::app::Modal::Clipboard) && !st.set.clip_blur) {
+            blur = if !(if s.kind == SKind::Notifs { crate::notifcentre::blur_on(&st.set) } else { st.set.blur_on() }) || kb < 0.35 || (matches!(s.kind, SKind::Modal) && st.modal == Some(crate::app::Modal::Clipboard) && !st.set.clip_blur) {
                 vec![]
             } else if let SKind::Title(_) = s.kind {
                 s.input.clone().unwrap_or_else(|| vec![R::new(0, 0, s.w, s.h)])
@@ -227,6 +242,9 @@ impl App {
                 s.input = Some(vec![R::new(0, 0, s.w, (st.launcher.h_anim.get().0.round() as i32 + 8).min(s.h))]);
             }
             s.anim = ui.anim;
+        }
+        if let Some((scale, px, py)) = post {
+            zoom_about(buf, pw, ph, scale, px * pw / s.w.max(1), py * ph / s.h.max(1));
         }
         // тот же кадр, что уже у композитора (часы без секунд, датчики не сдвинулись): не отдавать —
         // композитору нечего пересобирать. Обои, скриншот и шторка рисуются один раз и так
@@ -291,6 +309,27 @@ impl App {
             self.curtain_drawn(id, &out);
         }
     }
+}
+
+/// the frame of an Orbit reveal for the surfaces that use the shared motion module (None: this surface keeps its own reveal)
+fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
+    if !crate::orbitkit::on(st) {
+        return None;
+    }
+    let osd = match s.kind {
+        SKind::Osd => true,
+        SKind::Modal if st.modal == Some(Modal::Power) => false,
+        _ => return None,
+    };
+    Some(crate::orbitkit::reveal_frame(st, osd, s.closing, s.born.elapsed().as_secs_f32() * 1000.0))
+}
+
+/// the finished picture scaled by `scale` about the physical point (px, py): the zoom of a Pop or Window reveal
+pub(crate) fn zoom_about(buf: &mut [u32], pw: i32, ph: i32, scale: f32, px: i32, py: i32) {
+    let src = buf.to_vec();
+    buf.fill(0);
+    let (cx, cy) = (px + ((pw / 2 - px) as f32 * scale).round() as i32, py + ((ph / 2 - py) as f32 * scale).round() as i32);
+    Canvas::new(buf, pw, ph).image_xform(&src, pw, ph, cx, cy, 0.0, scale, 1.0);
 }
 
 /// отпечаток кадра: размер и пиксели (FNV по 64-битным словам — на бар ~30 мкс)

@@ -1886,6 +1886,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     let sc = SHOT_SCALE.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0;
     let (pw, ph) = crate::gfx::phys(w, h, sc as f64);
     let mut buf = vec![0u32; (pw * ph) as usize];
+    // NERI_SHOT_REVEAL=open:120 / close:60 (ms): the OSD or the power menu part-way through its Orbit reveal, for the animation strips
+    let reveal = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| {
+        let (m, ms) = v.split_once(':')?;
+        let ms: f32 = ms.parse().ok()?;
+        (crate::orbitkit::on(st) && matches!(kind, "osd" | "power")).then(|| crate::orbitkit::reveal_frame(st, kind == "osd", m == "close", ms).0)
+    });
     {
         let mut ui = Ui {
             cv: Canvas::scaled(&mut buf, w, h, sc),
@@ -1932,6 +1938,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     let _ = Ui::take_tips();
                 }
             }
+        if let Some(f) = reveal {
+            ui.cv.opacity = f.alpha;
+            ui.cv.oy = f.dy.round() as i32;
+        }
         match kind {
             "bar" => {
                 // боковой — столбец уже обоев: под ним просто стол, без кандзи обоев
@@ -2004,6 +2014,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             _ => {}
         }
         }
+    }
+    if let Some(f) = reveal.filter(|f| (f.scale - 1.0).abs() > 0.002) {
+        let c = if kind == "osd" { crate::osd::place(st, w, h) } else { crate::gfx::R::new(0, 0, w, h) };
+        crate::render::zoom_about(&mut buf, pw, ph, f.scale, (c.x + c.w / 2) * pw / w, (c.y + c.h / 2) * ph / h);
     }
     save_png(&buf, pw, ph, path);
 }
@@ -2167,7 +2181,7 @@ fn mock_note() -> crate::notif::Note {
         critical: false,
         image: None,
         // уже показано целиком (не в начале появления)
-        born: Instant::now() - std::time::Duration::from_secs(2),
+        born: Instant::now() - std::time::Duration::from_millis(std::env::var("NERI_SHOT_AGE_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(2000)),
         time: "12:00".into(),
         life: 7.0,
         left: 7.0,
