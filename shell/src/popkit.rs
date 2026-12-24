@@ -261,7 +261,7 @@ pub fn segmented(ui: &mut Ui, st: &State, r: R, labels: [&str; 2], active: usize
         } else if hv.0 > 0.0 {
             fill(ui, cell, cell.h / 2, t.glass.card_hover.alpha(t.glass.card_hover.a() as f32 / 255.0 * hv.0));
         }
-        ui.text_center(font::px(12), cell, &crate::i18n::tr(labels[i]), if on_ { t.on_accent } else { c.text });
+        ui.text_center(font::px(12), cell, crate::i18n::tr(labels[i]), if on_ { t.on_accent } else { c.text });
         if !on_ {
             ui.zone(cell, acts[i].clone(), Cur::Pointer);
         }

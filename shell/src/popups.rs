@@ -596,7 +596,7 @@ fn net(ui: &mut Ui, st: &State, b: R) {
     let sub = if s.online { s.ip.clone() } else { "нет сети".to_string() };
     let mut y = head(ui, st, b, "net", "сеть", &sub);
     if st.net.active.is_empty() {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), if st.net.loaded { "не подключено" } else { "смотрю…" }, t.text_faint);
+        ui.text_in(PX, R::new(b.x, y, b.w, 20), if st.net.loaded { "не подключено" } else { "смотрю…" }, if crate::popkit::on(st) { crate::popkit::tokens(ui, &st.set).roles.text_sub } else { t.text_faint });
         y += 22;
     }
     for (name, kind, dev) in &st.net.active {
@@ -606,7 +606,7 @@ fn net(ui: &mut Ui, st: &State, b: R) {
             ui.cv.fill(R::new(b.x, y + 7, 6, 6), t.ok);
         }
         ui.text_in(PX, R::new(b.x + 14, y, b.w - 120, 20), name, t.text);
-        ui.text_right(PX, R::new(b.x, y, b.w, 20), &format!("{kind} · {dev}"), t.text_faint);
+        ui.text_right(PX, R::new(b.x, y, b.w, 20), &format!("{kind} · {dev}"), if crate::popkit::on(st) { crate::popkit::tokens(ui, &st.set).roles.text_sub } else { t.text_faint });
         y += 22;
     }
     y += 6;
@@ -629,9 +629,9 @@ fn net(ui: &mut Ui, st: &State, b: R) {
     let full = s.h_rx.max().max(s.h_tx.max()).max(64.0 * 1024.0);
     let rx: Vec<f32> = s.h_rx.tail(120).iter().map(|v| v / full).collect();
     let tx: Vec<f32> = s.h_tx.tail(120).iter().map(|v| v / full).collect();
-    let w1 = ui.text_in(PX, R::new(b.x, y, 160, 20), &crate::tf!("↓ {}/с", "↓ {}/s", "↓ {}/s", crate::sys::rate(s.rx)), t.red);
+    let w1 = ui.text_in(PX, R::new(b.x, y, 160, 20), &crate::tf!("↓ {}/с", "↓ {}/s", "↓ {}/s", crate::sys::rate(s.rx)), if crate::popkit::on(st) { crate::popkit::safe(ui, st, t.red) } else { t.red });
     ui.text_in(PX, R::new(b.x + w1 + 16, y, 160, 20), &crate::tf!("↑ {}/с", "↑ {}/s", "↑ {}/s", crate::sys::rate(s.tx)), t.text_dim);
-    ui.text_right(PX, R::new(b.x, y, b.w, 20), &crate::tf!("пик {}/с", "peak {}/s", "pico {}/s", crate::sys::rate(full as f64)), t.text_faint);
+    ui.text_right(PX, R::new(b.x, y, b.w, 20), &crate::tf!("пик {}/с", "peak {}/s", "pico {}/s", crate::sys::rate(full as f64)), if crate::popkit::on(st) { crate::popkit::tokens(ui, &st.set).roles.text_sub } else { t.text_faint });
     y += 24;
     let gr = R::new(b.x, y, b.w, 90);
     if crate::popkit::on(st) {
@@ -934,10 +934,10 @@ fn wifi_row(ui: &mut Ui, st: &State, r: R, n: &crate::net::WifiNet) {
     let mut right = r.right() - 10 - sw - 8;
     if n.secure {
         let ic = R::new(right - 14, r.y, 14, r.h);
-        crate::popkit::icon_in(ui, "lock", ic, 12, if on { c.accent } else { t.roles.text_sub });
+        crate::popkit::icon_in(ui, "lock", ic, 12, if on { crate::popkit::safe(ui, st, c.accent) } else { t.roles.text_sub });
         right = ic.x - 6;
     }
-    ui.text_in(PX, R::new(r.x + 34, r.y, (right - r.x - 34).max(0), r.h), &n.ssid, if on { c.accent } else { c.text });
+    ui.text_in(PX, R::new(r.x + 34, r.y, (right - r.x - 34).max(0), r.h), &n.ssid, if on { crate::popkit::safe(ui, st, c.accent) } else { c.text });
     ui.zone(r, Act::WifiNet(n.ssid.clone()), Cur::Pointer);
 }
 

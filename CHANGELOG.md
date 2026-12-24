@@ -6,7 +6,6 @@ What changed in each release, newest first. `yami update` shows the section of t
 offers (from CHANGELOG.ru.md when the interface is Russian); `tools/release.sh X.Y.Z` turns
 «Unreleased» into the release in both files (and refuses while either is empty). Every line here
 has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
-- Orbit look popups: Bluetooth and Wi-Fi Orbits view (switch Orbits | List), tooltips and tray/widget menus in the popup language, hover and press glide on cards, rows and tiles, readable accent text on see-through plates.
 
 ## Unreleased
 

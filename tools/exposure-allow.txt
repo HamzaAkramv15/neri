@@ -188,3 +188,4 @@ popkit.rs HEAD_H allow Orbit popup layout size (header block, icon tile, Control
 popkit.rs TILE allow Orbit popup layout size (header block, icon tile, Control Center width) from the video measurements; the rest is tokens
 control.rs O_W allow Orbit popup layout size (header block, icon tile, Control Center width) from the video measurements; the rest is tokens
 icongallery.rs SC_ROW allow row height of the key-glyph scales picture (a test picture, not a look)
+popups.rs ORBIT_H allow height of the orbit field in the Bluetooth and Wi-Fi popups (a layout size like the other popup heights)

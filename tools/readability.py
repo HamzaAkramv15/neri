@@ -29,7 +29,7 @@ TEXT_MIN = 4.5
 TARGETS = [
     "notif", "notif:actions", "notif:island", "launcher", "launcher:calc", "cheat", "power", "reply", "clip", "osd", "lock",
     "popup:cal", "popup:control", "popup:media", "popup:net", "popup:sound", "popup:sys", "popup:weather", "tip:battery", "menu:widget",
-    "popup:control-orbit", "popup:control-media-orbit", "popup:sound-orbit", "popup:bt-orbit", "popup:bt-orbits-orbit", "popup:net-orbit", "popup:wifi-orbits-orbit", "popup:cal-orbit",
+    "popup:control-orbit", "popup:control-media-orbit", "popup:sound-orbit", "popup:bt-orbit", "popup:bt-orbits-orbit", "popup:net-orbit", "popup:wifi-orbit", "popup:wifi-orbits-orbit", "popup:cal-orbit",
     "popup:media-orbit", "popup:profile-orbit", "popup:tray-orbit", "popup:privacy-orbit", "popup:sys-orbit", "popup:weather-orbit", "tip:net-orbit", "tip:profile-orbit", "menu:widget-orbit",
     "bar", "bar:float", "bar:split", "bar:pills", "bar:hug", "bar:notch", "dock",
     "widget:clock", "widget:cal", "widget:media", "widget:weather", "widget:vitals", "widget:note", "widget:quote",

@@ -829,7 +829,7 @@ const DE: &[(&str, &str)] = &[
     ("control center", "Kontrollzentrum"),
     ("home", "Start"),
     ("monitoring", "Überwachung"),
-    ("orbits", "Umlaufbahnen"),
+    ("orbits", "Bahnen"),
     ("list", "Liste"),
     ("on AC power", "am Netzteil"),
     ("on battery", "auf Akku"),

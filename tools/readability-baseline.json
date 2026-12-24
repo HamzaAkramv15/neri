@@ -111,6 +111,10 @@
   "failing": 0,
   "worst": 5.61
  },
+ "menu:widget-orbit@low": {
+  "failing": 0,
+  "worst": 5.62
+ },
  "menu:widget@low": {
   "failing": 0,
   "worst": 5.68
@@ -151,7 +155,15 @@
   "failing": 0,
   "worst": 5.15
  },
+ "popup:bt-orbit@low": {
+  "failing": 0,
+  "worst": 5.14
+ },
  "popup:bt-orbits-orbit": {
+  "failing": 0,
+  "worst": 5.4
+ },
+ "popup:bt-orbits-orbit@low": {
   "failing": 0,
   "worst": 5.4
  },
@@ -162,6 +174,10 @@
  "popup:cal-orbit": {
   "failing": 0,
   "worst": 4.73
+ },
+ "popup:cal-orbit@low": {
+  "failing": 0,
+  "worst": 4.74
  },
  "popup:cal@low": {
   "failing": 3,
@@ -175,9 +191,17 @@
   "failing": 0,
   "worst": 4.87
  },
+ "popup:control-media-orbit@low": {
+  "failing": 0,
+  "worst": 4.93
+ },
  "popup:control-orbit": {
   "failing": 0,
   "worst": 4.91
+ },
+ "popup:control-orbit@low": {
+  "failing": 0,
+  "worst": 4.98
  },
  "popup:control@low": {
   "failing": 0,
@@ -191,6 +215,10 @@
   "failing": 0,
   "worst": 5.28
  },
+ "popup:media-orbit@low": {
+  "failing": 0,
+  "worst": 5.25
+ },
  "popup:media@low": {
   "failing": 0,
   "worst": 5.43
@@ -201,7 +229,11 @@
  },
  "popup:net-orbit": {
   "failing": 0,
-  "worst": 5.4
+  "worst": 5.15
+ },
+ "popup:net-orbit@low": {
+  "failing": 0,
+  "worst": 5.04
  },
  "popup:net@low": {
   "failing": 2,
@@ -211,7 +243,15 @@
   "failing": 0,
   "worst": 5.73
  },
+ "popup:privacy-orbit@low": {
+  "failing": 0,
+  "worst": 5.75
+ },
  "popup:profile-orbit": {
+  "failing": 0,
+  "worst": 5.47
+ },
+ "popup:profile-orbit@low": {
   "failing": 0,
   "worst": 5.47
  },
@@ -222,6 +262,10 @@
  "popup:sound-orbit": {
   "failing": 0,
   "worst": 6.22
+ },
+ "popup:sound-orbit@low": {
+  "failing": 0,
+  "worst": 5.54
  },
  "popup:sound@low": {
   "failing": 0,
@@ -235,6 +279,10 @@
   "failing": 0,
   "worst": 6.02
  },
+ "popup:sys-orbit@low": {
+  "failing": 0,
+  "worst": 6.03
+ },
  "popup:sys@low": {
   "failing": 0,
   "worst": 4.67
@@ -242,6 +290,10 @@
  "popup:tray-orbit": {
   "failing": 0,
   "worst": 6.29
+ },
+ "popup:tray-orbit@low": {
+  "failing": 0,
+  "worst": 6.31
  },
  "popup:weather": {
   "failing": 2,
@@ -251,11 +303,27 @@
   "failing": 0,
   "worst": 4.92
  },
+ "popup:weather-orbit@low": {
+  "failing": 0,
+  "worst": 4.93
+ },
  "popup:weather@low": {
   "failing": 1,
   "worst": 4.39
  },
+ "popup:wifi-orbit": {
+  "failing": 0,
+  "worst": 5.15
+ },
+ "popup:wifi-orbit@low": {
+  "failing": 0,
+  "worst": 5.15
+ },
  "popup:wifi-orbits-orbit": {
+  "failing": 0,
+  "worst": 5.4
+ },
+ "popup:wifi-orbits-orbit@low": {
   "failing": 0,
   "worst": 5.4
  },
@@ -311,9 +379,17 @@
   "failing": 0,
   "worst": 5.63
  },
+ "tip:net-orbit@low": {
+  "failing": 0,
+  "worst": 5.64
+ },
  "tip:profile-orbit": {
   "failing": 0,
   "worst": 5.49
+ },
+ "tip:profile-orbit@low": {
+  "failing": 0,
+  "worst": 5.51
  },
  "widget:cal": {
   "failing": 16,
