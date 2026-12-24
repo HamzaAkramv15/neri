@@ -299,6 +299,38 @@ impl ClipState {
 }
 
 /// the entries: pinned copies first, then the history newest first, with the notes (time, app) of each
+/// Ctrl+C on a picture in a file manager puts the file's PATH on the clipboard (text, not image data): such a line is an image of its own,
+/// shown with its thumbnail, listed under Images and pasted as the picture. Only a path that exists and has a picture's extension counts.
+pub fn image_file(text: &str) -> Option<PathBuf> {
+    let t = text.trim();
+    if t.is_empty() || t.contains('\n') || binary_label(t).is_some() {
+        return None;
+    }
+    let raw = t.strip_prefix("file://").unwrap_or(t).as_bytes();
+    let mut bytes = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        let hex = (raw[i] == b'%' && i + 2 < raw.len()).then(|| std::str::from_utf8(&raw[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok())).flatten();
+        match hex {
+            Some(v) => {
+                bytes.push(v);
+                i += 3;
+            }
+            None => {
+                bytes.push(raw[i]);
+                i += 1;
+            }
+        }
+    }
+    let path = String::from_utf8(bytes).ok()?;
+    let path = match path.strip_prefix("~/") {
+        Some(rest) => neri_px::paths::home().join(rest),
+        None => PathBuf::from(&path),
+    };
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    (path.is_absolute() && ["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif", "tif", "tiff"].contains(&ext.as_str()) && path.is_file()).then_some(path)
+}
+
 pub fn build_entries(lines: &[String], pins: &[Pin], meta: &HashMap<String, (i64, String)>) -> Vec<Entry> {
     let mut out = vec![];
     for p in pins {
@@ -314,7 +346,7 @@ pub fn build_entries(lines: &[String], pins: &[Pin], meta: &HashMap<String, (i64
         if id.is_empty() || same(&text) {
             continue;
         }
-        let kind = classify(&text);
+        let kind = if image_file(&text).is_some() { ClipKind::Image } else { classify(&text) };
         let (ts, app) = meta.get(id).cloned().unwrap_or((0, String::new()));
         out.push(Entry { key: format!("c:{id}"), line: Some(l.clone()), pinned: false, text, kind, ts, app });
         if out.len() > 600 {
@@ -795,7 +827,10 @@ fn thumbs_start(st: &mut ClipState, tx: Sender<Msg>) {
         .take(MAX_THUMBS)
         .map(|e| {
             let file = e.key.strip_prefix("p:").and_then(|id| load_pins().into_iter().find(|p| p.id == id)).map(|p| clip_dir().join(p.file));
-            (e.key.clone(), e.line.clone(), file)
+            match image_file(&e.text) {
+                Some(f) => (e.key.clone(), None, Some(f)),
+                None => (e.key.clone(), e.line.clone(), file),
+            }
         })
         .collect();
     if jobs.is_empty() {
@@ -889,6 +924,9 @@ impl App {
 
     /// the data of an entry (a history line or a pinned copy)
     fn clip_data(e: &Entry) -> Vec<u8> {
+        if let Some(f) = e.line.as_ref().and(image_file(&e.text)) {
+            return neri_px::paths::read_capped(&f, crate::icons::MAX_FILE).unwrap_or_default();
+        }
         match (&e.line, e.key.strip_prefix("p:")) {
             (Some(l), _) => cliphist(&["decode"], l),
             (_, Some(id)) => load_pins().into_iter().find(|p| p.id == id).and_then(|p| std::fs::read(clip_dir().join(p.file)).ok()).unwrap_or_default(),
@@ -1457,6 +1495,22 @@ mod tests {
     fn colours_parse() {
         assert!(hex_colour("#fff").is_some() && hex_colour("#FF5C8A").is_some());
         assert!(hex_colour("fff").is_none() && hex_colour("#12").is_none());
+    }
+
+    #[test]
+    fn a_copied_picture_path_is_an_image_entry() {
+        let dir = std::env::temp_dir().join(format!("neri-clip-img-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("a b.png");
+        std::fs::write(&f, b"x").unwrap();
+        let plain = f.to_string_lossy().to_string();
+        assert_eq!(image_file(&plain), Some(f.clone()));
+        assert_eq!(image_file(&format!("file://{}", plain.replace(' ', "%20"))), Some(f.clone()), "a file:// uri with %20");
+        assert!(image_file(&format!("{}.txt", plain)).is_none() && image_file("/nope/x.png").is_none() && image_file("hello.png").is_none());
+        let lines = vec![format!("9\t{plain}")];
+        let e = build_entries(&lines, &[], &HashMap::new());
+        assert_eq!(e[0].kind, ClipKind::Image, "listed under Images");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
