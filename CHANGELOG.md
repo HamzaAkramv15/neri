@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Security (from the upstream Yami review):** cancelling an authentication prompt (polkit) now also stops a check that is waiting for the helper, not only one waiting for a password: the helper is stopped at once and the password copy is wiped.
 - **CRT effect, much more adjustable:** line strength, line thickness, an RGB colour mask, darker edges, vertical lines, and where it applies (bar, windows and menus), plus the automatic weaker lines on a light theme. The defaults are exactly the old look.
 - **Clipboard history in the Orbit look:** a calm, rounded window: clipboard glyph and count chip in the header, round icon buttons, a soft tab strip with a raised pill, quiet group caption, rows with vector kind icons (text, link, code, colour, image, folder, mail), small key caps for 1-9 and in the hint line, the chosen row outlined in the accent. The hybrid look is unchanged.
 - **Security (ported from the upstream Yami review):** password copies are wiped with volatile writes the compiler cannot drop (lock screen, polkit, setup, greeter), the PAM copy is also wiped when PAM fails to start, and the installer allows only https redirects for its downloads.
