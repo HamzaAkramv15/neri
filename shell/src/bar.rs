@@ -1223,9 +1223,19 @@ fn orbit_tabs(ui: &mut Ui, st: &State, r: R, tabs: &[(&str, &str)], active: usiz
         let lw = ui.w(PX, label);
         // icon + gap + name, centred as one group
         let gw = 14 + 6 + lw;
-        let gx = cell.x + (cell.w - gw) / 2;
+        let badge = if i == 4 && st.notifs.unread > 0 { (cell.h * 7 / 10).clamp(12, 18) + 4 } else { 0 };
+        let gx = cell.x + (cell.w - gw - badge) / 2;
         pk::icon_in(ui, tabs[i].1, R::new(gx, cell.y, 14, cell.h), 14, ink);
         ui.text_in(PX, R::new(gx + 20, cell.y, lw + 4, cell.h), label, ink);
+        // unread count: a small accent dot with the number on the notifications tab
+        if i == 4 && st.notifs.unread > 0 {
+            let d = (cell.h * 7 / 10).clamp(12, 18);
+            let dot = R::new(cell.right() - d - 4, cell.y + (cell.h - d) / 2, d, d);
+            pk::fill(ui, dot, d / 2, if on_ { t.on_accent } else { t.roles.accent });
+            let num = st.notifs.unread.min(9).to_string();
+            let nw = ui.w(font::px(10), &num);
+            ui.text_in(font::px(10), R::new(dot.x + (d - nw) / 2, dot.y, nw + 2, d), &num, if on_ { t.roles.accent } else { t.on_accent });
+        }
         if !on_ {
             ui.zone(cell, Act::NotchTab(i), Cur::Pointer);
         }
@@ -1359,6 +1369,68 @@ fn orbit_dash(ui: &mut Ui, st: &State, body: R) {
     }
 }
 
+/// the notifications page of the Orbit notch card: a header with the unread count and "clear", then one row per message (kind glyph, title,
+/// app and time) with snooze and close on the row; a line at the foot counts what is snoozed. Every size comes from the bar through
+/// `island::metrics`, so a thin bar gets compact rows and a tall one roomy rows
+fn orbit_notifs(ui: &mut Ui, st: &State, body: R) {
+    use crate::popkit as pk;
+    let t = pk::tokens(ui, &st.set);
+    let c = t.roles;
+    let m = crate::island::metrics(bar_h());
+    let lh = ui.f.line(PX);
+    let hist: Vec<&crate::notif::Note> = st.notifs.history.iter().rev().collect();
+    let head = if st.notifs.unread > 0 { crate::tf!("уведомления · {} новых", "notifications · {} new", "notificações · {} novas", st.notifs.unread) } else { crate::i18n::tr("уведомления").to_string() };
+    ui.text_in(PX, R::new(body.x + 2, body.y, body.w - 110, lh + 4), &head, c.text);
+    let snoozed = st.notifs.snoozed.len();
+    let clear = R::new(body.right() - 96, body.y - 2, 96, lh + 8);
+    if !hist.is_empty() {
+        let hv = ui.hover(clear);
+        pk::fill(ui, clear, clear.h / 2, if hv { t.glass.card_active } else { t.glass.card });
+        pk::ring(ui, clear, clear.h / 2, t.border.soft);
+        let cl = crate::i18n::tr("очистить");
+        let cw = ui.w(PX, cl);
+        ui.text_in(PX, R::new(clear.x + (clear.w - cw) / 2, clear.y, cw + 2, clear.h), cl, c.text_sub);
+        ui.zone(clear, Act::NotifClear, Cur::Pointer);
+    }
+    let foot = if snoozed > 0 { lh + 6 } else { 0 };
+    let top = body.y + lh + 10;
+    if hist.is_empty() {
+        ui.text_in(font::px(13), R::new(body.x + 2, top, body.w, lh), crate::i18n::tr("тихо. ничего нового"), c.text_sub);
+    }
+    let rh = (m.tile + 16).clamp(36, 52);
+    let gap = 4;
+    let rows = (((body.bottom() - foot - top) + gap) / (rh + gap)).max(1) as usize;
+    for (i, n) in hist.iter().take(rows).enumerate() {
+        let row = R::new(body.x, top + i as i32 * (rh + gap), body.w, rh);
+        let hv = pk::hot(ui, st, row, true);
+        pk::fill(ui, row, rh / 3, pk::card_fill(&t, t.glass.card, hv));
+        pk::ring(ui, row, rh / 3, t.border.soft);
+        ui.zone(row, Act::NotifClick(n.id), Cur::Pointer);
+        let tile = R::new(row.x + 6, row.y + (rh - m.tile) / 2, m.tile, m.tile);
+        pk::fill(ui, tile, m.tile / 3, if n.critical { c.accent.alpha(0.30) } else { c.accent.alpha(0.16) });
+        pk::icon_in(ui, "bell", tile, tile.w * 6 / 10, c.accent);
+        let bw = (m.tile + 2) * 2 + 10;
+        let tx = tile.right() + 8;
+        let tw = row.right() - bw - tx;
+        let title = ui.f.elide(PX, &n.summary, tw);
+        ui.text_in(PX, R::new(tx, row.y + rh / 2 - lh - 1, tw, lh), &title, c.text);
+        let sub = ui.f.elide(font::px(12), &format!("{} · {}", n.app, n.time), tw);
+        ui.text_in(font::px(12), R::new(tx, row.y + rh / 2 + 1, tw, lh), &sub, c.text_sub);
+        for (k, (icon, act)) in [("clock", Act::NotifSnooze(n.id)), ("close", Act::NotifDel(n.id))].into_iter().enumerate() {
+            let b = R::new(row.right() - 6 - (2 - k as i32) * (m.tile + 2), row.y + (rh - m.tile) / 2, m.tile, m.tile);
+            if ui.hover(b) {
+                pk::fill(ui, b, b.h / 2, t.glass.card_active);
+            }
+            pk::icon_in(ui, icon, b, b.w * 6 / 10, c.text_sub);
+            ui.zone(b, act, Cur::Pointer);
+        }
+    }
+    if snoozed > 0 {
+        let s = crate::tf!("отложено: {}", "snoozed: {}", "adiadas: {}", snoozed);
+        ui.text_in(font::px(12), R::new(body.x + 2, body.bottom() - lh, body.w, lh), &s, c.text_sub);
+    }
+}
+
 /// the system page of the Orbit panel (video: "Your computer"): processor and memory each on a card with a live line graph, temperature and
 /// storage beside them
 fn orbit_system(ui: &mut Ui, st: &State, body: R) {
@@ -1431,6 +1503,7 @@ fn notch_tab_body(ui: &mut Ui, st: &State, out: &str, body: R, tab: usize) {
             wv.size = "m".into();
             crate::widgets::vitals_body(ui, st, &wv, body.inset(6), c);
         }
+        _ if crate::orbitkit::on(st) => orbit_notifs(ui, st, body),
         _ => {
             let list: Vec<&crate::notif::Note> = st.notifs.history.iter().rev().take(4).collect();
             if list.is_empty() {

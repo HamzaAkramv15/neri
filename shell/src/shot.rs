@@ -807,6 +807,24 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.notifs.history = vec![n];
                 st.notifs.popups = vec![1];
             }
+            if arg.contains("open4") {
+                // the notifications page with a few messages, one urgent, and one snoozed
+                st.notifs.history = ["Sam|New mail|mail", "Rina|Are you coming tonight?|chat", "Downloads|report.pdf finished|files", "System|Battery is low|power"]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, s)| {
+                        let p: Vec<&str> = s.split('|').collect();
+                        let mut n = mock_note();
+                        n.id = i as u32 + 1;
+                        (n.app, n.summary, n.time, n.critical) = (p[2].into(), p[1].into(), format!("12:{:02}", 10 + i), i == 3);
+                        n
+                    })
+                    .collect();
+                st.notifs.unread = 2;
+                let mut s = mock_note();
+                s.id = 9;
+                st.notifs.snoozed = vec![(std::time::Instant::now() + std::time::Duration::from_secs(600), s)];
+            }
             crate::bar::set_notch_frame(None);
             if let Some(i) = arg.find("open") {
                 let tab: usize = arg[i + 4..].chars().take(1).collect::<String>().parse().unwrap_or(0);
