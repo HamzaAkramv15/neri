@@ -10,7 +10,7 @@ use crate::gfx::{BoxStyle, R};
 use crate::ui::Ui;
 use crate::widgets::{days_from_civil, days_in_month, is_weekend, readable, week_start_col};
 
-pub const DESIGNS: &[(&str, &str)] = &[("", "классический"), ("washi", "японский")];
+pub const DESIGNS: &[(&str, &str)] = &[("", "классический"), ("washi", "японский"), ("boxed", "в рамке")];
 
 /// 月火水木金土日 — по столбцам с понедельника, как и весь остальной код календаря (0 = пн … 6 = вс)
 const KANJI_DAY: [char; 7] = ['月', '火', '水', '木', '金', '土', '日'];

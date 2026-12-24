@@ -1,6 +1,16 @@
 // Brazilian Portuguese. Keys are the English reference labels.
 #[rustfmt::skip]
 const PT_BR: &[(&str, &str)] = &[
+    ("temp", "temp"),
+    ("big date", "data grande"),
+    ("slab", "placa"),
+    ("display board", "painel"),
+    ("rows of cells", "linhas de células"),
+    ("rings", "anéis"),
+    ("thin lines", "linhas finas"),
+    ("big card", "cartão grande"),
+    ("boxed", "em moldura"),
+    ("at night", "à noite"),
     ("clocks", "relógios"),
     ("players", "players"),
     ("memos", "notas"),

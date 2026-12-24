@@ -10,7 +10,7 @@ use crate::font::{self, PX};
 use crate::gfx::{C, R};
 use crate::ui::Ui;
 
-pub const DESIGNS: &[(&str, &str)] = &[("", "классический"), ("washi", "японский"), ("editorial", "газетный"), ("koku", "двойной час")];
+pub const DESIGNS: &[(&str, &str)] = &[("", "классический"), ("washi", "японский"), ("editorial", "газетный"), ("koku", "двойной час"), ("bigdate", "большая дата"), ("slab", "плита"), ("hud", "табло"), ("terminal", "терминал")];
 
 /// японская запись числа 1..=99: 九, 十二, 二十一, 三十一
 pub fn kanji_num(n: u32) -> String {

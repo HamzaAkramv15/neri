@@ -1607,6 +1607,13 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     w.size = "l".into();
                 }
             }
+            // any design of the kind by its id in the suffix: widget:vitals-rings-l, widget:clock-hud-s
+            if let Some(d) = crate::widgetkind::get(k).and_then(|kd| var.split('-').find(|p| !p.is_empty() && kd.designs.iter().any(|x| x.0 == *p))) {
+                w.design = d.into();
+                if let Some(z) = var.split('-').find(|p| matches!(*p, "s" | "m" | "l")) {
+                    w.size = z.into();
+                }
+            }
             // -bare: the widget with its plate off (the forced-plate test, shell/tests/bare_widgets.rs)
             if var.ends_with("bare") && var != "reefbare" {
                 w.frame = false;

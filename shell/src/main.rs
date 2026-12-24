@@ -118,6 +118,7 @@ mod plugins;
 mod recolor;
 mod recolor_apps;
 mod diagtab;
+mod widgetdesign;
 mod widgetkind;
 mod widgetlib;
 mod layouts;

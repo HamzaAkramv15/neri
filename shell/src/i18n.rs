@@ -130,6 +130,16 @@ mod src_tables {
 
 #[allow(dead_code)]
 const PAIRS: &[(&str, &str)] = &[
+    ("темп.", "temp"),
+    ("большая дата", "big date"),
+    ("плита", "slab"),
+    ("табло", "display board"),
+    ("строки клеток", "rows of cells"),
+    ("кольца", "rings"),
+    ("тонкие линии", "thin lines"),
+    ("крупная", "big card"),
+    ("в рамке", "boxed"),
+    ("ночью", "at night"),
     ("время", "clocks"),
     ("медиа", "players"),
     ("заметки", "memos"),

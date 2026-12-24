@@ -715,6 +715,10 @@ pub(crate) fn draw_clock(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
         "washi" => return crate::clockdesign::washi(ui, w, r, c),
         "editorial" => return crate::clockdesign::editorial(ui, w, r, c),
         "koku" => return crate::clockdesign::koku(ui, w, r, c),
+        "bigdate" => return crate::widgetdesign::bigdate(ui, st, w, r, c),
+        "slab" => return crate::widgetdesign::slab(ui, st, w, r, c),
+        "hud" => return crate::widgetdesign::hud(ui, st, w, r, c),
+        "terminal" => return crate::widgetdesign::terminal(ui, st, w, r, c),
         _ => {}
     }
     let tm = local_now();
@@ -819,6 +823,9 @@ pub(crate) fn draw_cal(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     if w.design == "washi" {
         return crate::caldesign::washi(ui, st, w, r, c);
     }
+    if w.design == "boxed" {
+        return crate::widgetdesign::cal_boxed(ui, st, w, r, c);
+    }
     let pad = if w.frame { 12 } else { 2 };
     calendar(ui, st, R::new(pad, pad, r.w - 2 * pad, r.h - 2 * pad), 0, c, false);
 }
@@ -826,7 +833,12 @@ pub(crate) fn draw_cal(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
 pub(crate) fn draw_weather(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     panel(ui, st, w, r);
     let pad = if w.frame { 12 } else { 4 };
-    weather(ui, st, w, R::new(pad, pad, r.w - 2 * pad, r.h - 2 * pad), c);
+    let inner = R::new(pad, pad, r.w - 2 * pad, r.h - 2 * pad);
+    if w.design == "big" {
+        crate::widgetdesign::weather_big(ui, st, w, inner, c);
+    } else {
+        weather(ui, st, w, inner, c);
+    }
 }
 
 pub(crate) fn draw_bt(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
@@ -852,7 +864,11 @@ pub(crate) fn draw_vitals(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     card(ui, st, w, r, c);
     let pad = 18;
     let inner = R::new(pad, pad - 2, r.w - 2 * pad, r.h - 2 * pad + 2);
-    vitals_body(ui, st, w, inner, c);
+    match w.design.as_str() {
+        "rings" => crate::widgetdesign::rings(ui, st, w, inner, c),
+        "lines" => crate::widgetdesign::lines(ui, st, w, inner, c),
+        _ => vitals_body(ui, st, w, inner, c),
+    }
 }
 
 pub(crate) fn draw_week(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
