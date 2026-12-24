@@ -405,7 +405,7 @@ fn keys_grid(ui: &mut Ui, st: &State, b: R, mut y: i32, ids: &[&str]) -> i32 {
     for (i, id) in shown.iter().enumerate() {
         let Some(bd) = crate::keys::BINDS.iter().find(|x| x.id == **id) else { continue };
         let x = if i % 2 == 0 { b.x } else { b.x + half + 20 };
-        let key = crate::keys::key_of(&st.set, bd).replace("Slash", "/");
+        let key = crate::keys::shown(&crate::keys::key_of(&st.set, bd)).replace("Slash", "/");
         let kw = (ui.w(PX, &key) + 16).max(64);
         ui.cv.pxbox(R::new(x, y, kw, 24), &BoxStyle::new(t.code_bg, t.border));
         ui.cv.text_in(ui.f, PX, R::new(x + 8, y, kw - 12, 24), &key, t.text_hi);

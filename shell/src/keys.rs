@@ -1192,7 +1192,7 @@ mod tests {
                 if l.trim_start().starts_with("//") || l.trim_start().starts_with("///") {
                     continue;
                 }
-                if l.contains("Mod+") || low.contains("windows key") || low.contains("клавиша windows") || low.contains("tecla windows") {
+                if l.contains("Mod+") || low.contains("windows key") || low.contains("клавиша windows") || low.contains("tecla windows") { // i18n-ok
                     bad.push(format!("{name}:{}: {}", n + 1, l.trim()));
                 }
             }

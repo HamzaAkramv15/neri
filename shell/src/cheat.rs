@@ -62,7 +62,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     ui.frame(fr, false);
     ui.header(R::new(1, 1, fr.w - 2, 30), "keys", "шпаргалка", "");
     ui.ghost(R::new(fr.right() - 28, 5, 24, 22), "close", Act::CloseModal);
-    ui.field(R::new(14, 40, fr.w - 28, 28), &st.cheat.field, "поиск: обои, mod+t, скриншот", true, false, Act::Block);
+    ui.field(R::new(14, 40, fr.w - 28, 28), &st.cheat.field, "поиск: обои, super+t, скриншот", true, false, Act::Block);
     let list = R::new(14, 78, fr.w - 28, fr.h - 78 - 38);
     let all = rows(st, &st.cheat.field.text);
     if all.is_empty() {
@@ -116,6 +116,12 @@ impl App {
 
     pub fn cheat_key(&mut self, e: &KeyEvent) {
         match e.keysym {
+            // the empty-result hint promises "Esc erases the query": the first Esc does, the next one closes
+            Keysym::Escape if !self.st.cheat.field.text.is_empty() => {
+                self.st.cheat.field.clear();
+                self.st.cheat.scroll = 0;
+                self.dirty(&SKind::Modal);
+            }
             Keysym::Escape => self.close_modal(),
             Keysym::Down => self.cheat_scroll(1),
             Keysym::Up => self.cheat_scroll(-1),

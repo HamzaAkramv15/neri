@@ -761,6 +761,12 @@ impl App {
         self.toast_note_plus(summary, body, None);
     }
 
+    /// a copy that closes its window says it worked: a card "Copied" with the first part of the text (never silent)
+    pub fn copied_note(&mut self, what: &str) {
+        let one_line: String = what.chars().filter(|c| !c.is_control()).take(80).collect();
+        self.toast_note(&crate::tf!("Скопировано", "Copied", "Copiado"), &one_line);
+    }
+
     /// сказать человеку важное, что случилось ДО появления экранов (при запуске): через 3 секунды, когда карточке есть где встать
     pub fn notice_later(&mut self, summary: &str, body: &str) {
         self.st.notices.push((summary.to_string(), body.to_string(), Instant::now() + std::time::Duration::from_secs(3)));
