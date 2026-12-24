@@ -36,6 +36,17 @@ pub fn icon_container() -> (usize, usize) {
     ((v & 0xff) as usize, ((v >> 8) & 0xff) as usize)
 }
 
+/// the size of a line icon in px (the glyph grid is 16 units: 16 draws it 1:1); the bar sets it from its thickness
+static ICON_PX: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(14);
+
+pub fn set_icon_px(px: i32) {
+    ICON_PX.store(px.clamp(12, 24), std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn icon_px() -> i32 {
+    ICON_PX.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// true on a light theme: the tinted design keeps the ink there (its colours are made for dark plates)
 static ICON_LIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -264,6 +275,15 @@ pub fn watch_text(on: bool) {
     WATCH.store(on, std::sync::atomic::Ordering::Relaxed);
     if let Ok(mut l) = LAID.lock() {
         l.clear();
+    }
+}
+/// how many texts are recorded so far, and drop those after `n` (a sample drawn into a picture of its own is a picture, not text on the page)
+pub fn laid_len() -> usize {
+    LAID.lock().map(|l| l.len()).unwrap_or(0)
+}
+pub fn laid_truncate(n: usize) {
+    if let Ok(mut l) = LAID.lock() {
+        l.truncate(n);
     }
 }
 pub fn take_text() -> Vec<Laid> {
@@ -980,7 +1000,9 @@ impl<'a> Canvas<'a> {
             // гладкие и векторные значки не отражаем: только место
             return self.unmirrored(x, 7 * cell, |cv, px| cv.icon(name, px - cv.ox, y, cell, c));
         }
-        if vector_icons() && self.icon_vector(name, x, y, 7 * cell, c, St::FULL) {
+        // the bar draws its 14 px icons at the size its thickness allows (a token, see baricons::px_for_bar), centred on the same cell
+        let d = if cell == 2 { icon_px() - 14 } else { 0 };
+        if vector_icons() && self.icon_vector(name, x - d / 2, y - d / 2, 7 * cell + d, c, St::FULL) {
             return;
         }
         if self.style.smooth {
@@ -1082,6 +1104,22 @@ impl<'a> Canvas<'a> {
         }
         let (bw, bh) = crate::vicon::container_box(shape, size);
         let (bx, by) = (x - (bw - size) / 2, y - (bh - size) / 2);
+        self.draw_container(bx, by, bw, bh, shape, fill, c)
+    }
+
+    /// the container of the bar's icons (shape and fill from `set_icon_container`) around a text module: drawn exactly in `r`
+    pub fn text_container(&mut self, r: R, c: C) {
+        let (shape, fill) = icon_container();
+        if shape == 0 || shape >= crate::vicon::SHAPES.len() || r.w < 4 || r.h < 4 {
+            return;
+        }
+        // a wide box (text) takes a capsule where a circle, ring or hexagon would shrink to its height
+        let shape = if matches!(shape, 1 | 2 | 7) && r.w * 2 > r.h * 3 { 5 } else { shape };
+        self.draw_container(r.x, r.y, r.w, r.h, shape, fill, c);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_container(&mut self, bx: i32, by: i32, bw: i32, bh: i32, shape: usize, fill: usize, c: C) -> C {
         let accent = C(ICON_ACCENT.load(std::sync::atomic::Ordering::Relaxed));
         let white = C(0xffff_ffff);
         // (colour of the body, colour of the line) for the fill; none draws the line only

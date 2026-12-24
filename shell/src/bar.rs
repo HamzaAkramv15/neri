@@ -507,6 +507,53 @@ fn plate_for(ui: &mut Ui, st: &State, r: R, window: bool) -> bool {
     true
 }
 
+/// the bar's own tiles (power, settings, control, layout, mode) keep their classic framed look only while nothing is chosen for the module:
+/// a container shape, a fill, a plate or an icon design of its own turns the frame off, so the choice shows
+pub(crate) fn legacy_frame(st: &State, m: &str) -> bool {
+    let s = &st.set;
+    crate::baricons::shape_of(s, m) == "none"
+        && crate::baricons::fill_of(s, m) == "none"
+        && crate::modchip::pick(s, m) == "none"
+        && s.bar_icon_style.is_empty()
+        && !s.bar_icon_styles.contains_key(m)
+}
+
+/// a button of the bar: the classic framed tile, or (once the module has a look of its own) its glyph or text alone, drawn in the module's
+/// container and plate
+#[allow(clippy::too_many_arguments)]
+fn bar_button(ui: &mut Ui, st: &State, m: &str, r: R, label: &str, icon: &str, tone: Tone, active: bool, act: Act) {
+    if legacy_frame(st, m) {
+        ui.button(r, label, icon, tone, active, true, act);
+        return;
+    }
+    let t = ui.t;
+    let hov = ui.hover(r);
+    let col = match tone {
+        Tone::Danger => if hov || active { t.text_hi } else { t.red },
+        _ => if hov || active { t.text_hi } else { t.text },
+    };
+    let cy = r.y + r.h / 2;
+    let mut x = r.x;
+    if !icon.is_empty() {
+        x = if label.is_empty() { r.x + (r.w - 14) / 2 } else { r.x + 7 };
+        crate::iconmotion::draw(ui, icon, R::new(x, crate::panel_look::icon_y(cy), 14, 14), col, neri_px::vicon::St::FULL);
+        x += 14 + 5;
+    }
+    if !label.is_empty() {
+        if icon.is_empty() {
+            ui.text_center(PX, r, label, col);
+        } else {
+            ui.text_in(PX, R::new(x, r.y, r.right() - x, r.h), label, col);
+        }
+    }
+    ui.zone(r, act, Cur::Pointer);
+}
+
+/// modules that are text (no glyph of their own to put in a container): the container goes round the whole module
+pub(crate) fn text_module(m: &str) -> bool {
+    matches!(m, "kb" | "cpu" | "ram" | "temp" | "gpu" | "disk" | "netspeed" | "mode")
+}
+
 /// бар для образца в настройках (panel_look::preview): тот же рисунок, но без следов на настоящем баре (места щелчков, ширина, остров)
 pub(crate) fn draw_preview(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     set_height(&st.set);
@@ -1444,6 +1491,11 @@ fn row(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &Strin
                 tasks(ui, st, out, R::new(mx, 0, mw, bar_h() - 1));
             } else {
                 crate::modchip::under(ui, st, m, R::new(mx - 4, 4, mw + 8, bar_h() - 8 - 1));
+                if text_module(m) {
+                    let _g = crate::baricons::scope(&st.set, m, ui.t.red);
+                    let cy = (bar_h() - 1) / 2;
+                    ui.cv.text_container(R::new(mx - 2, cy - 12, mw + 4, 24), ui.t.text);
+                }
                 module(ui, st, out, m, mx, false);
             }
             // режим расстановки: рамка и ручка поверх модуля — тянуть можно за любое место
@@ -1608,7 +1660,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let w = ui.w(PX, label) + 14 + 7 + 14;
             if !measure {
                 let r = R::new(x, cy - 11, w, 22);
-                ui.button(r, label, if st.niri.stacking { "float" } else { "tile" }, Tone::Plain, st.niri.stacking, true, Act::Mode);
+                bar_button(ui, st, m, r, label, if st.niri.stacking { "float" } else { "tile" }, Tone::Plain, st.niri.stacking, Act::Mode);
             }
             w
         }
@@ -1752,7 +1804,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let s = if s.is_empty() { "??".to_string() } else { s };
             let w = ui.w(PX, &s) + 12;
             if !measure {
-                ui.button(R::new(x, cy - 11, w, 22), &s, "", Tone::Plain, false, true, Act::Kb);
+                bar_button(ui, st, m, R::new(x, cy - 11, w, 22), &s, "", Tone::Plain, false, Act::Kb);
                 ui.tip(R::new(x, cy - 11, w, 22), "kb");
             }
             w
@@ -1984,7 +2036,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let hov = ui.hover(r);
                 let c = if hov { t.text_hi } else if st.caffeine.on { t.warn } else { t.text_faint };
                 if crate::orbitkit::on(st) {
-                    crate::popkit::icon_in(ui, "coffee", R::new(x, crate::panel_look::icon_y(cy), 14, 14), 14, c);
+                    crate::popkit::icon_in(ui, "coffee", R::new(x, crate::panel_look::icon_y(cy), 14, 14), neri_px::gfx::icon_px(), c);
                 } else {
                     ui.cv.icon("coffee", x, cy - 7, 2, c);
                 }
@@ -2054,13 +2106,13 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
         }
         "control" => {
             if !measure {
-                ui.button(R::new(x, cy - 11, 26, 22), "", "slides", Tone::Ghost, st.popup_is("control"), true, Act::Popup("control"));
+                bar_button(ui, st, m, R::new(x, cy - 11, 26, 22), "", "slides", Tone::Ghost, st.popup_is("control"), Act::Popup("control"));
             }
             26
         }
         "settings" => {
             if !measure {
-                ui.button(R::new(x, cy - 11, 26, 22), "", "gear", Tone::Ghost, st.modal == Some(crate::app::Modal::Settings), true, Act::Settings);
+                bar_button(ui, st, m, R::new(x, cy - 11, 26, 22), "", "gear", Tone::Ghost, st.modal == Some(crate::app::Modal::Settings), Act::Settings);
                 // обновления ждут: точка в углу шестерёнки (подробности — настройки → обновления)
                 if crate::updpage::waiting(st) > 0 {
                     ui.cv.fill(R::new(x + 19, cy - 10, 5, 5), t.bg);
@@ -2071,7 +2123,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
         }
         "power" => {
             if !measure {
-                ui.button(R::new(x, cy - 11, 26, 22), "", "power", Tone::Danger, st.modal == Some(crate::app::Modal::Power), true, Act::Power);
+                bar_button(ui, st, m, R::new(x, cy - 11, 26, 22), "", "power", Tone::Danger, st.modal == Some(crate::app::Modal::Power), Act::Power);
             }
             26
         }
@@ -2304,7 +2356,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
         }
         "mode" => {
             if !measure {
-                ui.button(R::new(cx - 11, y, 22, 22), "", if st.niri.stacking { "float" } else { "tile" }, Tone::Plain, st.niri.stacking, true, Act::Mode);
+                bar_button(ui, st, m, R::new(cx - 11, y, 22, 22), "", if st.niri.stacking { "float" } else { "tile" }, Tone::Plain, st.niri.stacking, Act::Mode);
             }
             22
         }
@@ -2405,7 +2457,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
                 let s = st.niri.kb_short();
                 let s = if s.is_empty() { "??".to_string() } else { s };
                 let bw = (ui.w(PX, &s) + 8).min(bar_w() - 2);
-                ui.button(R::new(cx - bw / 2, y, bw, 22), &s, "", Tone::Plain, false, true, Act::Kb);
+                bar_button(ui, st, m, R::new(cx - bw / 2, y, bw, 22), &s, "", Tone::Plain, false, Act::Kb);
                 ui.tip(R::new(cx - bw / 2, y, bw, 22), "kb");
             }
             22
@@ -2612,19 +2664,19 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
         }
         "control" => {
             if !measure {
-                ui.button(R::new(cx - 12, y, 24, 22), "", "slides", Tone::Ghost, st.popup_is("control"), true, Act::Popup("control"));
+                bar_button(ui, st, m, R::new(cx - 12, y, 24, 22), "", "slides", Tone::Ghost, st.popup_is("control"), Act::Popup("control"));
             }
             22
         }
         "settings" => {
             if !measure {
-                ui.button(R::new(cx - 12, y, 24, 22), "", "gear", Tone::Ghost, st.modal == Some(crate::app::Modal::Settings), true, Act::Settings);
+                bar_button(ui, st, m, R::new(cx - 12, y, 24, 22), "", "gear", Tone::Ghost, st.modal == Some(crate::app::Modal::Settings), Act::Settings);
             }
             22
         }
         "power" => {
             if !measure {
-                ui.button(R::new(cx - 12, y, 24, 22), "", "power", Tone::Danger, st.modal == Some(crate::app::Modal::Power), true, Act::Power);
+                bar_button(ui, st, m, R::new(cx - 12, y, 24, 22), "", "power", Tone::Danger, st.modal == Some(crate::app::Modal::Power), Act::Power);
             }
             22
         }
@@ -2969,5 +3021,33 @@ mod ink_tests {
         let backing = t.bg.alpha(0.5);
         lift_ink(&mut t, backing);
         assert_eq!(t.text_hi.0, before.0, "only text, text_dim and text_faint are touched");
+    }
+    /// the framed tiles of the bar (power, settings, control, layout, mode) give way as soon as the module has a look chosen
+    #[test]
+    fn a_chosen_look_turns_the_classic_frame_off_for_every_framed_module() {
+        let base = crate::config::Settings::default();
+        let st0 = crate::app::State::new(base.clone(), crate::niri::Niri::default());
+        for m in ["power", "settings", "control", "kb", "mode"] {
+            assert!(crate::bar::legacy_frame(&st0, m), "{m}: nothing chosen keeps the tile");
+            for edit in [
+                (|s: &mut crate::config::Settings, m: &str| { s.bar_icon_shape = "circle".into(); let _ = m; }) as fn(&mut crate::config::Settings, &str),
+                |s, _| s.bar_icon_fill = "soft".into(),
+                |s, _| s.bar_module_style = "pill".into(),
+                |s, _| s.bar_icon_style = "line".into(),
+                |s, m| { s.bar_icon_shapes.insert(m.into(), "hexagon".into()); },
+                |s, m| { s.bar_module_styles.insert(m.into(), "tag".into()); },
+                |s, m| { s.bar_icon_styles.insert(m.into(), "tinted".into()); },
+            ] {
+                let mut s = base.clone();
+                edit(&mut s, m);
+                let st = crate::app::State::new(s, crate::niri::Niri::default());
+                assert!(!crate::bar::legacy_frame(&st, m), "{m}: a choice must switch the tile off");
+            }
+        }
+        // text modules put the container round the whole module
+        for m in ["kb", "cpu", "ram", "temp", "gpu", "disk", "netspeed", "mode"] {
+            assert!(crate::bar::text_module(m), "{m}");
+        }
+        assert!(!crate::bar::text_module("power") && !crate::bar::text_module("vol"));
     }
 }

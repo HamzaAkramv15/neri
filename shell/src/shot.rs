@@ -471,6 +471,7 @@ const TARGETS: &[&str] = &[
     "icons",
     "barsheet:modules",
     "barsheet:icons",
+    "barsheet:shapes",
     "gallery",
     "gallery:light",
     "gallery:sakura",
@@ -595,13 +596,24 @@ pub fn run(args: &[String]) -> i32 {
     for t in &targets {
         let path = out.join(format!("{}.png", t.replace(':', "-")));
         // свой снимок может поменять настройку (walls-accent включает акцент из обоев): следующие снимки — с прежней
+        // the bar-icon picture sets icon choices of its own: the pictures after it must not inherit them
+        let icons_before = (st.set.bar_icon_style.clone(), st.set.bar_icon_styles.clone(), st.set.bar_icon_shape.clone(), st.set.bar_icon_shapes.clone(), st.set.bar_icon_fill.clone());
         let accent_before = st.set.wall_accent;
         let (wall_before, kanji_before) = (st.wall.clone(), st.set.wall_kanji);
         let orbit_pic = t.starts_with("popup:") || t.starts_with("tip:") || t.starts_with("menu:");
         let orbit_pic = orbit_pic && t.ends_with("-orbit");
         let (style_before, theme_before) = (neri_px::style::current(), st.t);
         let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel);
-        shoot(&mut st, &mut res, t, &path);
+        // NERI_SHOT_REPEAT=N draws the target N times and reports the time of each frame (how heavy a page is when it is redrawn)
+        let repeat = std::env::var("NERI_SHOT_REPEAT").ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(1).max(1);
+        for k in 0..repeat {
+            let t0 = std::time::Instant::now();
+            shoot(&mut st, &mut res, t, &path);
+            if repeat > 1 {
+                eprintln!("shot-repeat {t} frame {k}: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
+        (st.set.bar_icon_style, st.set.bar_icon_styles, st.set.bar_icon_shape, st.set.bar_icon_shapes, st.set.bar_icon_fill) = icons_before;
         if orbit_pic {
             (st.set.look, st.set.preset, st.set.reveal, st.set.glass, st.set.icon_pixel) = look_before;
             neri_px::gfx::set_vector_icons(st.set.vector_icons());
