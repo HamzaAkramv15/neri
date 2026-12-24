@@ -87,6 +87,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
                 ui.text_in(PX, R::new(x + 10, y, colw - 10, ROW - 2), name, t.text_faint);
             }
             Row::Bind { title, key } => {
+                let key = &keys::show(key);
                 let kw = (ui.w(PX, key) + 16).min(colw / 2);
                 ui.text_in(PX, R::new(x + 6, y, colw - kw - 18, ROW - 2), title, t.text);
                 let chip = R::new(x + colw - kw, y + 2, kw, ROW - 6);

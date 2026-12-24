@@ -506,6 +506,24 @@ pub struct Settings {
     pub bar_split: bool,
     /// раздельный бар «таблетками»: каждая группа между разделителями — своя плашка (идея bnsplits, BN1)
     pub bar_pills: bool,
+    /// плашка таблеток: "group" — на каждую группу между разделителями, "module" — на каждый модуль (панель из отдельных капсул)
+    pub bar_pill_unit: String,
+    /// размытие под баром и всплывашками от него (niri размывает всю поверхность целиком, а силу задаёт глобально)
+    pub bar_blur: bool,
+    /// блик у кромки плашки и глянец стиля «иней»
+    pub bar_highlight: bool,
+    /// Wi-Fi, Bluetooth and sound as round ring buttons (ring in the state colour)
+    pub bar_ring: bool,
+    /// a small clock glyph and a thin divider in the clock module
+    pub bar_clock_glyph: bool,
+    /// тень плашки бара: сила в % от задуманной стилем (0 — без тени), размер (px) и сдвиг вниз (px)
+    pub bar_shadow: i32,
+    pub bar_shadow_size: i32,
+    pub bar_shadow_dy: i32,
+    /// столы в баре: "boxes" — клетки, "dots" — точки с длинной активной, "numbers" — цифры, "circles" — кружки
+    pub bar_ws_style: String,
+    /// отклик модуля на наведение: "module" — как задумал модуль, "soft" — мягкая подсветка под ним, "line" — линия акцента снизу, "none"
+    pub bar_hover: String,
     /// стиль плашки плавающего и раздельного бара (widgetpanel::STYLES); пусто — классический вид темы
     pub bar_panel: String,
     /// шрифт бара (семейство; пусто — как у шелла), цвет текста и акцента бара (#rrggbb; пусто — по теме), прозрачность плашки (0 — по стилю)
@@ -558,6 +576,11 @@ pub struct Settings {
     pub popup_follow_bar: bool,
     /// их своя прозрачность: 0 — как у бара (не ниже 60 %), иначе 0,2..1
     pub popup_alpha: f32,
+    /// скругление, рамка (-1 — как у бара), сила тени в % и размытие всплывашек и дока
+    pub popup_radius: i32,
+    pub popup_border: i32,
+    pub popup_shadow: i32,
+    pub popup_blur: bool,
     /// своя прозрачность лаунчера, шпаргалки и меню питания: 0 — как «плотность панелей», иначе 0,2..1
     pub window_alpha: f32,
     /// радиус скругления плашек бара, px (-1 — как задумано стилем или темой)
@@ -574,6 +597,8 @@ pub struct Settings {
     pub bar_width_pc: i32,
     /// отступ плавающего бара от краёв экрана, px
     pub bar_margin: i32,
+    /// толщина бара, px (у бара сбоку — ширина столбца)
+    pub bar_height: i32,
     /// экраны с баром (имена niri: DP-2, eDP-1); пусто — все. Нет ни одного из них — тоже все (#8)
     pub bar_outputs: Vec<String>,
     /// модули середины: "center" — по центру бара, "after-left" — сразу за левыми
@@ -1138,6 +1163,7 @@ pub const NUMS: &[(&str, i32, i32, i32)] = &[
     ("bar_notch_width", 0, 600, 20),
     ("bar_notch_pad", 0, 24, 2),
     ("bar_margin", 0, 32, 2),
+    ("bar_height", 28, 56, 2),
     ("win_radius", 0, 24, 2),
     ("win_border", 0, 8, 1),
     ("reveal_grain", 1, 4, 1),
@@ -1227,9 +1253,9 @@ impl Default for Settings {
             theme_gtk4: true,
             wall_skwd: false,
             wall_skwd_colors: true,
-            bar_left: v(&["launcher", "sep", "workspaces", "sep", "mode", "tasks"]),
+            bar_left: v(&["workspaces"]),
             bar_center: v(&["clock"]),
-            bar_right: v(&["sep", "net", "bt", "kb", "vol", "bat", "profile", "caffeine", "sep", "power"]),
+            bar_right: v(&["net", "bt", "vol", "notif", "bat", "sep", "tray"]),
             cpu_style: "gauge".into(),
             temp_style: "full".into(),
             tray_mode: "icons".into(),
@@ -1270,8 +1296,12 @@ impl Default for Settings {
             bar_ink: String::new(),
             bar_accent: String::new(),
             bar_alpha: 0.0,
-            popup_follow_bar: true,
+            popup_follow_bar: false,
             popup_alpha: 0.0,
+            popup_radius: -1,
+            popup_border: -1,
+            popup_shadow: 100,
+            popup_blur: true,
             window_alpha: 0.0,
             personality: "quiet".into(),
             caffeine_auto: false,
@@ -1293,7 +1323,7 @@ impl Default for Settings {
             week_numbers: false,
             arabic_digits: false,
             task_width: 190,
-            bar_sep: "dots".into(),
+            bar_sep: "gap".into(),
             bar_sep_w: 10,
             bar_sep_color: "border".into(),
             bar_gap: 8,
@@ -1302,14 +1332,25 @@ impl Default for Settings {
             bar_mid: 12,
             bar_task_gap: 4,
             bar_v: 1,
-            bar_float: false,
+            bar_float: true,
             bar_split: false,
             bar_pills: false,
+            bar_pill_unit: "group".into(),
+            bar_blur: true,
+            bar_highlight: true,
+            bar_ring: true,
+            bar_clock_glyph: true,
+            bar_shadow: 70,
+            bar_shadow_size: 8,
+            bar_shadow_dy: 4,
+            bar_ws_style: "orbs".into(),
+            bar_hover: "module".into(),
             kbd_light: "idle_battery".into(),
             kbd_idle_secs: 20,
-            bar_width_pc: 100,
+            bar_width_pc: 40,
             bar_outputs: vec![],
             bar_margin: 6,
+            bar_height: 40,
             bar_center_align: "center".into(),
             bar_pos: "top".into(),
             greet_users: "list".into(),
@@ -1399,9 +1440,9 @@ impl Default for Settings {
             widget_shadow: -1,
             widget_blur: true,
             widget_override_mode: "surface".into(),
-            bar_panel: String::new(),
-            bar_radius: -1,
-            bar_border: -1,
+            bar_panel: "glass".into(),
+            bar_radius: 20,
+            bar_border: 1,
             bar_split_gap: 6,
             binds: Default::default(),
             binds_alt: Default::default(),
@@ -1751,6 +1792,21 @@ impl Settings {
             }
         }
         self.bar_radius = self.bar_radius.clamp(-1, 24);
+        self.bar_shadow = self.bar_shadow.clamp(0, 150);
+        self.popup_radius = self.popup_radius.clamp(-1, 24);
+        self.popup_border = self.popup_border.clamp(-1, 5);
+        self.popup_shadow = self.popup_shadow.clamp(0, 150);
+        self.bar_shadow_size = self.bar_shadow_size.clamp(0, 24);
+        self.bar_shadow_dy = self.bar_shadow_dy.clamp(0, 12);
+        for (v, ok, d) in [
+            (&mut self.bar_pill_unit, &["group", "module"][..], "group"),
+            (&mut self.bar_ws_style, &["boxes", "dots", "orbs", "numbers", "circles"][..], "boxes"),
+            (&mut self.bar_hover, &["module", "soft", "line", "none"][..], "module"),
+        ] {
+            if !ok.contains(&v.as_str()) {
+                *v = d.into();
+            }
+        }
         self.bar_border = self.bar_border.clamp(-1, 4);
         self.bar_split_gap = self.bar_split_gap.clamp(2, 32);
         if !["hover", "click"].contains(&self.bar_notch_open.as_str()) {
@@ -1902,6 +1958,7 @@ impl Settings {
             "bar_notch_width" => self.bar_notch_width,
             "bar_notch_pad" => self.bar_notch_pad,
             "bar_margin" => self.bar_margin,
+            "bar_height" => self.bar_height,
             "win_radius" => self.win_radius,
             "win_border" => self.win_border,
             "notif_offset" => self.notif_offset,
@@ -1941,6 +1998,7 @@ impl Settings {
             "bar_notch_width" => self.bar_notch_width = v,
             "bar_notch_pad" => self.bar_notch_pad = v,
             "bar_margin" => self.bar_margin = v,
+            "bar_height" => self.bar_height = v,
             "win_radius" => self.win_radius = v,
             "win_border" => self.win_border = v,
             "notif_offset" => self.notif_offset = v,
@@ -2521,7 +2579,7 @@ mod tests {
         let s = load(r#"{"palette": "ash", "lang": "en", "fontUi": ""}"#);
         assert_eq!(s.bar_right, Settings::default().bar_right);
         // свой barRight без widgets — как написан
-        assert_eq!(load(r#"{"barRight": ["vol", "settings"]}"#).bar_right, ["vol", "settings"]);
+        assert_eq!(load(r#"{"barV": 1, "barRight": ["vol", "settings"]}"#).bar_right, ["vol", "settings"]);
         // настоящий старый формат: флаги модулей и часы → список
         let s = load(r#"{"barKb": false, "barCpu": false, "clockX": 10}"#);
         assert_eq!(s.widgets.len(), 1);

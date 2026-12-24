@@ -108,6 +108,8 @@ mod notifcentre;
 mod need;
 mod night;
 mod pam;
+mod panel_designs;
+mod panel_look;
 mod panels;
 mod input;
 mod prefs;

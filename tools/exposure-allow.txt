@@ -13,7 +13,6 @@ audio.rs BANDS allow a limit, a protocol or a measurement constant, not a look
 audio.rs N allow a limit, a protocol or a measurement constant, not a look
 audio.rs RATE allow a limit, a protocol or a measurement constant, not a look
 bar.rs MIN_TASK allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
-bar.rs SHADE expose the size of the bar's hard shadow (a panel-shape token)
 bar.rs VTASK allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
 bright.rs NETLINK_KOBJECT_UEVENT allow a limit, a protocol or a measurement constant, not a look
 bright.rs SO_ATTACH_FILTER allow a limit, a protocol or a measurement constant, not a look
@@ -128,6 +127,11 @@ search/files.rs BUDGET allow time limit of the file walk
 search/files.rs MAX_ENTRIES allow limit on file walk size
 search/files.rs MAX_DEPTH allow limit on file walk depth
 render.rs HANDOFF_SKIP allow animation: how much of its reveal a window that takes over from another has already done (no dip between two windows)
+panel_look.rs DOT allow height of a workspace dot (the pixel rhythm of one module); moves with the density token when CU4 lands
+panel_look.rs DOT_LONG allow width of the active workspace dot (the pixel rhythm of one module); moves with the density token when CU4 lands
+panel_look.rs DOT_GAP allow space between workspace dots (the pixel rhythm of one module); moves with the density token when CU4 lands
+panel_look.rs CELL allow side of a workspace number or circle (the pixel rhythm of one module); moves with the density token when CU4 lands
+panel_look.rs CELL_GAP allow space between workspace numbers or circles (the pixel rhythm of one module); moves with the density token when CU4 lands
 clipui.rs TILE allow size of the kind tile in a row, a measurement of the layout
 clipui.rs SWATCH_MAX allow how many rows get a number badge (the keys 1-9)
 clipui.rs MAX_THUMBS allow a limit: how many thumbnails are decoded per opening
@@ -164,3 +168,8 @@ setchrome.rs PILL_H allow height of a page pill, a measurement of the layout
 setchrome.rs HEAD_BOTTOM allow where the page header ends, a measurement of the layout
 setchrome.rs STRIP_Y allow where the page pills start, a measurement of the layout
 setchrome.rs CARD_GAP allow gap between two section cards, a measurement of the layout
+panel_look.rs RING allow side of a round ring button (the pixel rhythm of one module); moves with the density token when CU4 lands
+panel_look.rs ORB_SLOT allow width of one workspace orb slot (the pixel rhythm of one module); moves with the density token when CU4 lands
+panel_look.rs ORB allow diameter of an idle workspace orb (the pixel rhythm of one module); moves with the density token when CU4 lands
+panel_look.rs ORB_ACTIVE allow diameter of the active workspace orb (the pixel rhythm of one module); moves with the density token when CU4 lands
+panel_look.rs ICON allow side of the bar icons (7 cells of 2 px: the icon grid of the whole bar); moves with the density token when CU4 lands
