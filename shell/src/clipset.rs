@@ -9,7 +9,14 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let half = (b.w - 20) / 2;
     let (l, r) = (b.x, b.x + half + 20);
-    let mut y = crate::settings::title(ui, b.x, b.y, b.w, "вид окна истории буфера");
+    let mut y = crate::settings::title(ui, b.x, b.y, b.w, "окно: положение и вид");
+    crate::schema::toggle(ui, st, R::new(l, y, half, 40), "clip_at_pointer", None);
+    crate::schema::slider(ui, st, R::new(r, y, half, 40), "clip_alpha");
+    y += 46;
+    crate::schema::toggle(ui, st, R::new(l, y, half, 40), "clip_blur", None);
+    crate::schema::toggle(ui, st, R::new(r, y, half, 40), "clip_dim", None);
+    y += 52;
+    y = crate::settings::title(ui, b.x, y, b.w, "вид окна истории буфера");
     crate::schema::slider(ui, st, R::new(l, y, half, 40), "clip_width");
     crate::schema::slider(ui, st, R::new(r, y, half, 40), "clip_rows");
     y += 46;

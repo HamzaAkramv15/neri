@@ -55,6 +55,14 @@
   "failing": 1,
   "worst": 4.39
  },
+ "clip": {
+  "failing": 0,
+  "worst": 4.72
+ },
+ "clip@low": {
+  "failing": 0,
+  "worst": 4.82
+ },
  "clipboard": {
   "failing": 4,
   "worst": 3.3
@@ -72,20 +80,20 @@
   "worst": null
  },
  "launcher": {
-  "failing": 1,
-  "worst": 3.53
+  "failing": 0,
+  "worst": 6.44
  },
  "launcher:calc": {
-  "failing": 1,
-  "worst": 3.53
+  "failing": 0,
+  "worst": 4.54
  },
  "launcher:calc@low": {
-  "failing": 1,
-  "worst": 3.53
+  "failing": 0,
+  "worst": 4.54
  },
  "launcher@low": {
-  "failing": 1,
-  "worst": 3.53
+  "failing": 0,
+  "worst": 9.15
  },
  "lock": {
   "failing": 0,

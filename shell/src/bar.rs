@@ -322,6 +322,21 @@ pub(crate) fn as_window(ui: &mut Ui, st: &State, f: impl FnOnce(&mut Ui)) {
     as_panel(ui, st, |ui| with_window_alpha(ui, &st.set, f));
 }
 
+/// the same with an opacity of the window's own (percent; 0 = the shared window density). Never below 35 %: a plate thinner than that
+/// cannot keep its text readable on a busy wallpaper
+pub(crate) fn as_window_own(ui: &mut Ui, st: &State, own_pct: i32, f: impl FnOnce(&mut Ui)) {
+    if own_pct <= 0 {
+        return as_window(ui, st, f);
+    }
+    let own = (own_pct as f32 / 100.0).max(0.35);
+    as_panel(ui, st, |ui| {
+        let saved = ui.t.glass;
+        ui.t.glass = own;
+        f(ui);
+        ui.t.glass = saved;
+    });
+}
+
 pub(crate) fn with_window_alpha(ui: &mut Ui, s: &Settings, f: impl FnOnce(&mut Ui)) {
     let saved = ui.t.glass;
     ui.t.glass = window_density(s.window_alpha, saved);
@@ -1586,15 +1601,15 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             w
         }
         "notif" => {
-            let n = st.notifs.history.len();
-            let w = 14 + if n > 0 { 4 + ui.w(PX, &n.to_string()) } else { 0 };
+            let n = if st.set.notif_badge { st.notifs.unread as usize } else { st.notifs.history.len() };
+            let w = 14 + if n > 0 { 4 + ui.w(PX, &crate::notifcentre::unread_label(n as u32)) } else { 0 };
             if !measure {
                 let r = R::new(x - 2, 0, w + 4, H - 1);
                 let hov = ui.hover(r);
                 let c = if crate::notif::dnd_on(&st.set) { t.text_faint } else if hov { t.text_hi } else if n > 0 { t.red } else { t.text_dim };
                 ui.cv.icon(if crate::notif::dnd_on(&st.set) { "bellx" } else { "bell" }, x, cy - 7, 2, c);
                 if n > 0 {
-                    ui.text_in(PX, R::new(x + 18, 0, 30, H - 1), &n.to_string(), t.text);
+                    ui.text_in(PX, R::new(x + 18, 0, 30, H - 1), &crate::notifcentre::unread_label(n as u32), t.text);
                 }
                 ui.zone(r, Act::Popup("cal"), Cur::Pointer);
             }
@@ -2151,7 +2166,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
             h
         }
         "notif" => {
-            let n = st.notifs.history.len();
+            let n = if st.set.notif_badge { st.notifs.unread as usize } else { st.notifs.history.len() };
             let hov = !measure && ui.hover(R::new(x0, y - 2, W, 34));
             let c = if crate::notif::dnd_on(&st.set) { t.text_faint } else if hov { t.text_hi } else if n > 0 { t.red } else { t.text_dim };
             vstack(ui, st, y, (if crate::notif::dnd_on(&st.set) { "bellx" } else { "bell" }, c), (&if n > 0 { n.min(99).to_string() } else { String::new() }, t.text), Act::Popup("cal"), measure)

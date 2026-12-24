@@ -128,6 +128,8 @@ bar and widget scripts left out, the file untouched.
 | `kbdAdaptRate` | `"balanced"` | how often the adaptive keyboard looks at the screen at the most: `eco` (once a second), `balanced` (2.5 times a second), `fast` (five times a second). The look is damage-driven (the compositor answers only when the screen changed), so a screen that stays the same costs nothing whatever the speed. While a video plays the keyboard looks about ten times a second regardless (half as often on battery with `kbdAdaptBattery` at `slower`) |
 | `kbdAdaptGamma` | `2.2` | the keyboard's response correction, 1.0 to 3.0: the colour bytes are raised to this power before they are sent, so a keyboard whose LEDs are driven linearly (half the byte is half the light, where a screen shows a fifth) shows a mid-tone as dark as the screen would. 2.2 (the default) suits a linearly driven keyboard, as most are, and was confirmed on the ASUS TUF F15's; 1.0 sends the colour as a screen shows it. `neri-shell kbd-probe --ramp` flashes two ramps of white on the keyboard (`--ramp A` or `--ramp B` for one): if the second looks like seven even steps of brightness, keep 2.2; if the first does, use 1.0 |
 | `kbdAdaptBattery` | `"slower"` | what the screen mode does on battery: `slower` (looks half as often, and stops below 20 % charge), `same`, or `off` (the keyboard keeps its colour until you plug in) |
+| `kbdAdaptSaturation` | `1.0` | your own taste on top of `kbdAdaptProfile`: how colourful the adaptive keyboard is, 0.0 (grey) to 2.0; 1.0 leaves the look exactly as it is. Scales chroma in OKLab, so the hue is never changed, and a colour too strong for the LEDs still loses chroma, not hue. The settings button steps through 100 / 125 / 150 / 200 / 50 / 75 % |
+| `kbdAdaptBrightness` | `1.0` | the same for brightness, 0.3 to 1.5: scales the lightness of what the keyboard shows (it never lifts black); 1.0 leaves the look as it is |
 | `saverCalm` | `true` | animations stand still while the power profile is power-saver (settings → devices → power) |
 | `notifMuted` | `""` | apps whose notifications skip the popup and go to history (comma separated) |
 | `island` | `false` | notifications and volume popups as pills at the top centre under the bar |
@@ -163,11 +165,18 @@ bar and widget scripts left out, the file untouched.
 | `wallpaper` | `""` | path to your own image (PNG, JPEG, WebP); empty: the generated pixel wallpaper |
 | `wallDir` | `""` | the folder the wallpaper deck shows as cards (settings → wallpaper → pick, `neri open walls`; set by settings → wallpaper → folder, by a folder typed into the path field or by the picker's «folder…» button); empty: `~/Pictures/Wallpapers` (or `wallpapers`), else the folder of the current wallpaper, else `~/Pictures`. Thumbnails share neri-files' cache `~/.cache/neri/thumbs` |
 | `wallFavs` | `[]` | wallpapers marked as favourites in the deck (F, or the heart): a heart on the card and a mark on the colour ribbon |
-| `wallSort` | `""` | the order of the wallpaper deck: `""` by name, `"new"` newest first (S in the deck, or its button) |
+| `wallSort` | `""` | the order of the wallpaper deck: `""` by name, `"new"` newest first, `"hue"` round the colour wheel (S in the deck, or its button) |
 | `wallFit` | `"fill"` | `fill`: cover the screen, crop the rest; `fit`: the whole image, margins in the background colour |
 | `wallPixel` | `1` | pixel cells of your image: 1 as is, 2…8 → cells of 2, 3, 4, 6, 8, 12, 16 px |
 | `wallTone` | `""` | colouring of your image: `""` as is, `tint` the accent's shades, `palette` palette tones with Bayer dithering |
 | `wallDim` | `0.0` | darken the wallpaper towards the background colour, 0…0.8 |
+| `wallHand` | `4` | the wallpaper deck: cards each side of the front one, 2…6 (settings → wallpaper → wallpaper deck) |
+| `wallCard` | `1.0` | the wallpaper deck: size of the cards, 0.6…1.4 |
+| `wallDeckDim` | `0.0` | the wallpaper deck: darken the picture behind the cards, 0…0.8, so the header and cards read on any picture |
+| `wallSlide` | `260` | the wallpaper deck: how long the hand takes to slide to the next card, in ms (0 = at once); no sliding with «reduce motion» |
+| `wallRadius` | `-1` | the wallpaper deck: corner radius of the cards in px, 0…24; -1 follows the look (pixel: square, plain: rounded) |
+| `wallCardAlpha` | `1.0` | the wallpaper deck: opacity of the cards, 0.5…1 (the floor keeps the colour rows readable) |
+| `wallShadow` | `40` | the wallpaper deck: strength of the shadow under the cards, 0…100 (0: none) |
 | `wallAccent` | `false` | take the accent from your image, again with every new one; the whole palette follows it (background, panels, borders, the 16 terminal colours, every recoloured program and template). Settings → color → «palette from the wallpaper» or `neri palette wallpaper`; picking a colour by hand (also `neri config set accent`) turns it off |
 | `accent2` | `""` | the second colour of a wallpaper palette (hex), set together with `accent` when the colours follow the wallpaper (`wallAccent`): it becomes the theme's `bright` role (focus rings, on-states), so a palette can show more than one colour. Empty: the role is derived from the accent as always. Ignored while `wallAccent` is off; a `bright` colour you set yourself in `colors` wins |
 | `wallScheme` | `tonal` | how the wallpaper's colour becomes the accent: `tonal`, `vibrant` (the most saturated hue), `content` (as in the picture), `muted`, `mono` |
@@ -377,6 +386,10 @@ monitors to `/var/lib/neri-greet/look`; the login screen reads them at its next 
 | `clipTabLinks` | `true` | show the Links tab in the clipboard filter strip |
 | `clipTabCode` | `true` | show the Code tab in the clipboard filter strip |
 | `clipTabImages` | `true` | show the Images tab in the clipboard filter strip |
+| `clipAtPointer` | `true` | the clipboard history window opens next to the mouse pointer, on the monitor the pointer is on (needs the rebased compositor's pointer query; otherwise it is centred) |
+| `clipAlpha` | `0` | opacity of the clipboard window's plate in percent; `0` = like the other windows (`windowAlpha`); below 35 % it is held at 35 % so the text stays readable |
+| `clipBlur` | `true` | glass blur behind the clipboard window (needs the global blur on) |
+| `clipDim` | `false` | darken the screen behind the clipboard window like a dialog; off = a popup over the desktop, a click outside still closes it |
 | `clipExclude` | `""` | app-ids (comma separated) whose copies are never kept in the clipboard history; `neri clip exclude add|remove|list` |
 | `sessionUnits` | `false` | the shell is started by systemd as a user service (`neri session enable`) instead of niri's start loop: restart on failure, a watchdog, the reason of every exit in `journalctl --user -u neri-shell` (from the next login) |
 | `gameGamemode` | `true` | the focused game is registered with gamemoded (no `gamemoderun %command%` needed) |
@@ -401,6 +414,14 @@ the screen-share picker and automount belong to [neri-agents](#neri-agents).
 | `osdBright` | `true` | show the OSD when the laptop backlight changes (keys, `brightnessctl`, the firmware); a desktop monitor has no backlight and nothing runs for it |
 | `notifOffset`, `osdOffset` | `10`, `64` | distance of the notification cards and of the OSD from their screen edge, px (0–400); next to the bar it is counted from the bar |
 | `notifImages` | `true` | pictures in cards (icons and previews; at most 1024², files ≤ 16 MB) |
+| `notifOverride` | `"surface"` | who wins for cards and the centre: `surface` (the own values below) or `global` (the global radius, opacity and blur are forced; own values are kept but do nothing) |
+| `notifRadius` | `-1` | corner radius of cards and the centre, px (0 to 24; -1 = as the global `radius`) |
+| `notifAlpha` | `0` | opacity of cards (0.2 to 1; 0 = as intended by the theme) |
+| `notifBorder` | `-1` | border width of cards (0 to 4; -1 = as intended) |
+| `notifShadow` | `-1` | shadow strength of cards, % (0 to 100; -1 = as intended) |
+| `notifBlur` | `-1` | blur behind cards: -1 as the global `blurShell`, 0 off, 1 on |
+| `notifPersist` | `true` | the history survives a restart: `notifications.json` in the state folder, mode 600, at most `notifHistory` entries and 256 KB; texts never go to a log; off deletes the file |
+| `notifBadge` | `true` | the bar bell shows the unread count (arrived while the centre was closed) instead of the history size |
 | `notifCast` | `false` | notifications show in recordings and streams; off: viewers never see them (neri-niri ≥ `.5` simply leaves them out, other niri blacks them out) |
 | `audioNames` | `{}` | your names for sound devices (outputs and microphones): PipeWire name (`pactl list short sinks`, `pactl list short sources`) → label, e.g. `{"alsa_output.usb-…-00.analog-stereo": "Headphones"}` |
 | `mediaArtNet` | `true` | album covers from the player's web links (`curl`, https after redirects, ≤ 16 MB); off: only local files |
@@ -438,6 +459,24 @@ installer writes them to `~/.local/state/neri/packages-needed`; `neri update nee
 | `updateCheck`, `updateEvery` | `true`, `6` | check by itself at login and every N hours (only a check and a card: installing is your click) |
 | `updateChannel` | `"release"` | `release` (tags) or `main` (every commit) |
 | `updateVerify` | `"auto"` | `auto`: once the installed version has keys in `keys/allowed_signers`, only tags signed by them install; `require`: never unsigned; `off`: no check |
+| `searchFiles` | `false` | the launcher also looks for files by name in Documents, Downloads and Desktop (on top of `searchFolders`); never over the network |
+| `searchLabels` | `true` | the group names (Apps, Windows, Files...) in a column at the left of the launcher results |
+| `searchLearn` | `true` | what you pick often and lately comes higher in the launcher; the counts stay in the state folder of this computer |
+| `searchPerGroup` | `5` | rows each result group shows (1 to 10) |
+| `searchTotal` | `20` | rows in all groups together (4 to 30) |
+| `searchIcon` | `16` | size of program icons in the launcher results, px (12 to 32) |
+| `searchWidth` | `732` | width of the search window, px (480 to 1104; 732 is KRunner's) |
+| `searchRows` | `10` | rows shown before the list scrolls (4 to 16); the window grows with the results up to this |
+| `searchRowH` | `36` | height of a result row, px (24 to 48) |
+| `searchTop` | `33` | where the top of the window stands, % of the screen height (5 to 60; a third, like KRunner) |
+| `searchLeft` | `50` | horizontal position of the search window, % of the screen width (0 to 100; 50 is the centre) |
+| `launcherRadius`, `launcherBorder` | `-1` | corner radius (0 to 24) and border (0 to 6) of the search window, px; `-1` follows the theme and the global `radius` |
+| `launcherShadow` | `-1` | shadow strength of the search window, % (`0` none; `-1` follows the theme) |
+| `launcherAlpha` | `0` | opacity of the search window, % (`0` follows `windowAlpha`; otherwise 20 to 100, and never below the readable minimum) |
+| `launcherBlur` | `true` | the compositor's blur behind the search window (its strength is global, `blurStrength`) |
+| `overrideMode` | `"surface"` | who is in charge when a surface (launcher, clipboard, drop-downs...) has its own corner radius, opacity, blur or shadow next to the global one: `surface` (its own value wins; not set means follow the global) or `global` (the global value is forced on every surface; the own values are kept but ignored) |
+| `overrideRadius`, `overrideOpacity`, `overrideBlur`, `overrideShadow` | `""` | the same choice for one group of settings; empty follows `overrideMode` |
+| `searchFolders` | `[]` | folders inside your home where the launcher may look for files by name (at most 8, for example `["~/Documents","~/Downloads"]`); empty: file search is off. The folders are walked on demand with a time limit, never over the network, and no indexer runs in the background |
 | `updateRepo` | `""` | another repository URL; empty: where the install came from |
 
 ### Keys
@@ -504,7 +543,7 @@ Applying one switches your other widgets off instead of deleting them and rememb
 `{"name": "…", "about": "…", "about_ru": "…", "look": "plain|reef", "panel": "glass|solid|outline", "widgets": [{"kind": "sky", "size": "m", "fx": 0.70, "fy": 0.06, "frame": true}]}`;
 `fx`, `fy` are the position as fractions of the monitor (so a layout fits any resolution), and a widget may also carry `source`, `style`, `anim`, `color`, `frame`, `label`, `seconds`, `date`. Widgets placed by a layout carry its id in `layout` and are replaced when another layout is applied.
 
-`widgetPanel` (default `"glass"`): the style of widget panels: `glass`, `frost` (denser, with a sheen), `solid`, `pixel` (notched corners, a hard shadow on the pixel grid, a 2 px border), `outline` (transparent, corner brackets), `glow` (dark with a coloured halo). A widget can have its own (`panel` in its options). Every style is a complete recipe (corners, border, shadow, fill) that does not depend on the global corner and shadow settings. `widgetAlpha` (default `0`, as the style intends; 0.2 to 1): how opaque the fill is. `widgetLook` (default `"plain"`): the trim: `plain`, `accent` (a tag in the corner), `reef` (a highlighted top edge and bubbles that rise above the corner and stay for a widget without a panel), `hud` (corner sights). `widgetRadius` (default `-1` = as the style intends; 0 to 24, px): corner radius of every widget panel. `widgetBorder` (default `-1`; 0 to 4): border width. `widgetShadow` (default `-1`; 0 to 100, %): shadow strength.
+`widgetPanel` (default `"glass"`): the style of widget panels: `glass`, `frost` (denser, with a sheen), `solid`, `pixel` (notched corners, a hard shadow on the pixel grid, a 2 px border), `outline` (transparent, corner brackets), `glow` (dark with a coloured halo). A widget can have its own (`panel` in its options). Every style is a complete recipe (corners, border, shadow, fill) that does not depend on the global corner and shadow settings. `widgetAlpha` (default `0`, as the style intends; 0.2 to 1): how opaque the fill is. `widgetLook` (default `"plain"`): the trim: `plain`, `accent` (a tag in the corner), `reef` (a highlighted top edge and bubbles that rise above the corner and stay for a widget without a panel), `hud` (corner sights). `widgetRadius` (default `-1` = as the style intends; 0 to 24, px): corner radius of every widget panel. `widgetBorder` (default `-1`; 0 to 4): border width. `widgetShadow` (default `-1`; 0 to 100, %): shadow strength. `widgetBlur` (default `true`): glass blur behind each widget plate (still needs the global blur on); only the widget's own rectangle is blurred. `widgetOverrideMode` (default `"surface"`; `surface` or `global`): who wins when a widget has its own radius, border, shadow, opacity or blur (set in its Settings page): `surface` keeps the widget's own value, `global` makes the shared `widget*` values rule every widget. Per widget (inside `widgets`): `radius`, `border`, `shadow`, `alpha`, `blur` (-1 follow, 0 off, 1 on) and `refresh` (seconds between redraws of the live parts, 0 = every second).
 
 `barPanel` (default `""` = the classic look of the theme): the style of the floating and split bar plates (the same names as `widgetPanel`). `barRadius` and `barBorder` (default `-1`): their corner radius and border width. `barSplitGap` (default `6`; 2 to 32, px): the smallest gap between the plates of the split bar.
 

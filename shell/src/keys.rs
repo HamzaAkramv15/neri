@@ -948,6 +948,7 @@ impl App {
                 // after the launcher is open (opening it closes the settings window, which clears this flag)
                 self.st.keys.pick_app = true;
                 self.st.launcher.pick = true;
+                self.launcher_resize(true);
                 self.st.launcher.refresh(&self.st.apps, &self.st.niri.wins);
             }
             Act::KeyScroll => {}

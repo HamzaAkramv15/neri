@@ -197,7 +197,7 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
     let pw = b.right() - px;
     // правая часть: четыре страницы кнопками в ряд (обзор, подложки, раскладки, скрипты); нажатие ещё раз — назад к параметрам виджета
     let pages: [(&str, &str, bool, &str); 4] = [
-        ("обзор", "grid", st.widget_gallery, "widget_gallery"),
+        ("каталог", "grid", st.widget_gallery, "widget_gallery"),
         ("подложки", "image", st.widget_panels, "widget_panels"),
         ("раскладки", "leaf", st.widget_layouts, "widget_layouts"),
         ("скрипты", "plus", st.widget_scripts, "widget_scripts"),
@@ -209,17 +209,31 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
     }
     let y0 = y0 + 64;
     if st.widget_gallery {
-        // обзор: каждый вид настоящим кодом рисования, в малом размере, на двухцветном фоне; щелчок добавляет
+        // каталог: поиск, категории; каждый вид настоящим кодом рисования, в малом размере, на двухцветном фоне; кнопка или щелчок добавляет
         let mut y = y0;
-        y += ui.wrap(PX, R::new(px, y, pw, 40), "так выглядит каждый вид; нажми, чтобы добавить на стол", t.text_dim, 2) + 4;
+        ui.field(R::new(px, y, pw, 28), &st.wcat_field, "найти виджет…", st.field_focus == Some("wcat_q"), false, Act::SField("wcat_q"));
+        y += 34;
+        // three to a row: the longest names (German, Ukrainian) fit
+        let cw = (pw - 2 * 4) / 3;
+        for (i, c) in crate::widgetkind::CATS.iter().enumerate() {
+            let on = st.wcat == i;
+            ui.button(R::new(px + (i as i32 % 3) * (cw + 4), y + (i as i32 / 3) * 28, cw, 24), c, "", if on { Tone::Primary } else { Tone::Plain }, on, true, Act::SCycle(["wcat_0", "wcat_1", "wcat_2", "wcat_3", "wcat_4"][i]));
+        }
+        y += 60;
+        ui.button(R::new(px, y, 200, 26), "расставить", "drag", Tone::Plain, false, true, Act::SEdit);
+        y += 34;
+        let q = neri_px::matchx::words(&st.wcat_field.text);
         widgetpanel::set_preview(true);
         // каждый вид во всех своих дизайнах: у видов с одним дизайном — одна плитка
         for k in crate::widgetkind::REGISTRY.iter() {
+            if (st.wcat != 0 && crate::widgetkind::category(k.id) != st.wcat) || (!q.is_empty() && !neri_px::matchx::all_words_in(&crate::i18n::tr(k.name).to_lowercase(), &q)) {
+                continue;
+            }
             let designs: Vec<(&'static str, &'static str)> = if k.designs.len() > 1 { k.designs.to_vec() } else { vec![("", "")] };
             for (did, dname) in designs {
-                let mut wv = crate::config::Widget::new(0, k.id);
+                // a new widget is bare unless its kind is a card: the preview shows what the add button will put on the desktop
+                let mut wv = crate::config::Widget::fresh(0, k.id);
                 wv.size = "s".into();
-                wv.frame = true;
                 wv.panel = s.widget_panel.clone();
                 wv.design = did.to_string();
                 let label = if dname.is_empty() { crate::i18n::tr(k.name).to_string() } else { format!("{} · {}", crate::i18n::tr(k.name), crate::i18n::tr(dname)) };
@@ -237,7 +251,6 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
         for (i, d) in mine.iter().enumerate() {
             let mut wv = d.widget.clone();
             wv.size = "s".into();
-            wv.frame = true;
             y += gallery_tile(ui, st, (px, pw), y, &wv, &d.name, (Act::SDesignAdd(i), Some(Act::SDesignDel(i))));
         }
         widgetpanel::set_preview(false);
@@ -261,7 +274,7 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
             ui.zone(r, Act::SPanelStyle(id), Cur::Pointer);
             ui.text_center(PX, R::new(r.x, r.bottom() + 3, r.w, 16), name, if on { t.text_hi } else { t.text_dim });
         }
-        y += 2 * (sh + 22) + 6;
+        y += ((widgetpanel::STYLES.len() as i32 + cols - 1) / cols) * (sh + 22) + 6;
         let alpha = if s.widget_alpha == 0.0 { crate::i18n::tr("по стилю").to_string() } else { format!("{:.0}%", s.widget_alpha * 100.0) };
         let frac = if s.widget_alpha == 0.0 { 0.0 } else { (s.widget_alpha - 0.2) / 0.8 };
         ui.slider(R::new(px, y, pw, 40), "прозрачность подложки", frac, &alpha, 20, Act::SSlider("widget_alpha", 0.0, 1.0, 20));
@@ -344,6 +357,16 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
     };
     let id = w.id;
     let mut y = y0;
+    // the widget as it is now, drawn by the desktop's own code (the plate, the glass and the form follow the choices below at once)
+    if let Some(k) = crate::widgetkind::get(&w.kind) {
+        widgetpanel::set_preview(true);
+        let mut wv = w.clone();
+        (wv.cw, wv.ch) = (0, 0);
+        let cell = R::new(px, y, pw, k.sizes[match wv.size.as_str() { "l" => 2, "m" => 1, _ => 0 }].1 + 40);
+        tile_art(ui, st, cell, &wv);
+        widgetpanel::set_preview(false);
+        y += cell.h + 8;
+    }
     ui.toggle(R::new(px, y, pw, 26), "показывать", "", w.on, Act::SWidgetOpt(id, "on"));
     y += 34;
     let row = |ui: &mut Ui, y: &mut i32, label: &str, val: &str, key: &'static str| {
@@ -352,9 +375,19 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
     };
     // настройки вида — из схемы (widgetkind.rs): выборы, затем размер и цвет, затем переключатели в одну строку (подложка первой)
     let (choices, toggles) = crate::widgetkind::options(&w.kind);
+    let mut surface_head = false;
     for o in &choices {
         match *o {
-            crate::widgetkind::Opt::Choice { key, label, values, .. } => row(ui, &mut y, label, name_of(values, crate::widgetkind::value(w, key)), key),
+            crate::widgetkind::Opt::Choice { key, label, values, .. } => {
+                if !surface_head && key == crate::widgetkind::SURFACE_KEYS[0] {
+                    surface_head = true;
+                    y = title(ui, px, y + 4, pw, "форма и стекло");
+                    // who wins: the widget's own value or the shared one (widgetOverrideMode)
+                    ui.toggle(R::new(px, y, pw, 40), "общее главнее своего", "вкл: свои значения виджета не действуют", s.widget_override_mode == "global", Act::SCycle("widget_override"));
+                    y += 46;
+                }
+                row(ui, &mut y, label, name_of(values, crate::widgetkind::value(w, key)), key)
+            }
             crate::widgetkind::Opt::Script => {
                 // имя файла — как есть, не переводится
                 opt_btn(ui, R::new(px, y, pw, 26), "скрипт", if w.source.is_empty() { "—" } else { &w.source }, Act::SWidgetOpt(id, "source"));
@@ -375,15 +408,18 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
         }
     }
     y += 40;
-    // живое превью графика
-    if matches!(w.kind.as_str(), "graph" | "net") {
-        let r = R::new(px, y, pw, 70);
-        ui.cv.pxbox(r, &BoxStyle::new(t.code_bg, t.border));
-        let (ser, full) = if w.kind == "net" { (&st.sys.h_rx, st.sys.h_rx.max().max(65536.0)) } else { st.sys.series(&w.source) };
-        let data: Vec<f32> = ser.tail(160).iter().map(|v| v / full).collect();
-        widgets::graph(ui, r.inset(6), &data, &w.style, &w.anim, st.sys_phase(), widgets::color(&t, &w.color), None);
-        y += 80;
+    // size and place: the card, where it stands, nudges by one grid cell, the edit mode with the handles
+    y = title(ui, px, y, pw, "размер и положение");
+    let (cw, ch) = widgets::size_of(w);
+    let card = (cw - 2 * widgets::MARGIN, ch - widgets::RISE - widgets::MARGIN);
+    let at = if w.x >= 0 { format!("{}, {}", w.x, w.y) } else { "—".to_string() };
+    ui.text_in(PX, R::new(px, y, pw, 20), &crate::tf!("карточка {} × {} · положение {}", "card {} × {} · position {}", "cartão {} × {} · posição {}", card.0, card.1, at), t.text_dim);
+    y += 24;
+    let nb = (pw - 3 * 6) / 4;
+    for (i, (sym, dx, dy)) in [("←", -8, 0), ("→", 8, 0), ("↑", 0, -8), ("↓", 0, 8)].into_iter().enumerate() {
+        ui.button(R::new(px + i as i32 * (nb + 6), y, nb, 26), sym, "", Tone::Plain, false, w.x >= 0, Act::SWidgetNudge(id, dx, dy));
     }
+    y += 34;
     let bw = (pw - 12) / 3;
     ui.button(R::new(px, y, bw, 28), "расставить", "drag", Tone::Primary, false, true, Act::SEdit);
     ui.button(R::new(px + bw + 6, y, bw, 28), "на место", "reboot", Tone::Plain, false, true, Act::SResetPos);
@@ -587,6 +623,11 @@ pub(crate) fn tab_power(ui: &mut Ui, st: &State, b: R) {
                 opt_btn(ui, R::new(lx, y, half, 26), "частота обновления", rate, Act::SCycle("kbd_adapt_rate"));
                 opt_btn(ui, R::new(rx, y, half, 26), "от батареи", bat, Act::SCycle("kbd_adapt_battery"));
                 y += 34;
+                let sat = format!("{}%", (s.kbd_adapt_saturation * 100.0).round());
+                let bri = format!("{}%", (s.kbd_adapt_brightness * 100.0).round());
+                opt_btn(ui, R::new(lx, y, half, 26), "насыщенность света", &sat, Act::SCycle("kbd_adapt_saturation"));
+                opt_btn(ui, R::new(rx, y, half, 26), "яркость света", &bri, Act::SCycle("kbd_adapt_brightness"));
+                y += 34;
             }
         }
     }
@@ -777,6 +818,29 @@ pub(crate) fn tab_notif(ui: &mut Ui, st: &State, b: R) {
     opt_btn(ui, R::new(lx, y, half, 26), "на экране сразу", &s.notif_max.to_string(), Act::SCycle("notif_max"));
     opt_btn(ui, R::new(rx, y, half, 26), "в истории", &s.notif_history.to_string(), Act::SCycle("notif_history"));
     y += 40;
+    ui.toggle(R::new(lx, y, half, 40), "история после перезапуска", "частный файл, не в журнале", s.notif_persist, Act::SBool("notif_persist"));
+    ui.toggle(R::new(rx, y, half, 40), "число непрочитанных", "на колокольчике бара", s.notif_badge, Act::SBool("notif_badge"));
+    y += 50;
+    y = title(ui, b.x, y, b.w, "вид карточек и центра");
+    let by_style = |v: i32, unit: &str| if v < 0 { crate::i18n::tr("по теме").to_string() } else { format!("{v}{unit}") };
+    opt_btn(ui, R::new(lx, y, half, 26), "кто главнее", crate::i18n::tr(if s.notif_override == "global" { "общие настройки" } else { "свои значения" }), Act::SCycle("notif_override"));
+    let blur = match s.notif_blur {
+        0 => "выкл",
+        1 => "вкл",
+        _ => "как общее",
+    };
+    opt_btn(ui, R::new(rx, y, half, 26), "размытие фона", crate::i18n::tr(blur), Act::SCycle("notif_blur"));
+    y += 36;
+    ui.slider(R::new(lx, y, half, 40), "скругление", (s.notif_radius + 1) as f32 / 25.0, &by_style(s.notif_radius, " px"), 25, Act::SSlider("notif_radius", 0.0, 1.0, 25));
+    ui.slider(R::new(rx, y, half, 40), "рамка", (s.notif_border + 1) as f32 / 5.0, &by_style(s.notif_border, " px"), 5, Act::SSlider("notif_border", 0.0, 1.0, 5));
+    y += 48;
+    let shadow_frac = if s.notif_shadow < 0 { 0.0 } else { (s.notif_shadow / 10 + 1) as f32 / 11.0 };
+    ui.slider(R::new(lx, y, half, 40), "тень", shadow_frac, &by_style(s.notif_shadow, "%"), 11, Act::SSlider("notif_shadow", 0.0, 1.0, 11));
+    let alpha = if s.notif_alpha == 0.0 { crate::i18n::tr("по теме").to_string() } else { format!("{:.0}%", s.notif_alpha * 100.0) };
+    ui.slider(R::new(rx, y, half, 40), "прозрачность карточек", if s.notif_alpha == 0.0 { 0.0 } else { (s.notif_alpha - 0.2) / 0.8 }, &alpha, 20, Act::SSlider("notif_alpha", 0.0, 1.0, 20));
+    y += 50;
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "«общие настройки» — карточки следуют общим скруглению и размытию; свои значения хранятся, но не действуют", ui.t.text_faint);
+    y += 30;
     y = title(ui, b.x, y, b.w, "где на экране — щёлкни место на схеме");
     // две схемы экрана: углы карточек и места OSD; бар — у своего края, туда не встают
     let mh = crate::screenmap::draw(ui, st, R::new(lx + 6, y + 4, half - 12, 160), crate::screenmap::Pick::Notif);
@@ -1051,11 +1115,11 @@ pub(crate) fn tab_access(ui: &mut Ui, st: &State, b: R) {
 
 /// плитка галереи виджетов: образец тем же кодом рисования, что и на столе, в малом размере, на двухцветном фоне; щелчок — добавить на стол
 /// (свой дизайн — ещё кнопка «убрать» справа сверху). Возвращает занятую высоту
-fn gallery_tile(ui: &mut Ui, st: &State, (px, pw): (i32, i32), y: i32, wv: &crate::config::Widget, label: &str, (add, del): (Act, Option<Act>)) -> i32 {
+/// the picture of a widget on a two-tone ground, drawn by the code that draws it on the desktop (size class of the widget, clipped to the cell)
+fn tile_art(ui: &mut Ui, st: &State, cell: R, wv: &crate::config::Widget) {
     let t = ui.t;
-    let Some(k) = crate::widgetkind::get(&wv.kind) else { return 0 };
-    let (bw, bh) = k.sizes[0];
-    let cell = R::new(px, y, pw, bh + 40);
+    let Some(k) = crate::widgetkind::get(&wv.kind) else { return };
+    let (bw, bh) = k.sizes[match wv.size.as_str() { "l" => 2, "m" => 1, _ => 0 }];
     ui.cv.fill(cell, t.surface_hi);
     ui.cv.fill(R::new(cell.x + cell.w / 2, cell.y, cell.w - cell.w / 2, cell.h), t.red.lerp(t.bg, 0.55));
     let z0 = ui.zones.len();
@@ -1067,15 +1131,26 @@ fn gallery_tile(ui: &mut Ui, st: &State, (px, pw): (i32, i32), y: i32, wv: &crat
     ui.cv.ox = ox;
     ui.cv.oy = oy;
     ui.cv.pop_clip();
-    // зоны самого виджета (стрелки календаря, щелчок скрипта) в обзоре не нужны: щелчок по плитке — «добавить»
+    // зоны самого виджета (стрелки календаря, щелчок скрипта) в образце не нужны
     ui.zones.truncate(z0);
-    ui.zone(cell, add, Cur::Pointer);
+}
+
+fn gallery_tile(ui: &mut Ui, st: &State, (px, pw): (i32, i32), y: i32, wv: &crate::config::Widget, label: &str, (add, del): (Act, Option<Act>)) -> i32 {
+    let t = ui.t;
+    let Some(k) = crate::widgetkind::get(&wv.kind) else { return 0 };
+    let (bw, bh) = k.sizes[0];
+    let cell = R::new(px, y, pw, bh + 40);
+    tile_art(ui, st, cell, wv);
+    ui.zone(cell, add.clone(), Cur::Pointer);
     if ui.hover(cell) {
         ui.cv.outline(cell.inset(-1), t.red, 2);
     }
-    let lw = if del.is_some() { cell.w - 24 - 30 } else { cell.w - 24 };
-    let label = ui.f.elide(PX, label, lw.max(0));
-    ui.text_in(PX, R::new(cell.x + 12, cell.y + 4, lw.max(0), 18), &label, t.text);
+    let right = if del.is_some() { 24 + 30 } else { 24 };
+    let lw = (cell.w - right - 112).max(0);
+    // the default size of the card, as the catalogue of the design shows it
+    let label = ui.f.elide(PX, &format!("{label} · {bw} × {bh}"), lw);
+    ui.text_in(PX, R::new(cell.x + 12, cell.y + 4, lw, 18), &label, t.text);
+    ui.button(R::new(cell.right() - right - 104, cell.y + 3, 100, 22), "добавить", "plus", Tone::Plain, false, true, add);
     if let Some(d) = del {
         let b = R::new(cell.right() - 28, cell.y + 4, 22, 22);
         ui.button(b, "", "close", Tone::Ghost, false, true, d);

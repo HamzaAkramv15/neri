@@ -151,6 +151,12 @@ pub const ANIM_SPEEDS: [f32; 6] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 fn is_zero(v: &i32) -> bool {
     *v == 0
 }
+fn is_unset(v: &i32) -> bool {
+    *v < 0
+}
+fn is_zero_f(v: &f32) -> bool {
+    *v == 0.0
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -195,6 +201,22 @@ pub struct Widget {
     /// цвет текста виджета (#rrggbb); пусто — по теме
     #[serde(skip_serializing_if = "String::is_empty")]
     pub ink: String,
+    /// own corner radius, border width (px), shadow (%), fill opacity (0.2..1) of this widget's plate; -1 / 0 = follow the global value
+    /// (who wins is `widgetOverrideMode`)
+    #[serde(skip_serializing_if = "is_unset")]
+    pub radius: i32,
+    #[serde(skip_serializing_if = "is_unset")]
+    pub border: i32,
+    #[serde(skip_serializing_if = "is_unset")]
+    pub shadow: i32,
+    #[serde(skip_serializing_if = "is_zero_f")]
+    pub alpha: f32,
+    /// blur behind this widget's own rectangle: -1 as the global `widgetBlur`, 0 off, 1 on
+    #[serde(skip_serializing_if = "is_unset")]
+    pub blur: i32,
+    /// seconds between redraws of the live parts (0 = every second, the default)
+    #[serde(skip_serializing_if = "is_zero")]
+    pub refresh: i32,
     #[serde(skip_serializing_if = "is_zero")]
     pub cw: i32,
     #[serde(skip_serializing_if = "is_zero")]
@@ -228,6 +250,12 @@ impl Default for Widget {
             hours: String::new(),
             font: String::new(),
             ink: String::new(),
+            radius: -1,
+            border: -1,
+            shadow: -1,
+            alpha: 0.0,
+            blur: -1,
+            refresh: 0,
             cw: 0,
             ch: 0,
             fx: -1.0,
@@ -240,6 +268,13 @@ impl Widget {
     pub fn new(id: u32, kind: &str) -> Widget {
         let mut w = Widget { id, kind: kind.into(), ..Default::default() };
         crate::widgetkind::apply_defaults(&mut w);
+        w
+    }
+
+    /// a widget the owner adds: no plate unless its kind is a card by nature (sky, state, week...); the plate is a choice, never a default
+    pub fn fresh(id: u32, kind: &str) -> Widget {
+        let mut w = Widget::new(id, kind);
+        w.frame = crate::widgetkind::get(kind).is_some_and(|k| k.card);
         w
     }
 }
@@ -355,6 +390,16 @@ pub struct Settings {
     pub wall_tone: String,
     /// затемнение обоев к фону темы: 0 — нет, 0.8 — почти фон
     pub wall_dim: f32,
+    /// the wallpaper deck (walls.rs): cards each side of the front one (2..6), their size (0.6..1.4), the darkening of the picture behind them
+    /// (0..0.8) and how long the hand takes to slide to the next card (ms)
+    pub wall_hand: i32,
+    pub wall_card: f32,
+    pub wall_deck_dim: f32,
+    pub wall_slide: i32,
+    /// the deck's cards: corner radius (-1 follows the look's), opacity (0.5..1, a floor so the colour rows stay readable) and shadow strength (0..100)
+    pub wall_radius: i32,
+    pub wall_card_alpha: f32,
+    pub wall_shadow: i32,
     /// акцент (а с ним вся палитра) берётся из своих обоев
     pub wall_accent: bool,
     /// the second colour of a wallpaper palette (the theme's `bright` role: focus, on-states), set together with the accent when the colours follow the
@@ -420,6 +465,10 @@ pub struct Settings {
     pub kbd_adapt_rate: String,
     /// the keyboard's response correction, 1.0 to 3.0 (1.0: none): colour bytes are raised to this power before they are sent; `neri-shell kbd-probe --ramp` shows which value suits the LEDs
     pub kbd_adapt_gamma: f32,
+    /// how colourful the adaptive keyboard is on top of its look, 0.0 to 2.0 (1.0: the look as it is); chroma in OKLab, the hue is never touched
+    pub kbd_adapt_saturation: f32,
+    /// how bright the adaptive keyboard is on top of its look, 0.3 to 1.5 (1.0: the look as it is)
+    pub kbd_adapt_brightness: f32,
     /// what the screen mode does on battery: "slower" (looks half as often, and stops below 20 %: default), "same" or "off"
     pub kbd_adapt_battery: String,
     /// с какого дня начинается неделя в календаре: mon | sun | sat
@@ -665,6 +714,10 @@ pub struct Settings {
     pub widget_border: i32,
     /// сила тени подложек виджетов, % от задуманной стилем (-1 — как задумано; 0 — без тени)
     pub widget_shadow: i32,
+    /// glass blur behind a widget plate (still needs the global blur on): the global value; a widget may have its own
+    pub widget_blur: bool,
+    /// who wins when a widget has its own radius / border / shadow / opacity / blur: "surface" (the widget's own) or "global" (the shared one)
+    pub widget_override_mode: String,
 
     /// клавиши: id из keys::BINDS → сочетание ("" — выключено); чего нет — по умолчанию
     pub binds: std::collections::BTreeMap<String, String>,
@@ -718,6 +771,14 @@ pub struct Settings {
     pub clip_tab_images: bool,
     /// clipboard history: app-ids whose copies are never kept (comma separated)
     pub clip_exclude: String,
+    /// clipboard window: opens at the mouse pointer (false: centred)
+    pub clip_at_pointer: bool,
+    /// clipboard window: opacity of its plate in percent; 0 = like the other windows (`windowAlpha`)
+    pub clip_alpha: i32,
+    /// clipboard window: glass blur behind it (still needs the global blur on)
+    pub clip_blur: bool,
+    /// clipboard window: darken the screen behind it like a dialog (off: a popup over the desktop)
+    pub clip_dim: bool,
     /// the shell is started by systemd as a user service (`neri session enable`) instead of niri's loop
     pub session_units: bool,
     /// открыть при входе программы, что были открыты (session.rs)
@@ -755,6 +816,22 @@ pub struct Settings {
     pub notif_images: bool,
     /// уведомления видны в записи и трансляциях (иначе их не видят зрители)
     pub notif_cast: bool,
+    /// кто главнее у карточек и центра уведомлений: "surface" (свои значения) или "global" (общие навязаны)
+    pub notif_override: String,
+    /// радиус карточек и центра, px (-1 — как общий `radius`)
+    pub notif_radius: i32,
+    /// непрозрачность 0.2…1.0 (0 — как общая `popupAlpha`/стекло)
+    pub notif_alpha: f32,
+    /// толщина рамки, px (-1 — как задумано стилем)
+    pub notif_border: i32,
+    /// сила тени, % (-1 — как задумано стилем; 0 — без тени)
+    pub notif_shadow: i32,
+    /// размытие фона: -1 — как общее (`blurShell`), 0 — выкл, 1 — вкл
+    pub notif_blur: i32,
+    /// история уведомлений переживает перезапуск (файл 600 в каталоге состояния; тексты в журнал не пишутся)
+    pub notif_persist: bool,
+    /// число непрочитанных на колокольчике бара
+    pub notif_badge: bool,
     /// обложки музыки по ссылкам из сети (иначе — только локальные файлы)
     pub media_art_net: bool,
     /// тексты песен с lrclib.net (иначе — только от плеера и файлы .lrc рядом с треком)
@@ -785,6 +862,47 @@ pub struct Settings {
     pub update_verify: String,
     /// свой адрес репозитория ("" — откуда ставили; публичный и приватный — один и тот же)
     pub update_repo: String,
+    /// папки, где лаунчер ищет файлы по имени (поиск v2); пусто — поиск файлов выключен. Только внутри домашней папки
+    pub search_folders: Vec<String>,
+    /// поиск файлов ещё и в Документах, Загрузках и на Рабочем столе (сверх searchFolders)
+    pub search_files: bool,
+    /// название группы слева от строк результатов
+    pub search_labels: bool,
+    /// частые и недавние выборы поднимают строку выше
+    pub search_learn: bool,
+    /// сколько строк показывает каждая группа результатов
+    pub search_per_group: i32,
+    /// сколько строк всего
+    pub search_total: i32,
+    /// размер значка программы в строке, px
+    pub search_icon: i32,
+    /// ширина окна поиска, px (по умолчанию как у KRunner)
+    pub search_width: i32,
+    /// сколько строк видно, дальше прокрутка; окно растёт с результатами до этого числа
+    pub search_rows: i32,
+    /// высота строки результата, px
+    pub search_row_h: i32,
+    /// где стоит верх окна, % высоты экрана (33 — как у KRunner)
+    pub search_top: i32,
+    /// положение по горизонтали, % ширины экрана (50 — по центру)
+    pub search_left: i32,
+    /// скругление окна поиска, px; -1 — как у темы (общее `radius`)
+    pub launcher_radius: i32,
+    /// рамка окна поиска, px; -1 — как у темы
+    pub launcher_border: i32,
+    /// сила тени окна поиска, %; -1 — как у темы
+    pub launcher_shadow: i32,
+    /// непрозрачность окна поиска, %; 0 — как у `windowAlpha`; меньше порога читаемости не бывает
+    pub launcher_alpha: i32,
+    /// размытие под окном поиска
+    pub launcher_blur: bool,
+    /// кто главнее при скруглении, непрозрачности, размытии и тени: "surface" — своё значение окна, "global" — общее (overrides.rs)
+    pub override_mode: String,
+    /// то же для одной группы; пусто — как `overrideMode`
+    pub override_radius: String,
+    pub override_opacity: String,
+    pub override_blur: String,
+    pub override_shadow: String,
 }
 
 /// the look a NEW settings file starts with, and the one an old file moves to when its owner never customised the look. It stays "hybrid"
@@ -810,12 +928,12 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "access" => &["highContrast", "reduceMotion"],
         "power" => &["lockAfter", "screenOffAfter", "lockSleep", "profileBattery", "profileAc", "kbdLight", "kbdIdleSecs", "caffeineMinutes", "caffeineAuto"],
         "anim" => &["animations", "animSpeed", "motionSpring", "animClose", "reveal", "revealGrain", "anims"],
-        "wall" => &["wallDir", "wallFit", "wallPixel", "wallTone", "wallDim", "wallKanji"],
+        "wall" => &["wallDir", "wallFit", "wallPixel", "wallTone", "wallDim", "wallHand", "wallCard", "wallDeckDim", "wallSlide", "wallRadius", "wallCardAlpha", "wallShadow", "wallKanji"],
         "bar" => &["bar*", "taskWidth", "cpuStyle", "tempStyle", "trayMode", "trayPixel", "batHideFull", "privacyMic", "privacyCam", "privacyScreen", "mediaViz", "mediaView", "controlTiles"],
-        "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow"],
+        "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
         "dock" => &["dock*"],
         "windows" => &["stacking", "titlebars", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
-        "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality"],
+        "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge"],
         "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
         "system" => &["sessionRestore"],
@@ -1075,6 +1193,13 @@ impl Default for Settings {
             wall_fit: "fill".into(),
             wall_tone: String::new(),
             wall_dim: 0.0,
+            wall_hand: 4,
+            wall_card: 1.0,
+            wall_deck_dim: 0.0,
+            wall_slide: 260,
+            wall_radius: -1,
+            wall_card_alpha: 1.0,
+            wall_shadow: 40,
             wall_accent: false,
             accent2: String::new(),
             wall_scheme: "tonal".into(),
@@ -1136,6 +1261,8 @@ impl Default for Settings {
             kbd_adapt_profile: "natural".into(),
             kbd_adapt_rate: "balanced".into(),
             kbd_adapt_gamma: 2.2,
+            kbd_adapt_saturation: 1.0,
+            kbd_adapt_brightness: 1.0,
             kbd_adapt_battery: "slower".into(),
             island: false,
             profile_battery: String::new(),
@@ -1240,6 +1367,8 @@ impl Default for Settings {
             widget_radius: -1,
             widget_border: -1,
             widget_shadow: -1,
+            widget_blur: true,
+            widget_override_mode: "surface".into(),
             bar_panel: String::new(),
             bar_radius: -1,
             bar_border: -1,
@@ -1279,6 +1408,10 @@ impl Default for Settings {
             clip_tab_code: true,
             clip_tab_images: true,
             clip_exclude: String::new(),
+            clip_at_pointer: true,
+            clip_alpha: 0,
+            clip_blur: true,
+            clip_dim: false,
             session_units: false,
             game_gamemode: true,
             session_restore: false,
@@ -1301,6 +1434,14 @@ impl Default for Settings {
             notif_history: 50,
             notif_images: true,
             notif_cast: false,
+            notif_override: "surface".into(),
+            notif_radius: -1,
+            notif_alpha: 0.0,
+            notif_border: -1,
+            notif_shadow: -1,
+            notif_blur: -1,
+            notif_persist: true,
+            notif_badge: true,
             media_art_net: true,
             lyrics_net: false,
             bt_reconnect: true,
@@ -1315,6 +1456,28 @@ impl Default for Settings {
             update_channel: "release".into(),
             update_verify: "auto".into(),
             update_repo: String::new(),
+            search_folders: vec![],
+            search_files: false,
+            search_labels: true,
+            search_learn: true,
+            search_per_group: 5,
+            search_total: 20,
+            search_icon: 16,
+            search_width: 732,
+            search_rows: 10,
+            search_row_h: 36,
+            search_top: 33,
+            search_left: 50,
+            launcher_radius: -1,
+            launcher_border: -1,
+            launcher_shadow: -1,
+            launcher_alpha: 0,
+            launcher_blur: true,
+            override_mode: "surface".into(),
+            override_radius: String::new(),
+            override_opacity: String::new(),
+            override_blur: String::new(),
+            override_shadow: String::new(),
         }
     }
 }
@@ -1350,6 +1513,29 @@ impl Settings {
     /// GTK и Qt: имена — без управляющих символов, кавычек и разделителей (иначе перевод строки
     /// в имени шрифта дописал бы в kitty.conf свою команду), акцент — только #rrggbb
     pub fn sanitize(&mut self) {
+        // папки поиска файлов: не больше восьми, без пустых и управляющих символов; что допустимо по смыслу, решает search::files
+        self.search_folders.retain(|f| !f.trim().is_empty() && f.len() <= 300 && !f.chars().any(char::is_control));
+        self.search_folders.truncate(8);
+        self.search_per_group = self.search_per_group.clamp(1, 10);
+        self.search_total = self.search_total.clamp(4, 30);
+        self.search_icon = self.search_icon.clamp(12, 32);
+        self.search_width = self.search_width.clamp(480, 1104);
+        self.search_rows = self.search_rows.clamp(4, 16);
+        self.search_row_h = self.search_row_h.clamp(24, 48);
+        self.search_top = self.search_top.clamp(5, 60);
+        self.search_left = self.search_left.clamp(0, 100);
+        for v in [&mut self.override_mode, &mut self.override_radius, &mut self.override_opacity, &mut self.override_blur, &mut self.override_shadow] {
+            if !matches!(v.as_str(), "surface" | "global") {
+                v.clear();
+            }
+        }
+        if self.override_mode.is_empty() {
+            self.override_mode = "surface".into();
+        }
+        self.launcher_radius = self.launcher_radius.clamp(-1, 24);
+        self.launcher_border = self.launcher_border.clamp(-1, 6);
+        self.launcher_shadow = self.launcher_shadow.clamp(-1, 100);
+        self.launcher_alpha = if self.launcher_alpha <= 0 { 0 } else { self.launcher_alpha.clamp(20, 100) };
         // до переименования эти значения назывались yami
         for v in [&mut self.preset, &mut self.cursor] {
             if v == "yami" {
@@ -1457,6 +1643,7 @@ impl Settings {
         self.clip_width = self.clip_width.clamp(320, 640);
         self.clip_rows = self.clip_rows.clamp(4, 12);
         self.clip_max_items = self.clip_max_items.clamp(50, 2000);
+        self.clip_alpha = self.clip_alpha.clamp(0, 100);
         self.clip_auto_clear_days = self.clip_auto_clear_days.clamp(0, 365);
         self.clip_exclude = self.clip_exclude.chars().filter(|c| !c.is_control()).take(400).collect();
         if !["", "12", "24"].contains(&self.greet_hour.as_str()) {
@@ -1488,15 +1675,43 @@ impl Settings {
             self.kbd_adapt_profile = "natural".into();
         }
         self.kbd_adapt_gamma = if self.kbd_adapt_gamma.is_finite() { self.kbd_adapt_gamma.clamp(1.0, 3.0) } else { 2.2 };
+        self.kbd_adapt_saturation = if self.kbd_adapt_saturation.is_finite() { self.kbd_adapt_saturation.clamp(0.0, 2.0) } else { 1.0 };
+        self.kbd_adapt_brightness = if self.kbd_adapt_brightness.is_finite() { self.kbd_adapt_brightness.clamp(0.3, 1.5) } else { 1.0 };
         if !["eco", "balanced", "fast"].contains(&self.kbd_adapt_rate.as_str()) {
             self.kbd_adapt_rate = "balanced".into();
         }
         if !["slower", "same", "off"].contains(&self.kbd_adapt_battery.as_str()) {
             self.kbd_adapt_battery = "slower".into();
         }
+        self.wall_radius = self.wall_radius.clamp(-1, 24);
+        self.wall_card_alpha = self.wall_card_alpha.clamp(0.5, 1.0);
+        self.wall_shadow = self.wall_shadow.clamp(0, 100);
+        self.notif_radius = self.notif_radius.clamp(-1, 24);
+        self.notif_border = self.notif_border.clamp(-1, 4);
+        self.notif_shadow = self.notif_shadow.clamp(-1, 100);
+        self.notif_blur = self.notif_blur.clamp(-1, 1);
+        if self.notif_alpha != 0.0 {
+            self.notif_alpha = self.notif_alpha.clamp(0.2, 1.0);
+        }
+        if !["surface", "global"].contains(&self.notif_override.as_str()) {
+            self.notif_override = "surface".into();
+        }
         self.widget_radius = self.widget_radius.clamp(-1, 24);
         self.widget_border = self.widget_border.clamp(-1, 4);
         self.widget_shadow = self.widget_shadow.clamp(-1, 100);
+        if !matches!(self.widget_override_mode.as_str(), "surface" | "global") {
+            self.widget_override_mode = "surface".into();
+        }
+        for w in self.widgets.iter_mut() {
+            w.radius = w.radius.clamp(-1, 24);
+            w.border = w.border.clamp(-1, 4);
+            w.shadow = w.shadow.clamp(-1, 100);
+            w.blur = w.blur.clamp(-1, 1);
+            w.refresh = w.refresh.clamp(0, 60);
+            if w.alpha != 0.0 {
+                w.alpha = w.alpha.clamp(0.2, 1.0);
+            }
+        }
         self.bar_radius = self.bar_radius.clamp(-1, 24);
         self.bar_border = self.bar_border.clamp(-1, 4);
         self.bar_split_gap = self.bar_split_gap.clamp(2, 32);

@@ -75,6 +75,43 @@ pub struct Pin {
     pub image: bool,
     pub name: String,
     pub ts: i64,
+    /// an image too big for cliphist (it drops anything over 5 MB): kept by us as a plain recent entry, not pinned
+    #[serde(default)]
+    pub big: bool,
+}
+
+/// save an image that cliphist cannot take (see clipwatch::CLIPHIST_MAX) as a recent entry of our own
+pub fn keep_big_image(data: &[u8]) {
+    let (mime, ext) = mime_of(data);
+    if !mime.starts_with("image/") {
+        return;
+    }
+    let id = format!("{:016x}", neri_px::fnv(neri_px::FNV0, data));
+    let mut pins = load_pins();
+    if pins.iter().any(|p| p.id == id) {
+        return;
+    }
+    let file = format!("{id}.{ext}");
+    config::put_bytes(clip_dir_private().join(&file), data, "a clipboard image");
+    // SAFETY: time(NULL) writes nothing and cannot fail with a null pointer.
+    let ts = unsafe { libc::time(std::ptr::null_mut()) } as i64;
+    let name = crate::tf!("картинка {} МБ", "image {} MB", "imagem {} MB", data.len() / 1_000_000);
+    pins.insert(0, Pin { id, file, mime: mime.into(), image: true, name, ts, big: true });
+    let mut seen = 0;
+    let mut drop_ids = vec![];
+    for p in pins.iter().filter(|p| p.big) {
+        seen += 1;
+        if seen > crate::clipwatch::BIG_KEEP {
+            drop_ids.push(p.id.clone());
+        }
+    }
+    for id in &drop_ids {
+        if let Some(p) = pins.iter().find(|p| p.id == *id) {
+            config::rm_file(clip_dir().join(&p.file));
+        }
+    }
+    pins.retain(|p| !drop_ids.contains(&p.id));
+    save_pins(&pins);
 }
 
 fn load_pins() -> Vec<Pin> {
@@ -266,8 +303,10 @@ pub fn build_entries(lines: &[String], pins: &[Pin], meta: &HashMap<String, (i64
     let mut out = vec![];
     for p in pins {
         let kind = if p.image { ClipKind::Image } else { classify(&p.name) };
-        out.push(Entry { key: format!("p:{}", p.id), line: None, pinned: true, text: p.name.clone(), kind, ts: p.ts, app: String::new() });
+        out.push(Entry { key: format!("p:{}", p.id), line: None, pinned: !p.big, text: p.name.clone(), kind, ts: p.ts, app: String::new() });
     }
+    // big images are recent entries, not pins: they go right after the real pins, newest first
+    out.sort_by_key(|e| (!e.pinned, if e.pinned { 0 } else { -e.ts }));
     let same = |n: &str| pins.iter().any(|p| p.name == n || (n.chars().count() > 40 && p.name.starts_with(&n.chars().take(40).collect::<String>())));
     for l in lines {
         let (id, prev) = l.split_once('\t').unwrap_or(("", l));
@@ -372,11 +411,42 @@ pub fn size(set: &Settings) -> (i32, i32) {
     (w + 8, layout(set, w).h + 8)
 }
 
-/// Where the window opens. None = the usual place (centred). TODO(CB-7): with the rebased compositor `niri msg pointer-position` gives
-/// the pointer; return the top-left that keeps the window on the screen of the pointer (multi-monitor, fractional scale), `out` being the
-/// output size (w, h) and `win` the window size.
-pub fn place_at_pointer(_out: (i32, i32), _win: (i32, i32)) -> Option<(i32, i32)> {
-    None
+/// Where the window opens. None = the usual place (centred): the setting is off, the compositor is too old to say where the pointer is
+/// (`niri msg pointer-position` arrived with the rebased build), or the pointer is on another output than the one we open on.
+/// `out_name`/`out` are the output's name and logical size, `win` the window size; the result is the window's top-left.
+pub fn place_at_pointer(ptr: &(String, f64, f64), out_name: &str, out: (i32, i32), win: (i32, i32)) -> Option<(i32, i32)> {
+    (ptr.0 == out_name).then(|| place_near(ptr.1, ptr.2, out, win))
+}
+
+/// where the pointer is now: (output name, x, y), None when the setting is off or the compositor cannot say
+pub fn pointer_now(set: &Settings) -> Option<(String, f64, f64)> {
+    if !set.clip_at_pointer {
+        return None;
+    }
+    let raw = std::process::Command::new("niri").args(["msg", "--json", "pointer-position"]).output().ok().filter(|o| o.status.success())?;
+    parse_pointer(&String::from_utf8_lossy(&raw.stdout))
+}
+
+/// `{"output":"eDP-1","x":749.2,"y":668.6}`
+pub fn parse_pointer(json: &str) -> Option<(String, f64, f64)> {
+    let v: serde_json::Value = serde_json::from_str(json.trim()).ok()?;
+    Some((v.get("output")?.as_str()?.to_string(), v.get("x")?.as_f64()?, v.get("y")?.as_f64()?))
+}
+
+/// just below and right of the pointer; when that would run off the screen, to its left or up, and always at least 8 px inside
+pub fn place_near(px: f64, py: f64, out: (i32, i32), win: (i32, i32)) -> (i32, i32) {
+    const GAP: i32 = 10;
+    const EDGE: i32 = 8;
+    let (px, py) = (px.round() as i32, py.round() as i32);
+    let mut x = px + GAP;
+    if x + win.0 > out.0 - EDGE {
+        x = px - GAP - win.0;
+    }
+    let mut y = py + GAP;
+    if y + win.1 > out.1 - EDGE {
+        y = out.1 - EDGE - win.1;
+    }
+    (x.clamp(EDGE, (out.0 - win.0 - EDGE).max(EDGE)), y.clamp(EDGE, (out.1 - win.1 - EDGE).max(EDGE)))
 }
 
 // ── drawing ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -467,6 +537,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     for (vi, &ei) in c.shown.iter().enumerate().skip(scroll).take(rows + 1) {
         let Some(e) = c.entries.get(ei) else { continue };
         let r = R::new(lay.list.x, lay.list.y + (vi - scroll) as i32 * rh, lay.list.w, rh);
+        // a row that starts below the list is clipped away completely: do not draw (or hit-test) it
+        if r.y >= lay.list.bottom() {
+            break;
+        }
         let cur = vi == c.cur;
         let hov = ui.hover(r);
         let picked = c.sel.contains(&e.key);
@@ -521,7 +595,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
         }
         ui.cv.text_in(ui.f, PX, line1, &first, nc);
         if two {
-            ui.cv.text_in(ui.f, PX, R::new(x, r.y + 4 + 20, maxw, 16), &sub, if cur { t.text } else { t.text_faint });
+            ui.cv.text_in(ui.f, PX, R::new(x, r.y + 4 + 20, maxw, 16), &sub, if cur { t.text } else { t.text_dim });
         }
         // the right edge: badge, pin mark, check
         let mut rx = r.right() - 8;
@@ -841,10 +915,14 @@ impl App {
         let Some(e) = self.st.clip.shown.get(vi).and_then(|&i| self.st.clip.entries.get(i)).cloned() else { return };
         let mut pins = load_pins();
         if let Some(id) = e.key.strip_prefix("p:") {
-            if let Some(p) = pins.iter().find(|p| p.id == id) {
-                config::rm_file(clip_dir().join(&p.file));
+            if let Some(p) = pins.iter_mut().find(|p| p.id == id && p.big) {
+                p.big = false; // pinning a big recent image keeps it for good
+            } else {
+                if let Some(p) = pins.iter().find(|p| p.id == id) {
+                    config::rm_file(clip_dir().join(&p.file));
+                }
+                pins.retain(|p| p.id != id);
             }
-            pins.retain(|p| p.id != id);
         } else {
             let data = App::clip_data(&e);
             if data.is_empty() {
@@ -860,7 +938,7 @@ impl App {
             let name = if ext == "txt" { String::from_utf8_lossy(&data).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect() } else { e.text.clone() };
             // SAFETY: time(NULL) writes nothing and cannot fail with a null pointer.
             let ts = unsafe { libc::time(std::ptr::null_mut()) } as i64;
-            pins.insert(0, Pin { id, file, mime: mime.into(), image: ext != "txt", name, ts });
+            pins.insert(0, Pin { id, file, mime: mime.into(), image: ext != "txt", name, ts, big: false });
         }
         save_pins(&pins);
         self.clip_reload();
@@ -1212,7 +1290,7 @@ pub fn mock(st: &mut State, arg: &str) {
     for (id, secs, app) in [("20", 20, "slack"), ("19", 180, "firefox"), ("18", 480, "kitty"), ("17", 840, "grim"), ("16", 1260, "figma"), ("15", 2100, "nautilus"), ("14", 2880, "nautilus"), ("13", 3600, "zed"), ("12", 90000, "thunderbird"), ("11", 200000, "")] {
         meta.insert(id.to_string(), (now - secs, app.to_string()));
     }
-    let pins = vec![Pin { id: "pp".into(), file: "pp.txt".into(), mime: "text/plain".into(), image: false, name: "sudo dnf upgrade --refresh".into(), ts: now - 5 * 86400 }];
+    let pins = vec![Pin { id: "pp".into(), file: "pp.txt".into(), mime: "text/plain".into(), image: false, name: "sudo dnf upgrade --refresh".into(), ts: now - 5 * 86400, big: false }];
     let c = &mut st.clip;
     *c = ClipState::default();
     c.loaded = true;
@@ -1253,6 +1331,27 @@ pub fn mock(st: &mut State, arg: &str) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_pointer_reply_of_the_compositor_is_read() {
+        let (o, x, y) = super::parse_pointer("{\"output\":\"eDP-1\",\"x\":749.25,\"y\":668.68}\n").unwrap();
+        assert_eq!(o, "eDP-1");
+        assert!((x - 749.25).abs() < 1e-9 && (y - 668.68).abs() < 1e-9);
+        assert!(super::parse_pointer("").is_none());
+        assert!(super::parse_pointer("error: unknown command").is_none());
+    }
+
+    #[test]
+    fn the_window_opens_next_to_the_pointer_and_stays_on_the_screen() {
+        let (out, win) = ((1920, 1080), (428, 420));
+        assert_eq!(super::place_near(500.0, 300.0, out, win), (510, 310), "below and right of the pointer");
+        assert_eq!(super::place_near(1800.0, 300.0, out, win).0, 1800 - 10 - 428, "no room on the right: to the left of it");
+        assert_eq!(super::place_near(500.0, 1000.0, out, win).1, 1080 - 8 - 420, "no room below: pushed up");
+        assert_eq!(super::place_near(0.0, 0.0, out, win), (10, 10));
+        let (x, y) = super::place_near(1919.0, 1079.0, out, win);
+        assert!(x >= 8 && x + win.0 <= out.0 - 8 && y >= 8 && y + win.1 <= out.1 - 8, "always inside the screen");
+        assert_eq!(super::place_near(10.0, 10.0, (300, 300), (428, 420)), (8, 8), "a window bigger than the screen sits at the corner");
+    }
+
     use super::*;
 
     #[test]
@@ -1274,8 +1373,20 @@ mod tests {
     }
 
     #[test]
+    fn big_images_are_recent_entries_after_the_real_pins() {
+        let mk = |id: &str, big: bool, ts: i64| Pin { id: id.into(), file: format!("{id}.png"), mime: "image/png".into(), image: true, name: "image 6 MB".into(), ts, big };
+        let pins = vec![mk("old", true, 10), mk("pin", false, 5), mk("new", true, 20)];
+        let lines = vec!["7\thello".to_string()];
+        let e = build_entries(&lines, &pins, &HashMap::new());
+        let keys: Vec<&str> = e.iter().map(|e| e.key.as_str()).collect();
+        assert_eq!(keys, vec!["p:pin", "p:new", "p:old", "c:7"]);
+        assert!(e[0].pinned && !e[1].pinned && !e[2].pinned);
+        assert!(e[1].kind == ClipKind::Image);
+    }
+
+    #[test]
     fn entries_get_kinds_notes_and_pins_come_first() {
-        let pin = Pin { id: "aa".into(), file: "aa.txt".into(), mime: "text/plain".into(), image: false, name: "#ff00aa".into(), ts: 50 };
+        let pin = Pin { id: "aa".into(), file: "aa.txt".into(), mime: "text/plain".into(), image: false, name: "#ff00aa".into(), ts: 50, big: false };
         let mut meta = HashMap::new();
         meta.insert("7".to_string(), (1000, "firefox".to_string()));
         let e = build_entries(&lines(), &[pin], &meta);
@@ -1289,7 +1400,7 @@ mod tests {
 
     #[test]
     fn a_pinned_copy_hides_its_twin_in_the_history() {
-        let pin = Pin { id: "aa".into(), file: "aa.txt".into(), mime: "text/plain".into(), image: false, name: "plain words here".into(), ts: 1 };
+        let pin = Pin { id: "aa".into(), file: "aa.txt".into(), mime: "text/plain".into(), image: false, name: "plain words here".into(), ts: 1, big: false };
         let e = build_entries(&lines(), &[pin], &HashMap::new());
         assert_eq!(e.iter().filter(|x| x.text == "plain words here").count(), 1);
     }

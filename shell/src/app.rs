@@ -200,13 +200,10 @@ pub enum Msg {
     CastPicked(String),
     Pam(crate::pam::Verdict),
     Prof(crate::profile::Prof),
-    Clip(Vec<String>),
     /// the clipboard window: the history list, a thumbnail or a preview image (full = true), a preview text (clipui.rs)
     CList(Vec<String>),
     CImg(String, Option<crate::gfx::Img>, bool),
     CText(String, String),
-    /// миниатюра картинки из буфера (launcher.rs thumbs_start)
-    ClipThumb(String, Option<crate::gfx::Img>),
     /// строка модуля-скрипта бара (plugins.rs)
     Plugin(String, crate::plugins::Plug),
     /// файлы для «/» в лаунчере: запрос и найденное
@@ -241,6 +238,8 @@ pub enum Msg {
     WallsListed(u64, std::path::PathBuf, Vec<std::path::PathBuf>, usize, usize),
     /// миниатюра для выбора обоев (walls.rs): номер открытия, клетка, картинка
     WallThumb(u64, usize, Option<crate::gfx::Img>),
+    /// the accents of the deck's cards, read ahead (walls.rs, wallcolour.rs): opening number, (card, accent)
+    WallsColours(u64, Vec<(usize, Option<u32>)>),
     /// ответ окна выбора neri-files из выбора обоев: папка ли, что выбрано, вернуться ли в настройки
     WallsAsked(bool, Option<String>, bool),
     /// папка обоев из окна выбора, открытого из настроек (None — отменили)
@@ -399,6 +398,11 @@ pub struct State {
     pub wifi_pass: Field,
     /// поиск по истории уведомлений (календарь → справа)
     pub notif_q: Field,
+    /// выбранная клавишами запись центра уведомлений (id)
+    pub notif_sel: Option<u32>,
+    /// подпись истории, что лежит на диске (0 — ничего не записано), и когда писали в последний раз (notifcentre.rs)
+    pub notif_sig: u64,
+    pub notif_saved: Instant,
     pub wifi_target: String,
     /// о низком заряде уже сказали: 1 — на 10%, 2 — на 5%; сбрасывается на зарядке
     pub bat_warn: u8,
@@ -488,6 +492,9 @@ pub struct State {
     pub shot_field: Field,
     pub rec_field: Field,
     pub float_field: Field,
+    /// the widget catalogue: search text and the chosen category (0 = all)
+    pub wcat_field: Field,
+    pub wcat: usize,
     /// имя нового дизайна бара (и переименования своего)
     pub bar_name: Field,
     /// поле «тихие программы» (настройки → уведомления)
@@ -720,6 +727,9 @@ impl State {
             bt: net::BtState::default(),
             wifi_pass: Field::default(),
             notif_q: Field::default(),
+            notif_sel: None,
+            notif_sig: 0,
+            notif_saved: Instant::now() - Duration::from_secs(60),
             wifi_target: String::new(),
             bat_warn: 0,
             tray: vec![],
@@ -777,6 +787,8 @@ impl State {
             shot_field: Field::default(),
             rec_field: Field::default(),
             float_field: Field::default(),
+            wcat_field: Field::default(),
+            wcat: 0,
             bar_name: Field::default(),
             muted_field: Field::default(),
             cast_field: Field::default(),
@@ -1035,6 +1047,7 @@ pub fn run() {
     WaylandSource::new(conn.clone(), queue).insert(handle.clone()).expect("wayland source");
     // перезапуск или падение под замком: сеанс у niri заперт, а замка нет — запираем снова, до первого кадра
     // раскладка экранов, которую не подтвердили до падения или перезапуска, возвращается сама (displays.rs, K-03)
+    app.notif_load();
     app.disp_recover_at_start();
     // а настройки, поправленные при старте (файл не читался, шелл падал подряд), объясняются так же (cfgsnap.rs, K-04)
     app.heal_notice();

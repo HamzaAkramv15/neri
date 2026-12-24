@@ -146,8 +146,14 @@ impl App {
             let lt = local_now();
             let sec_needed = self.st.set.clock_seconds || crate::widgetkind::any_needs(&self.st.set.widgets, crate::widgetkind::Need::Seconds);
             if sec_needed || lt.min != self.last_min {
+                // a widget with its own refresh (every N s) is redrawn on its second only; all of them on a new minute
+                let new_min = lt.min != self.last_min;
                 self.last_min = lt.min;
-                self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Widget(_) | SKind::Popup));
+                let slow: Vec<(u32, i32)> = self.st.set.widgets.iter().filter(|w| w.refresh > 1).map(|w| (w.id, w.refresh)).collect();
+                self.dirty_where(|k| match k {
+                    SKind::Widget(id) => new_min || slow.iter().find(|s| s.0 == *id).is_none_or(|s| lt.sec as i32 % s.1 == 0),
+                    _ => matches!(k, SKind::Bar | SKind::Popup),
+                });
                 for l in self.lock_surfs.iter_mut() {
                     l.dirty = true;
                 }
@@ -180,6 +186,10 @@ impl App {
         self.update_log_tick();
         if self.notif_tick() {
             self.sync_notifs();
+        }
+        self.notif_save_tick();
+        if self.st.popup.as_ref().is_some_and(|p| p.kind == "cal") {
+            self.notif_mark_read();
         }
         self.dock_tick();
         self.disp_tick();
@@ -244,6 +254,7 @@ impl App {
             profile: &self.st.set.kbd_adapt_profile,
             out_size: self.output_size(&output),
             gamma: self.st.set.kbd_adapt_gamma,
+            tune: (self.st.set.kbd_adapt_saturation, self.st.set.kbd_adapt_brightness),
             rate: &self.st.set.kbd_adapt_rate,
             battery_policy: &self.st.set.kbd_adapt_battery,
             battery_pct: self.st.sys.bat.map(|b| b.pct as u32),

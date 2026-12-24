@@ -55,7 +55,7 @@ pub fn running() -> Vec<Watch> {
 fn watch_line(w: Watch, set: &crate::config::Settings) -> String {
     let cmd = match w {
         Watch::Text => text_store(set),
-        Watch::Image => store_note(set),
+        Watch::Image => format!("'{}' clip image", neri_px::paths::self_exe().to_string_lossy().replace('\'', "")),
     };
     let ty = if w == Watch::Text { "text" } else { "image" };
     format!("exec wl-paste --type {ty} --watch sh -c \"{}\"", cmd.replace('"', "\\\""))
@@ -154,6 +154,52 @@ pub fn note() {
     }
 }
 
+/// cliphist silently drops anything over 5 MB, and a screenshot of a big screen is often more: those images are kept here instead
+pub const CLIPHIST_MAX: usize = 4_900_000;
+/// how many big images are kept (the oldest go first); they are not pins
+pub const BIG_KEEP: usize = 5;
+/// the biggest image taken in at all
+const BIG_CAP: u64 = 96 << 20;
+
+/// `neri clip image`: the image watcher pipes the clipboard picture here. Small: to cliphist as before. Big: saved as our own entry
+/// (folder 0700, files 0600, the newest BIG_KEEP kept). The same exclude list as for text applies.
+fn image_store() -> i32 {
+    use std::io::Read;
+    let mut data = vec![];
+    if std::io::stdin().take(BIG_CAP + 1).read_to_end(&mut data).is_err() || data.is_empty() {
+        return 0;
+    }
+    let set = crate::config::Settings::load();
+    if data.len() <= CLIPHIST_MAX {
+        let ok = std::process::Command::new("cliphist")
+            .args(["-max-items", &set.clip_max_items.to_string(), "store"])
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .ok()
+            .and_then(|mut ch| {
+                use std::io::Write;
+                ch.stdin.take()?.write_all(&data).ok()?;
+                ch.wait().ok()
+            })
+            .is_some_and(|s| s.success());
+        if ok {
+            note();
+        } else {
+            eprintln!("{}", crate::tf!("neri clip: cliphist не принял картинку", "neri clip: cliphist did not take the image", "neri clip: o cliphist não aceitou a imagem"));
+        }
+        return 0;
+    }
+    if data.len() as u64 > BIG_CAP {
+        eprintln!("{}", crate::tf!("neri clip: картинка больше 96 МБ, в историю не попала", "neri clip: the image is over 96 MB and is not kept in the history", "neri clip: a imagem tem mais de 96 MB e não entra no histórico"));
+        return 0;
+    }
+    if is_excluded(&focused_app(), &set.clip_exclude) {
+        return 0;
+    }
+    crate::clipui::keep_big_image(&data);
+    0
+}
+
 /// erase entries older than `days` (0 = never) and forget the notes of entries that are gone; pins are copies and stay
 pub fn prune(days: i32) {
     let meta = read_meta();
@@ -240,6 +286,7 @@ pub fn cli(a: &[&str]) -> i32 {
             note();
             0
         }
+        Some("image") => image_store(),
         Some("exclude") => exclude_cli(&a[1..]),
         None | Some("status") => {
             let up = running();

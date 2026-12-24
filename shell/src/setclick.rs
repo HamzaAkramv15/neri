@@ -315,6 +315,25 @@ impl App {
                 }
             }
             Act::SCycle(k) => match *k {
+                "override_mode" => {
+                    s.override_mode = if s.override_mode == "global" { "surface" } else { "global" }.into();
+                    self.settings_changed();
+                }
+                "override_radius" | "override_opacity" | "override_blur" | "override_shadow" => {
+                    let f = match *k {
+                        "override_radius" => &mut s.override_radius,
+                        "override_opacity" => &mut s.override_opacity,
+                        "override_blur" => &mut s.override_blur,
+                        _ => &mut s.override_shadow,
+                    };
+                    *f = match f.as_str() {
+                        "" => "surface",
+                        "surface" => "global",
+                        _ => "",
+                    }
+                    .into();
+                    self.settings_changed();
+                }
                 "cpu_style" => {
                     s.cpu_style = cycle(&[("gauge", ""), ("graph", ""), ("number", "")], &s.cpu_style).into();
                     self.settings_changed();
@@ -488,6 +507,14 @@ impl App {
                 }
                 "open_setup" => self.welcome_open("modules"),
                 "open_welcome" => self.welcome_open("hello"),
+                "widget_override" => {
+                    s.widget_override_mode = if s.widget_override_mode == "global" { "surface" } else { "global" }.into();
+                    self.widgets_changed();
+                }
+                "wcat_0" | "wcat_1" | "wcat_2" | "wcat_3" | "wcat_4" => {
+                    self.st.wcat = k.trim_start_matches("wcat_").parse().unwrap_or(0);
+                    self.dirty(&SKind::Modal);
+                }
                 "widget_gallery" => {
                     self.st.widget_gallery = !self.st.widget_gallery;
                     self.st.widget_panels = false;
@@ -725,6 +752,14 @@ impl App {
                 }
                 "kbd_adapt_profile" => {
                     s.kbd_adapt_profile = cycle(&[("natural", ""), ("accurate", ""), ("vivid", ""), ("cinematic", ""), ("subtle", "")], &s.kbd_adapt_profile).into();
+                    self.settings_changed();
+                }
+                "kbd_adapt_saturation" => {
+                    s.kbd_adapt_saturation = crate::kbdcolor::next_step(&[1.0, 1.25, 1.5, 2.0, 0.5, 0.75], s.kbd_adapt_saturation);
+                    self.settings_changed();
+                }
+                "kbd_adapt_brightness" => {
+                    s.kbd_adapt_brightness = crate::kbdcolor::next_step(&[1.0, 1.25, 1.5, 0.5, 0.75], s.kbd_adapt_brightness);
                     self.settings_changed();
                 }
                 "kbd_adapt_mode" => {
@@ -1086,7 +1121,7 @@ impl App {
             }
             Act::SWidgetAddD(k, d) => {
                 let id = s.next_widget_id();
-                let mut w = Widget::new(id, k);
+                let mut w = Widget::fresh(id, k);
                 w.design = d.to_string();
                 // «двойной час» живёт прямо на обоях, как на образце
                 if *d == "koku" {
@@ -1196,7 +1231,7 @@ impl App {
             }
             Act::SWidgetAdd(k) => {
                 let id = s.next_widget_id();
-                let mut w = Widget::new(id, k);
+                let mut w = Widget::fresh(id, k);
                 if *k == "net" {
                     w.style = "line".into();
                 }
@@ -1231,7 +1266,7 @@ impl App {
                 // готовый скрипт в папку (свой файл с этим именем остаётся как есть)
                 let _ = crate::scriptlib::add(name);
                 let id = s.next_widget_id();
-                let mut w = Widget::new(id, "script");
+                let mut w = Widget::fresh(id, "script");
                 w.source = name.to_string();
                 s.widgets.push(w);
                 self.st.sel_widget = id;
@@ -1288,6 +1323,17 @@ impl App {
                     widgets::set_opt(w, key, &v);
                 }
                 self.widgets_changed();
+            }
+            Act::SWidgetNudge(id, dx, dy) => {
+                if let Some(w) = s.widget_mut(*id) {
+                    if w.x >= 0 && w.y >= 0 {
+                        w.x = (w.x + dx).max(0);
+                        w.y = (w.y + dy).max(0);
+                        // the share of the monitor is worked out again from the pixels
+                        (w.fx, w.fy) = (-1.0, -1.0);
+                    }
+                }
+                self.settings_changed();
             }
             Act::SEdit => {
                 self.close_all();

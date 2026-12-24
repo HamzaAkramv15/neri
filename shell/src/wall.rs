@@ -515,6 +515,21 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     ui.slider(R::new(b.x, y, half, 40), "пиксельные клетки", (s.wall_pixel as f32 - 1.0) / 7.0, &ct, 7, Act::SSlider("wall_pixel", 1.0, 8.0, 7));
     ui.slider(R::new(b.x + half + 20, y, half, 40), "затемнение", s.wall_dim / 0.8, &format!("{:.0}%", s.wall_dim * 100.0), 16, Act::SSlider("wall_dim", 0.0, 0.8, 16));
     y += 54;
+    // the deck of cards that picks a wallpaper
+    y = title(ui, b.x, y, b.w, "колода обоев");
+    ui.slider(R::new(b.x, y, half, 40), "карт по сторонам", (s.wall_hand as f32 - 2.0) / 4.0, &s.wall_hand.to_string(), 4, Act::SSlider("wall_hand", 2.0, 6.0, 4));
+    ui.slider(R::new(b.x + half + 20, y, half, 40), "размер карт", (s.wall_card - 0.6) / 0.8, &format!("{:.0}%", s.wall_card * 100.0), 16, Act::SSlider("wall_card", 0.6, 1.4, 16));
+    y += 50;
+    ui.slider(R::new(b.x, y, half, 40), "затемнение под колодой", s.wall_deck_dim / 0.8, &format!("{:.0}%", s.wall_deck_dim * 100.0), 16, Act::SSlider("wall_deck_dim", 0.0, 0.8, 16));
+    let sl = if s.wall_slide == 0 { crate::i18n::tr("сразу").to_string() } else { format!("{} ms", s.wall_slide) };
+    ui.slider(R::new(b.x + half + 20, y, half, 40), "время листания", s.wall_slide as f32 / 600.0, &sl, 30, Act::SSlider("wall_slide", 0.0, 600.0, 30));
+    y += 50;
+    let rad = if s.wall_radius < 0 { crate::i18n::tr("как у стиля").to_string() } else { format!("{} px", s.wall_radius) };
+    ui.slider(R::new(b.x, y, half, 40), "скругление карт", (s.wall_radius + 1) as f32 / 25.0, &rad, 25, Act::SSlider("wall_radius", 0.0, 1.0, 25));
+    ui.slider(R::new(b.x + half + 20, y, half, 40), "плотность карт", (s.wall_card_alpha - 0.5) / 0.5, &format!("{:.0}%", s.wall_card_alpha * 100.0), 10, Act::SSlider("wall_card_alpha", 0.0, 1.0, 10));
+    y += 50;
+    ui.slider(R::new(b.x, y, half, 40), "тень карт", s.wall_shadow as f32 / 100.0, &format!("{}%", s.wall_shadow), 10, Act::SSlider("wall_shadow", 0.0, 1.0, 10));
+    y += 54;
     // skwd-wall: раздел виден, когда он стоит (или уже включён)
     let has_skwd = s.wall_skwd || st.skwd_here;
     y = title(ui, b.x, y, b.w, if has_skwd { "цвета и skwd-wall" } else { "цвета" });
@@ -750,6 +765,19 @@ impl App {
             // колода обоев: по имени ↔ новые первыми
             "sort" => {
                 self.walls_sort();
+                return true;
+            }
+            "view_all" => {
+                self.walls_view(false);
+                return true;
+            }
+            "view_favs" => {
+                self.walls_view(true);
+                return true;
+            }
+            "search" => {
+                self.st.walls.typing = !self.st.walls.typing;
+                self.dirty(&SKind::Modal);
                 return true;
             }
             "dir_auto" => {

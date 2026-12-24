@@ -81,6 +81,7 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
         "программы",
         &[
             tab("shots", "захват экрана", "camera", "скриншоты снимок лупа запись экрана видео звук микрофон screenshot loupe recording screen record video audio microphone captura capturas tela imagem lupa gravação", tab_shots), // i18n-ok
+            tab("launcher", "поиск", "gear", "поиск лаунчер результаты группы файлы значки search launcher results groups files icons busca iniciador resultados grupos arquivos ícones", crate::searchtab::tab), // i18n-ok
             tab("games", "игры", "play", "игры steam proton разрывы gamemode ntsync tearing games shader jogos jogo cortes shader", crate::games::tab), // i18n-ok
             tab("clipboard", "буфер", "copy", "буфер обмена история копирования вставка закрепить пароли clipboard history copy paste pin passwords área de transferência histórico copiar colar fixar senhas", crate::clipset::tab), // i18n-ok
             tab("startup", "автозапуск", "play", "автозапуск запуск при входе программы сеанс startup autostart login apps session inicialização iniciar programas sessão", crate::startup::tab), // i18n-ok
@@ -558,6 +559,8 @@ impl App {
                         self.apply_hex();
                     } else if f == "bar_name" {
                         self.settings_click(&Act::SBarSave);
+                    } else if f == "wcat_q" {
+                        self.st.field_focus = None;
                     } else if f == "float_apps" {
                         self.settings_click(&Act::SCycle("float_apply"));
                     } else if f == "notif_muted" {
@@ -596,6 +599,7 @@ impl App {
                         "shot_dir" => &mut self.st.shot_field,
                         "rec_dir" => &mut self.st.rec_field,
                         "float_apps" => &mut self.st.float_field,
+                        "wcat_q" => &mut self.st.wcat_field,
                         "bar_name" => &mut self.st.bar_name,
                         "notif_muted" => &mut self.st.muted_field,
                         "cast_hide" => &mut self.st.cast_field,

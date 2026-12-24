@@ -21,6 +21,7 @@ impl App {
                         niri::Ev::KbSwitched => self.show_osd("layout"),
                         niri::Ev::NewWindow(id) => self.on_new_window(id),
                         niri::Ev::Casts => casts = true,
+                        niri::Ev::Outputs(list) => self.outputs_changed(&list),
                         niri::Ev::Changed => {}
                     }
                 }
@@ -240,25 +241,9 @@ impl App {
                 self.st.sys_upd.at = neri_px::time::unix_now();
                 self.dirty(&SKind::Modal);
             }
-            Msg::Clip(lines) => {
-                self.st.launcher.clip_lines = lines;
-                self.st.launcher.refresh(&self.st.apps, &self.st.niri.wins);
-                if self.st.modal == Some(Modal::Launcher) {
-                    self.st.launcher.thumbs_start(self.tx.clone());
-                }
-                self.dirty(&SKind::Modal);
-            }
             Msg::CList(lines) => self.clip_list(lines),
             Msg::CImg(k, img, full) => self.clip_img(k, img, full),
             Msg::CText(k, t) => self.clip_text(k, t),
-            Msg::ClipThumb(k, img) => {
-                if self.st.modal == Some(Modal::Launcher) {
-                    self.st.launcher.thumbs.insert(k, img);
-                    if self.st.launcher.clip {
-                        self.dirty(&SKind::Modal);
-                    }
-                }
-            }
             Msg::Plugin(id, p) => {
                 if self.st.plugins.shown.get(&id) != Some(&p) {
                     // виджеты «скрипт» читают тот же ответ («x:имя»): перерисовать и их, а не только бар (WB1)
@@ -286,6 +271,7 @@ impl App {
             }
             Msg::WallsListed(gen, dir, files, more, skipped) => self.walls_listed(gen, dir, files, more, skipped),
             Msg::WallThumb(gen, i, img) => self.walls_thumb(gen, i, img),
+            Msg::WallsColours(gen, b) => self.walls_colours(gen, b),
             Msg::WallsAsked(folder, got, back) => self.walls_asked(folder, got, back),
             Msg::WallDir(got) => self.wall_dir_picked(got),
             Msg::SkwdLayers(drawn) => self.skwd_layers(drawn),

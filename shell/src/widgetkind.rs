@@ -48,7 +48,7 @@ const DATE: Opt = Opt::Toggle { key: "date", label: "дата" };
 pub const SIZE: Opt = Opt::Choice { key: "size", label: "размер", icon: "max", values: w::SIZES };
 pub const COLOR: Opt = Opt::Choice { key: "color", label: "цвет", icon: "image", values: w::COLORS };
 /// стиль подложки виджета: пустое значение — общий из настроек
-const PANEL_VALUES: Values = &[("", "как у всех"), ("glass", "стекло"), ("frost", "иней"), ("solid", "плотная"), ("pixel", "пиксельный"), ("outline", "контур"), ("glow", "свечение")];
+const PANEL_VALUES: Values = &[("", "как у всех"), ("flat", "плоская"), ("glass", "стекло"), ("frost", "иней"), ("solid", "плотная"), ("pixel", "пиксельный"), ("outline", "контур"), ("glow", "свечение")];
 pub const PANEL: Opt = Opt::Choice { key: "panel", label: "стиль подложки", icon: "image", values: PANEL_VALUES };
 /// цвет текста, шрифт и (у часов) формат часов: свои у каждого виджета; пусто — как у темы и шелла
 pub(crate) const INK_VALUES: Values = &[("", "как в теме"), ("#ffffff", "белый"), ("#111111", "чёрный"), ("#f3e9d2", "тёплый"), ("#d6e4ff", "холодный")];
@@ -57,6 +57,15 @@ pub(crate) const FONT_VALUES: Values = &[("", "как у шелла"), ("sans", 
 pub const FONT: Opt = Opt::Choice { key: "font", label: "шрифт", icon: "grid", values: FONT_VALUES };
 const HOURS_VALUES: Values = &[("", "как в системе"), ("24", "24 часа"), ("12", "12 часов")];
 const HOURS: Opt = Opt::Choice { key: "hours", label: "формат часов", icon: "clock", values: HOURS_VALUES };
+/// own look of the plate: radius, border, shadow, opacity, blur; empty = as the shared one (`widgetOverrideMode` decides who wins)
+const RADIUS: Opt = Opt::Choice { key: "radius", label: "скругление, px", icon: "grid", values: &[("", "как общее"), ("0", "0"), ("4", "4"), ("8", "8"), ("12", "12"), ("16", "16"), ("24", "24")] };
+const BORDER: Opt = Opt::Choice { key: "border", label: "рамка, px", icon: "grid", values: &[("", "как общее"), ("0", "0"), ("1", "1"), ("2", "2"), ("3", "3"), ("4", "4")] };
+const SHADOW: Opt = Opt::Choice { key: "shadow", label: "тень, %", icon: "grid", values: &[("", "как общее"), ("0", "0"), ("30", "30"), ("60", "60"), ("100", "100")] };
+const ALPHA: Opt = Opt::Choice { key: "alpha", label: "плотность подложки", icon: "eye", values: &[("", "как общее"), ("0.3", "30%"), ("0.5", "50%"), ("0.7", "70%"), ("0.85", "85%"), ("1", "100%")] };
+const BLUR: Opt = Opt::Choice { key: "blur", label: "размытие под виджетом", icon: "eye", values: &[("", "как общее"), ("1", "вкл"), ("0", "выкл")] };
+const REFRESH: Opt = Opt::Choice { key: "refresh", label: "обновление", icon: "clock", values: &[("", "каждую секунду"), ("2", "раз в 2 с"), ("5", "раз в 5 с"), ("10", "раз в 10 с"), ("30", "раз в 30 с"), ("60", "раз в минуту")] };
+/// the keys of the plate group, in the order they are shown (the settings page puts a heading before the first)
+pub const SURFACE_KEYS: [&str; 5] = ["radius", "border", "shadow", "alpha", "blur"];
 pub const FRAME: Opt = Opt::Toggle { key: "frame", label: "подложка" };
 
 pub struct Kind {
@@ -102,6 +111,19 @@ pub const REGISTRY: &[Kind] = &[
     Kind { id: "quote", name: "цитата", sizes: [(252, 112), (300, 150), (380, 190)], needs: &[], card: false, in_wizard: false, opts: &[], designs: crate::quotes::DESIGNS, draw: crate::quotes::draw },
     Kind { id: "week", name: "неделя", sizes: [(340, 108), (424, 120), (540, 144)], needs: &[], card: true, in_wizard: true, opts: &[], designs: NO_DESIGNS, draw: w::draw_week },
 ];
+
+/// catalogue categories: (id, name); the first is "all"
+pub const CATS: [&str; 5] = ["все", "время", "система", "медиа", "заметки"];
+
+/// the category (index into CATS, never 0) of a kind
+pub fn category(id: &str) -> usize {
+    match id {
+        "clock" | "cal" | "year" | "countdown" | "moon" | "weather" | "sky" => 1,
+        "graph" | "net" | "bt" | "script" | "vitals" | "battery" | "quick" => 2,
+        "media" => 3,
+        _ => 4,
+    }
+}
 
 /// размеры неизвестного вида (виджет из чужого конфига): как раньше
 const UNKNOWN: [(i32, i32); 3] = [(200, 84), (300, 124), (400, 184)];
@@ -150,7 +172,10 @@ pub fn options(kind: &str) -> (Vec<Opt>, Vec<Opt>) {
     if let Some(k) = get(kind).filter(|k| k.designs.len() > 1) {
         choices.insert(0, Opt::Choice { key: "design", label: "дизайн", icon: "eye", values: k.designs });
     }
-    choices.extend([SIZE, COLOR, INK, FONT, PANEL]);
+    choices.extend([SIZE, COLOR, INK, FONT, PANEL, RADIUS, BORDER, SHADOW, ALPHA, BLUR]);
+    if get(kind).is_some_and(|k| !k.needs.is_empty()) {
+        choices.push(REFRESH);
+    }
     let mut toggles = vec![FRAME];
     toggles.extend(own.iter().copied().filter(|o| matches!(o, Opt::Toggle { .. })));
     (choices, toggles)
@@ -168,6 +193,27 @@ pub fn flag(w: &Widget, key: &str) -> bool {
     }
 }
 
+/// the listed whole values as text (a value that is not in a list reads as "not set": the next click starts the list over)
+fn num_str(v: i32) -> &'static str {
+    match v {
+        0 => "0",
+        1 => "1",
+        2 => "2",
+        3 => "3",
+        4 => "4",
+        5 => "5",
+        8 => "8",
+        10 => "10",
+        12 => "12",
+        16 => "16",
+        24 => "24",
+        30 => "30",
+        60 => "60",
+        100 => "100",
+        _ => "",
+    }
+}
+
 /// значение выбора по ключу
 pub fn value<'a>(w: &'a Widget, key: &str) -> &'a str {
     match key {
@@ -181,6 +227,23 @@ pub fn value<'a>(w: &'a Widget, key: &str) -> &'a str {
         "hours" => &w.hours,
         "font" => &w.font,
         "ink" => &w.ink,
+        "radius" => num_str(w.radius),
+        "border" => num_str(w.border),
+        "shadow" => num_str(w.shadow),
+        "refresh" => if w.refresh > 0 { num_str(w.refresh) } else { "" },
+        "alpha" => match (w.alpha * 100.0).round() as i32 {
+            30 => "0.3",
+            50 => "0.5",
+            70 => "0.7",
+            85 => "0.85",
+            100 => "1",
+            _ => "",
+        },
+        "blur" => match w.blur {
+            0 => "0",
+            1 => "1",
+            _ => "",
+        },
         _ => "",
     }
 }
@@ -259,17 +322,17 @@ mod tests {
             };
             (c.iter().map(name).collect(), t.iter().map(name).collect())
         };
-        assert_eq!(keys("graph"), (vec!["source", "style", "anim", "size", "color", "ink", "font", "panel"], vec!["frame", "label"]));
-        assert_eq!(keys("net"), (vec!["style", "anim", "size", "color", "ink", "font", "panel"], vec!["frame", "label"]));
-        assert_eq!(keys("media"), (vec!["style", "size", "color", "ink", "font", "panel"], vec!["frame", "label"]));
-        assert_eq!(keys("clock"), (vec!["design", "hours", "size", "color", "ink", "font", "panel"], vec!["frame", "seconds", "date"]));
-        assert_eq!(keys("script"), (vec!["script", "size", "color", "ink", "font", "panel"], vec!["frame"]));
-        assert_eq!(keys("cal"), (vec!["design", "size", "color", "ink", "font", "panel"], vec!["frame"]));
-        assert_eq!(keys("quote"), (vec!["design", "size", "color", "ink", "font", "panel"], vec!["frame"]));
-        assert_eq!(keys("year"), (vec!["design", "size", "color", "ink", "font", "panel"], vec!["frame"]));
-        assert_eq!(keys("note"), (vec!["design", "size", "color", "ink", "font", "panel"], vec!["frame"]));
-        assert_eq!(keys("countdown"), (vec!["design", "size", "color", "ink", "font", "panel"], vec!["frame"]));
-        assert_eq!(keys("moon"), (vec!["design", "size", "color", "ink", "font", "panel"], vec!["frame"]));
+        assert_eq!(keys("graph"), (vec!["source", "style", "anim", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur", "refresh"], vec!["frame", "label"]));
+        assert_eq!(keys("net"), (vec!["style", "anim", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur", "refresh"], vec!["frame", "label"]));
+        assert_eq!(keys("media"), (vec!["style", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur", "refresh"], vec!["frame", "label"]));
+        assert_eq!(keys("clock"), (vec!["design", "hours", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur", "refresh"], vec!["frame", "seconds", "date"]));
+        assert_eq!(keys("script"), (vec!["script", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur"], vec!["frame"]));
+        assert_eq!(keys("cal"), (vec!["design", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur"], vec!["frame"]));
+        assert_eq!(keys("quote"), (vec!["design", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur"], vec!["frame"]));
+        assert_eq!(keys("year"), (vec!["design", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur"], vec!["frame"]));
+        assert_eq!(keys("note"), (vec!["design", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur"], vec!["frame"]));
+        assert_eq!(keys("countdown"), (vec!["design", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur"], vec!["frame"]));
+        assert_eq!(keys("moon"), (vec!["design", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur"], vec!["frame"]));
     }
 
     #[test]
@@ -293,5 +356,48 @@ mod tests {
         c.frame = true;
         apply_defaults(&mut s);
         assert!(s.frame);
+    }
+
+    #[test]
+    fn a_widget_the_owner_adds_is_bare_unless_its_kind_is_a_card() {
+        for k in REGISTRY {
+            assert_eq!(Widget::fresh(1, k.id).frame, k.card, "{}: the plate is a choice, never a default", k.id);
+        }
+    }
+
+    #[test]
+    fn the_plate_choices_round_trip_through_the_schema() {
+        let mut w = Widget::new(1, "graph");
+        assert_eq!((w.radius, w.border, w.shadow, w.blur, w.refresh), (-1, -1, -1, -1, 0));
+        for (key, v) in [("radius", "12"), ("border", "2"), ("shadow", "30"), ("alpha", "0.7"), ("blur", "0"), ("refresh", "10")] {
+            w::set_opt(&mut w, key, v);
+            assert_eq!(value(&w, key), v, "{key}");
+        }
+        // "" is "as the shared value" again
+        w::set_opt(&mut w, "radius", "");
+        w::set_opt(&mut w, "blur", "");
+        assert_eq!((w.radius, w.blur, value(&w, "radius"), value(&w, "blur")), (-1, -1, "", ""));
+        // every value in a list reads back as itself, so a click walks the list instead of sticking
+        for key in SURFACE_KEYS.iter().chain(["refresh"].iter()) {
+            let (c, _) = options("graph");
+            let Some(Opt::Choice { values, .. }) = c.into_iter().find(|o| matches!(o, Opt::Choice { key: k, .. } if k == key)) else { panic!("{key} is not offered") };
+            for (v, _) in values {
+                let mut x = Widget::new(1, "graph");
+                w::set_opt(&mut x, key, v);
+                assert_eq!(value(&x, key), *v, "{key}={v}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_surface_decides_unless_the_shared_value_is_forced() {
+        let mut s = crate::config::Settings { widget_radius: 10, widget_shadow: 50, ..Default::default() };
+        let mut x = Widget::new(1, "clock");
+        x.radius = 4;
+        let o = crate::widgetpanel::Opts::of_widget(&s, &x);
+        assert_eq!((o.radius, o.shadow), (4, 50), "own radius wins; no own shadow follows the shared one");
+        s.widget_override_mode = "global".into();
+        let o = crate::widgetpanel::Opts::of_widget(&s, &x);
+        assert_eq!(o.radius, 10, "forced: the shared value rules");
     }
 }

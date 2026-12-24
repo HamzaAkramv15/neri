@@ -23,11 +23,7 @@ pub enum Act {
     Popup(&'static str),
     // лаунчер
     LRun(usize),
-    LTab(bool),
     LBack,
-    LPin(usize),
-    LDel(usize),
-    LWipe,
     /// the clipboard window: an operation (clipui.rs OP_*) and a row
     Clip(u8, usize),
     // питание
@@ -162,6 +158,8 @@ pub enum Act {
     /// the next value of one setting (its key) of the open game
     GameSet(&'static str),
     SWidgetOpt(u32, &'static str),
+    /// move a widget by (dx, dy) px from the settings page
+    SWidgetNudge(u32, i32, i32),
     SWidgetSel(u32),
     SEdit,
     SResetPos,
@@ -247,6 +245,8 @@ pub enum Act {
     NotifClick(u32),
     /// the island's hover buttons: remind later (10 min) and dismiss
     NotifSnooze(u32),
+    /// заглушить программу этой записи (из центра)
+    NotifMute(u32),
     NotifDismiss(u32),
     Pavu,
     SysMon,
