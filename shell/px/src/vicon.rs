@@ -300,7 +300,7 @@ pub fn container_masks(shape: usize, w: i32, h: i32) -> (Vec<u8>, Vec<u8>) {
         5 => hf / 2.0,
         _ => (m * 0.08).max(1.0),
     };
-    let k = (w.max(h) as f32 / 20.0).max(1.0);
+    let k = (w.min(h) as f32 / 20.0).max(1.0);
     let mut fill = vec![0u8; (w * h) as usize];
     let mut edge = vec![0u8; (w * h) as usize];
     for j in 0..h {

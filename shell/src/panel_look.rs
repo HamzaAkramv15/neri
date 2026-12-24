@@ -46,7 +46,7 @@ pub fn previewing() -> bool {
 /// a live sample of the bar with the current settings, drawn by the same code as the real one over a two-tone backdrop (so transparency shows).
 /// Every module of the real bar is in it (a bar too long for the room is scaled down whole, never cut). Clicks on it do nothing; hover and
 /// workspace styles react to the pointer like the real bar. Only the notch shape is left to the pictures: it is a surface of its own
-pub fn preview(ui: &mut Ui, st: &State, r: R) {
+fn preview_body(ui: &mut Ui, st: &State, r: R) {
     let s = &st.set;
     let t = ui.t;
     ui.cv.fill(r, t.surface_hi);
@@ -102,6 +102,78 @@ pub fn preview(ui: &mut Ui, st: &State, r: R) {
     ui.cv.pop_clip();
     crate::widgetpanel::set_preview(false);
     PREVIEW.with(|p| p.set(false));
+}
+
+/// a finished sample: key, width, height, pixels
+type Pic = (u64, i32, i32, Vec<u32>);
+
+thread_local! {
+    /// the pictures of finished samples: (key, width, height, pixels); a handful, dropped whole when more are wanted
+    static PICS: std::cell::RefCell<Vec<Pic>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// a hash of what a sample looks like: the settings, the colours of the theme, the size and the half minute (clock and battery move slowly)
+fn pic_key(ui: &Ui, s: &Settings, r: R) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    format!("{s:?}").hash(&mut h);
+    let t = ui.t;
+    (t.red.0, t.bg.0, t.surface.0, t.surface_hi.0, t.text.0, t.text_faint.0, t.light, r.w, r.h).hash(&mut h);
+    (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 30).unwrap_or(0)).hash(&mut h);
+    h.finish()
+}
+
+/// draws a sample from a picture kept from its last drawing while nothing it shows has changed; `make` builds the State of the sample (only when
+/// the picture has to be drawn again)
+fn cached(ui: &mut Ui, key_set: &Settings, extra: usize, r: R, draw: &mut dyn FnMut(&mut Ui, R)) {
+    // a scaled screen draws live (the picture would be blown up); tests draw live so they see every module
+    if cfg!(test) || ui.cv.s != 1.0 || r.w <= 0 || r.h <= 0 || std::env::var_os("NERI_NO_PIC_CACHE").is_some() {
+        draw(ui, r);
+        return;
+    }
+    let key = pic_key(ui, key_set, r) ^ (extra as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let hit = PICS.with(|p| p.borrow().iter().position(|e| e.0 == key && e.1 == r.w && e.2 == r.h));
+    if hit.is_none() {
+        let mut buf = vec![0u32; (r.w * r.h) as usize];
+        {
+            // SAFETY: `buf` outlives this block; the canvas on it replaces the window's only until it is swapped back and dropped here.
+            let slice: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(buf.as_mut_ptr(), buf.len()) };
+            let mut small = neri_px::gfx::Canvas::new(slice, r.w, r.h);
+            small.shade = ui.cv.shade;
+            small.text_shade = ui.cv.text_shade;
+            let saved = std::mem::replace(&mut ui.cv, small);
+            let (n, laid) = (ui.zones.len(), neri_px::gfx::laid_len());
+            draw(ui, R::new(0, 0, r.w, r.h));
+            ui.zones.truncate(n);
+            neri_px::gfx::laid_truncate(laid);
+            drop(std::mem::replace(&mut ui.cv, saved));
+        }
+        PICS.with(|p| {
+            let mut p = p.borrow_mut();
+            if p.len() >= 12 {
+                p.clear();
+            }
+            p.push((key, r.w, r.h, buf));
+        });
+    }
+    PICS.with(|p| {
+        if let Some(e) = p.borrow().iter().find(|e| e.0 == key && e.1 == r.w && e.2 == r.h) {
+            ui.cv.image_smooth(&e.3, e.1, e.2, r);
+        }
+    });
+}
+
+/// a sample of the bar of this State's settings
+pub fn preview(ui: &mut Ui, st: &State, r: R) {
+    cached(ui, &st.set, st.niri.ws.len(), r, &mut |ui, rr| preview_body(ui, st, rr));
+}
+
+/// a sample of the bar with other settings (a candidate look); the State for it is built only when the picture is made
+pub fn preview_set(ui: &mut Ui, set: &Settings, r: R) {
+    cached(ui, set, 0, r, &mut |ui, rr| {
+        let st2 = State::new(set.clone(), crate::niri::Niri::default());
+        preview_body(ui, &st2, rr);
+    });
 }
 
 /// the height the sample needs for these settings

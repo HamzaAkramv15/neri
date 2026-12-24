@@ -657,6 +657,10 @@ fn icon_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     let ids: Vec<&str> = std::iter::once("").chain(crate::baricons::IDS).collect();
     let rh = 54;
     for id in ids.iter() {
+        if offscreen(ui, R::new(b.x, y, b.w, rh)) {
+            y += rh + 6;
+            continue;
+        }
         let r = R::new(b.x, y, b.w, rh);
         let on = s.bar_icon_style == *id;
         let hov = ui.hover(r);
@@ -667,8 +671,7 @@ fn icon_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         set.bar_icon_style = id.to_string();
         set.bar_icon_styles.clear();
         set.bar_width_pc = 100;
-        let st2 = State::new(set, crate::niri::Niri::default());
-        crate::panel_look::preview(ui, &st2, R::new(r.x + 166, r.y + 3, r.w - 170, rh - 6));
+        crate::panel_look::preview_set(ui, &set, R::new(r.x + 166, r.y + 3, r.w - 170, rh - 6));
         ui.zone(r, Act::SCycle(crate::baricons::pick_key(id)), Cur::Pointer);
         y += rh + 6;
     }
@@ -685,6 +688,10 @@ fn icon_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     let cw = ((b.w - label_w) / cells).clamp(26, 44);
     let row_h = 30;
     for m in crate::baricons::MODULES {
+        if offscreen(ui, R::new(b.x, y, b.w, row_h)) {
+            y += row_h;
+            continue;
+        }
         ui.text_in(PX, R::new(b.x, y, label_w - 6, row_h), crate::barmods::name(m), t.text);
         let own = s.bar_icon_styles.get(m).map(String::as_str).unwrap_or("");
         for (j, id) in std::iter::once("").chain(crate::baricons::IDS).enumerate() {
@@ -822,6 +829,10 @@ fn icon_containers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     let cells = crate::baricons::SHAPES.len() as i32 + 1;
     let cw = ((b.w - label_w) / cells).clamp(30, 52);
     for mod_id in crate::baricons::MODULES {
+        if offscreen(ui, R::new(b.x, y, b.w, 34)) {
+            y += 34;
+            continue;
+        }
         ui.text_in(PX, R::new(b.x, y, label_w - 6, 34), crate::barmods::name(mod_id), t.text);
         let own = s.bar_icon_shapes.get(mod_id).map(String::as_str).unwrap_or("");
         for (j, id) in std::iter::once("").chain(crate::baricons::SHAPES).enumerate() {
@@ -841,6 +852,10 @@ fn icon_containers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     let fcells = crate::baricons::FILLS.len() as i32 + 1;
     let fcw = ((b.w - label_w) / fcells).clamp(30, 52);
     for mod_id in crate::baricons::MODULES {
+        if offscreen(ui, R::new(b.x, y, b.w, 34)) {
+            y += 34;
+            continue;
+        }
         ui.text_in(PX, R::new(b.x, y, label_w - 6, 34), crate::barmods::name(mod_id), t.text);
         let own = s.bar_icon_fills.get(mod_id).map(String::as_str).unwrap_or("");
         for (j, id) in std::iter::once("").chain(crate::baricons::FILLS).enumerate() {
@@ -856,4 +871,12 @@ fn icon_containers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         y += 34;
     }
     y + 8
+}
+
+/// a row that is wholly outside what the window shows (a long page scrolled): its drawing is skipped, the layout goes on
+fn offscreen(ui: &Ui, r: R) -> bool {
+    let c = ui.cv.clip_rect();
+    let k = ui.cv.s.max(1.0);
+    let (top, bottom) = (((r.y + ui.cv.oy) as f32 * k) as i32, ((r.bottom() + ui.cv.oy) as f32 * k) as i32);
+    bottom < c.y - 4 || top > c.bottom() + 4
 }

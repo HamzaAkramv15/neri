@@ -157,22 +157,35 @@ pub const SHEET_W: i32 = 980;
 const SHEET_ROW: i32 = 64;
 
 pub fn sheet_size(arg: &str) -> (i32, i32) {
-    let n = if arg == "icons" { crate::baricons::IDS.len() } else { IDS.len() };
+    let n = match arg {
+        "icons" => crate::baricons::IDS.len(),
+        "shapes" => crate::baricons::SHAPES.len(),
+        _ => IDS.len(),
+    };
     (SHEET_W, n as i32 * SHEET_ROW + 8)
 }
 
 pub fn sheet(ui: &mut Ui, st: &State, arg: &str) {
     let t = ui.t;
-    let ids: Vec<&str> = if arg == "icons" { crate::baricons::IDS.to_vec() } else { IDS.to_vec() };
+    let ids: Vec<&str> = match arg {
+        "icons" => crate::baricons::IDS.to_vec(),
+        "shapes" => crate::baricons::SHAPES.to_vec(),
+        _ => IDS.to_vec(),
+    };
     for (i, id) in ids.iter().enumerate() {
         let mut set = st.set.clone();
         let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         set.bar_left = s(&["launcher", "sep", "workspaces"]);
         set.bar_center = s(&["clock"]);
-        set.bar_right = s(&["net", "bt", "vol", "bat", "profile", "caffeine", "sep", "power"]);
+        set.bar_right = if arg == "shapes" { s(&["kb", "cpu", "net", "vol", "bat", "settings", "control", "power"]) } else { s(&["net", "bt", "vol", "bat", "profile", "caffeine", "sep", "power"]) };
         set.bar_module_styles.clear();
         set.bar_icon_styles.clear();
-        if arg == "icons" {
+        if arg == "shapes" {
+            set.bar_module_style = "none".into();
+            set.bar_icon_style = "line".into();
+            set.bar_icon_shape = id.to_string();
+            set.bar_icon_fill = "soft".into();
+        } else if arg == "icons" {
             set.bar_module_style = "none".into();
             set.bar_icon_style = id.to_string();
         } else {
@@ -182,7 +195,11 @@ pub fn sheet(ui: &mut Ui, st: &State, arg: &str) {
         set.bar_width_pc = 100;
         let st2 = State::new(set, crate::niri::Niri::default());
         let y = 4 + i as i32 * SHEET_ROW;
-        let name = if arg == "icons" { crate::baricons::label(id) } else { label(id) };
+        let name = match arg {
+            "icons" => crate::baricons::label(id),
+            "shapes" => crate::baricons::shape_label(id),
+            _ => label(id),
+        };
         ui.text_in(crate::font::PX, R::new(10, y, 130, SHEET_ROW - 6), name, t.text);
         crate::panel_look::preview(ui, &st2, R::new(140, y, SHEET_W - 150, SHEET_ROW - 6));
     }
