@@ -50,6 +50,8 @@ pub fn toggle(s: &mut Settings, k: &str) -> bool {
         "agent_tray" => &mut s.agent_tray,
         "notif_images" => &mut s.notif_images,
         "notif_cast" => &mut s.notif_cast,
+        "notif_persist" => &mut s.notif_persist,
+        "notif_badge" => &mut s.notif_badge,
         "media_art_net" => &mut s.media_art_net,
         "lyrics_net" => &mut s.lyrics_net,
         "bt_reconnect" => &mut s.bt_reconnect,
@@ -66,6 +68,8 @@ impl App {
         match k {
             "notif_max" => s.notif_max = step_in(&[1, 2, 3, 4, 5, 6], s.notif_max as i32) as u32,
             "notif_history" => s.notif_history = step_in(&[20, 50, 100, 200], s.notif_history as i32) as u32,
+            "notif_override" => s.notif_override = if s.notif_override == "global" { "surface" } else { "global" }.into(),
+            "notif_blur" => s.notif_blur = if s.notif_blur >= 1 { -1 } else { s.notif_blur + 1 },
             "restart_shell" => {
                 self.save_now();
                 self.restart = true;

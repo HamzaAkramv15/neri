@@ -144,3 +144,4 @@ search/geom.rs FIELD_H allow default of the KRunner-matched launcher geometry (m
 search/geom.rs GAP allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
 search/geom.rs PAD_BOTTOM allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
 search/geom.rs FRAME allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+notifcentre.rs MAX_FIELD allow a safety limit on a saved text, not a look

@@ -65,6 +65,8 @@ pub struct Notifs {
     pub undo: Option<(Instant, Vec<Note>)>,
     /// отложенные («напомнить позже»): когда вернуть и что
     pub snoozed: Vec<Snoozed>,
+    /// пришло, пока центр был закрыт: число на колокольчике (notifcentre.rs)
+    pub unread: u32,
 }
 
 /// сколько секунд убранное можно вернуть
@@ -343,7 +345,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
             pill2(ui, r, rt, rb, t.glass_panel(), edge);
         } else {
             // срочное уведомление сохраняет свою яркую рамку; обычные — как у бара
-            if n.critical || !crate::bar::follow_plate(ui, st, r) {
+            if n.critical || !(crate::notifcentre::paint(ui, st, r) || crate::bar::follow_plate(ui, st, r)) {
                 ui.cv.pxbox(r, &BoxStyle::new(t.glass_panel(), edge).shadow(4));
             }
             ui.cv.fill(R::new(r.x + 2, r.y + 2, 3, r.h - 4), if n.critical { t.ember } else { t.red });
@@ -613,6 +615,9 @@ impl App {
         let show = ((!quiet && !muted) || critical) && !self.st.locked;
         let (cap, max) = (self.st.set.notif_history.clamp(10, 500) as usize, self.st.set.notif_max.clamp(1, 8) as usize);
         self.st.notifs.add(note, cap, show, max);
+        if self.st.popup.as_ref().is_none_or(|p| p.kind != "cal") {
+            self.st.notifs.unread = self.st.notifs.unread.saturating_add(1);
+        }
         self.sync_notifs();
         self.dirty(&SKind::Bar);
         self.dirty(&SKind::Popup);

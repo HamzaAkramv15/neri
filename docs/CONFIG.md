@@ -411,6 +411,14 @@ the screen-share picker and automount belong to [neri-agents](#neri-agents).
 | `osdBright` | `true` | show the OSD when the laptop backlight changes (keys, `brightnessctl`, the firmware); a desktop monitor has no backlight and nothing runs for it |
 | `notifOffset`, `osdOffset` | `10`, `64` | distance of the notification cards and of the OSD from their screen edge, px (0–400); next to the bar it is counted from the bar |
 | `notifImages` | `true` | pictures in cards (icons and previews; at most 1024², files ≤ 16 MB) |
+| `notifOverride` | `"surface"` | who wins for cards and the centre: `surface` (the own values below) or `global` (the global radius, opacity and blur are forced; own values are kept but do nothing) |
+| `notifRadius` | `-1` | corner radius of cards and the centre, px (0 to 24; -1 = as the global `radius`) |
+| `notifAlpha` | `0` | opacity of cards (0.2 to 1; 0 = as intended by the theme) |
+| `notifBorder` | `-1` | border width of cards (0 to 4; -1 = as intended) |
+| `notifShadow` | `-1` | shadow strength of cards, % (0 to 100; -1 = as intended) |
+| `notifBlur` | `-1` | blur behind cards: -1 as the global `blurShell`, 0 off, 1 on |
+| `notifPersist` | `true` | the history survives a restart: `notifications.json` in the state folder, mode 600, at most `notifHistory` entries and 256 KB; texts never go to a log; off deletes the file |
+| `notifBadge` | `true` | the bar bell shows the unread count (arrived while the centre was closed) instead of the history size |
 | `notifCast` | `false` | notifications show in recordings and streams; off: viewers never see them (neri-niri ≥ `.5` simply leaves them out, other niri blacks them out) |
 | `audioNames` | `{}` | your names for sound devices (outputs and microphones): PipeWire name (`pactl list short sinks`, `pactl list short sources`) → label, e.g. `{"alsa_output.usb-…-00.analog-stereo": "Headphones"}` |
 | `mediaArtNet` | `true` | album covers from the player's web links (`curl`, https after redirects, ≤ 16 MB); off: only local files |

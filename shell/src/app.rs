@@ -398,6 +398,11 @@ pub struct State {
     pub wifi_pass: Field,
     /// поиск по истории уведомлений (календарь → справа)
     pub notif_q: Field,
+    /// выбранная клавишами запись центра уведомлений (id)
+    pub notif_sel: Option<u32>,
+    /// подпись истории, что лежит на диске (0 — ничего не записано), и когда писали в последний раз (notifcentre.rs)
+    pub notif_sig: u64,
+    pub notif_saved: Instant,
     pub wifi_target: String,
     /// о низком заряде уже сказали: 1 — на 10%, 2 — на 5%; сбрасывается на зарядке
     pub bat_warn: u8,
@@ -719,6 +724,9 @@ impl State {
             bt: net::BtState::default(),
             wifi_pass: Field::default(),
             notif_q: Field::default(),
+            notif_sel: None,
+            notif_sig: 0,
+            notif_saved: Instant::now() - Duration::from_secs(60),
             wifi_target: String::new(),
             bat_warn: 0,
             tray: vec![],
@@ -1034,6 +1042,7 @@ pub fn run() {
     WaylandSource::new(conn.clone(), queue).insert(handle.clone()).expect("wayland source");
     // перезапуск или падение под замком: сеанс у niri заперт, а замка нет — запираем снова, до первого кадра
     // раскладка экранов, которую не подтвердили до падения или перезапуска, возвращается сама (displays.rs, K-03)
+    app.notif_load();
     app.disp_recover_at_start();
     // а настройки, поправленные при старте (файл не читался, шелл падал подряд), объясняются так же (cfgsnap.rs, K-04)
     app.heal_notice();

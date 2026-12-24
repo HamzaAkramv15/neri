@@ -2,6 +2,18 @@
 #[rustfmt::skip]
 const PT_BR: &[(&str, &str)] = &[
     ("airplane mode", "modo avião"),
+    ("history after a restart", "histórico após reiniciar"),
+    ("private file, never logged", "arquivo privado, sem log"),
+    ("unread count", "contagem de não lidas"),
+    ("on the bar bell", "no sino da barra"),
+    ("look of cards and the centre", "aparência dos cartões e da central"),
+    ("who wins", "quem prevalece"),
+    ("global settings", "configurações globais"),
+    ("own values", "valores próprios"),
+    ("background blur", "desfoque do fundo"),
+    ("as the global", "como o global"),
+    ("card opacity", "opacidade dos cartões"),
+    ("global settings: cards follow the global corners and blur; own values are kept but do nothing", "configurações globais: os cartões seguem os cantos e o desfoque globais; os valores próprios ficam guardados mas não agem"),
     ("look of the clipboard window", "aparência da janela da área de transferência"),
     ("filter strip", "faixa de filtros"),
     ("clip history", "cópias"),

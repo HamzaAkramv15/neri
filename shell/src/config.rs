@@ -770,6 +770,22 @@ pub struct Settings {
     pub notif_images: bool,
     /// уведомления видны в записи и трансляциях (иначе их не видят зрители)
     pub notif_cast: bool,
+    /// кто главнее у карточек и центра уведомлений: "surface" (свои значения) или "global" (общие навязаны)
+    pub notif_override: String,
+    /// радиус карточек и центра, px (-1 — как общий `radius`)
+    pub notif_radius: i32,
+    /// непрозрачность 0.2…1.0 (0 — как общая `popupAlpha`/стекло)
+    pub notif_alpha: f32,
+    /// толщина рамки, px (-1 — как задумано стилем)
+    pub notif_border: i32,
+    /// сила тени, % (-1 — как задумано стилем; 0 — без тени)
+    pub notif_shadow: i32,
+    /// размытие фона: -1 — как общее (`blurShell`), 0 — выкл, 1 — вкл
+    pub notif_blur: i32,
+    /// история уведомлений переживает перезапуск (файл 600 в каталоге состояния; тексты в журнал не пишутся)
+    pub notif_persist: bool,
+    /// число непрочитанных на колокольчике бара
+    pub notif_badge: bool,
     /// обложки музыки по ссылкам из сети (иначе — только локальные файлы)
     pub media_art_net: bool,
     /// тексты песен с lrclib.net (иначе — только от плеера и файлы .lrc рядом с треком)
@@ -860,7 +876,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow"],
         "dock" => &["dock*"],
         "windows" => &["stacking", "titlebars", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
-        "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality"],
+        "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge"],
         "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
         "system" => &["sessionRestore"],
@@ -1356,6 +1372,14 @@ impl Default for Settings {
             notif_history: 50,
             notif_images: true,
             notif_cast: false,
+            notif_override: "surface".into(),
+            notif_radius: -1,
+            notif_alpha: 0.0,
+            notif_border: -1,
+            notif_shadow: -1,
+            notif_blur: -1,
+            notif_persist: true,
+            notif_badge: true,
             media_art_net: true,
             lyrics_net: false,
             bt_reconnect: true,
@@ -1595,6 +1619,16 @@ impl Settings {
         self.wall_radius = self.wall_radius.clamp(-1, 24);
         self.wall_card_alpha = self.wall_card_alpha.clamp(0.5, 1.0);
         self.wall_shadow = self.wall_shadow.clamp(0, 100);
+        self.notif_radius = self.notif_radius.clamp(-1, 24);
+        self.notif_border = self.notif_border.clamp(-1, 4);
+        self.notif_shadow = self.notif_shadow.clamp(-1, 100);
+        self.notif_blur = self.notif_blur.clamp(-1, 1);
+        if self.notif_alpha != 0.0 {
+            self.notif_alpha = self.notif_alpha.clamp(0.2, 1.0);
+        }
+        if !["surface", "global"].contains(&self.notif_override.as_str()) {
+            self.notif_override = "surface".into();
+        }
         self.widget_radius = self.widget_radius.clamp(-1, 24);
         self.widget_border = self.widget_border.clamp(-1, 4);
         self.widget_shadow = self.widget_shadow.clamp(-1, 100);
