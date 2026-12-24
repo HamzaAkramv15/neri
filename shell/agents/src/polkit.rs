@@ -13,7 +13,8 @@ use neri_px::gfx::{BoxStyle, R};
 use neri_px::ui::{Cur, Field, Tone};
 use std::io::{BufRead, BufReader, Write};
 use std::sync::mpsc;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use zbus::blocking::Connection;
 use zbus::zvariant::{OwnedValue, Value};
@@ -39,8 +40,37 @@ pub fn helper() -> Option<std::path::PathBuf> {
 }
 const TRIES: u32 = 3;
 
-/// ответы окна нитям запросов: cookie → пароль (None — отмена)
-static REPLY: Mutex<Vec<(String, mpsc::Sender<Option<String>>)>> = Mutex::new(Vec::new());
+/// what a cancel needs to reach a request that is NOT waiting for a password right now (it is connecting, or waiting for the helper's next line):
+/// a flag the request thread checks, and a hook that closes the helper's socket or kills the helper so its blocking read ends at once
+#[derive(Clone, Default)]
+struct Ctl {
+    cancelled: Arc<AtomicBool>,
+    abort: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>,
+}
+
+impl Ctl {
+    fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+        if let Some(f) = self.abort.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            f();
+        }
+    }
+    fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+    }
+    fn set_abort(&self, f: Box<dyn FnOnce() + Send>) {
+        *self.abort.lock().unwrap_or_else(|e| e.into_inner()) = Some(f);
+        // a cancel that came before the hook was set still has to act
+        if self.is_cancelled() {
+            if let Some(f) = self.abort.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                f();
+            }
+        }
+    }
+}
+
+/// ответы окна нитям запросов: cookie → пароль (None — отмена) и средства прерывания
+static REPLY: Mutex<Vec<(String, mpsc::Sender<Option<String>>, Ctl)>> = Mutex::new(Vec::new());
 
 pub enum Ev {
     Begin { cookie: String, message: String, action: String, user: String },
@@ -123,14 +153,22 @@ fn lost() -> String {
 }
 
 /// один заход PAM через помощника: строки PAM_* туда-сюда до SUCCESS/FAILURE
-fn session(user: &str, cookie: &str, tx: &Sender<Msg>, rx: &mpsc::Receiver<Option<String>>) -> Out {
-    session_with(SOCKET, helper(), user, cookie, tx, rx)
+fn session(user: &str, cookie: &str, tx: &Sender<Msg>, rx: &mpsc::Receiver<Option<String>>, ctl: &Ctl) -> Out {
+    session_with(SOCKET, helper(), user, cookie, tx, rx, ctl)
 }
 
 /// the same, with the helper's socket and program given (tests use fake ones)
-fn session_with(socket: &str, helper: Option<std::path::PathBuf>, user: &str, cookie: &str, tx: &Sender<Msg>, rx: &mpsc::Receiver<Option<String>>) -> Out {
+fn session_with(socket: &str, helper: Option<std::path::PathBuf>, user: &str, cookie: &str, tx: &Sender<Msg>, rx: &mpsc::Receiver<Option<String>>, ctl: &Ctl) -> Out {
+    if ctl.is_cancelled() {
+        return Out::Cancel;
+    }
     let (mut w, r): (Box<dyn Write>, Box<dyn std::io::Read>) = if let Ok(s) = std::os::unix::net::UnixStream::connect(socket) {
         let Ok(s2) = s.try_clone() else { return Out::Broken(lost()) };
+        if let Ok(kill) = s.try_clone() {
+            ctl.set_abort(Box::new(move || {
+                let _ = kill.shutdown(std::net::Shutdown::Both);
+            }));
+        }
         let mut w: Box<dyn Write> = Box::new(s);
         if writeln!(w, "{user}\n{cookie}").is_err() {
             return Out::Broken(lost());
@@ -143,9 +181,20 @@ fn session_with(socket: &str, helper: Option<std::path::PathBuf>, user: &str, co
         if writeln!(i, "{cookie}").is_err() {
             return Out::Broken(lost());
         }
+        // a cancel kills the helper (until it has been waited for: the pid is then free for someone else)
+        let pid = ch.id() as i32;
+        let done = Arc::new(AtomicBool::new(false));
+        let done_abort = done.clone();
+        ctl.set_abort(Box::new(move || {
+            if !done_abort.load(Ordering::SeqCst) && pid > 0 {
+                // SAFETY: the pid is our own child, not yet waited for (`done` says so)
+                unsafe { libc::kill(pid, libc::SIGKILL) };
+            }
+        }));
         // помощник сам выйдет, когда закроем ему вход; ждём его в фоне, чтобы не было зомби
         std::thread::spawn(move || {
             let _ = ch.wait();
+            done.store(true, Ordering::SeqCst);
         });
         (Box::new(i), Box::new(o))
     };
@@ -153,6 +202,9 @@ fn session_with(socket: &str, helper: Option<std::path::PathBuf>, user: &str, co
         let _ = tx.send(Msg::Auth(e));
     };
     for line in BufReader::new(r).lines() {
+        if ctl.is_cancelled() {
+            return Out::Cancel;
+        }
         let Ok(line) = line else { break };
         let line = line.trim_end();
         let (head, rest) = line.split_once(' ').unwrap_or((line, ""));
@@ -162,10 +214,14 @@ fn session_with(socket: &str, helper: Option<std::path::PathBuf>, user: &str, co
                 send(Ev::Prompt { cookie: cookie.into(), prompt: rest, echo: head.ends_with("ON") });
                 match rx.recv() {
                     Ok(Some(mut p)) => {
+                        if ctl.is_cancelled() {
+                            neri_px::ui::wipe(&mut p);
+                            return Out::Cancel;
+                        }
                         let ok = writeln!(w, "{p}").and_then(|_| w.flush()).is_ok();
                         neri_px::ui::wipe(&mut p);
                         if !ok {
-                            return Out::Broken(lost());
+                            return if ctl.is_cancelled() { Out::Cancel } else { Out::Broken(lost()) };
                         }
                     }
                     _ => return Out::Cancel,
@@ -177,7 +233,10 @@ fn session_with(socket: &str, helper: Option<std::path::PathBuf>, user: &str, co
             _ => {}
         }
     }
-    // the helper closed the connection without SUCCESS or FAILURE: not a wrong password
+    // a cancel closed the connection on purpose; otherwise the helper closed it without SUCCESS or FAILURE: not a wrong password
+    if ctl.is_cancelled() {
+        return Out::Cancel;
+    }
     Out::Broken(lost())
 }
 
@@ -191,14 +250,15 @@ impl Agent {
         }
         let Some(user) = pick(&identities) else { return Err(PkError::Failed("no unix-user identity".into())) };
         let (ptx, prx) = mpsc::channel();
-        REPLY.lock().unwrap_or_else(|e| e.into_inner()).push((cookie.clone(), ptx));
+        let ctl = Ctl::default();
+        REPLY.lock().unwrap_or_else(|e| e.into_inner()).push((cookie.clone(), ptx, ctl.clone()));
         let (done_tx, done_rx) = async_channel::bounded::<Result<(), PkError>>(1);
         let tx = self.tx.clone();
         let _ = tx.send(Msg::Auth(Ev::Begin { cookie: cookie.clone(), message, action: action_id, user: user.clone() }));
         std::thread::spawn(move || {
             let mut res = Err(PkError::Failed("authentication failed".into()));
             for _ in 0..TRIES {
-                match session(&user, &cookie, &tx, &prx) {
+                match session(&user, &cookie, &tx, &prx, &ctl) {
                     Out::Ok => {
                         res = Ok(());
                         break;
@@ -220,7 +280,7 @@ impl Agent {
                     }
                 }
             }
-            REPLY.lock().unwrap_or_else(|e| e.into_inner()).retain(|(c, _)| *c != cookie);
+            REPLY.lock().unwrap_or_else(|e| e.into_inner()).retain(|(c, _, _)| *c != cookie);
             let _ = tx.send(Msg::Auth(Ev::End { cookie }));
             let _ = done_tx.send_blocking(res);
         });
@@ -244,7 +304,11 @@ async fn from_polkit(hdr: &zbus::message::Header<'_>, conn: &zbus::Connection) -
 
 /// пароль (или None — отмена) нити запроса
 pub fn reply(cookie: &str, pass: Option<String>) {
-    if let Some((_, s)) = REPLY.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(c, _)| c == cookie) {
+    if let Some((_, s, ctl)) = REPLY.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(c, _, _)| c == cookie) {
+        // a cancel also reaches a request that is not waiting for a password right now
+        if pass.is_none() {
+            ctl.cancel();
+        }
         let _ = s.send(pass);
     }
 }
@@ -488,7 +552,32 @@ mod session_tests {
     fn run(socket: &str, helper: Option<std::path::PathBuf>) -> Out {
         let (tx, _events) = calloop::channel::channel::<Msg>();
         let (_ptx, prx) = mpsc::channel();
-        session_with(socket, helper, "nobody", "cookie", &tx, &prx)
+        session_with(socket, helper, "nobody", "cookie", &tx, &prx, &Ctl::default())
+    }
+
+    /// a cancel (polkitd's CancelAuthentication) must end a request that is waiting for the helper, not only one that waits for a password
+    #[test]
+    fn a_cancel_ends_a_request_blocked_on_a_silent_helper() {
+        let d = neri_px::paths::private_tmp("polkit-cancel").unwrap();
+        let nosock = d.join("no.sock").to_string_lossy().to_string();
+        let slow = fake_helper(&d, "slow", "read c; exec sleep 30");
+        let ctl = Ctl::default();
+        let c2 = ctl.clone();
+        let (done_tx, done_rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let (tx, _events) = calloop::channel::channel::<Msg>();
+            let (_ptx, prx) = mpsc::channel();
+            let out = session_with(&nosock, Some(slow), "nobody", "cookie", &tx, &prx, &c2);
+            let _ = done_tx.send(matches!(out, Out::Cancel));
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        ctl.cancel();
+        assert_eq!(done_rx.recv_timeout(std::time::Duration::from_secs(5)), Ok(true), "the cancel ended the wait and the result is Cancel");
+        // a request cancelled before it starts does not start the helper at all
+        let (tx, _events) = calloop::channel::channel::<Msg>();
+        let (_ptx, prx) = mpsc::channel();
+        assert!(matches!(session_with("none", None, "nobody", "cookie", &tx, &prx, &ctl), Out::Cancel));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

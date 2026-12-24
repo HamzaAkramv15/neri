@@ -6,6 +6,8 @@ const PT_BR: &[(&str, &str)] = &[
     ("click to enter the password", "clique para digitar a senha"),
     ("enter — confirm", "enter — confirmar"),
     ("enter — share · esc — cancel", "enter — compartilhar · esc — cancelar"),
+    ("not a block device", "não é um dispositivo de bloco"),
+    ("this volume address is not supported", "este endereço de volume não é suportado"),
     ("no gio (the glib2 package)", "gio ausente (pacote glib2)"),
     ("no udisksctl (the udisks2 package)", "sem udisksctl (pacote udisks2)"),
     ("ok", "ok"),
