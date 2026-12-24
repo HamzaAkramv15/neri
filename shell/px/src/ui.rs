@@ -345,6 +345,12 @@ thread_local! {
 }
 
 /// size of the pill switch (SPEC.md: 34x18)
+/// the polished controls (halo on the switch, value chip on the slider, focus ring, key-lip on buttons) are the Settings window's: it turns this on
+/// while it draws; popups, lock and login keep their own look
+pub static SETTINGS_POLISH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn polish() -> bool {
+    SETTINGS_POLISH.load(std::sync::atomic::Ordering::Relaxed)
+}
 pub const SWITCH_W: i32 = 40;
 pub const SWITCH_H: i32 = 22;
 
@@ -503,7 +509,12 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
             let solid = tone != Tone::Ghost || selected;
             let outline = if tone == Tone::Plain && !selected { t.border.lerp(t.red, h) } else { CLEAR };
             let st = BoxStyle::new(fill, outline).shadow(if solid { 2 } else { 0 }).bevel(solid).pressed(down);
-            self.cv.pxbox(if flat { R::new(r.x + inset, r.y + inset, r.w - 2 * inset, r.h - 2 * inset) } else { R::new(r.x + d, r.y + d, r.w, r.h) }, &st);
+            let pr_r = if flat { R::new(r.x + inset, r.y + inset, r.w - 2 * inset, r.h - 2 * inset) } else { R::new(r.x + d, r.y + d, r.w, r.h) };
+            self.cv.pxbox(pr_r, &st);
+            if flat && polish() && solid && pr_r.w > 24 {
+                // the glass edge: a hairline of light along the top of a raised button
+                self.cv.fill(R::new(pr_r.x + 8, pr_r.y + 1, pr_r.w - 16, 1), crate::gfx::C(0xffffffff).alpha(0.14));
+            }
         }
         // содержимое по центру
         let face = font::PX;
@@ -541,7 +552,14 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
     pub fn switch(&mut self, sw: R, k: f32) {
         let t = self.t;
         let (fill, line) = (t.surface_hi.lerp(t.red, k), t.border.lerp(t.red, k));
+        if k > 0.02 && polish() {
+            // the lit track glows a little: a soft halo in the accent
+            self.cv.rounded(R::new(sw.x - 2, sw.y - 2, sw.w + 4, sw.h + 4), (sw.h + 4) / 2, t.red.alpha(0.16 * k));
+        }
         self.cv.pxbox(sw, &BoxStyle { notch: 32, ..BoxStyle::new(fill, line) });
+        if polish() {
+            self.cv.fill(R::new(sw.x + sw.h / 2, sw.y + 1, sw.w - sw.h, 1), t.text_hi.alpha(0.10));
+        }
         let knob = SWITCH_H - 4;
         let kx = sw.x + 2 + (k * (sw.w - 4 - knob) as f32).round() as i32;
         self.cv.pxbox(R::new(kx, sw.y + 2, knob, knob), &BoxStyle { notch: 32, ..BoxStyle::new(t.text_dim.lerp(t.on_accent, k), CLEAR).shadow(1) });
@@ -553,16 +571,28 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         let t = self.t;
         let hov = self.hover(r);
         if self.flat() {
-            if hov {
+            let (hk, hrun) = crate::motion::follow((r.x, r.y + 2_000_000), if hov { 1.0 } else { 0.0 });
+            self.anim |= hrun;
+            if polish() && hk > 0.01 {
+                self.cv.pxbox(R::new(r.x - 8, r.y - 2, r.w + 16, r.h + 2), &BoxStyle { notch: 2, ..BoxStyle::new(t.surface_hi.alpha(0.38 * hk), CLEAR) });
+            } else if !polish() && hov {
                 self.cv.pxbox(R::new(r.x - 4, r.y, r.w + 8, r.h), &BoxStyle::new(t.surface_hi.alpha(0.35), CLEAR));
             }
             let sw = R::new(r.right() - SWITCH_W, r.y + 1, SWITCH_W, SWITCH_H);
             let (k, run) = crate::motion::follow((sw.x, sw.y), if on { 1.0 } else { 0.0 });
             self.anim |= run;
             self.switch(sw, k);
-            self.text_in(font::PX, R::new(r.x, r.y + 2, r.w - SWITCH_W - 10, 20), text, if hov { t.text_hi } else { t.text });
-            if !hint.is_empty() {
-                self.text_in(font::PX, R::new(r.x, r.y + 22, r.w, 16), hint, t.text_dim.lerp(t.text_faint, 0.4));
+            // row label 14-15 px in the strong text colour, helper smaller and muted: two clear levels
+            if polish() {
+                self.text_in(font::PX, R::new(r.x, r.y + 1, r.w - SWITCH_W - 10, 20), text, t.text_hi);
+                if !hint.is_empty() {
+                    self.text_in(font::px(14), R::new(r.x, r.y + 21, r.w - SWITCH_W - 10, 16), hint, t.text_dim.lerp(t.text_faint, 0.25));
+                }
+            } else {
+                self.text_in(font::PX, R::new(r.x, r.y + 2, r.w - SWITCH_W - 10, 20), text, if hov { t.text_hi } else { t.text });
+                if !hint.is_empty() {
+                    self.text_in(font::PX, R::new(r.x, r.y + 22, r.w, 16), hint, t.text_dim.lerp(t.text_faint, 0.4));
+                }
             }
             self.zone(r, act, Cur::Pointer);
             return;
@@ -584,11 +614,22 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
     pub fn slider(&mut self, r: R, text: &str, v: f32, vtext: &str, segments: i32, act: A) {
         self.note(crate::a11y::Role::Slider, text, vtext, R::new(r.x, r.y, r.w, 40), false, false, true, v);
         let t = self.t;
-        self.text_in(font::PX, R::new(r.x, r.y, r.w - 80, 20), text, t.text);
-        // the value is lifted a little toward the text colour: accent text alone fell under the readability floor on busy pictures at low glass
-        self.text_right(font::PX, R::new(r.x, r.y, r.w, 20), vtext, t.red.lerp(t.text_hi, 0.3));
+        let flat = self.flat();
+        let pol = flat && polish();
+        self.text_in(font::PX, R::new(r.x, r.y, r.w - 80, 20), text, if pol { t.text_hi } else { t.text });
         let hov = self.hover(R::new(r.x, r.y + 18, r.w, 22));
-        if self.flat() {
+        if pol {
+            // the value sits in a chip (accent tint, bold, accent mixed toward the text colour for the readability floor)
+            let vf = font::bold(14);
+            let cw = self.f.width(vf, vtext) + 16;
+            let chip = R::new(r.right() - cw, r.y - 1, cw, 20);
+            self.cv.pxbox(chip, &BoxStyle { notch: 32, ..BoxStyle::new(t.red.alpha(0.16), t.red.alpha(0.3)) });
+            self.cv.text_center(self.f, vf, chip, vtext, t.red.lerp(t.text_hi, 0.45));
+        } else {
+            // the value is lifted a little toward the text colour: accent text alone fell under the readability floor on busy pictures at low glass
+            self.text_right(font::PX, R::new(r.x, r.y, r.w, 20), vtext, t.red.lerp(t.text_hi, 0.3));
+        }
+        if flat {
             let tr = R::new(r.x, r.y + 26, r.w, 8);
             self.cv.pxbox(tr, &BoxStyle { notch: 32, ..BoxStyle::new(t.surface_hi, CLEAR) });
             let fw = ((tr.w - 18) as f32 * v.clamp(0.0, 1.0)).round() as i32 + 9;
@@ -596,7 +637,15 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
             let (g, run) = crate::motion::follow((tr.x, tr.y), if hov { 1.0 } else { 0.0 });
             self.anim |= run;
             let k = 18 + 2 * g.round() as i32;
-            self.cv.pxbox(R::new(tr.x + fw - 9 - (k - 18) / 2, tr.cy() - k / 2, k, k), &BoxStyle { notch: 32, stroke: 2, ..BoxStyle::new(t.text_hi, t.red).shadow(1) });
+            let kr = R::new(tr.x + fw - 9 - (k - 18) / 2, tr.cy() - k / 2, k, k);
+            self.cv.pxbox(kr, &BoxStyle { notch: 32, stroke: 2, ..BoxStyle::new(t.text_hi, t.red).shadow(1) });
+            if pol && hov && self.down {
+                // while dragging a bubble with the value rides above the knob
+                let bw = self.f.width(font::bold(14), vtext) + 18;
+                let b = R::new((kr.x + kr.w / 2 - bw / 2).clamp(r.x, r.right() - bw), kr.y - 30, bw, 24);
+                self.cv.pxbox(b, &BoxStyle { notch: 8, ..BoxStyle::new(t.surface_hi, t.red.alpha(0.7)).shadow(1) });
+                self.cv.text_center(self.f, font::bold(14), b, vtext, t.text_hi);
+            }
             self.zone(R::new(r.x, r.y + 18, r.w, 22), act, Cur::Pointer);
             return;
         }
@@ -609,6 +658,10 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
     pub fn field(&mut self, r: R, f: &Field, placeholder: &str, focused: bool, masked: bool, act: A) {
         self.note(crate::a11y::Role::TextInput, placeholder, if masked { "" } else { &f.text }, r, false, focused, true, 0.0);
         let t = self.t;
+        if focused && self.flat() && polish() {
+            // focus ring: a soft accent halo around the field
+            self.cv.rounded(R::new(r.x - 3, r.y - 3, r.w + 6, r.h + 6), (r.h + 6) / 2 - 2, t.red.alpha(0.22));
+        }
         self.cv.pxbox(r, &BoxStyle::new(t.code_bg, if focused { t.red } else { t.border }));
         let inner = R::new(r.x + 10, r.y, r.w - 20, r.h);
         let face = font::PX;

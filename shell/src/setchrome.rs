@@ -281,9 +281,11 @@ pub fn section(ui: &mut Ui, x: i32, y: i32, w: i32, caption: &str) -> i32 {
     }
     // the caption sits in the card, below the gap that separates it from the card above
     let top = y + if first { 0 } else { CARD_GAP };
-    let cap_s = (ui.tr)(caption).to_uppercase();
-    ui.cv.text_in(ui.f, PX, R::new(x, top + 14, w, 18), &cap_s, t.text_faint);
-    top + 44
+    // section title: 16 px bold in the strong colour with a short accent tick (hierarchy over the 14 px rows below it)
+    let cap_s = cap((ui.tr)(caption).to_lowercase().as_str());
+    ui.cv.pxbox(R::new(x, top + 17, 3, 14), &BoxStyle { notch: 32, ..BoxStyle::new(t.red, crate::theme::CLEAR) });
+    ui.cv.text_in(ui.f, PXB, R::new(x + 11, top + 14, w - 11, 22), &cap_s, t.text_hi);
+    top + 50
 }
 
 #[cfg(test)]

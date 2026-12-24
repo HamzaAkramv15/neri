@@ -236,6 +236,12 @@ pub fn matching(st: &State, query: &str) -> Vec<&'static Tab> {
 }
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
+    neri_px::ui::SETTINGS_POLISH.store(true, std::sync::atomic::Ordering::Relaxed);
+    draw_window(ui, st, w, h);
+    neri_px::ui::SETTINGS_POLISH.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn draw_window(ui: &mut Ui, st: &State, w: i32, h: i32) {
     if st.welcome.is_some() {
         // the first-run wizard keeps its own 800x600 layout, centred in the larger settings window
         let (dx, dy) = ((w - WELCOME.0) / 2, (h - WELCOME.1) / 2);
