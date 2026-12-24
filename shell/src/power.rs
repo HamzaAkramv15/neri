@@ -10,7 +10,7 @@ use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 pub const SIZE: (i32, i32) = (306, 272);
 
 /// the Orbit window: a row of five cards (the spec's 620 wide) with the room the shadow needs around it
-const ORBIT_PLATE: (i32, i32) = (620, 164);
+const ORBIT_PLATE: (i32, i32) = (740, 164);
 const ORBIT_ROOM: i32 = 12;
 
 /// the size of the window for the look in use
