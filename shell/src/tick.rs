@@ -196,8 +196,8 @@ impl App {
         self.disp_tick();
         self.notices_tick();
         self.tip_tick();
-        if let Some((_, t)) = self.st.osd {
-            if t.elapsed() > Duration::from_millis(1500) {
+        if self.st.osd.is_some() {
+            if self.st.osd_last.elapsed() > Duration::from_millis(1200) {
                 self.st.osd = None;
                 self.close_kind(&SKind::Osd);
                 self.dirty(&SKind::Bar);

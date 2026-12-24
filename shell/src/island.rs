@@ -464,7 +464,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
         Pick::Osd(kind) if crate::orbitkit::on(st) => {
             // the same capsule as the floating OSD, as wide as it and as high as the pill
             let m = crate::osd::model(st, kind);
-            let (px, full) = placed(inset, crate::osd::W.min(span.1 - span.0).max(MIN_PILL.min(crate::osd::W)), span, w);
+            let (px, full) = placed(inset, crate::osd::width_for(bar_h).min(span.1 - span.0).max(MIN_PILL.min(crate::osd::width_for(bar_h))), span, w);
             let r = R::new(px, py, full, ph);
             paint_plate(ui, st, r, plated, inset, t.border);
             crate::osd::content(ui, st, r, &m);
