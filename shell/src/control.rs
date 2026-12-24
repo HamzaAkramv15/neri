@@ -267,7 +267,7 @@ fn orbit_size(st: &State) -> (i32, i32) {
     let media = if st.media.title.is_empty() { 0 } else { MEDIA_H + O_GAP };
     let tiles = if rows > 0 { rows * O_TILE_H + (rows - 1) * O_GAP + O_GAP } else { 0 };
     // the body: caption, hero, media, tiles, two slider rows, the bar row, the tab bar (each block separated by one gap)
-    let body = 22 + O_HERO + O_GAP + media + tiles + 2 * O_ROW + 6 + O_GAP + O_GAP + FOOT_H + O_GAP + O_TABS;
+    let body = 22 + O_HERO + O_GAP + media + tiles + 2 * O_ROW + 6 + O_GAP + 34 + O_GAP + O_GAP + FOOT_H + O_GAP + O_TABS;
     (O_W, 6 + 24 + body)
 }
 
@@ -292,7 +292,7 @@ fn hslider(ui: &mut Ui, st: &State, r: R, icon: &str, v: f32, off: bool, press: 
     let btn = R::new(r.x, r.y, O_ROW, O_ROW);
     let hov = press != Act::Block && ui.hover(btn);
     crate::popkit::fill(ui, btn, 10, if hov { t.glass.card_hover } else { t.glass.card });
-    crate::popkit::icon_in(ui, icon, btn, tokens::size::ICON, if off { t.text_muted } else { c.accent });
+    crate::popkit::icon_in(ui, icon, btn, tokens::size::ICON, if off { t.roles.text_sub } else { c.accent });
     if press != Act::Block {
         ui.zone(btn, press, Cur::Pointer);
     }
@@ -302,7 +302,7 @@ fn hslider(ui: &mut Ui, st: &State, r: R, icon: &str, v: f32, off: bool, press: 
     let tr = crate::popkit::track(row);
     let hot = drag != Act::Block && ui.hover(R::new(tr.x, row.y, tr.w, row.h));
     crate::popkit::bar(ui, &t, tr, if off { 0.0 } else { v }, hot && !off);
-    ui.text_right(PX, R::new(r.right() - pw, r.y, pw, O_ROW), &pct, if off { t.text_muted } else { c.text });
+    ui.text_right(PX, R::new(r.right() - pw, r.y, pw, O_ROW), &pct, if off { t.roles.text_sub } else { c.text });
     if drag != Act::Block {
         ui.zone(R::new(tr.x, row.y, tr.w, row.h), drag, Cur::Pointer);
     }
@@ -312,8 +312,8 @@ fn orbit_draw(ui: &mut Ui, st: &State, b: R) {
     let t = crate::popkit::tokens(ui, &st.set);
     let c = t.roles;
     // caption and the uptime
-    ui.text_in(font::px(12), R::new(b.x, b.y, b.w, 18), &crate::i18n::tr("центр управления").to_uppercase(), t.text_muted);
-    ui.text_right(PX, R::new(b.x, b.y, b.w, 18), &uptime(), t.text_muted);
+    ui.text_in(font::px(12), R::new(b.x, b.y, b.w, 18), &crate::i18n::tr("центр управления").to_uppercase(), t.roles.text_sub);
+    ui.text_right(PX, R::new(b.x, b.y, b.w, 18), &uptime(), t.roles.text_sub);
     let mut y = b.y + 22;
     // hero: the time and the date over the wallpaper; a click opens the wallpaper picker
     let hero = R::new(b.x, y, b.w, O_HERO);
@@ -397,6 +397,9 @@ fn orbit_draw(ui: &mut Ui, st: &State, b: R) {
     y += O_ROW + 6;
     hslider(ui, st, R::new(b.x, y, b.w, O_ROW), "sun", st.bright.unwrap_or(0.0), st.bright.is_none(), Act::Block, if st.bright.is_some() { Act::CtlBrightH } else { Act::Block });
     y += O_ROW + O_GAP;
+    crate::popkit::row(ui, st, R::new(b.x, y, b.w, 34), "gear", crate::i18n::tr("настройки"), "", false, true, Act::Settings);
+    crate::popkit::icon_in(ui, "right", R::new(b.right() - 30, y, 20, 34), 14, t.roles.text_sub);
+    y += 34 + O_GAP;
     orbit_bar_row(ui, st, R::new(b.x, y, b.w, FOOT_H));
     y += FOOT_H + O_GAP;
     orbit_tabs(ui, st, R::new(b.x, y, b.w, O_TABS));
@@ -425,7 +428,7 @@ fn orbit_media(ui: &mut Ui, st: &State, r: R) {
     let text = R::new(tx, r.y + 4, tw, r.h - 8);
     ui.cv.text_in(ui.f, PX, R::new(tx, r.y + 5, tw, 18), &m.title, c.text);
     let sub = if m.artist.is_empty() { crate::i18n::tr(if m.playing() { "играет" } else { "пауза" }).to_string() } else { m.artist.clone() };
-    ui.cv.text_in(ui.f, PX, R::new(tx, r.y + 23, tw, 18), &sub, t.text_muted);
+    ui.cv.text_in(ui.f, PX, R::new(tx, r.y + 23, tw, 18), &sub, t.roles.text_sub);
     ui.zone(text, Act::Popup("media"), Cur::Pointer);
     let mut bx = r.right() - 3 * (bw + 4) - 2;
     for (icon, act) in [("prev", Act::MediaPrev), (if m.playing() { "pause" } else { "play" }, Act::MediaPlay), ("next", Act::MediaNext)] {
@@ -444,7 +447,7 @@ fn orbit_bar_row(ui: &mut Ui, st: &State, r: R) {
     let t = crate::popkit::tokens(ui, &st.set);
     let c = t.roles;
     let lw = ui.w(PX, "бар") + 10;
-    ui.text_in(PX, R::new(r.x, r.y, lw, r.h), "бар", t.text_muted);
+    ui.text_in(PX, R::new(r.x, r.y, lw, r.h), "бар", t.roles.text_sub);
     let mut x = r.x + lw;
     for ((k, name), icon) in crate::bar::EDGES.iter().zip(["up", "down", "left", "right"]) {
         let br = R::new(x, r.y, r.h, r.h);
@@ -455,7 +458,7 @@ fn orbit_bar_row(ui: &mut Ui, st: &State, r: R) {
         crate::popkit::icon_in(ui, icon, br, 14, if on { c.accent } else { c.text });
         ui.zone(br, if on { Act::Block } else { Act::SPlace("bar_pos", k) }, Cur::Pointer);
         if h {
-            ui.text_in(PX, R::new(r.x + lw + 4 * (r.h + 4) + 4, r.y, 120, r.h), name, t.text_muted);
+            ui.text_in(PX, R::new(r.x + lw + 4 * (r.h + 4) + 4, r.y, 120, r.h), name, t.roles.text_sub);
         }
         x += r.h + 4;
     }

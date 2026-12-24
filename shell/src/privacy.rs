@@ -98,9 +98,9 @@ fn row(ui: &mut Ui, st: &State, r: R, icon: &str, what: &str, who: &str, on: boo
         crate::popkit::card(ui, st, r, false);
         let holder = R::new(r.x + 6, r.y + neri_px::vicon::centre(r.h, 28), 28, 28);
         crate::popkit::fill(ui, holder, 9, if on { t.warn.alpha(0.2) } else { k.roles.surface.alpha(0.7) });
-        crate::popkit::icon_in(ui, icon, holder, 14, if on { t.warn } else { k.text_muted.lerp(k.roles.text, 0.5) });
+        crate::popkit::icon_in(ui, icon, holder, 14, if on { t.warn } else { k.roles.text_sub });
         ui.text_in(PX, R::new(r.x + 42, r.y + 2, r.w - 160, 18), what, if on { k.roles.text } else { k.roles.text_sub });
-        ui.text_in(PX, R::new(r.x + 42, r.y + 20, r.w - 160, 18), who, k.text_muted);
+        ui.text_in(PX, R::new(r.x + 42, r.y + 20, r.w - 160, 18), who, k.roles.text_sub);
         return;
     }
     ui.cv.fill(r, if on { t.surface_hi } else { t.surface });

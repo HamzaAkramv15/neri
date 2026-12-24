@@ -898,11 +898,11 @@ fn wifi_row(ui: &mut Ui, st: &State, r: R, n: &crate::net::WifiNet) {
     }
     let sig = format!("{}", n.signal);
     let sw = ui.w(PX, &sig);
-    ui.text_right(PX, R::new(r.x, r.y, r.w - 10, r.h), &sig, t.text_muted);
+    ui.text_right(PX, R::new(r.x, r.y, r.w - 10, r.h), &sig, t.roles.text_sub);
     let mut right = r.right() - 10 - sw - 8;
     if n.secure {
         let ic = R::new(right - 14, r.y, 14, r.h);
-        crate::popkit::icon_in(ui, "lock", ic, 12, if on { c.accent } else { t.text_muted });
+        crate::popkit::icon_in(ui, "lock", ic, 12, if on { c.accent } else { t.roles.text_sub });
         right = ic.x - 6;
     }
     ui.text_in(PX, R::new(r.x + 34, r.y, (right - r.x - 34).max(0), r.h), &n.ssid, if on { c.accent } else { c.text });

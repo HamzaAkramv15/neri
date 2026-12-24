@@ -78,7 +78,7 @@ pub fn head(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str) -
     let w = ui.text_in(PX, R::new(tx, r.y, r.w - TILE - 8, TILE), title, c.text);
     if !sub.is_empty() {
         let sx = tx + w + 8;
-        ui.text_in(PX, R::new(sx, r.y, (r.right() - sx).max(0), TILE), sub, t.text_muted);
+        ui.text_in(PX, R::new(sx, r.y, (r.right() - sx).max(0), TILE), sub, t.roles.text_sub);
     }
     ui.cv.fill(R::new(r.x, r.y + TILE + 4, r.w, 1), t.border.soft);
     r.y + HEAD_H
@@ -88,7 +88,7 @@ pub fn head(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str) -
 pub fn caption(ui: &mut Ui, st: &State, x: i32, y: i32, w: i32, text: &str) -> i32 {
     let t = tokens(ui, &st.set);
     let up = crate::i18n::tr(text).to_uppercase();
-    ui.text_in(font::px(12), R::new(x, y, w, 18), &up, t.text_muted);
+    ui.text_in(font::px(12), R::new(x, y, w, 18), &up, t.roles.text_sub);
     y + 22
 }
 
@@ -166,15 +166,15 @@ pub fn tile(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str, l
     fill(ui, r, rad, if lit { t.tile_on_fill } else if hov { t.glass.card_hover } else { t.glass.card });
     ring(ui, r, rad, edge.unwrap_or(if lit { t.tile_on_border } else if hov { t.border.glass_hover } else { t.border.soft }));
     let holder = R::new(r.x + 12, r.y + vicon::centre(r.h, 30), 30, 30);
-    fill(ui, holder, 10, if lit { c.accent.alpha(0.20) } else { c.surface.alpha(0.70) });
-    icon_in(ui, icon, holder, tokens::size::ICON, if lit { c.accent } else { c.text });
+    fill(ui, holder, 10, if lit { c.accent } else { c.surface.alpha(0.70) });
+    icon_in(ui, icon, holder, tokens::size::ICON, if lit { t.on_accent } else { c.text });
     let tx = holder.right() + 10;
     let tw = (r.right() - tx - 10).max(0);
     let (hi, lo) = (PX, font::px(13));
     let (h1, h2) = (ui.f.line(hi), ui.f.line(lo));
     let ty = r.y + vicon::centre(r.h, h1 + 2 + h2);
     ui.text_in(hi, R::new(tx, ty, tw, h1), title, if lit { c.accent } else { c.text });
-    ui.text_in(lo, R::new(tx, ty + h1 + 2, tw, h2), sub, t.text_muted);
+    ui.text_in(lo, R::new(tx, ty + h1 + 2, tw, h2), sub, t.roles.text_sub);
     ui.zone(r, act, Cur::Pointer);
 }
 
@@ -207,12 +207,12 @@ pub fn row(ui: &mut Ui, st: &State, r: R, icon: &str, name: &str, note: &str, on
     let hd = (r.h - 8).min(26);
     let holder = R::new(r.x + 4, r.y + vicon::centre(r.h, hd), hd, hd);
     if !icon.is_empty() {
-        fill(ui, holder, 8, if on_ { c.accent.alpha(0.20) } else { c.surface.alpha(0.70) });
-        icon_in(ui, icon, holder, 14, if on_ { c.accent } else { c.text_sub });
+        fill(ui, holder, 8, if on_ { c.accent } else { c.surface.alpha(0.70) });
+        icon_in(ui, icon, holder, 14, if on_ { t.on_accent } else { c.text_sub });
     }
     let nx = holder.right() + 8;
     let nw = ui.w(PX, note);
-    ui.text_right(PX, R::new(r.x, r.y, r.w - 10, r.h), note, t.text_muted);
+    ui.text_right(PX, R::new(r.x, r.y, r.w - 10, r.h), note, t.roles.text_sub);
     ui.text_in(PX, R::new(nx, r.y, (r.right() - nx - nw - 18).max(0), r.h), name, if on_ { c.accent } else { c.text });
     ui.zone(r, act, Cur::Pointer);
 }
