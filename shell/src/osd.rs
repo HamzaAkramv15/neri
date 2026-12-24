@@ -10,7 +10,7 @@ use crate::ui::Ui;
 use neri_px::tokens::Plate;
 
 /// the capsule of the floating OSD: the spec's 200 x 34
-pub const W: i32 = 200;
+pub const W: i32 = 280;
 pub const H: i32 = 34;
 /// the tile inside the capsule is this much smaller than the capsule on every side
 const INSET: i32 = 3;
@@ -64,7 +64,7 @@ pub fn content(ui: &mut Ui, st: &State, r: R, m: &Model) {
     if x1 - x0 < 24 {
         return;
     }
-    let face = ok::body();
+    let face = ok::small();
     let lh = ui.f.line(face);
     match m.value {
         Some(v) => {

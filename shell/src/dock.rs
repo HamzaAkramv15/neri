@@ -675,7 +675,7 @@ impl App {
         }
         let mut m = MenuState::new(&out, 0, 0, &it.name, items);
         // меню — у значка: над нижним доком, под верхним, сбоку у боковых
-        let (mw, mh) = crate::menu::size(&m, &mut self.res.fonts);
+        let (mw, mh) = crate::menu::size(&m, &mut self.res.fonts, crate::popkit::on(&self.st));
         let cx = ox + zone.x + zone.w / 2;
         let cy = oy + zone.y + zone.h / 2;
         let (x, y) = match self.st.set.dock_side.as_str() {
