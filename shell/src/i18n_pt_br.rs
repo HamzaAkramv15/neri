@@ -1008,7 +1008,6 @@ const PT_BR: &[(&str, &str)] = &[
     ("on", "ligado"),
     ("orbits", "órbitas"),
     ("list", "lista"),
-    ("connected: click a planet", "conectado: clique em um planeta"),
     ("control center", "central de controle"),
     ("home", "início"),
     ("monitoring", "monitoramento"),

@@ -70,6 +70,16 @@ pub fn card_fill(t: &Tokens, base: C, (k, down): (f32, bool)) -> C {
     if down { t.glass.card_active } else { base.lerp(t.glass.card_hover, k) }
 }
 
+/// a colour used for small text on a see-through plate: lifted until it reaches the guard's contrast against the worst backdrop that can show
+/// through (the same rule that lifts the text roles; off with the readability guard)
+pub fn safe(ui: &Ui, st: &State, c: C) -> C {
+    if !st.set.readability_guard {
+        return c;
+    }
+    let bg = C(0xff00_0000 | (ui.t.bg.0 & 0x00ff_ffff)).lerp(crate::bar::worst_backdrop(&ui.t), 1.0 - crate::theme::SCRIM_FLOOR);
+    crate::widgets::readable(c, bg, 7.5)
+}
+
 /// a rounded fill (any radius, whole pixels)
 pub fn fill(ui: &mut Ui, r: R, rad: i32, c: C) {
     crate::widgetpanel::round_fill(ui, r, rad, c);
@@ -138,7 +148,7 @@ pub fn choice(ui: &mut Ui, st: &State, r: R, label: &str, on_: bool, act: Act) {
     } else {
         ring(ui, dot, 4, t.border.glass);
     }
-    ui.text_in(PX, R::new(r.x + 24, r.y, r.w - 30, r.h), label, if on_ { c.accent } else { c.text });
+    ui.text_in(PX, R::new(r.x + 24, r.y, r.w - 30, r.h), label, if on_ { safe(ui, st, c.accent) } else { c.text });
     ui.zone(r, act, Cur::Pointer);
 }
 
@@ -148,7 +158,7 @@ pub fn slider(ui: &mut Ui, st: &State, r: R, label: &str, v: f32, vtext: &str, a
     let c = t.roles;
     ui.note(neri_px::a11y::Role::Slider, label, vtext, R::new(r.x, r.y, r.w, 40), false, false, true, v);
     ui.text_in(PX, R::new(r.x, r.y, (r.w - 80).max(0), 20), label, c.text);
-    ui.text_right(PX, R::new(r.x, r.y, r.w, 20), vtext, c.accent);
+    ui.text_right(PX, R::new(r.x, r.y, r.w, 20), vtext, safe(ui, st, c.accent));
     let tr = track(R::new(r.x, r.y + 20, r.w, 20));
     bar(ui, &t, tr, v, ui.hover(R::new(r.x, r.y + 18, r.w, 22)));
     ui.zone(R::new(tr.x, r.y + 18, tr.w, 22), act, Cur::Pointer);
@@ -193,7 +203,7 @@ pub fn tile(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str, l
     let (hi, lo) = (PX, font::px(13));
     let (h1, h2) = (ui.f.line(hi), ui.f.line(lo));
     let ty = r.y + vicon::centre(r.h, h1 + 2 + h2);
-    ui.text_in(hi, R::new(tx, ty, tw, h1), title, if lit { c.accent } else { c.text });
+    ui.text_in(hi, R::new(tx, ty, tw, h1), title, if lit { safe(ui, st, c.accent) } else { c.text });
     ui.text_in(lo, R::new(tx, ty + h1 + 2, tw, h2), sub, t.roles.text_sub);
     ui.zone(r, act, Cur::Pointer);
 }
@@ -233,7 +243,7 @@ pub fn row(ui: &mut Ui, st: &State, r: R, icon: &str, name: &str, note: &str, on
     let nx = holder.right() + 8;
     let nw = ui.w(PX, note);
     ui.text_right(PX, R::new(r.x, r.y, r.w - 10, r.h), note, t.roles.text_sub);
-    ui.text_in(PX, R::new(nx, r.y, (r.right() - nx - nw - 18).max(0), r.h), name, if on_ { c.accent } else { c.text });
+    ui.text_in(PX, R::new(nx, r.y, (r.right() - nx - nw - 18).max(0), r.h), name, if on_ { safe(ui, st, c.accent) } else { c.text });
     ui.zone(r, act, Cur::Pointer);
 }
 

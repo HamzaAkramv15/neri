@@ -171,7 +171,7 @@ fn weather(ui: &mut Ui, st: &State, b: R) {
         return;
     };
     // место — как его назвал Open-Meteo, справа в шапке
-    ui.cv.text_right(ui.f, PX, R::new(b.x, b.y, b.w, 20), &w.place, t.text_faint);
+    ui.cv.text_right(ui.f, PX, R::new(b.x, b.y, b.w, 20), &w.place, if crate::popkit::on(st) { crate::popkit::tokens(ui, &st.set).roles.text_sub } else { t.text_faint });
     ui.cv.icon(crate::weather::icon(w.code, w.day), b.x, y + 4, 6, t.red);
     let face = crate::font::px(48);
     let tw = ui.cv.text(ui.f, face, b.x + 56, y, &crate::weather::deg(w.temp), t.text_hi);
@@ -218,7 +218,8 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
         ui.text_right(PX, R::new(b.x + 120, b.y + 4, 170, 20), &crate::hijri::text(days, crate::i18n::code() == "ar"), t.text_faint);
     }
     let cr = R::new(b.x, b.y + 66, 290, b.h - 66);
-    widgets::calendar(ui, st, cr, st.cal_month, t.red, true);
+    let acc = if crate::popkit::on(st) { crate::popkit::safe(ui, st, t.red) } else { t.red };
+    widgets::calendar(ui, st, cr, st.cal_month, acc, true);
     // уведомления
     let nx = b.x + 310;
     ui.cv.fill(R::new(nx - 10, b.y, 1, b.h), t.border);

@@ -197,7 +197,7 @@ fn orbit_rows(ui: &mut Ui, st: &State, m: &MenuState, fr: R) {
             crate::popkit::fill(ui, r, rad, base.alpha(base.a() as f32 / 255.0 * a));
         }
         let ic = R::new(r.x + 4, r.y, 18, r.h);
-        let ink = if !it.enabled { k.text_muted } else if it.danger { c.error } else { c.text };
+        let ink = if !it.enabled { c.text_sub } else if it.danger { crate::popkit::safe(ui, st, c.error) } else { c.text };
         if let Some(on) = it.check {
             let b = R::new(ic.x + 1, r.y + neri_px::vicon::centre(r.h, 12), 12, 12);
             crate::popkit::fill(ui, b, 4, if on { c.accent } else { k.glass.card_active });

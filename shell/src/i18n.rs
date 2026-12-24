@@ -824,7 +824,6 @@ const PAIRS: &[(&str, &str)] = &[
     ("вкл", "on"),
     ("орбиты", "orbits"),
     ("список", "list"),
-    ("подключено — нажми на планету", "connected: click a planet"),
     ("центр управления", "control center"),
     ("главная", "home"),
     ("мониторинг", "monitoring"),
