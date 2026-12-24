@@ -9,7 +9,8 @@ use neri_px::font::{bold, PX};
 pub const CARD_H: i32 = 184;
 pub const GAP: i32 = 12;
 const PAD: i32 = 14;
-const TILE: i32 = 40;
+/// odd on purpose: the icon is 21 px (cell 3) and an odd tile centres it on whole pixels
+pub const TILE: i32 = 43;
 
 pub struct Spec<'a> {
     pub icon: &'a str,
@@ -51,8 +52,8 @@ pub fn card(ui: &mut Ui, r: R, s: &Spec) {
     icon_tile(ui, tile, s.icon, t.red.alpha(0.16), t.red);
     let tx = tile.right() + 10;
     let tw = r.right() - PAD - tx;
-    ui.cv.text_in(ui.f, bold(18), R::new(tx, r.y + PAD, tw, 22), s.name, t.text_hi);
-    ui.cv.text_in(ui.f, PX, R::new(tx, r.y + PAD + 22, tw, 18), s.tag, s.tag_ink);
+    ui.cv.text_in(ui.f, bold(18), R::new(tx, r.y + PAD + 1, tw, 22), s.name, t.text_hi);
+    ui.cv.text_in(ui.f, PX, R::new(tx, r.y + PAD + 23, tw, 18), s.tag, s.tag_ink);
     ui.cv.text_wrap(ui.f, PX, R::new(r.x + PAD, r.y + PAD + TILE + 10, r.w - 2 * PAD, 40), s.text, t.text_dim, 2);
     let btn = R::new(r.x + PAD, r.bottom() - PAD - 32, r.w - 2 * PAD, 32);
     ui.cv.text_in(ui.f, PX, R::new(r.x + PAD, btn.y - 24, r.w - 2 * PAD, 18), s.meta, t.text_faint);

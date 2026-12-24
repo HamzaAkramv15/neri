@@ -287,6 +287,8 @@ pub struct State {
     pub sscroll_h: std::cell::Cell<i32>,
     pub stab_scroll: i32,
     /// the settings page that is showing and when it came: the page switch fades and rises in (settings.rs)
+    /// the sidebar selection glide: from y, to y, start (setchrome.rs)
+    pub side_fx: std::cell::Cell<(i32, i32, Option<std::time::Instant>)>,
     pub page_fx: std::cell::Cell<Option<(&'static str, std::time::Instant)>>,
     pub stab_h: std::cell::Cell<i32>,
     pub hex: Field,
@@ -660,6 +662,7 @@ impl State {
             sscroll: (0, ""),
             sscroll_h: Default::default(),
             stab_scroll: 0,
+            side_fx: std::cell::Cell::new((0, 0, None)),
             page_fx: std::cell::Cell::new(None),
             stab_h: Default::default(),
             hex: Field::default(),

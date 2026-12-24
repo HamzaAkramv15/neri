@@ -42,7 +42,7 @@ pub const SIDE_W: i32 = 208;
 pub const BODY_X: i32 = FRAME_PAD + SIDE_W + 20;
 const ITEM_H: i32 = 32;
 const ITEM_STRIDE: i32 = 34;
-const TILE: i32 = 24;
+pub const TILE: i32 = 24;
 const PILL_H: i32 = 28;
 /// where the page content starts (below the header) and where the strip sits
 const HEAD_BOTTOM: i32 = 76;
@@ -94,6 +94,27 @@ pub fn icon_tile(ui: &mut Ui, r: R, icon: &str, fill: crate::gfx::C, ink: crate:
     ui.cv.icon_in(icon, r, cell, ink);
 }
 
+/// the y of the selection pill: moves from where it was to `to` over the shared tab duration; asks for frames while it moves
+fn glide(ui: &mut Ui, st: &State, to: i32) -> i32 {
+    let m = neri_px::motion::Motion::new(st.set.anim(), st.set.anim_speed, false);
+    let dur = m.fast(neri_px::motion::Group::Tab);
+    let now = std::time::Instant::now();
+    let (from, goal, at) = st.side_fx.get();
+    let Some(at) = at.filter(|_| dur > 0.0) else {
+        st.side_fx.set((to, to, Some(now)));
+        return to;
+    };
+    let el = at.elapsed().as_secs_f32() * 1000.0;
+    let cur = if el < dur { from + ((goal - from) as f32 * m.ease(neri_px::motion::progress(el, dur))).round() as i32 } else { goal };
+    if goal != to {
+        st.side_fx.set((cur, to, Some(now)));
+    }
+    if goal != to || el < dur {
+        ui.anim = true;
+    }
+    cur
+}
+
 /// sidebar card, logo row, search field, the sections, the version line
 pub fn side(ui: &mut Ui, st: &State, h: i32, foot: &str) {
     let t = ui.t;
@@ -111,16 +132,23 @@ pub fn side(ui: &mut Ui, st: &State, h: i32, foot: &str) {
     }
     ui.zone(card, Act::SSideScroll, Cur::Default);
     let open = section_of(st.stab);
-    let mut y = card.y + 86;
+    let top = card.y + 86;
+    // the selection pill glides to the open section (shared motion: Tab group, fast token, the shared easing)
+    let slot = SECTIONS.iter().take(open).filter(|s| s.tabs.iter().filter_map(|id| find(id)).any(|tb| listed(st, tb, &query))).count() as i32;
+    let y_open = top + slot * ITEM_STRIDE;
+    let gy = glide(ui, st, y_open);
+    if SECTIONS[open].tabs.iter().filter_map(|id| find(id)).any(|tb| listed(st, tb, &query)) {
+        let r = R::new(card.x + 8, gy, card.w - 16, ITEM_H);
+        ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(t.red.alpha(0.16), crate::theme::CLEAR) });
+        ui.cv.pxbox(R::new(r.x, r.y + 7, 3, r.h - 14), &BoxStyle { notch: 32, ..BoxStyle::new(t.red, crate::theme::CLEAR) });
+    }
+    let mut y = top;
     for (i, s) in SECTIONS.iter().enumerate() {
         let Some(go) = target(st, i, &query) else { continue };
         let r = R::new(card.x + 8, y, card.w - 16, ITEM_H);
         let on = i == open;
         let hov = ui.hover(r);
-        if on {
-            ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(t.red.alpha(0.16), crate::theme::CLEAR) });
-            ui.cv.pxbox(R::new(r.x, r.y + 7, 3, r.h - 14), &BoxStyle { notch: 32, ..BoxStyle::new(t.red, crate::theme::CLEAR) });
-        } else if hov {
+        if !on && hov {
             ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(t.surface_hi.alpha(0.5), crate::theme::CLEAR) });
         }
         let tile = R::new(r.x + 8, r.y + (r.h - TILE) / 2, TILE, TILE);
@@ -266,6 +294,15 @@ mod tests {
             for id in s.tabs {
                 assert!(find(id).is_some(), "section {} lists the unknown page {}", s.name, id);
             }
+        }
+    }
+
+    #[test]
+    fn icons_sit_on_whole_pixels_in_their_tiles() {
+        // icon_tile draws cell 3 (21 px) in tiles of 32 or more and cell 2 (14 px) in smaller ones: the leftover must be even
+        for tile in [TILE, crate::setcard::TILE] {
+            let cell = if tile >= 32 { 3 } else { 2 };
+            assert_eq!((tile - 7 * cell) % 2, 0, "a {tile} px tile cannot centre a {} px icon on whole pixels", 7 * cell);
         }
     }
 

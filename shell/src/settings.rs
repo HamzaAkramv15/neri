@@ -423,7 +423,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let full = if own { body.h } else { ui.cv.reach.saturating_add(off + 12 - body.y).max(body.h) };
     st.sscroll_h.set(full);
     ui.cv.pop_clip();
-    scrollbar(ui, R::new(body.right() + if flat { 18 } else { 18 }, body.y, 4, body.h), body.h, full, off);
+    scrollbar(ui, R::new(body.right() + 18, body.y, 4, body.h), body.h, full, off);
 }
 
 impl App {
