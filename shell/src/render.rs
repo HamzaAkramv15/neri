@@ -64,7 +64,7 @@ impl App {
         let dev = if scaled || s.viewport.is_none() || s.scale < 1.0 { 1.0 } else { s.scale as f32 };
         let (pw, ph) = if dev == 1.0 { (bw, bh) } else { crate::gfx::phys(bw, bh, dev as f64) };
         let need = (pw * ph * 4) as usize;
-        if s.pool.as_ref().map(|p| p.len() < need).unwrap_or(true) {
+        if s.pool.as_ref().map(|p| !pool_fits(p.len(), need)).unwrap_or(true) {
             s.pool = SlotPool::new(need * 2, &self.shm).ok();
             crate::prof::note(&format!("POOL new {:?} {}x{} need={} kB", s.kind, pw, ph, need / 1024));
         }
@@ -442,4 +442,24 @@ pub fn reveal_of(st: &State, s: &Surf, group: &str) -> (f32, bool) {
 /// зеркалятся поверхности с интерфейсом (бар, окна, меню, уведомления, док); картинка рабочего стола и его виджеты остаются как есть
 pub fn mirrors(k: &SKind) -> bool {
     matches!(k, SKind::Bar | SKind::Modal | SKind::Popup | SKind::Menu | SKind::Notifs | SKind::Osd | SKind::Tip | SKind::Dock)
+}
+
+/// a pool is kept while it holds the picture twice (one buffer on screen, one being drawn) with some room: too small is replaced, and so is
+/// one that has grown past three pictures (a compositor that is slow to release buffers makes SCTK's pool double again and again; the pages
+/// stay resident) or that is left over from a much bigger surface
+pub(crate) fn pool_fits(len: usize, need: usize) -> bool {
+    len >= need && len <= need * 3 + (64 << 10)
+}
+
+#[cfg(test)]
+mod pool_tests {
+    use super::pool_fits;
+    #[test]
+    fn pool_is_replaced_when_too_small_or_grown() {
+        assert!(pool_fits(2000, 1000));
+        assert!(pool_fits(3000, 1000));
+        assert!(!pool_fits(900, 1000));
+        assert!(!pool_fits(8 << 20, 1 << 20));
+        assert!(!pool_fits(40 << 20, 4 << 20));
+    }
 }
