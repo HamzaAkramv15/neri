@@ -731,8 +731,18 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
 /// затереть строку нулями и очистить (пароли не остаются в отпущенной памяти)
 pub fn wipe(s: &mut String) {
     // SAFETY: нули — допустимый UTF-8
-    unsafe { std::ptr::write_bytes(s.as_mut_vec().as_mut_ptr(), 0, s.len()) };
+    wipe_bytes(unsafe { s.as_mut_vec() });
     s.clear();
+}
+
+/// затереть байты нулями так, что компилятор не выбросит запись: память дальше никто не читает,
+/// и обычная запись (write_bytes) перед освобождением — «мёртвая», её вправе убрать оптимизатор
+pub fn wipe_bytes(b: &mut [u8]) {
+    for p in b.iter_mut() {
+        // SAFETY: p — ссылка на живой байт среза
+        unsafe { std::ptr::write_volatile(p, 0) };
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
 }
 
 /// текст из буфера обмена для поля ввода: не дольше секунды и не больше 64 КБ — зависшая
@@ -751,6 +761,21 @@ pub fn paste() -> Option<String> {
     let _ = ch.kill();
     let _ = ch.wait();
     r.map(|b| String::from_utf8_lossy(&b).replace(['\n', '\r'], " "))
+}
+
+#[cfg(test)]
+mod wipe_tests {
+    #[test]
+    fn wiping_zeroes_every_byte_and_empties_the_string() {
+        let mut b = *b"hunter2 secret";
+        super::wipe_bytes(&mut b);
+        assert!(b.iter().all(|&x| x == 0));
+        let mut s = String::from("пароль-123");
+        super::wipe(&mut s);
+        assert!(s.is_empty());
+        let mut z: Vec<u8> = vec![];
+        super::wipe_bytes(&mut z);
+    }
 }
 
 #[cfg(test)]

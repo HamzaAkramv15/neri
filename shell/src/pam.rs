@@ -132,13 +132,15 @@ pub fn check(password: &str) -> Verdict {
         let started = if sys.is_some() { pam_start(svc.as_ptr(), user.as_ptr(), &c, &mut h) } else { pam_start_confdir(svc.as_ptr(), user.as_ptr(), &c, cdir.as_ptr(), &mut h) };
         if started != PAM_SUCCESS {
             eprintln!("neri: pam_start failed with {started}");
+            // the password copy is wiped on this way out too
+            neri_px::ui::wipe_bytes(&mut pass.into_bytes());
             return Verdict::Broken(format!("{}\n{}", crate::tf!("PAM не запустился", "PAM could not start", "o PAM não pôde iniciar"), console_hint()));
         }
         let r = pam_authenticate(h, 0);
         pam_end(h, r);
         // копия пароля для PAM — затереть
         let mut b = pass.into_bytes();
-        std::ptr::write_bytes(b.as_mut_ptr(), 0, b.len());
+        neri_px::ui::wipe_bytes(&mut b);
         match verdict_of(r) {
             Verdict::Broken(m) => Verdict::Broken(format!("{m}\n{}", console_hint())),
             v => v,
