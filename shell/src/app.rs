@@ -355,6 +355,8 @@ pub struct State {
     pub recording: bool,
     /// какая группа программы развёрнута в истории уведомлений (ключ notif::group_key)
     pub notif_open: Option<String>,
+    /// the Bluetooth and Wi-Fi drop-downs show the orbit view (Orbit look) instead of the list; kept while the shell runs
+    pub pop_orbits: bool,
     /// «не беспокоить» на прошлой проверке (с учётом расписания): сменилось — перерисовать значки
     pub dnd_shown: bool,
     /// дерево доступности последней отрисовки окна настроек (neri_px::a11y) и выбранный клавишей Tab узел; кольцо фокуса рисует settings.rs
@@ -702,6 +704,7 @@ impl State {
             mic: vec![],
             recording: false,
             notif_open: None,
+            pop_orbits: false,
             dnd_shown: false,
             a11y_nodes: std::cell::RefCell::new(Vec::new()),
             a11y_focus: None,

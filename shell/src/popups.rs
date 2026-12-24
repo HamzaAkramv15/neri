@@ -73,6 +73,10 @@ pub fn size(kind: &str, st: &State) -> (i32, i32) {
             };
             (420, 44 + 36 + card + time + rest + 4)
         }
+        "net" if crate::popkit::on(st) && st.pop_orbits && st.net.wifi_present && st.net.wifi_on => {
+            let msg = if st.net.msg.is_empty() { 0 } else { 24 };
+            (440, 44 + 24 + st.net.active.len().max(1) as i32 * 22 + 6 + 40 + msg + ORBIT_H + 50)
+        }
         "net" => {
             let msg = if st.net.msg.is_empty() { 0 } else { 24 };
             let wifi = if st.net.wifi_present { 40 + msg + if st.net.wifi_on { st.net.nets.len().min(8) as i32 * 28 + if st.wifi_target.is_empty() { 0 } else { 44 } } else { 0 } } else { 0 };
@@ -80,6 +84,7 @@ pub fn size(kind: &str, st: &State) -> (i32, i32) {
         }
         "privacy" => (380, crate::privacy::popup_h(st)),
         "control" => crate::control::size(st),
+        "bt" if crate::popkit::on(st) && st.pop_orbits && st.bt.present && st.bt.powered => (440, 44 + 40 + if st.bt.msg.is_empty() { 0 } else { 24 } + ORBIT_H + 50),
         "bt" => (380, 44 + 40 + if st.bt.msg.is_empty() { 0 } else { 24 } + if st.bt.powered { st.bt.devices.len().clamp(1, 8) as i32 * 34 } else { 30 } + 50),
         "sys" => (440, 44 + 4 * 74 + 40 + 50),
         "tray" => (300, 66 + tray_items(st).count().clamp(1, 12) as i32 * 32),
@@ -604,6 +609,21 @@ fn net(ui: &mut Ui, st: &State, b: R) {
         y += 22;
     }
     y += 6;
+    if orbit_view(ui, st, b, st.net.wifi_present && st.net.wifi_on) {
+        switch(ui, st, R::new(b.x, y, 140, 26), "wi-fi", st.net.wifi_on, Act::Wifi(!st.net.wifi_on));
+        ui.button(R::new(b.right() - 110, y, 110, 24), "искать", "search", Tone::Ghost, false, !st.net.busy, Act::WifiRescan);
+        y += 34;
+        if !st.net.msg.is_empty() {
+            ui.text_in(PX, R::new(b.x, y - 4, b.w, 20), &st.net.msg, if st.net.busy { t.text_dim } else { t.warn });
+            y += 24;
+        }
+        let k = crate::popkit::tokens(ui, &st.set).roles;
+        let planets: Vec<crate::popkit::Planet> = st.net.nets.iter().take(30).map(|n| crate::popkit::Planet { label: n.ssid.clone(), icon: if n.secure { "lock" } else { "wifi" }, ink: if n.signal >= 70 { k.accent } else if n.signal >= 40 { k.accent2 } else { k.warning }, on: n.active, act: Act::WifiNet(n.ssid.clone()) }).collect();
+        let name = st.net.active.first().map(|a| a.0.clone()).unwrap_or_default();
+        crate::popkit::orbits(ui, st, R::new(b.x, y, b.w, ORBIT_H), ("wifi", &name), &planets);
+        ui.button(R::new(b.x, b.bottom() - 28, b.w, 28), "все подключения", "gear", Tone::Plain, false, true, Act::NetEditor);
+        return;
+    }
     // ↓↑ график
     let full = s.h_rx.max().max(s.h_tx.max()).max(64.0 * 1024.0);
     let rx: Vec<f32> = s.h_rx.tail(120).iter().map(|v| v / full).collect();
@@ -640,7 +660,10 @@ fn net(ui: &mut Ui, st: &State, b: R) {
                     y += 28;
                     if st.wifi_target == n.ssid {
                         let focused = st.field_focus == Some("wifi");
+                        let rad = ui.cv.style.radius;
+                        ui.cv.style.radius = crate::popkit::tokens(ui, &st.set).radii.sm.clamp(0, 255) as u8;
                         ui.field(R::new(b.x + 30, y, b.w - 130, 30), &st.wifi_pass, "пароль", focused, true, Act::SField("wifi"));
+                        ui.cv.style.radius = rad;
                         ui.button(R::new(b.right() - 92, y + 2, 92, 26), "войти", "check", Tone::Primary, false, true, Act::WifiNet(n.ssid.clone()));
                         y += 44;
                     }
@@ -682,6 +705,7 @@ fn bt(ui: &mut Ui, st: &State, b: R) {
         ui.text_in(PX, R::new(b.x, y, b.w, 20), "адаптер не найден (bluez не запущен?)", t.text_faint);
         return;
     }
+    let orbits = orbit_view(ui, st, b, s.powered);
     switch(ui, st, R::new(b.x, y, 160, 26), "включён", s.powered, Act::BtPower(!s.powered));
     if s.powered {
         ui.button(R::new(b.right() - 110, y, 110, 24), if s.discovering { "ищу…" } else { "искать" }, "search", Tone::Ghost, s.discovering, !s.discovering, Act::BtScan);
@@ -690,6 +714,13 @@ fn bt(ui: &mut Ui, st: &State, b: R) {
     if !s.msg.is_empty() {
         ui.text_in(PX, R::new(b.x, y - 4, b.w, 20), &s.msg, t.warn);
         y += 24;
+    }
+    if orbits {
+        let k = crate::popkit::tokens(ui, &st.set).roles;
+        let planets: Vec<crate::popkit::Planet> = s.devices.iter().take(30).enumerate().map(|(i, d)| crate::popkit::Planet { label: d.name.clone(), icon: d.icon7(), ink: if i % 2 == 0 { k.accent } else { k.accent2 }, on: d.connected, act: Act::BtDev(d.path.clone()) }).collect();
+        crate::popkit::orbits(ui, st, R::new(b.x, y, b.w, ORBIT_H), ("bt", &crate::tf!("подключено {conn}", "{conn} connected", "{conn} conectados")), &planets);
+        ui.button(R::new(b.x, b.bottom() - 28, b.w, 28), "все устройства", "gear", Tone::Plain, false, true, Act::BtSettings);
+        return;
     }
     if !s.powered {
         ui.text_in(PX, R::new(b.x, y, b.w, 20), "выключен", t.text_faint);
@@ -908,6 +939,19 @@ fn wifi_row(ui: &mut Ui, st: &State, r: R, n: &crate::net::WifiNet) {
     ui.text_in(PX, R::new(r.x + 34, r.y, (right - r.x - 34).max(0), r.h), &n.ssid, if on { c.accent } else { c.text });
     ui.zone(r, Act::WifiNet(n.ssid.clone()), Cur::Pointer);
 }
+
+/// the Orbits | List switch at the right of a header, and whether the orbit view is on for this popup
+fn orbit_view(ui: &mut Ui, st: &State, b: R, have: bool) -> bool {
+    if !crate::popkit::on(st) || !have {
+        return false;
+    }
+    let w = 124;
+    crate::popkit::segmented(ui, st, R::new(b.right() - w, b.y, w, 24), ["орбиты", "список"], if st.pop_orbits { 0 } else { 1 }, [Act::PopView(true), Act::PopView(false)]);
+    st.pop_orbits
+}
+
+/// the height of the field of the orbit view
+pub(crate) const ORBIT_H: i32 = 330;
 
 /// a labelled slider: the 6 px track of the Orbit look, or the segmented gauge of the others
 pub(crate) fn slide(ui: &mut Ui, st: &State, r: R, label: &str, v: f32, vtext: &str, act: Act) {

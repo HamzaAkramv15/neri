@@ -220,6 +220,8 @@ const TARGETS: &[&str] = &[
     "popup:control-media",
     "popup:control-failed",
     "tip:net-orbit",
+    "popup:bt-orbits-orbit",
+    "popup:wifi-orbits-orbit",
     "tip:battery-orbit",
     "tip:profile-orbit",
     "menu:widget-orbit",
@@ -1504,10 +1506,13 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if arg == "profile" {
                 st.prof = crate::profile::Prof { present: true, active: "performance".into(), list: vec!["power-saver".into(), "balanced".into(), "performance".into()], degraded: String::new() };
             }
-            if arg == "net" || arg == "wifi" || arg == "net-bar" {
-                mock_net(st, arg == "wifi");
+            if arg == "net" || arg == "wifi" || arg == "net-bar" || arg == "wifi-orbits" {
+                mock_net(st, arg == "wifi" || arg == "wifi-orbits");
             }
-            if arg == "bt" {
+            if arg == "bt-orbits" || arg == "wifi-orbits" {
+                st.pop_orbits = true;
+            }
+            if arg == "bt" || arg == "bt-orbits" {
                 mock_bt(st);
             }
             if arg == "privacy" {
@@ -1557,7 +1562,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.lyrics = crate::lyrics::Lyrics { key: crate::lyrics::key(&st.media), lines, synced, done: true, shown: None };
             }
             let arg = if arg.starts_with("media") { "media" } else if arg.starts_with("control") { "control" } else { arg };
-            let k = crate::popups::KINDS.iter().copied().find(|k| *k == arg).unwrap_or(if arg == "wifi" || arg == "net-bar" { "net" } else { "cal" });
+            let k = crate::popups::KINDS.iter().copied().find(|k| *k == arg).unwrap_or(if arg == "wifi" || arg == "net-bar" || arg == "wifi-orbits" { "net" } else if arg == "bt-orbits" { "bt" } else { "cal" });
             st.popup = Some(Popup { kind: k, at: (String::new(), 0, 0) });
             crate::popups::size(k, st)
         }

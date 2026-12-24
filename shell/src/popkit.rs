@@ -237,6 +237,85 @@ pub fn row(ui: &mut Ui, st: &State, r: R, icon: &str, name: &str, note: &str, on
     ui.zone(r, act, Cur::Pointer);
 }
 
+/// two pills side by side (a segmented switch): the active one is the accent card. `r` is the whole control (24 high)
+pub fn segmented(ui: &mut Ui, st: &State, r: R, labels: [&str; 2], active: usize, acts: [Act; 2]) {
+    let t = tokens(ui, &st.set);
+    let c = t.roles;
+    fill(ui, r, r.h / 2, t.glass.card);
+    ring(ui, r, r.h / 2, t.border.soft);
+    for (i, cell) in cells(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 2, 0).into_iter().enumerate() {
+        let on_ = i == active;
+        let hv = hot(ui, st, cell, !on_);
+        if on_ {
+            fill(ui, cell, cell.h / 2, c.accent);
+        } else if hv.0 > 0.0 {
+            fill(ui, cell, cell.h / 2, t.glass.card_hover.alpha(t.glass.card_hover.a() as f32 / 255.0 * hv.0));
+        }
+        ui.text_center(font::px(12), cell, &crate::i18n::tr(labels[i]), if on_ { t.on_accent } else { c.text });
+        if !on_ {
+            ui.zone(cell, acts[i].clone(), Cur::Pointer);
+        }
+    }
+}
+
+/// a planet of the orbit view
+pub struct Planet {
+    pub label: String,
+    pub icon: &'static str,
+    pub ink: C,
+    pub on: bool,
+    pub act: Act,
+}
+
+/// where planet `i` of `n` stands on a ring of radius `rad` about (cx, cy): whole pixels, the first one straight up, evenly spread
+pub fn orbit_at(cx: i32, cy: i32, rad: i32, i: usize, n: usize, phase: f32) -> (i32, i32) {
+    let a = -std::f32::consts::FRAC_PI_2 + phase + std::f32::consts::TAU * i as f32 / n.max(1) as f32;
+    (cx + (rad as f32 * a.cos()).round() as i32, cy + (rad as f32 * a.sin()).round() as i32)
+}
+
+/// the orbit view (video: the "solar system" window): a centre planet, up to 6 + 10 + 14 others on three rings, names under them. `r` is the
+/// field; a click on a planet runs its action. Rings are 1 px strokes, the connected planets glow in the success colour
+pub fn orbits(ui: &mut Ui, st: &State, r: R, centre: (&str, &str), planets: &[Planet]) {
+    let t = tokens(ui, &st.set);
+    let c = t.roles;
+    fill(ui, r, t.radii.md, c.background.alpha(0.55));
+    ring(ui, r, t.radii.md, t.border.soft);
+    let (cx, cy) = (r.x + r.w / 2, r.y + r.h / 2 - 8);
+    let rings = [(70, 6usize), (112, 10), (150, 14)];
+    for (rad, _) in rings {
+        if rad * 2 + 40 <= r.w.min(r.h + 30) {
+            ring(ui, R::new(cx - rad, cy - rad, 2 * rad, 2 * rad), rad, t.border.soft);
+        }
+    }
+    let big = R::new(cx - 26, cy - 26, 52, 52);
+    fill(ui, R::new(big.x - 4, big.y - 4, 60, 60), 30, c.accent.alpha(0.14));
+    fill(ui, big, 26, c.accent);
+    icon_in(ui, centre.0, big, 22, t.on_accent);
+    ui.text_center(font::px(11), R::new(cx - 60, big.bottom() + 5, 120, 14), centre.1, c.text_sub);
+    let mut i = 0;
+    for (ri, (rad, cap)) in rings.iter().enumerate() {
+        if rad * 2 + 40 > r.w.min(r.h + 30) {
+            break;
+        }
+        let n = (planets.len() - i).min(*cap);
+        for k in 0..n {
+            let p = &planets[i + k];
+            let (px, py) = orbit_at(cx, cy, *rad, k, n, ri as f32 * 0.35);
+            let pr = R::new(px - 17, py - 17, 34, 34);
+            let hv = hot(ui, st, pr, true);
+            let ink = if p.on { c.success } else { p.ink };
+            fill(ui, R::new(pr.x - 3, pr.y - 3, 40, 40), 20, ink.alpha(0.10 + 0.10 * hv.0 + if p.on { 0.08 } else { 0.0 }));
+            fill(ui, pr, 17, ink.alpha(0.22));
+            ring(ui, pr, 17, ink);
+            icon_in(ui, p.icon, pr, 14, ink);
+            let w = (ui.w(font::px(11), &p.label) + 6).min(92);
+            ui.text_center(font::px(11), R::new(px - w / 2, pr.bottom() + 2, w, 14), &p.label, c.text_sub);
+            ui.zone(R::new(px - 22, py - 20, 44, 50), p.act.clone(), Cur::Pointer);
+        }
+        i += n;
+    }
+}
+
 /// `n` equal cells across `w` with a gap: returns their rects of height `h` at (x, y). The widths differ by at most one pixel and the gaps are exact
 pub fn cells(x: i32, y: i32, w: i32, h: i32, n: i32, gap: i32) -> Vec<R> {
     let n = n.max(1);
