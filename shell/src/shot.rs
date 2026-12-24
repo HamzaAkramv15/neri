@@ -1509,9 +1509,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if arg == "net" || arg == "wifi" || arg == "net-bar" || arg == "wifi-orbits" {
                 mock_net(st, arg == "wifi" || arg == "wifi-orbits");
             }
-            if arg == "bt-orbits" || arg == "wifi-orbits" {
-                st.pop_orbits = true;
-            }
+            st.pop_orbits = arg == "bt-orbits" || arg == "wifi-orbits";
             if arg == "bt" || arg == "bt-orbits" {
                 mock_bt(st);
             }
