@@ -5,18 +5,64 @@
 //   нет ничего — пресет plain: нейтральный вид, светлая или тёмная тема как в системе.
 // Файлы перечитываются, когда меняются: модули перекрашиваются без перезапуска.
 
+use crate::motion::{Group, Motion};
 use crate::style::{self, Corners, Shadow, Style};
+use crate::tokens::{Roles, Tokens, ORBIT_OPACITY};
 use crate::theme::{parse_hex, Theme, PRESETS};
 use serde_json::{Map, Value};
 use std::time::SystemTime;
 
 /// акцент нейтрального вида, если свой не задан
 const PLAIN_ACCENT: u32 = 0x3584e4;
+/// the accent of the Orbit look when the person has chosen none (the default blue of its palette)
+const ORBIT_ACCENT: u32 = 0x89b4fa;
+
+/// which look the person chose (the `look` setting). Orbit is the new default look; Hybrid is what Neri was until 2026-12 (pixel icons, notched
+/// corners, hard shadow); Pixel is accepted as a name and draws as Hybrid until its own design is decided; Plain is the neutral look
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LookId {
+    Orbit,
+    Hybrid,
+    Pixel,
+    Plain,
+}
+
+impl LookId {
+    pub const ALL: [LookId; 4] = [LookId::Orbit, LookId::Hybrid, LookId::Pixel, LookId::Plain];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            LookId::Orbit => "orbit",
+            LookId::Hybrid => "hybrid",
+            LookId::Pixel => "pixel",
+            LookId::Plain => "plain",
+        }
+    }
+
+    pub fn from_id(s: &str) -> Option<LookId> {
+        LookId::ALL.into_iter().find(|l| l.id() == s)
+    }
+
+    /// the look of a settings file: the `look` key; a file that has none (older than the key) is read by its `preset`
+    pub fn resolve(look: &str, preset: &str) -> LookId {
+        LookId::from_id(look).unwrap_or(if preset == "plain" { LookId::Plain } else { LookId::Hybrid })
+    }
+
+    /// the looks that are not drawn from pixels: plain sans, smooth icons, fade reveal
+    pub fn smooth(self) -> bool {
+        matches!(self, LookId::Orbit | LookId::Plain)
+    }
+}
 
 #[derive(Clone)]
 pub struct Look {
     pub theme: Theme,
     pub style: Style,
+    pub id: LookId,
+    /// the design tokens of this look (docs/DESIGN-TOKENS.md): colour roles, glass tiers, borders, radii; derived from `theme`
+    pub tokens: Tokens,
+    /// the motion module's state: durations, groups, spring, reduce motion
+    pub motion: Motion,
     /// "" (по языку системы), "ru", "en", "pt-BR"
     pub lang: String,
     pub animations: bool,
@@ -83,6 +129,19 @@ fn merge(base: &mut Map<String, Value>, own: Map<String, Value>) {
     }
 }
 
+/// the motion module from the style file: the switch, the speed, the optional spring and the per-group multipliers (`motionMult`)
+fn motion_from(v: &Value, enabled: bool, speed: f32) -> Motion {
+    let mut m = Motion::new(enabled, speed, v.get("motionSpring").and_then(|x| x.as_bool()).unwrap_or(false));
+    if let Some(o) = v.get("motionMult").and_then(|x| x.as_object()) {
+        for (k, x) in o {
+            if let (Some(g), Some(k)) = (Group::from_id(k), x.as_f64()) {
+                m = m.with_mult(g, k as f32);
+            }
+        }
+    }
+    m
+}
+
 impl Look {
     pub fn load(app: &str) -> Look {
         Look::load_mode(app, None)
@@ -112,8 +171,13 @@ impl Look {
         let f = |k: &str, d: f32| v.get(k).and_then(|x| x.as_f64()).map(|x| x as f32).unwrap_or(d);
         let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
         let b = |k: &str, d: bool| v.get(k).and_then(|x| x.as_bool()).unwrap_or(d);
-        let plain = s("preset") == "plain";
-        let base = if plain { Style::PLAIN } else { Style::PIXEL };
+        let id = LookId::resolve(&s("look"), &s("preset"));
+        let plain = id.smooth();
+        let base = match id {
+            LookId::Orbit => Style::ORBIT,
+            LookId::Plain => Style::PLAIN,
+            _ => Style::PIXEL,
+        };
         let style = Style {
             corners: Corners::from_id(&s("corners")).unwrap_or(base.corners),
             radius: v.get("radius").and_then(|x| x.as_i64()).map(|x| x.clamp(0, 64) as u8).unwrap_or(base.radius),
@@ -129,12 +193,25 @@ impl Look {
         let palette = s("palette");
         let accent = parse_hex(&s("accent")).unwrap_or_else(|| match PRESETS.iter().find(|p| p.id == palette) {
             Some(p) => p.accent,
+            None if id == LookId::Orbit => ORBIT_ACCENT,
             None if plain => PLAIN_ACCENT,
             None => PRESETS[0].accent,
         });
         let is_light = light.or_else(|| v.get("light").and_then(|x| x.as_bool())).unwrap_or_else(|| plain && system_light());
-        let make = if b("readabilityGuard", true) { Theme::new } else { Theme::new_unguarded };
-        let mut theme = make(accent, f("tint", if plain { 0.6 } else { 1.0 }), f("glass", if plain { 1.0 } else { 0.55 }), f("lift", if plain { 0.25 } else { 0.0 }), f("inner", 1.0), is_light);
+        let guard = b("readabilityGuard", true);
+        let mut theme = if id == LookId::Orbit {
+            // the ten roles follow the accent (and the wallpaper's second colour when there is one); every old slot is filled from them
+            let second = v.get("colors").and_then(|c| c.get("accent2")).and_then(|x| x.as_str()).and_then(parse_hex).map(crate::gfx::C::hex);
+            let roles = Roles::from_accent(crate::gfx::C::hex(accent), second, is_light);
+            let mut t = Theme::from_roles(&roles, f("glass", ORBIT_OPACITY), f("inner", 1.0));
+            if !guard {
+                t.plate_floor = 0.0;
+            }
+            t
+        } else {
+            let make = if guard { Theme::new } else { Theme::new_unguarded };
+            make(accent, f("tint", if plain { 0.6 } else { 1.0 }), f("glass", if plain { 1.0 } else { 0.55 }), f("lift", if plain { 0.25 } else { 0.0 }), f("inner", 1.0), is_light)
+        };
         if let Some(c) = v.get("colors").and_then(|x| x.as_object()) {
             theme.override_colors(c);
         }
@@ -144,12 +221,18 @@ impl Look {
         }
         let lite = b("lite", false);
         let font = s("font");
+        let animations = b("animations", true) && !lite && !b("reduceMotion", false);
+        let motion = motion_from(v, animations, f("animSpeed", 1.0));
+        let theme = theme.apply();
         Look {
-            theme: theme.apply(),
+            tokens: Tokens::of_theme(&theme, style.radius as i32),
+            motion,
+            id,
+            theme,
             style,
             lang: s("lang"),
             // лёгкий режим шелла (слабая или виртуальная машина) выключает анимации и здесь
-            animations: b("animations", true) && !lite && !b("reduceMotion", false),
+            animations,
             anim_speed: f("animSpeed", 1.0),
             icon_theme: s("iconTheme"),
             blur: b("blur", b("blurShell", !plain)) && !lite,
@@ -228,6 +311,49 @@ mod tests {
         assert_eq!(l.style, Style::PIXEL);
         assert_eq!(l.font("files"), "");
         assert!(l.icon_pixel);
+    }
+
+    #[test]
+    fn the_look_key_decides_and_an_old_file_is_read_by_its_preset() {
+        assert_eq!(LookId::resolve("orbit", "plain"), LookId::Orbit);
+        assert_eq!(LookId::resolve("", "plain"), LookId::Plain);
+        assert_eq!(LookId::resolve("", "neri"), LookId::Hybrid);
+        assert_eq!(LookId::resolve("nonsense", ""), LookId::Hybrid);
+        let o = Look::from_json(&json!({ "look": "orbit", "palette": "ash" }), Some(false));
+        assert_eq!((o.id, o.style), (LookId::Orbit, Style::ORBIT));
+        assert!(!o.icon_pixel && o.font("files") == "sans");
+        let h = Look::from_json(&json!({ "look": "hybrid", "preset": "plain" }), Some(false));
+        assert_eq!((h.id, h.style), (LookId::Hybrid, Style::PIXEL), "the look key wins over the preset");
+        let p = Look::from_json(&json!({ "look": "pixel" }), Some(false));
+        assert_eq!(p.style, Style::PIXEL);
+        // the radius setting moves the whole radius scale
+        let r = Look::from_json(&json!({ "look": "orbit", "radius": 10 }), Some(false));
+        assert_eq!((r.tokens.radii.lg, r.tokens.radii.sm), (10, 5));
+    }
+
+    #[test]
+    fn the_orbit_theme_keeps_the_floors_and_follows_the_accent_and_the_second_colour() {
+        for light in [false, true] {
+            let l = Look::from_json(&json!({ "look": "orbit", "accent": "#d9577c", "colors": { "accent2": "#7fd0c0" } }), Some(light));
+            let t = &l.theme;
+            assert_eq!(l.tokens.roles.light, light);
+            assert!(crate::theme::contrast(t.text, t.bg) >= 10.0);
+            assert!(crate::theme::contrast(t.text_dim, t.bg) >= 5.0 && crate::theme::contrast(t.text_faint, t.bg) >= 4.5, "light {light}");
+            assert!(crate::theme::contrast(t.on_accent, t.red) >= 4.5);
+            assert_eq!(t.accent2.hex_str(), l.tokens.roles.accent2.hex_str());
+        }
+    }
+
+    #[test]
+    fn motion_follows_the_switches_and_the_group_multipliers() {
+        let l = Look::from_json(&json!({ "animSpeed": 2.0, "motionSpring": true, "motionMult": { "popup": 0.5, "nope": 3.0 } }), Some(false));
+        assert!(l.motion.enabled && l.motion.spring);
+        assert_eq!(l.motion.fast(Group::Popup), 140.0);
+        assert_eq!(l.motion.fast(Group::Window), 280.0);
+        let off = Look::from_json(&json!({ "reduceMotion": true }), Some(false));
+        assert_eq!(off.motion.normal(Group::Window), 0.0);
+        let lite = Look::from_json(&json!({ "lite": true }), Some(false));
+        assert!(!lite.motion.enabled);
     }
 
     #[test]

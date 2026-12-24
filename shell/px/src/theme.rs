@@ -48,6 +48,8 @@ pub struct Theme {
     pub warn: C,
     /// a destructive action (delete, reset): red whatever the accent is, so it never looks like a selected thing
     pub err: C,
+    /// the second accent (Orbit look, wallpaper's second colour); other looks derive it from the accent
+    pub accent2: C,
     pub glass: f32,
     /// the density the readability guard keeps behind text (`SCRIM_FLOOR`); 0 with the guard off
     pub plate_floor: f32,
@@ -224,10 +226,48 @@ impl Theme {
             ok: C::hex(0x78c878),
             warn: C::hex(0xffaa28),
             err: C::hex(0xb53b3b),
+            accent2: scale_v(a, 1.3),
             glass,
             plate_floor: SCRIM_FLOOR,
             light: false,
         }
+    }
+
+    /// the Orbit look's theme: the ten roles of `tokens::Roles` fill the legacy slots every surface already reads (so the old drawing code
+    /// recolours at once), `glass` is the person's opacity, `inner` the density of cards
+    pub fn from_roles(r: &crate::tokens::Roles, glass: f32, inner: f32) -> Theme {
+        let a = r.accent;
+        let inner = inner.clamp(0.2, 1.0);
+        let mix = |t: f32| r.background.lerp(r.surface, t);
+        let up = |c: C, k: f32| if r.light { scale_v(c, 1.0 / k) } else { scale_v(c, k) };
+        Theme {
+            bg: r.background,
+            panel: mix(0.20),
+            surface: r.surface.alpha(inner),
+            surface_hi: r.surface.lerp(if r.light { C::hex(0x000000) } else { WHITE }, 0.09).alpha(inner.max(0.5)),
+            code_bg: r.background.alpha(inner),
+            border: r.border,
+            dim: r.border.lerp(a, 0.45),
+            red: a,
+            blood: scale_v(a, 1.0 / 1.6),
+            glow: scale_v(a, 1.0 / 1.15),
+            ember: up(a, 1.3),
+            selection: r.background.lerp(a, if r.light { 0.3 } else { 0.55 }),
+            text: r.text,
+            text_dim: r.text_sub,
+            text_faint: if r.light { C::hex(0x6c6f85) } else { C::hex(0x6c7086) }.lerp(r.text_sub, 0.35),
+            on_accent: if lightness(a) > 0.5 { C::hex(0x11111b) } else { WHITE },
+            text_hi: if r.light { C::hex(0x000000) } else { WHITE },
+            shade: if r.light { r.text.alpha(0.32) } else { C(0xb4000000) },
+            ok: r.success,
+            warn: r.warning,
+            err: r.error,
+            accent2: r.accent2,
+            glass,
+            plate_floor: SCRIM_FLOOR,
+            light: r.light,
+        }
+        .readable()
     }
 
     /// светлая тема: бумага вместо графита. Акцент темнеет, пока не станет читаться на светлом
@@ -271,6 +311,7 @@ impl Theme {
             ok: C::hex(0x2e8b3a),
             warn: C::hex(0xb86a00),
             err: C::hex(0xc0392b),
+            accent2: scale_v(a, 0.82),
             glass,
             plate_floor: SCRIM_FLOOR,
             light: true,
@@ -302,6 +343,8 @@ impl Theme {
                 "textHi" => &mut self.text_hi,
                 "ok" => &mut self.ok,
                 "warn" => &mut self.warn,
+                "accent2" => &mut self.accent2,
+                "error" => &mut self.err,
                 _ => continue,
             };
             *slot = c;
@@ -387,6 +430,8 @@ impl Theme {
             ("textHi", self.text_hi),
             ("ok", self.ok),
             ("warn", self.warn),
+            ("accent2", self.accent2),
+            ("error", self.err),
         ];
         let mut body: Vec<String> = pairs.iter().map(|(k, c)| format!("  \"{k}\": \"{}\"", c.hex_str())).collect();
         body.push(format!("  \"mode\": \"{}\"", if self.light { "light" } else { "dark" }));

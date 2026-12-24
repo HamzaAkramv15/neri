@@ -1,0 +1,467 @@
+// The motion module of the Orbit look (docs/DESIGN-TOKENS.md, part "Motion"). Pure functions: no clock, no I/O. A surface keeps the time
+// it started (an `Instant` or a frame counter), asks `Motion` for a duration and then for a `Frame` of the reveal at that moment.
+//
+//   tokens    FAST 140 ms, NORMAL 240 ms, SLOW 350 ms; six groups with their own multiplier (the person's per-group settings)
+//   easing    out_cubic (everything big), out_back (small things: buttons, tiles, dots, popup scale), spring (optional replacement)
+//   reveals   pop (scale + fade + a small rise), slide (from under the bar), fade, page switch, hover and press scales
+//   rules     opening comes from the trigger, closing is faster, colours always animate, reduced motion = every duration 0
+// With animations off (`enabled == false`: the person's switch, "reduce motion", light mode) every duration is 0, `progress` is 1 at once
+// and every `Frame` is the final one: no surface needs its own reduce-motion branch.
+
+use crate::gfx::C;
+
+/// base durations, ms
+pub const FAST: f32 = 140.0;
+pub const NORMAL: f32 = 240.0;
+pub const SLOW: f32 = 350.0;
+/// a close is faster than an open (fade only)
+pub const CLOSE: f32 = 110.0;
+/// the on-screen display holds this long; a toast this long
+pub const OSD_HOLD: f32 = 1800.0;
+pub const TOAST_HOLD: f32 = 5000.0;
+/// one turn of a loading spinner
+pub const SPIN: f32 = 900.0;
+/// default shape of the optional spring (unit mass; time in seconds)
+pub const SPRING_STIFFNESS: f32 = 150.0;
+pub const SPRING_DAMPING: f32 = 18.0;
+/// the person's overshoot multiplier default (the control for it is 0.25..2)
+pub const OVERSHOOT_MULT: f32 = 1.2;
+/// overshoot of the OutBack curve for each kind of thing
+pub const OVERSHOOT_BUTTON: f32 = 1.1;
+pub const OVERSHOOT_POPUP: f32 = 1.15;
+pub const OVERSHOOT_PANEL: f32 = 1.05;
+/// scale of a hovered and of a pressed button
+pub const HOVER_SCALE: f32 = 1.08;
+pub const PRESS_SCALE: f32 = 0.88;
+/// where a popup starts: scale and rise in px (it grows out of its trigger, never flies in)
+pub const POP_FROM: f32 = 0.94;
+pub const POP_RISE: f32 = 10.0;
+/// where a window starts
+pub const WINDOW_FROM: f32 = 0.92;
+/// where the slide from under the bar starts: opacity and scale
+pub const SLIDE_ALPHA_FROM: f32 = 0.35;
+pub const SLIDE_SCALE_FROM: f32 = 0.97;
+/// a page switch fades from this opacity and shifts this many px
+pub const PAGE_ALPHA_FROM: f32 = 0.55;
+pub const PAGE_SHIFT: f32 = 4.0;
+
+/// the six groups of the person's animation settings (the old ids map onto them: `Group::of_anim_id`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Window,
+    Popup,
+    Element,
+    Tab,
+    Hover,
+    Panel,
+}
+
+pub const GROUPS: [Group; 6] = [Group::Window, Group::Popup, Group::Element, Group::Tab, Group::Hover, Group::Panel];
+
+impl Group {
+    pub fn id(self) -> &'static str {
+        match self {
+            Group::Window => "window",
+            Group::Popup => "popup",
+            Group::Element => "element",
+            Group::Tab => "tab",
+            Group::Hover => "hover",
+            Group::Panel => "panel",
+        }
+    }
+    pub fn from_id(s: &str) -> Option<Group> {
+        GROUPS.iter().copied().find(|g| g.id() == s)
+    }
+    /// the group of the existing per-group settings (`ANIM_GROUPS` in config.rs): windows, popups, menus, notifs, widgets, dock
+    pub fn of_anim_id(s: &str) -> Group {
+        match s {
+            "windows" => Group::Window,
+            "popups" | "notifs" => Group::Popup,
+            "menus" => Group::Element,
+            _ => Group::Panel,
+        }
+    }
+    fn index(self) -> usize {
+        self as usize
+    }
+}
+
+/// the person's multiplier range per group
+pub const MULT_MIN: f32 = 0.25;
+pub const MULT_MAX: f32 = 2.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Motion {
+    /// false: every duration is 0 (animations off, reduce motion, lite mode)
+    pub enabled: bool,
+    /// the global speed: 1.0 = the tokens as they are, 2.0 = twice as long
+    pub speed: f32,
+    /// the optional spring replaces out_cubic for movement
+    pub spring: bool,
+    pub stiffness: f32,
+    pub damping: f32,
+    pub overshoot: f32,
+    mult: [f32; 6],
+}
+
+impl Default for Motion {
+    fn default() -> Motion {
+        Motion { enabled: true, speed: 1.0, spring: false, stiffness: SPRING_STIFFNESS, damping: SPRING_DAMPING, overshoot: OVERSHOOT_MULT, mult: [1.0; 6] }
+    }
+}
+
+impl Motion {
+    /// the state a look builds from its settings: the switch, the global speed and the optional spring
+    pub fn new(enabled: bool, speed: f32, spring: bool) -> Motion {
+        Motion { enabled, speed: if speed.is_finite() { speed } else { 1.0 }, spring, ..Motion::default() }
+    }
+
+    /// everything instant
+    pub fn off() -> Motion {
+        Motion { enabled: false, ..Motion::default() }
+    }
+
+    pub fn with_mult(mut self, g: Group, k: f32) -> Motion {
+        self.mult[g.index()] = if k.is_finite() { k.clamp(MULT_MIN, MULT_MAX) } else { 1.0 };
+        self
+    }
+
+    pub fn mult(&self, g: Group) -> f32 {
+        self.mult[g.index()]
+    }
+
+    /// a token (ms) for a group: scaled by the global speed and the group's multiplier; 0 when motion is off
+    pub fn ms(&self, token: f32, g: Group) -> f32 {
+        if !self.enabled {
+            return 0.0;
+        }
+        token * self.speed.clamp(0.1, 5.0) * self.mult[g.index()]
+    }
+    pub fn fast(&self, g: Group) -> f32 {
+        self.ms(FAST, g)
+    }
+    pub fn normal(&self, g: Group) -> f32 {
+        self.ms(NORMAL, g)
+    }
+    pub fn slow(&self, g: Group) -> f32 {
+        self.ms(SLOW, g)
+    }
+    pub fn close(&self, g: Group) -> f32 {
+        self.ms(CLOSE, g)
+    }
+
+    /// the curve of a movement: out_cubic, or the spring when the person chose it
+    pub fn ease(&self, t: f32) -> f32 {
+        if self.spring {
+            spring_unit(t, self.stiffness, self.damping)
+        } else {
+            ease_out_cubic(t)
+        }
+    }
+
+    /// OutBack with the person's overshoot multiplier; with the spring on, the spring (it overshoots by itself)
+    pub fn back(&self, t: f32, overshoot: f32) -> f32 {
+        if self.spring {
+            spring_unit(t, self.stiffness, self.damping)
+        } else {
+            out_back(t, overshoot * self.overshoot)
+        }
+    }
+
+    /// the frame of a reveal. `elapsed` ms since it began, `dur` the duration from `ms` (0: done), `opening` false = closing (fade only,
+    /// no movement). `extent` px is how far a slide travels (the popup's own height)
+    pub fn reveal(&self, kind: Reveal, elapsed: f32, dur: f32, opening: bool, extent: f32) -> Frame {
+        let t = progress(elapsed, dur);
+        if !opening {
+            return Frame { alpha: 1.0 - ease_out_cubic(t), ..Frame::IDENTITY };
+        }
+        match kind {
+            Reveal::Fade => Frame { alpha: ease_out_cubic(t), ..Frame::IDENTITY },
+            Reveal::Pop => Frame { alpha: ease_out_cubic(t), scale: POP_FROM + (1.0 - POP_FROM) * self.back(t, OVERSHOOT_POPUP), dy: -POP_RISE * (1.0 - self.ease(t).min(1.0)), clip: false },
+            Reveal::Window => Frame { alpha: ease_out_cubic(t), scale: WINDOW_FROM + (1.0 - WINDOW_FROM) * self.back(t, OVERSHOOT_BUTTON), dy: 0.0, clip: false },
+            Reveal::Slide => Frame {
+                alpha: SLIDE_ALPHA_FROM + (1.0 - SLIDE_ALPHA_FROM) * ease_out_cubic(t),
+                scale: SLIDE_SCALE_FROM + (1.0 - SLIDE_SCALE_FROM) * self.back(t, OVERSHOOT_PANEL),
+                dy: -extent * (1.0 - ease_out_cubic(t)),
+                clip: true,
+            },
+        }
+    }
+
+    /// the content of a page that was just switched to: it fades in from 0.55 and rises 4 px
+    pub fn page(&self, elapsed: f32, dur: f32) -> Frame {
+        let t = ease_out_cubic(progress(elapsed, dur));
+        Frame { alpha: PAGE_ALPHA_FROM + (1.0 - PAGE_ALPHA_FROM) * t, scale: 1.0, dy: PAGE_SHIFT * (1.0 - t), clip: false }
+    }
+
+    /// scale of a button at `t` (0..1) of its hover-in (from 1.0 to 1.08) or press-in (to 0.88): out_back
+    pub fn button_scale(&self, to: f32, t: f32) -> f32 {
+        1.0 + (to - 1.0) * self.back(t.clamp(0.0, 1.0), OVERSHOOT_BUTTON)
+    }
+
+    /// a colour changing to another: always animated, never snapped (the theme, hover fills, borders)
+    pub fn colour(&self, from: C, to: C, elapsed: f32, dur: f32) -> C {
+        from.lerp(to, ease_out_cubic(progress(elapsed, dur)))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reveal {
+    /// scale 0.94 -> 1 with a small overshoot, fade, 10 px rise: bar popups
+    Pop,
+    /// from under the bar by its own height (clipped by the bar's edge), fade 0.35 -> 1, scale 0.97 -> 1: the control center
+    Slide,
+    /// fade only
+    Fade,
+    /// scale 0.92 -> 1 and fade: windows (settings, studio)
+    Window,
+}
+
+/// what to draw at a moment of a reveal: alpha 0..1, scale about the plate's centre, dy px (negative = above the final place), and whether the
+/// result must be clipped to the edge it comes out of
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frame {
+    pub alpha: f32,
+    pub scale: f32,
+    pub dy: f32,
+    pub clip: bool,
+}
+
+impl Frame {
+    pub const IDENTITY: Frame = Frame { alpha: 1.0, scale: 1.0, dy: 0.0, clip: false };
+}
+
+/// 0..1 of `elapsed` over `dur`; a zero (or negative) duration is "already done"
+pub fn progress(elapsed: f32, dur: f32) -> f32 {
+    if dur <= 0.0 {
+        1.0
+    } else {
+        (elapsed / dur).clamp(0.0, 1.0)
+    }
+}
+
+pub fn ease_out_cubic(t: f32) -> f32 {
+    let u = 1.0 - t.clamp(0.0, 1.0);
+    1.0 - u * u * u
+}
+
+pub fn ease_in_out_quad(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    if t < 0.5 {
+        2.0 * t * t
+    } else {
+        1.0 - (-2.0 * t + 2.0).powi(2) / 2.0
+    }
+}
+
+pub fn ease_in_out_sine(t: f32) -> f32 {
+    -((std::f32::consts::PI * t.clamp(0.0, 1.0)).cos() - 1.0) / 2.0
+}
+
+/// OutBack as the toolkit that the look comes from defines it: (t-1)^2 ((s+1)(t-1) + s) + 1, `s` the overshoot (1.70158 is the classic one)
+pub fn out_back(t: f32, s: f32) -> f32 {
+    let u = t.clamp(0.0, 1.0) - 1.0;
+    u * u * ((s + 1.0) * u + s) + 1.0
+}
+
+/// the step response of a damped spring (unit mass, `stiffness`, `damping`), `t` 0..1 mapped onto the time it takes to settle: 0 at the
+/// start, about 1 at the end (it may overshoot on the way), exactly 1 at t >= 1
+pub fn spring_unit(t: f32, stiffness: f32, damping: f32) -> f32 {
+    if t >= 1.0 {
+        return 1.0;
+    }
+    if t <= 0.0 {
+        return 0.0;
+    }
+    spring_at(t * spring_settle_secs(stiffness, damping), stiffness, damping)
+}
+
+/// seconds until the spring stays within 0.5 % of its target
+pub fn spring_settle_secs(stiffness: f32, damping: f32) -> f32 {
+    let k = stiffness.max(1.0);
+    let zeta = damping.max(0.0) / (2.0 * k.sqrt());
+    let w = k.sqrt();
+    // the envelope e^(-zeta w t) falls under 0.005: t = ln(200) / (zeta w); capped for an undamped spring
+    (5.3 / (zeta * w).max(0.5)).min(2.0)
+}
+
+/// the position at `secs` of a spring that starts at 0 and is pulled to 1
+pub fn spring_at(secs: f32, stiffness: f32, damping: f32) -> f32 {
+    let k = stiffness.max(1.0);
+    let w = k.sqrt();
+    let zeta = damping.max(0.0) / (2.0 * w);
+    let t = secs.max(0.0);
+    if zeta < 1.0 {
+        let wd = w * (1.0 - zeta * zeta).sqrt();
+        1.0 - (-zeta * w * t).exp() * ((wd * t).cos() + zeta * w / wd * (wd * t).sin())
+    } else {
+        // critically damped or over: no overshoot
+        1.0 - (-w * t).exp() * (1.0 + w * t)
+    }
+}
+
+/// the wrong-password shake: (dx px, ms) key frames; total 304 ms
+pub const SHAKE: [(f32, f32); 6] = [(-12.0, 48.0), (12.0, 64.0), (-9.0, 56.0), (8.0, 52.0), (-4.0, 44.0), (0.0, 40.0)];
+
+pub fn shake_total_ms() -> f32 {
+    SHAKE.iter().map(|k| k.1).sum()
+}
+
+/// the horizontal offset of the shake at `elapsed` ms (linear between the key frames, 0 before and after)
+pub fn shake_dx(elapsed: f32) -> f32 {
+    if elapsed <= 0.0 {
+        return 0.0;
+    }
+    let (mut from, mut at) = (0.0f32, 0.0f32);
+    for (to, ms) in SHAKE {
+        if elapsed < at + ms {
+            return from + (to - from) * ((elapsed - at) / ms);
+        }
+        from = to;
+        at += ms;
+    }
+    0.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tokens_scale_with_the_speed_and_the_group() {
+        let m = Motion::default();
+        assert_eq!((m.fast(Group::Popup), m.normal(Group::Popup), m.slow(Group::Popup)), (140.0, 240.0, 350.0));
+        let slow = Motion { speed: 2.0, ..Motion::default() }.with_mult(Group::Hover, 0.5);
+        assert_eq!(slow.fast(Group::Window), 280.0);
+        assert_eq!(slow.fast(Group::Hover), 140.0);
+        assert_eq!(Motion::default().with_mult(Group::Tab, 99.0).mult(Group::Tab), MULT_MAX);
+        assert_eq!(Motion::default().with_mult(Group::Tab, f32::NAN).mult(Group::Tab), 1.0);
+    }
+
+    #[test]
+    fn with_motion_off_everything_is_done_at_once() {
+        let m = Motion::off();
+        for g in GROUPS {
+            assert_eq!(m.fast(g) + m.normal(g) + m.slow(g) + m.close(g), 0.0);
+        }
+        for kind in [Reveal::Pop, Reveal::Slide, Reveal::Fade, Reveal::Window] {
+            let f = m.reveal(kind, 0.0, m.normal(Group::Popup), true, 300.0);
+            assert_eq!((f.alpha, f.scale, f.dy), (1.0, 1.0, 0.0), "{kind:?}");
+        }
+        assert_eq!(m.page(0.0, m.fast(Group::Tab)).alpha, 1.0);
+        let c = m.colour(C::hex(0x000000), C::hex(0xffffff), 0.0, 0.0);
+        assert_eq!(c, C::hex(0xffffff));
+    }
+
+    #[test]
+    fn the_curves_start_at_zero_end_at_one_and_have_the_right_shape() {
+        for f in [ease_out_cubic, ease_in_out_quad, ease_in_out_sine] {
+            assert!(f(0.0).abs() < 1e-6 && (f(1.0) - 1.0).abs() < 1e-6);
+        }
+        // out_cubic is fast first: half way in time is far more than half way in value
+        assert!((ease_out_cubic(0.5) - 0.875).abs() < 1e-6);
+        assert!(ease_out_cubic(0.1) > 0.27);
+        // out_back passes 1 and returns; with overshoot 0 it is a plain ease
+        let peak = (0..=100).map(|i| out_back(i as f32 / 100.0, OVERSHOOT_BUTTON)).fold(0.0f32, f32::max);
+        assert!(peak > 1.0 && peak < 1.08, "{peak}");
+        assert!((out_back(0.0, 1.1)).abs() < 1e-6 && (out_back(1.0, 1.1) - 1.0).abs() < 1e-6);
+        let bigger = (0..=100).map(|i| out_back(i as f32 / 100.0, 1.7)).fold(0.0f32, f32::max);
+        assert!(bigger > peak);
+        // input out of range is clamped
+        assert_eq!(ease_out_cubic(-1.0), 0.0);
+        assert_eq!(ease_out_cubic(9.0), 1.0);
+        assert!((ease_in_out_quad(0.5) - 0.5).abs() < 1e-6 && (ease_in_out_sine(0.5) - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_spring_overshoots_a_little_and_settles_exactly() {
+        assert_eq!(spring_unit(0.0, 150.0, 18.0), 0.0);
+        assert_eq!(spring_unit(1.0, 150.0, 18.0), 1.0);
+        let peak = (1..100).map(|i| spring_unit(i as f32 / 100.0, 150.0, 18.0)).fold(0.0f32, f32::max);
+        assert!(peak > 1.0 && peak < 1.1, "overshoot {peak}");
+        // the end of the run is near the target already (no jump at t = 1)
+        assert!((spring_unit(0.995, 150.0, 18.0) - 1.0).abs() < 0.01);
+        // an over-damped spring never passes 1
+        let max = (1..100).map(|i| spring_unit(i as f32 / 100.0, 150.0, 80.0)).fold(0.0f32, f32::max);
+        assert!(max <= 1.0 + 1e-4, "{max}");
+        assert!(spring_settle_secs(150.0, 18.0) < 1.0);
+    }
+
+    #[test]
+    fn a_pop_grows_out_of_its_trigger_and_a_close_only_fades() {
+        let m = Motion::default();
+        let d = m.normal(Group::Popup);
+        let a = m.reveal(Reveal::Pop, 0.0, d, true, 0.0);
+        assert_eq!((a.alpha, a.scale, a.dy), (0.0, POP_FROM, -POP_RISE));
+        let z = m.reveal(Reveal::Pop, d, d, true, 0.0);
+        assert_eq!((z.alpha, z.scale, z.dy), (1.0, 1.0, 0.0));
+        let mid = m.reveal(Reveal::Pop, d * 0.5, d, true, 0.0);
+        assert!(mid.alpha > 0.5 && mid.dy < 0.0 && mid.dy > -POP_RISE);
+        let c = m.reveal(Reveal::Pop, d * 0.5, d, false, 0.0);
+        assert_eq!((c.scale, c.dy), (1.0, 0.0), "closing does not move");
+        assert!(c.alpha < 0.2 && c.alpha > 0.0);
+        assert!(m.close(Group::Popup) < m.normal(Group::Popup), "closing is faster");
+    }
+
+    #[test]
+    fn a_slide_starts_hidden_under_its_edge_and_is_clipped() {
+        let m = Motion::default();
+        let d = m.normal(Group::Panel);
+        let a = m.reveal(Reveal::Slide, 0.0, d, true, 264.0);
+        assert_eq!((a.dy, a.alpha, a.clip), (-264.0, SLIDE_ALPHA_FROM, true));
+        let z = m.reveal(Reveal::Slide, d, d, true, 264.0);
+        assert_eq!((z.dy, z.alpha, z.scale), (0.0, 1.0, 1.0));
+        // the scale may overshoot a very little on the way
+        let top = (0..=100).map(|i| m.reveal(Reveal::Slide, d * i as f32 / 100.0, d, true, 100.0).scale).fold(0.0f32, f32::max);
+        assert!((1.0..1.02).contains(&top), "{top}");
+    }
+
+    #[test]
+    fn a_page_fades_from_55_percent_and_rises_4_px() {
+        let m = Motion::default();
+        let a = m.page(0.0, 140.0);
+        assert_eq!((a.alpha, a.dy), (PAGE_ALPHA_FROM, PAGE_SHIFT));
+        let z = m.page(140.0, 140.0);
+        assert_eq!((z.alpha, z.dy), (1.0, 0.0));
+    }
+
+    #[test]
+    fn hover_and_press_scales_end_where_the_tokens_say() {
+        let m = Motion::default();
+        assert!((m.button_scale(HOVER_SCALE, 1.0) - HOVER_SCALE).abs() < 1e-5);
+        assert!((m.button_scale(PRESS_SCALE, 1.0) - PRESS_SCALE).abs() < 1e-5);
+        assert_eq!(m.button_scale(HOVER_SCALE, 0.0), 1.0);
+    }
+
+    #[test]
+    fn the_wrong_password_shake_is_the_listed_304_ms() {
+        assert_eq!(shake_total_ms(), 304.0);
+        assert_eq!(shake_dx(0.0), 0.0);
+        assert_eq!(shake_dx(48.0), -12.0);
+        assert_eq!(shake_dx(48.0 + 64.0), 12.0);
+        assert_eq!(shake_dx(304.0), 0.0);
+        assert_eq!(shake_dx(5000.0), 0.0);
+        assert!(shake_dx(24.0) < 0.0 && shake_dx(24.0) > -12.0);
+    }
+
+    #[test]
+    fn the_group_ids_round_trip_and_the_old_groups_map_onto_them() {
+        for g in GROUPS {
+            assert_eq!(Group::from_id(g.id()), Some(g));
+        }
+        assert_eq!(Group::from_id("nope"), None);
+        for (old, new) in [("windows", Group::Window), ("popups", Group::Popup), ("notifs", Group::Popup), ("menus", Group::Element), ("widgets", Group::Panel), ("dock", Group::Panel)] {
+            assert_eq!(Group::of_anim_id(old), new, "{old}");
+        }
+    }
+
+    #[test]
+    fn colours_always_animate_between_two_values() {
+        let m = Motion::default();
+        let (a, b) = (C::hex(0x000000), C::hex(0xffffff));
+        assert_eq!(m.colour(a, b, 0.0, 240.0), a);
+        assert_eq!(m.colour(a, b, 240.0, 240.0), b);
+        let mid = m.colour(a, b, 120.0, 240.0);
+        assert!(mid.0 & 0xff > 0x80, "out_cubic is ahead of linear");
+    }
+}
