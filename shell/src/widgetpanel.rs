@@ -109,6 +109,16 @@ fn accent(ui: &Ui) -> C {
     crate::widgets::readable(ui.t.red, ui.t.bg, 4.5)
 }
 
+/// what a rounded plate of this style is made of: (corner radius, fill, border colour, border width); pieces that must continue a plate drawn
+/// elsewhere (the drop of the notch under the bar) take the colours from here, so the two are one material. None for the square styles
+pub(crate) fn plate_colours(ui: &Ui, st: &State, style: &str, alpha: f32, o: Opts) -> Option<(i32, C, C, i32)> {
+    let rc = recipe(ui, st, style, alpha, o);
+    match rc.shape {
+        Shape::Round(rad) => Some((rad, rc.fill, rc.border, rc.bw)),
+        _ => None,
+    }
+}
+
 fn recipe(ui: &Ui, st: &State, style: &str, alpha: f32, o: Opts) -> Recipe {
     let mut rc = base_recipe(ui, st, style, alpha);
     if o.radius >= 0 {
@@ -307,16 +317,31 @@ fn hard_shadow(ui: &mut Ui, r: R, rad: i32, d: i32, c: C) {
 
 /// мягкая тень снаружи формы: по строкам, отрезками одинаковой прозрачности; сама форма тень не получает
 pub(crate) fn soft_shadow(ui: &mut Ui, r: R, rad: i32, color: C, amp: f32, spread: i32, dy: i32) {
+    // the shadow of a plate that stands still is the same run list every frame, and building it costs one SDF per pixel of the whole halo
+    // (4 ms for the open notch): the last six are kept and replayed as plain fills
+    type Key = (R, i32, u32, i32, i32, u32);
+    thread_local! {
+        static LAST: std::cell::RefCell<Vec<(Key, Vec<(R, C)>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let key: Key = (r, rad, (amp * 1000.0).round() as u32, spread, dy, color.0);
+    let hit = LAST.with(|l| l.borrow().iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone()));
+    if let Some(runs) = hit {
+        for (rr, c) in runs {
+            ui.cv.fill(rr, c);
+        }
+        return;
+    }
+    let mut out: Vec<(R, C)> = vec![];
     let (rf, sp) = (rad as f32, spread.max(1) as f32);
     let (x0, x1) = (r.x - spread, r.right() + spread);
     let (y0, y1) = (r.y - spread + dy.min(0), r.bottom() + spread + dy.max(0));
     for y in y0..y1 {
         let py = y as f32 + 0.5;
         let mut run: Option<(i32, u32)> = None;
-        let flush = |ui: &mut Ui, run: &mut Option<(i32, u32)>, end: i32| {
+        let flush = |out: &mut Vec<(R, C)>, run: &mut Option<(i32, u32)>, end: i32| {
             if let Some((start, q)) = run.take() {
                 if q > 0 {
-                    ui.cv.fill(R::new(start, y, end - start, 1), color.alpha(q as f32 / 255.0));
+                    out.push((R::new(start, y, end - start, 1), color.alpha(q as f32 / 255.0)));
                 }
             }
         };
@@ -329,13 +354,23 @@ pub(crate) fn soft_shadow(ui: &mut Ui, r: R, rad: i32, color: C, amp: f32, sprea
             match run {
                 Some((_, rq)) if rq == q => {}
                 _ => {
-                    flush(ui, &mut run, x);
+                    flush(&mut out, &mut run, x);
                     run = Some((x, q));
                 }
             }
         }
-        flush(ui, &mut run, x1);
+        flush(&mut out, &mut run, x1);
     }
+    for (rr, c) in &out {
+        ui.cv.fill(*rr, *c);
+    }
+    LAST.with(|l| {
+        let mut l = l.borrow_mut();
+        if l.len() >= 6 {
+            l.remove(0);
+        }
+        l.push((key, out));
+    });
 }
 
 /// диагональный блик иней-стиля: светлая россыпь у верхней кромки, идущая на нет книзу (шахматка, без градиента — края не мылятся)

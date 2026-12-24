@@ -486,8 +486,9 @@ impl Fonts {
             // последняя строка — с многоточием, если текст не влез
             let total: usize = lines.iter().map(|l| l.chars().count()).sum();
             if total + lines.len() < s.chars().count() {
+                // the text goes on beyond the last line: it always ends with an ellipsis (a last line that happened to fit was cut silently before)
                 let last = lines.pop().unwrap_or_default();
-                let el = self.elide(face, &(last + " "), max);
+                let el = self.elide(face, &(last.trim_end().to_string() + "…"), max);
                 lines.push(el);
             }
         }

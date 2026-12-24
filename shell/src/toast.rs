@@ -110,8 +110,14 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
             Some(at) => (at.elapsed().as_secs_f32() * 1000.0, false, st.notifs.leave_s * 1000.0),
             None => (n.born.elapsed().as_secs_f32() * 1000.0, true, m.normal(Group::Popup)),
         };
-        let kind = if side == 0.0 { Reveal::Fade } else { Reveal::Side };
-        let fr = m.reveal(kind, elapsed, dur, opening, 0.0);
+        // an island card unfolds out of the pill it hangs on (it comes down from under the bar, clipped by the bar's edge) and folds back up into it,
+        // eased, through the shared motion; the others come from their screen edge
+        let kind = if island { Reveal::Slide } else if side == 0.0 { Reveal::Fade } else { Reveal::Side };
+        let mut fr = m.reveal(kind, elapsed, dur, opening, ch as f32);
+        if island && !opening {
+            let e = neri_px::motion::ease_out_cubic(neri_px::motion::progress(elapsed, dur));
+            fr.dy = -(ch as f32) * 0.5 * e;
+        }
         if dur > 0.0 && elapsed < dur {
             ui.anim = true;
         }
@@ -126,7 +132,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
         } else {
             w - MARGIN - cw
         } + (fr.dx * side).round() as i32;
-        let r = R::new(x, y, cw, ch);
+        let r = R::new(x, y + if island { fr.dy.round() as i32 } else { 0 }, cw, ch);
         ui.cv.opacity = fr.alpha;
         let tk = ok::tok(ui, st);
         if island {
@@ -266,6 +272,18 @@ mod tests {
     #[test]
     fn the_text_column_and_the_padding_add_up_to_the_card() {
         assert_eq!(PADX + ok::HOLDER + GAP + text_w() + PADX, W);
+    }
+
+    #[test]
+    fn a_long_text_stays_within_three_lines_and_ends_with_an_ellipsis() {
+        let mut f = neri_px::font::Fonts::new();
+        let face = crate::orbitkit::small();
+        for text in ["x".repeat(400), "слово ".repeat(80), "word ".repeat(120), format!("{} {}", "https://example.org/".repeat(12), "end"), "😀".repeat(200)] {
+            let lines = f.wrap(face, &text, 280, BODY_LINES);
+            assert!(lines.len() <= BODY_LINES, "{} lines for {:.20}", lines.len(), text);
+            assert!(lines.iter().all(|l| f.width(face, l) <= 280 + 2), "every line fits the card");
+            assert!(lines.last().is_some_and(|l| l.ends_with('…')), "the cut shows: {:?}", lines.last());
+        }
     }
 
     #[test]
