@@ -10,6 +10,7 @@ use crate::clock::{local_now, RU_DAY_FULL, RU_MON};
 use crate::font::{self, PX};
 use crate::gfx::{BoxStyle, R};
 use crate::ui::{Act, Cur, Tone, Ui};
+use neri_px::tokens;
 
 /// плитки: ключ, подпись (подсказка при наведении), значок
 pub const TILES: &[(&str, &str, &str)] = &[
@@ -37,6 +38,9 @@ const FOOT_H: i32 = 26;
 
 /// размер всплывашки: строка музыки — только пока что-то играет или стоит на паузе
 pub fn size(st: &State) -> (i32, i32) {
+    if crate::popkit::on(st) {
+        return orbit_size(st);
+    }
     let media = if st.media.title.is_empty() { 0 } else { MEDIA_H + 10 };
     (480, 6 + 24 + TOP_H + 12 + media + 66 + 14 + FOOT_H + 2)
 }
@@ -157,6 +161,9 @@ fn vslider(ui: &mut Ui, r: R, icon: &str, v: f32, off: bool, act: Act) {
 }
 
 pub fn draw(ui: &mut Ui, st: &State, b: R) {
+    if crate::popkit::on(st) {
+        return orbit_draw(ui, st, b);
+    }
     let t = ui.t;
     const GAP: i32 = 10;
     let side = (b.w - (MAX as i32 - 1) * GAP) / MAX as i32;
@@ -240,6 +247,252 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     }
     y += side + 14;
     bar_row(ui, st, R::new(b.x, y, b.w, FOOT_H));
+}
+
+// ── the Control Center of the Orbit look (video: 472 wide, 2 x N tiles of 58, volume and brightness rows, tab bar) ─────────────────────────
+
+const O_W: i32 = 480;
+const O_HERO: i32 = 72;
+const O_TILE_H: i32 = tokens::size::TILE_H;
+const O_GAP: i32 = tokens::GAP_ROW;
+const O_ROW: i32 = 30;
+const O_TABS: i32 = 44;
+
+fn tiles_of(st: &State) -> Vec<&'static (&'static str, &'static str, &'static str)> {
+    st.set.control_tiles.iter().filter_map(|k| TILES.iter().find(|x| x.0 == k)).take(MAX).collect()
+}
+
+fn orbit_size(st: &State) -> (i32, i32) {
+    let rows = (tiles_of(st).len() as i32 + 1) / 2;
+    let media = if st.media.title.is_empty() { 0 } else { MEDIA_H + O_GAP };
+    let tiles = if rows > 0 { rows * O_TILE_H + (rows - 1) * O_GAP + O_GAP } else { 0 };
+    // the body: caption, hero, media, tiles, two slider rows, the bar row, the tab bar (each block separated by one gap)
+    let body = 22 + O_HERO + O_GAP + media + tiles + 2 * O_ROW + 6 + O_GAP + O_GAP + FOOT_H + O_GAP + O_TABS;
+    (O_W, 6 + 24 + body)
+}
+
+/// the subtitle of a tile: on or off (the pending and failed states say so in the hero line)
+fn tile_sub(st: &State, k: &str, on: bool) -> String {
+    match k {
+        "profile" if st.prof.present => st.prof.active.clone(),
+        "wifi" if on => st.net.active.iter().find(|a| a.1 == "wifi").map(|a| a.0.clone()).unwrap_or_else(|| crate::i18n::tr("вкл").to_string()),
+        "bt" if on => {
+            let n = st.bt.devices.iter().filter(|d| d.connected).count();
+            if n > 0 { crate::tf!("подключено {n}", "{n} connected", "{n} conectados") } else { crate::i18n::tr("вкл").to_string() }
+        }
+        "settings" | "lock" | "power" | "edit" => String::new(),
+        _ => crate::i18n::tr(if on { "вкл" } else { "выкл" }).to_string(),
+    }
+}
+
+/// a horizontal slider row: a 30 px icon button, the 6 px track, the percentage. The drag zone is exactly the track
+fn hslider(ui: &mut Ui, st: &State, r: R, icon: &str, v: f32, off: bool, press: Act, drag: Act) {
+    let t = crate::popkit::tokens(ui, &st.set);
+    let c = t.roles;
+    let btn = R::new(r.x, r.y, O_ROW, O_ROW);
+    let hov = press != Act::Block && ui.hover(btn);
+    crate::popkit::fill(ui, btn, 10, if hov { t.glass.card_hover } else { t.glass.card });
+    crate::popkit::icon_in(ui, icon, btn, tokens::size::ICON, if off { t.text_muted } else { c.accent });
+    if press != Act::Block {
+        ui.zone(btn, press, Cur::Pointer);
+    }
+    let pct = if off { "—".to_string() } else { format!("{}%", (v * 100.0).round() as i32) };
+    let pw = 44;
+    let row = R::new(btn.right() + 10, r.y, r.w - O_ROW - 10 - pw - 6, O_ROW);
+    let tr = crate::popkit::track(row);
+    let hot = drag != Act::Block && ui.hover(R::new(tr.x, row.y, tr.w, row.h));
+    crate::popkit::bar(ui, &t, tr, if off { 0.0 } else { v }, hot && !off);
+    ui.text_right(PX, R::new(r.right() - pw, r.y, pw, O_ROW), &pct, if off { t.text_muted } else { c.text });
+    if drag != Act::Block {
+        ui.zone(R::new(tr.x, row.y, tr.w, row.h), drag, Cur::Pointer);
+    }
+}
+
+fn orbit_draw(ui: &mut Ui, st: &State, b: R) {
+    let t = crate::popkit::tokens(ui, &st.set);
+    let c = t.roles;
+    // caption and the uptime
+    ui.text_in(font::px(12), R::new(b.x, b.y, b.w, 18), &crate::i18n::tr("центр управления").to_uppercase(), t.text_muted);
+    ui.text_right(PX, R::new(b.x, b.y, b.w, 18), &uptime(), t.text_muted);
+    let mut y = b.y + 22;
+    // hero: the time and the date over the wallpaper; a click opens the wallpaper picker
+    let hero = R::new(b.x, y, b.w, O_HERO);
+    let rad = t.radii.lg;
+    ui.cv.style.radius = rad.clamp(0, 255) as u8;
+    ui.cv.pxbox(hero, &BoxStyle::new(t.glass.card, t.border.soft));
+    let inner = hero.inset(1);
+    ui.cv.push_clip(inner);
+    if let Some(img) = &st.wall {
+        let k = (inner.w as f32 / img.w.max(1) as f32).max(inner.h as f32 / img.h.max(1) as f32);
+        let (dw, dh) = ((img.w as f32 * k).ceil() as i32, (img.h as f32 * k).ceil() as i32);
+        ui.cv.image_scaled(img, R::new(inner.x + (inner.w - dw) / 2, inner.y + (inner.h - dh) / 2, dw, dh), 1.0);
+    }
+    ui.cv.fill(inner, neri_px::face::veil(&ui.t, Some(0.55)));
+    ui.cv.pop_clip();
+    ui.zone(hero, Act::SWall("browse"), Cur::Pointer);
+    let tm = local_now();
+    let face = font::px(40);
+    let time = crate::clock::clock_text(&tm, st.set.clock_seconds);
+    let lh = ui.f.line(face);
+    ui.text(face, hero.x + 16, hero.y + neri_px::vicon::centre(hero.h, lh), &time, c.text);
+    let date = neri_px::i18n::long_date(crate::i18n::tr(RU_DAY_FULL[tm.wday as usize]), tm.day as u32, (tm.mon - 1) as usize, crate::i18n::tr(RU_MON[(tm.mon - 1) as usize]));
+    // the name of the pressed tile under the pointer, or the date
+    let tiles = tiles_of(st);
+    let n = tiles.len() as i32;
+    let failed = st.tile_pending.and_then(|(k, want, at0)| (pending_state(lit(st, k), want, at0.elapsed()) == Some(true)).then_some(k));
+    let cells: Vec<R> = {
+        let rows = (n + 1) / 2;
+        let media = if st.media.title.is_empty() { 0 } else { MEDIA_H + O_GAP };
+        let ty = hero.bottom() + O_GAP + media;
+        let mut v = vec![];
+        for rw in 0..rows {
+            let cs = crate::popkit::cells(b.x, ty + rw * (O_TILE_H + O_GAP), b.w, O_TILE_H, 2, O_GAP);
+            v.extend(cs.into_iter().take((n - rw * 2).min(2) as usize));
+        }
+        v
+    };
+    let hov_tile = (0..tiles.len()).find(|i| ui.hover(cells[*i]));
+    let tx = hero.right() - 16;
+    let line = match (failed, hov_tile) {
+        (Some(k), _) => {
+            let name = TILES.iter().find(|x| x.0 == k).map(|x| crate::i18n::tr(x.1)).unwrap_or_default();
+            crate::tf!("{} не отвечает — правый щелчок: настройки", "{} did not respond: right-click for its settings", "{} não respondeu: clique direito para ajustes", name)
+        }
+        (None, Some(i)) => crate::i18n::tr(tiles[i].1).to_string(),
+        _ => date,
+    };
+    let lw = (tx - (hero.x + 16 + ui.w(face, &time)) - 16).max(0);
+    let warn = failed.is_some();
+    let dl = R::new(hero.right() - 16 - lw, hero.y, lw, hero.h);
+    ui.wrap(PX, R::new(dl.x, dl.y + neri_px::vicon::centre(hero.h, 34), dl.w, 36), &line, if warn { c.warning } else { c.text_sub }, 2);
+    y = hero.bottom() + O_GAP;
+    // what is playing
+    if !st.media.title.is_empty() {
+        orbit_media(ui, st, R::new(b.x, y, b.w, MEDIA_H));
+        y += MEDIA_H + O_GAP;
+    }
+    // the tiles: two columns, 58 high, 8 apart
+    for (i, (k, name, icon)) in tiles.iter().enumerate() {
+        let rr = cells[i];
+        let on = lit(st, k);
+        let pend = st.tile_pending.filter(|p| p.0 == *k).and_then(|(_, want, at0)| pending_state(on, want, at0.elapsed()));
+        let edge = match pend {
+            Some(false) if !st.set.anim() => Some(c.accent),
+            Some(false) => {
+                ui.anim = true;
+                Some(if ui.blink { c.accent } else { t.border.soft })
+            }
+            Some(true) => Some(c.warning),
+            None => None,
+        };
+        crate::popkit::tile(ui, st, rr, icon_of(st, k, icon), crate::i18n::tr(name), &tile_sub(st, k, on), on, edge, Act::Tile(k));
+    }
+    let rows = (n + 1) / 2;
+    if rows > 0 {
+        y += rows * O_TILE_H + (rows - 1) * O_GAP + O_GAP;
+    }
+    // volume and brightness
+    let a = &st.audio;
+    hslider(ui, st, R::new(b.x, y, b.w, O_ROW), if a.muted { "mute" } else { "speaker" }, a.volume.min(1.0) as f32, a.muted, Act::VolMute, Act::VolSlider);
+    y += O_ROW + 6;
+    hslider(ui, st, R::new(b.x, y, b.w, O_ROW), "sun", st.bright.unwrap_or(0.0), st.bright.is_none(), Act::Block, if st.bright.is_some() { Act::CtlBrightH } else { Act::Block });
+    y += O_ROW + O_GAP;
+    orbit_bar_row(ui, st, R::new(b.x, y, b.w, FOOT_H));
+    y += FOOT_H + O_GAP;
+    orbit_tabs(ui, st, R::new(b.x, y, b.w, O_TABS));
+}
+
+/// the media line: cover, track, artist and three round buttons
+fn orbit_media(ui: &mut Ui, st: &State, r: R) {
+    let t = crate::popkit::tokens(ui, &st.set);
+    let c = t.roles;
+    let m = &st.media;
+    crate::popkit::card(ui, st, r, false);
+    let a = R::new(r.x + 5, r.y + 5, r.h - 10, r.h - 10);
+    match st.art.get(&m.art).cloned().flatten() {
+        Some(img) => {
+            ui.cv.style.radius = 8;
+            ui.cv.image_scaled(&img, a, 1.0);
+        }
+        None => {
+            crate::popkit::fill(ui, a, 8, c.surface);
+            crate::popkit::icon_in(ui, "music", a, 14, c.text_sub);
+        }
+    }
+    let bw = 28;
+    let tx = a.right() + 10;
+    let tw = r.right() - tx - 3 * (bw + 4) - 10;
+    let text = R::new(tx, r.y + 4, tw, r.h - 8);
+    ui.cv.text_in(ui.f, PX, R::new(tx, r.y + 5, tw, 18), &m.title, c.text);
+    let sub = if m.artist.is_empty() { crate::i18n::tr(if m.playing() { "играет" } else { "пауза" }).to_string() } else { m.artist.clone() };
+    ui.cv.text_in(ui.f, PX, R::new(tx, r.y + 23, tw, 18), &sub, t.text_muted);
+    ui.zone(text, Act::Popup("media"), Cur::Pointer);
+    let mut bx = r.right() - 3 * (bw + 4) - 2;
+    for (icon, act) in [("prev", Act::MediaPrev), (if m.playing() { "pause" } else { "play" }, Act::MediaPlay), ("next", Act::MediaNext)] {
+        let br = R::new(bx, r.y + neri_px::vicon::centre(r.h, bw), bw, bw);
+        let main = matches!(act, Act::MediaPlay);
+        let h = ui.hover(br);
+        crate::popkit::fill(ui, br, bw / 2, if main { c.accent } else if h { t.glass.card_hover } else { t.glass.card });
+        crate::popkit::icon_in(ui, icon, br, 14, if main { t.on_accent } else { c.text });
+        ui.zone(br, act, Cur::Pointer);
+        bx += bw + 4;
+    }
+}
+
+/// the bar row: the four edges as round buttons, "bar settings" at the right
+fn orbit_bar_row(ui: &mut Ui, st: &State, r: R) {
+    let t = crate::popkit::tokens(ui, &st.set);
+    let c = t.roles;
+    let lw = ui.w(PX, "бар") + 10;
+    ui.text_in(PX, R::new(r.x, r.y, lw, r.h), "бар", t.text_muted);
+    let mut x = r.x + lw;
+    for ((k, name), icon) in crate::bar::EDGES.iter().zip(["up", "down", "left", "right"]) {
+        let br = R::new(x, r.y, r.h, r.h);
+        let on = st.set.bar_pos == *k;
+        let h = ui.hover(br);
+        crate::popkit::fill(ui, br, r.h / 2, if on { t.tile_on_fill } else if h { t.glass.card_hover } else { t.glass.card });
+        crate::popkit::ring(ui, br, r.h / 2, if on { t.tile_on_border } else { t.border.soft });
+        crate::popkit::icon_in(ui, icon, br, 14, if on { c.accent } else { c.text });
+        ui.zone(br, if on { Act::Block } else { Act::SPlace("bar_pos", k) }, Cur::Pointer);
+        if h {
+            ui.text_in(PX, R::new(r.x + lw + 4 * (r.h + 4) + 4, r.y, 120, r.h), name, t.text_muted);
+        }
+        x += r.h + 4;
+    }
+    let label = "настроить бар";
+    let bw = ui.w(PX, label) + 44;
+    ui.button(R::new(r.right() - bw, r.y, bw, r.h), label, "gear", Tone::Ghost, false, true, Act::OpenTab("bar"));
+}
+
+/// the bottom tab bar: Home (here), Calendar, Monitoring, Power: the other three open the popups that already hold those pages
+fn orbit_tabs(ui: &mut Ui, st: &State, r: R) {
+    let t = crate::popkit::tokens(ui, &st.set);
+    let c = t.roles;
+    crate::popkit::fill(ui, r, t.radii.lg.min(r.h / 2), t.glass.card);
+    crate::popkit::ring(ui, r, t.radii.lg.min(r.h / 2), t.border.soft);
+    let inner = r.inset(4);
+    let tabs = [("home", "главная", Act::Block), ("calendar", "календарь", Act::Popup("cal")), ("cpu", "мониторинг", Act::Popup("sys")), ("power", "питание", Act::Popup("profile"))];
+    for (i, cell) in crate::popkit::cells(inner.x, inner.y, inner.w, inner.h, 4, 4).into_iter().enumerate() {
+        let (icon, label, act) = tabs[i].clone();
+        let on = i == 0;
+        let hov = !on && ui.hover(cell);
+        let rad = t.radii.md.min(cell.h / 2);
+        if on {
+            crate::popkit::fill(ui, cell, rad, t.tile_on_fill);
+        } else if hov {
+            crate::popkit::fill(ui, cell, rad, t.glass.card_hover);
+        }
+        // the icon and the label as one block, centred in the cell
+        let ink = if on { c.accent } else { c.text_sub };
+        let (ih, gap, lh) = (15, 3, 12);
+        let top = cell.y + neri_px::vicon::centre(cell.h, ih + gap + lh);
+        crate::popkit::icon_in(ui, icon, R::new(cell.x, top, cell.w, ih), ih, ink);
+        let l = crate::i18n::tr(label);
+        ui.text_center(font::px(11), R::new(cell.x, top + ih + gap, cell.w, lh), l, ink);
+        if !on {
+            ui.zone(cell, act, Cur::Pointer);
+        }
+    }
 }
 
 /// строка музыки: обложка (или эквалайзер), исполнитель и трек, назад · играть · дальше

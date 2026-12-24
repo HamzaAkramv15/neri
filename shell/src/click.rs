@@ -174,7 +174,7 @@ impl App {
             Act::CalMonth(d) => {
                 self.st.cal_month = if d == 0 { 0 } else { self.st.cal_month + d };
             }
-            Act::VolSlider | Act::MicSlider | Act::AppVol(_) | Act::CtlVol | Act::CtlBright => {}
+            Act::VolSlider | Act::MicSlider | Act::AppVol(_) | Act::CtlVol | Act::CtlBright | Act::CtlBrightH => {}
             Act::BarBg => match button {
                 RMB => {
                     // у бокового бара панель встаёт напротив щелчка, а не у начала бара
@@ -423,7 +423,7 @@ impl App {
             Act::GalleryScroll => self.gallery_scroll(if up { -60 } else { 60 }),
             // ползунки панели управления: шаг 5 %
             Act::CtlVol => audio::step_volume(if up { 1 } else { -1 }),
-            Act::CtlBright => {
+            Act::CtlBright | Act::CtlBrightH => {
                 if let Some(v) = self.st.bright {
                     self.control_drag(&Act::CtlBright, (v + if up { 0.05 } else { -0.05 }).clamp(0.0, 1.0));
                 }

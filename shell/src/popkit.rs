@@ -131,7 +131,7 @@ pub fn slider(ui: &mut Ui, st: &State, r: R, label: &str, v: f32, vtext: &str, a
     ui.text_right(PX, R::new(r.x, r.y, r.w, 20), vtext, c.accent);
     let tr = track(R::new(r.x, r.y + 20, r.w, 20));
     bar(ui, &t, tr, v, ui.hover(R::new(r.x, r.y + 18, r.w, 22)));
-    ui.zone(R::new(r.x, r.y + 18, r.w, 22), act, Cur::Pointer);
+    ui.zone(R::new(tr.x, r.y + 18, tr.w, 22), act, Cur::Pointer);
 }
 
 /// the 6 px track centred in a row of 14+ px
@@ -170,10 +170,50 @@ pub fn tile(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str, l
     icon_in(ui, icon, holder, tokens::size::ICON, if lit { c.accent } else { c.text });
     let tx = holder.right() + 10;
     let tw = (r.right() - tx - 10).max(0);
-    let (hi, lo) = (font::px(13), PX);
-    let ty = r.y + vicon::centre(r.h, 34);
-    ui.text_in(hi, R::new(tx, ty, tw, 18), title, if lit { c.accent } else { c.text });
-    ui.text_in(lo, R::new(tx, ty + 17, tw, 16), sub, t.text_muted);
+    let (hi, lo) = (PX, font::px(13));
+    let (h1, h2) = (ui.f.line(hi), ui.f.line(lo));
+    let ty = r.y + vicon::centre(r.h, h1 + 2 + h2);
+    ui.text_in(hi, R::new(tx, ty, tw, h1), title, if lit { c.accent } else { c.text });
+    ui.text_in(lo, R::new(tx, ty + h1 + 2, tw, h2), sub, t.text_muted);
+    ui.zone(r, act, Cur::Pointer);
+}
+
+/// a switch (34 x 18) with its label to the right; `r` is the row (26 high), the switch centred in it
+pub fn switch(ui: &mut Ui, st: &State, r: R, label: &str, on_: bool, act: Act) {
+    let t = tokens(ui, &st.set);
+    let c = t.roles;
+    ui.note(neri_px::a11y::Role::Toggle, label, "", r, on_, false, true, 0.0);
+    let hov = ui.hover(r);
+    let (w, h) = (tokens::size::SWITCH_W, tokens::size::SWITCH_H);
+    let sw = R::new(r.x, r.y + vicon::centre(r.h, h), w, h);
+    fill(ui, sw, h / 2, if on_ { c.accent } else { t.glass.card_active });
+    ring(ui, sw, h / 2, if on_ { c.accent } else if hov { t.border.glass_hover } else { t.border.glass });
+    let k = h - 6;
+    let kx = if on_ { sw.right() - 3 - k } else { sw.x + 3 };
+    fill(ui, R::new(kx, sw.y + 3, k, k), k / 2, if on_ { t.on_accent } else { c.text_sub });
+    ui.text_in(PX, R::new(r.x + w + 10, r.y, (r.w - w - 10).max(0), r.h), label, if hov { c.text } else { c.text });
+    ui.zone(r, act, Cur::Pointer);
+}
+
+/// a list row: a card with a 26 px icon holder, the name, a muted note at the right; `on_` = the connected / chosen one (accent card)
+#[allow(clippy::too_many_arguments)]
+pub fn row(ui: &mut Ui, st: &State, r: R, icon: &str, name: &str, note: &str, on_: bool, enabled: bool, act: Act) {
+    let t = tokens(ui, &st.set);
+    let c = t.roles;
+    let hov = enabled && ui.hover(r);
+    let rad = t.radii.md.min(r.h / 2);
+    fill(ui, r, rad, if on_ { t.tile_on_fill } else if hov { t.glass.card_hover } else { t.glass.card });
+    ring(ui, r, rad, if on_ { t.tile_on_border } else if hov { t.border.glass_hover } else { t.border.soft });
+    let hd = (r.h - 8).min(26);
+    let holder = R::new(r.x + 4, r.y + vicon::centre(r.h, hd), hd, hd);
+    if !icon.is_empty() {
+        fill(ui, holder, 8, if on_ { c.accent.alpha(0.20) } else { c.surface.alpha(0.70) });
+        icon_in(ui, icon, holder, 14, if on_ { c.accent } else { c.text_sub });
+    }
+    let nx = holder.right() + 8;
+    let nw = ui.w(PX, note);
+    ui.text_right(PX, R::new(r.x, r.y, r.w - 10, r.h), note, t.text_muted);
+    ui.text_in(PX, R::new(nx, r.y, (r.right() - nx - nw - 18).max(0), r.h), name, if on_ { c.accent } else { c.text });
     ui.zone(r, act, Cur::Pointer);
 }
 

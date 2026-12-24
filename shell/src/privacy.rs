@@ -91,8 +91,18 @@ pub fn popup_h(st: &State) -> i32 {
 }
 
 /// строка: значок, что, кто; горит — цветом тревоги
-fn row(ui: &mut Ui, r: R, icon: &str, what: &str, who: &str, on: bool) {
+fn row(ui: &mut Ui, st: &State, r: R, icon: &str, what: &str, who: &str, on: bool) {
     let t = ui.t;
+    if crate::popkit::on(st) {
+        let k = crate::popkit::tokens(ui, &st.set);
+        crate::popkit::card(ui, st, r, false);
+        let holder = R::new(r.x + 6, r.y + neri_px::vicon::centre(r.h, 28), 28, 28);
+        crate::popkit::fill(ui, holder, 9, if on { t.warn.alpha(0.2) } else { k.roles.surface.alpha(0.7) });
+        crate::popkit::icon_in(ui, icon, holder, 14, if on { t.warn } else { k.text_muted.lerp(k.roles.text, 0.5) });
+        ui.text_in(PX, R::new(r.x + 42, r.y + 2, r.w - 160, 18), what, if on { k.roles.text } else { k.roles.text_sub });
+        ui.text_in(PX, R::new(r.x + 42, r.y + 20, r.w - 160, 18), who, k.text_muted);
+        return;
+    }
     ui.cv.fill(r, if on { t.surface_hi } else { t.surface });
     ui.cv.icon(icon, r.x + 10, r.y + 6, 2, if on { t.warn } else { t.text_faint });
     ui.text_in(PX, R::new(r.x + 34, r.y + 2, r.w - 150, 18), what, if on { t.text_hi } else { t.text_dim });
@@ -109,19 +119,19 @@ pub fn popup(ui: &mut Ui, st: &State, b: R) {
     if s.privacy_mic {
         let r = R::new(b.x, y, b.w, 40);
         let who = if st.mic.is_empty() { nobody.to_string() } else { st.mic.join(", ") };
-        row(ui, r, "mic", "микрофон", &who, m);
+        row(ui, st, r, "mic", "микрофон", &who, m);
         let off = st.audio.mic_muted;
         ui.button(R::new(r.right() - 110, r.y + 7, 102, 26), if off { "включить мик" } else { "заглушить" }, if off { "mute" } else { "mic" }, if off { Tone::Plain } else { Tone::Ghost }, false, st.audio.ready, Act::MicMute);
         y += 44;
     }
     if s.privacy_cam {
         let who = if st.camera.is_empty() { nobody.to_string() } else { st.camera.iter().map(|p| if p == "pipewire" { crate::i18n::tr("через PipeWire").to_string() } else { p.clone() }).collect::<Vec<_>>().join(", ") };
-        row(ui, R::new(b.x, y, b.w, 40), "camera", "камера", &who, c);
+        row(ui, st, R::new(b.x, y, b.w, 40), "camera", "камера", &who, c);
         y += 44;
     }
     if s.privacy_screen {
         if st.niri.casts.is_empty() {
-            row(ui, R::new(b.x, y, b.w, 40), "screen", "показ экрана", nobody, false);
+            row(ui, st, R::new(b.x, y, b.w, 40), "screen", "показ экрана", nobody, false);
             y += 44;
         }
         for cast in st.niri.casts.iter().take(6) {
@@ -143,7 +153,7 @@ pub fn popup(ui: &mut Ui, st: &State, b: R) {
                 crate::i18n::tr("программа не назвалась").to_string()
             };
             let who = if cast.active { who } else { crate::tf!("{} · на паузе", "{} · paused", "{} · em pausa", who) };
-            row(ui, r, icon, &what, &who, cast.active);
+            row(ui, st, r, icon, &what, &who, cast.active);
             // wlr-screencopy niri остановить не умеет
             if cast.pipewire {
                 ui.button(R::new(r.right() - 110, r.y + 7, 102, 26), "остановить", "stop", Tone::Plain, false, true, Act::CastStop(cast.session));

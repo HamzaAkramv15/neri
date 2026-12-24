@@ -219,6 +219,7 @@ impl App {
                 let fy = (1.0 - (y - zone.y as f64) / zone.h.max(1) as f64).clamp(0.0, 1.0) as f32;
                 self.control_drag(&act, fy);
             }
+            Act::CtlBrightH => self.control_drag(&Act::CtlBright, frac),
             Act::MicSlider => audio::set_mic(frac as f64),
             Act::AppVol(i) => audio::set_stream(i, frac as f64),
             Act::MediaSeek => {
