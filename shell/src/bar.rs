@@ -1428,7 +1428,7 @@ pub fn tray_icon(ui: &mut Ui, it: &crate::dbus::TrayItem, x: i32, y: i32, pixel:
 /// модуль бара: рисует (или только меряет) с левого края x, возвращает ширину
 fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) -> i32 {
     // the icon design of this module (Settings → bar → icons) holds until the function ends
-    let _icons = crate::baricons::scope(&st.set, m);
+    let _icons = crate::baricons::scope(&st.set, m, st.t.red);
     let t = ui.t;
     let cy = (bar_h() - 1) / 2;
     match m {
@@ -2111,7 +2111,7 @@ pub fn rate3(b: f64) -> String {
 
 /// модуль бокового бара: рисует (или только меряет) с верхнего края y, возвращает высоту
 fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -> i32 {
-    let _icons = crate::baricons::scope(&st.set, m);
+    let _icons = crate::baricons::scope(&st.set, m, st.t.red);
     let t = ui.t;
     let (x0, cx) = (vx(st), vx(st) + bar_w() / 2);
     // полоса под мышью — со стороны стола, как подчёркивание часов у верхнего бара

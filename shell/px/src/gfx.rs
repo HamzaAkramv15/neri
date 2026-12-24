@@ -22,6 +22,20 @@ pub fn set_icon_design(d: crate::vicon::Design) {
     ICON_DESIGN.store(i as u8, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// the container drawn behind each line icon: shape (vicon::SHAPES index, 0 none), fill (0 none, 1 soft, 2 accent, 3 glass) and the accent
+static ICON_BOX: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static ICON_ACCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0xff8b7bff);
+
+pub fn set_icon_container(shape: usize, fill: usize, accent: C) {
+    ICON_BOX.store((shape as u32) | ((fill as u32) << 8), std::sync::atomic::Ordering::Relaxed);
+    ICON_ACCENT.store(accent.0, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn icon_container() -> (usize, usize) {
+    let v = ICON_BOX.load(std::sync::atomic::Ordering::Relaxed);
+    ((v & 0xff) as usize, ((v >> 8) & 0xff) as usize)
+}
+
 /// true on a light theme: the tinted design keeps the ink there (its colours are made for dark plates)
 static ICON_LIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -1018,6 +1032,7 @@ impl<'a> Canvas<'a> {
             Some(rgb) if design == crate::vicon::Design::Tinted && !ICON_LIGHT.load(std::sync::atomic::Ordering::Relaxed) => C((c.0 & 0xff00_0000) | rgb),
             _ => c,
         };
+        let c = self.icon_container_behind(x, y, size, c);
         let src = self.eff(c);
         if self.s > 1.0 {
             // на крупном буфере значок рисуется контурами в его пикселях, а не растягивается блоками
@@ -1057,6 +1072,58 @@ impl<'a> Canvas<'a> {
             }
             true
         })
+    }
+    /// the container of the icon at (x, y) of `size` px (shape and fill from `set_icon_container`), drawn centred on the glyph; returns the colour
+    /// the glyph is drawn in (on a solid accent it is the dark or the light ink, whichever reads)
+    fn icon_container_behind(&mut self, x: i32, y: i32, size: i32, c: C) -> C {
+        let (shape, fill) = icon_container();
+        if shape == 0 || shape >= crate::vicon::SHAPES.len() || icon_design().grows() {
+            return c;
+        }
+        let (bw, bh) = crate::vicon::container_box(shape, size);
+        let (bx, by) = (x - (bw - size) / 2, y - (bh - size) / 2);
+        let accent = C(ICON_ACCENT.load(std::sync::atomic::Ordering::Relaxed));
+        let white = C(0xffff_ffff);
+        // (colour of the body, colour of the line) for the fill; none draws the line only
+        let (body, line, glyph): (Option<C>, Option<C>, C) = match fill {
+            1 => (Some(c.alpha(0.18)), None, c),
+            2 => {
+                let lum = (accent.0 >> 16 & 0xff) as f32 * 0.2126 + (accent.0 >> 8 & 0xff) as f32 * 0.7152 + (accent.0 & 0xff) as f32 * 0.0722;
+                (Some(accent), None, if lum > 150.0 { C(0xff10_1014) } else { white })
+            }
+            3 => (Some(white.alpha(0.14)), Some(white.alpha(0.34)), c),
+            _ => (None, Some(c.alpha(0.6)), c),
+        };
+        let (fm, em) = crate::vicon::container_masks(shape, bw, bh);
+        let (fm, em, dw, dh, x0, y0) = if self.s > 1.0 {
+            let (x0, y0) = (self.dx(bx + self.ox), self.dx(by + self.oy));
+            let (dw, dh) = ((self.dx(bx + self.ox + bw) - x0).max(1), (self.dx(by + self.oy + bh) - y0).max(1));
+            let (f, e) = crate::vicon::container_masks(shape, dw, dh);
+            (f, e, dw, dh, x0, y0)
+        } else {
+            (fm, em, bw, bh, bx, by)
+        };
+        let cl = self.dclip();
+        for j in 0..dh {
+            for i in 0..dw {
+                let idx = (j * dw + i) as usize;
+                for (mask, col) in [(&fm, body), (&em, line)] {
+                    let Some(col) = col else { continue };
+                    let v = mask[idx];
+                    if v == 0 {
+                        continue;
+                    }
+                    let col = self.eff(col);
+                    let px = if v == 255 { col } else { scale_premul(col, v as f32 / 255.0) };
+                    if self.s > 1.0 {
+                        self.put_dev(x0 + i, y0 + j, px, cl);
+                    } else {
+                        self.put(x0 + i, y0 + j, px);
+                    }
+                }
+            }
+        }
+        glyph
     }
     fn icon_smooth(&mut self, name: &str, x: i32, y: i32, cell: i32, c: C) {
         let src = self.eff(c);

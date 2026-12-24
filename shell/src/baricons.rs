@@ -32,6 +32,23 @@ pub fn pick_key(id: &str) -> &'static str {
 
 /// a click on a picker tile: the new settings value
 pub fn click(s: &mut Settings, key: &str) -> bool {
+    if let Some(id) = key.strip_prefix("bar_icon_shape:") {
+        s.bar_icon_shape = if id == "none" { String::new() } else { id.to_string() };
+        return true;
+    }
+    if let Some(id) = key.strip_prefix("bar_icon_fill:") {
+        s.bar_icon_fill = if id == "none" { String::new() } else { id.to_string() };
+        return true;
+    }
+    if let Some(rest) = key.strip_prefix("bar_icon_shapepick:") {
+        let Some((m, id)) = rest.split_once(':') else { return false };
+        if id.is_empty() {
+            s.bar_icon_shapes.remove(m);
+        } else {
+            s.bar_icon_shapes.insert(m.to_string(), id.to_string());
+        }
+        return true;
+    }
     if let Some(id) = key.strip_prefix("bar_icon:") {
         s.bar_icon_style = id.to_string();
         return true;
@@ -57,6 +74,35 @@ pub fn glyph_of(module: &str) -> &'static str {
         "power" => "power",
         _ => "gear",
     }
+}
+
+/// the container shapes (none first) and fills of an icon: the shape is chosen for the whole bar or per icon, the fill for the whole bar
+pub const SHAPES: [&str; 6] = neri_px::vicon::SHAPES;
+pub const FILLS: [&str; 4] = ["none", "soft", "accent", "glass"];
+
+pub fn shape_label(id: &str) -> &'static str {
+    match id {
+        "circle" => "круг",
+        "squircle" => "сквиркл",
+        "rounded" => "скруглённый квадрат",
+        "capsule" => "капсула",
+        "square" => "квадратный",
+        _ => "без контейнера",
+    }
+}
+
+pub fn fill_label(id: &str) -> &'static str {
+    match id {
+        "soft" => "мягкая",
+        "accent" => "цвет акцента",
+        "glass" => "стекло",
+        _ => "без заливки",
+    }
+}
+
+/// the shape of an icon: its own, else the bar's, else none
+pub fn shape_of<'a>(s: &'a Settings, module: &str) -> &'a str {
+    s.bar_icon_shapes.get(module).map(String::as_str).filter(|i| SHAPES.contains(i)).or(Some(s.bar_icon_shape.as_str()).filter(|i| SHAPES.contains(i))).unwrap_or("none")
 }
 
 pub fn valid(id: &str) -> bool {
@@ -116,12 +162,18 @@ pub fn pick(s: &Settings, module: &str) -> Pick {
 
 /// the design in force until dropped, then the previous one again
 pub struct Scope {
-    was: (bool, Design),
+    was: (bool, Design, (usize, usize)),
 }
 
 pub fn enter(p: Pick, light: bool) -> Scope {
+    enter_with(p, light, (0, 0), neri_px::gfx::C(0xff8b_7bff))
+}
+
+/// the same with a container (shape and fill indexes, the accent)
+pub fn enter_with(p: Pick, light: bool, container: (usize, usize), accent: neri_px::gfx::C) -> Scope {
     neri_px::gfx::set_icon_light(light);
-    let was = (neri_px::gfx::vector_icons(), neri_px::gfx::icon_design());
+    let was = (neri_px::gfx::vector_icons(), neri_px::gfx::icon_design(), neri_px::gfx::icon_container());
+    neri_px::gfx::set_icon_container(container.0, container.1, accent);
     match p {
         Pick::Pixel => neri_px::gfx::set_vector_icons(false),
         Pick::Design(d) => {
@@ -136,13 +188,16 @@ impl Drop for Scope {
     fn drop(&mut self) {
         neri_px::gfx::set_vector_icons(self.was.0);
         neri_px::gfx::set_icon_design(self.was.1);
+        neri_px::gfx::set_icon_container(self.was.2 .0, self.was.2 .1, neri_px::gfx::C(0xff8b_7bff));
     }
 }
 
 /// the scope of one module of the bar
-pub fn scope(s: &Settings, module: &str) -> Scope {
+pub fn scope(s: &Settings, module: &str, accent: neri_px::gfx::C) -> Scope {
     // a script's module ("x:name") has the bar's design
-    enter(pick(s, module), s.light)
+    let shape = SHAPES.iter().position(|i| *i == shape_of(s, module)).unwrap_or(0);
+    let fill = FILLS.iter().position(|i| *i == s.bar_icon_fill).unwrap_or(0);
+    enter_with(pick(s, module), s.light, (shape, fill), accent)
 }
 
 #[cfg(test)]

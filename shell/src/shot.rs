@@ -1173,9 +1173,13 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if arg == "bar-icons" {
                 // раздел «вид», пролистанный до значков модулей: у бара вид «на круге», у звука свой
                 st.stab = "bar";
-                st.set.bar_icon_style = "capsule".into();
+                st.set.bar_icon_style = "line".into();
+                st.set.bar_icon_shape = "circle".into();
+                st.set.bar_icon_fill = "soft".into();
+                st.set.bar_icon_shapes.insert("power".into(), "squircle".into());
+                st.set.bar_icon_shapes.insert("bat".into(), "capsule".into());
                 st.set.bar_icon_styles.insert("vol".into(), "bold".into());
-                st.sscroll = (1900, "bar");
+                st.sscroll = (2090, "bar");
                 st.sscroll_h.set(3000);
             }
             if arg == "bar-drag" {

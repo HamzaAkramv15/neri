@@ -681,6 +681,7 @@ fn icon_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         ui.zone(r, Act::SCycle(crate::baricons::pick_key(id)), Cur::Pointer);
     }
     y += (ids.len() as i32 + cols - 1) / cols * (th + gap) + 4;
+    y = icon_containers(ui, st, b, y);
     // icon by icon: every icon of the bar with a preview of it in every pack; click the one you want (the first cell follows the bar)
     ui.text_in(PX, R::new(b.x, y, b.w, 20), "значок за значком: выбери вид для каждого (первая клетка — как у бара)", t.text_dim);
     y += 24;
@@ -774,4 +775,70 @@ fn module_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         opt_btn(ui, r, crate::barmods::name(m), val, Act::SCycle(crate::modchip::key("bar_mod_of:", m)));
     }
     y + ((mods.len() as i32 + 1) / 2) * 32 + 10
+}
+
+/// the container of an icon: shape and fill for the whole bar, and a shape for each icon; every cell draws its icon the way the bar will
+fn icon_containers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
+    let t = ui.t;
+    let s = &st.set;
+    y = title(ui, b.x, y, b.w, "контейнер значка");
+    let shape_now = if crate::baricons::SHAPES.contains(&s.bar_icon_shape.as_str()) { s.bar_icon_shape.as_str() } else { "none" };
+    let fill_now = if crate::baricons::FILLS.contains(&s.bar_icon_fill.as_str()) { s.bar_icon_fill.as_str() } else { "none" };
+    let fill_i = crate::baricons::FILLS.iter().position(|f| *f == fill_now).unwrap_or(0);
+    let pick = match crate::baricons::inherited(s) {
+        crate::baricons::Pick::Design(d) if d.grows() => crate::baricons::Pick::Design(neri_px::vicon::Design::Line),
+        p => p,
+    };
+    // the sample cell: the sound icon in a shape and fill, with room for the container around it
+    let sample = |ui: &mut Ui, r: R, shape: usize, fill: usize, glyph: &str, hot: bool| {
+        let _g = crate::baricons::enter_with(pick, s.light, (shape, fill), t.red);
+        let ink = if hot { t.text_hi } else { t.text };
+        crate::iconmotion::draw(ui, glyph, R::new(r.x + (r.w - 14) / 2, r.y + (r.h - 14) / 2, 14, 14), ink, neri_px::vicon::St { level: 0.66, swing: 0.0 });
+    };
+    let gap = 6;
+    let n = crate::baricons::SHAPES.len() as i32;
+    let tw = (b.w - (n - 1) * gap) / n;
+    for (i, id) in crate::baricons::SHAPES.iter().enumerate() {
+        let r = R::new(b.x + i as i32 * (tw + gap), y, tw, 54);
+        let on = shape_now == *id;
+        let hov = ui.hover(r);
+        ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+        sample(ui, R::new(r.x, r.y + 2, r.w, 30), i, fill_i, "speaker", on || hov);
+        ui.text_center(PX, R::new(r.x + 2, r.y + 32, r.w - 4, 20), crate::baricons::shape_label(id), if on { t.text_hi } else { t.text_dim });
+        ui.zone(r, Act::SCycle(crate::modchip::key("bar_icon_shape:", id)), Cur::Pointer);
+    }
+    y += 60;
+    let shape_i = crate::baricons::SHAPES.iter().position(|f| *f == shape_now).unwrap_or(0).max(1);
+    let m = crate::baricons::FILLS.len() as i32;
+    let fw = (b.w - (m - 1) * gap) / m;
+    for (i, id) in crate::baricons::FILLS.iter().enumerate() {
+        let r = R::new(b.x + i as i32 * (fw + gap), y, fw, 54);
+        let on = fill_now == *id;
+        let hov = ui.hover(r);
+        ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+        sample(ui, R::new(r.x, r.y + 2, r.w, 30), shape_i, i, "speaker", on || hov);
+        ui.text_center(PX, R::new(r.x + 2, r.y + 32, r.w - 4, 20), crate::baricons::fill_label(id), if on { t.text_hi } else { t.text_dim });
+        ui.zone(r, Act::SCycle(crate::modchip::key("bar_icon_fill:", id)), Cur::Pointer);
+    }
+    y += 62;
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "контейнер у каждого значка (первая клетка — как у бара)", t.text_dim);
+    y += 24;
+    let label_w = 130;
+    let cells = crate::baricons::SHAPES.len() as i32 + 1;
+    let cw = ((b.w - label_w) / cells).clamp(30, 52);
+    for mod_id in crate::baricons::MODULES {
+        ui.text_in(PX, R::new(b.x, y, label_w - 6, 34), crate::barmods::name(mod_id), t.text);
+        let own = s.bar_icon_shapes.get(mod_id).map(String::as_str).unwrap_or("");
+        for (j, id) in std::iter::once("").chain(crate::baricons::SHAPES).enumerate() {
+            let r = R::new(b.x + label_w + j as i32 * cw, y, cw - 2, 32);
+            let on = own == id;
+            let hov = ui.hover(r);
+            ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+            let shape = if id.is_empty() { crate::baricons::SHAPES.iter().position(|f| *f == shape_now).unwrap_or(0) } else { crate::baricons::SHAPES.iter().position(|f| *f == id).unwrap_or(0) };
+            sample(ui, r, shape, fill_i, crate::baricons::glyph_of(mod_id), on || hov);
+            ui.zone(r, Act::SCycle(crate::modchip::key("bar_icon_shapepick:", &format!("{mod_id}:{id}"))), Cur::Pointer);
+        }
+        y += 34;
+    }
+    y + 8
 }

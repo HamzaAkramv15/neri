@@ -277,6 +277,44 @@ pub fn coverage_design(name: &str, size: i32, st: St, d: Design) -> Option<Vec<u
     }
 }
 
+/// the container shapes of an icon, in the order the settings list them (0 is none)
+pub const SHAPES: [&str; 6] = ["none", "circle", "squircle", "rounded", "capsule", "square"];
+
+/// the size of the box a container needs around an icon of `size` px: (width, height); the glyph stays centred in it. A capsule is wider
+pub fn container_box(shape: usize, size: i32) -> (i32, i32) {
+    let m = (size / 4).max(2);
+    match shape {
+        4 => (size + 2 * m + 8, size + 2 * m - 2),
+        _ => (size + 2 * m, size + 2 * m),
+    }
+}
+
+/// the masks of a container of `shape` (index into SHAPES, not 0) in a w x h box: (fill, edge). The edge is a one pixel line inside the shape
+pub fn container_masks(shape: usize, w: i32, h: i32) -> (Vec<u8>, Vec<u8>) {
+    let (wf, hf) = (w as f32, h as f32);
+    let m = wf.min(hf);
+    let r = match shape {
+        1 => m / 2.0,
+        2 => m * 0.36,
+        3 => m * 0.22,
+        4 => hf / 2.0,
+        _ => (m * 0.08).max(1.0),
+    };
+    let k = (w.max(h) as f32 / 20.0).max(1.0);
+    let mut fill = vec![0u8; (w * h) as usize];
+    let mut edge = vec![0u8; (w * h) as usize];
+    for j in 0..h {
+        for i in 0..w {
+            let d = rrect(i as f32 + 0.5, j as f32 + 0.5, 0.0, 0.0, wf, hf, r);
+            fill[(j * w + i) as usize] = ((0.5 - d).clamp(0.0, 1.0) * 255.0).round() as u8;
+            // a line of `k` px just inside the outline
+            let e = (d + k / 2.0).abs() - k / 2.0;
+            edge[(j * w + i) as usize] = ((0.5 - e).clamp(0.0, 1.0) * 255.0).round() as u8;
+        }
+    }
+    (fill, edge)
+}
+
 /// a point is inside a closed outline (even-odd)
 fn inside(v: &[(f32, f32)], x: f32, y: f32) -> bool {
     let mut c = false;
@@ -563,6 +601,45 @@ mod tests {
     }
 
     /// the ids round trip and the line design is exactly the old line set (old pictures and files keep their look)
+    /// a container leaves an equal, whole-pixel margin on every side of the glyph at every size, so the glyph sits in the middle
+    #[test]
+    fn containers_centre_their_glyph_with_equal_whole_pixel_padding() {
+        for shape in 1..SHAPES.len() {
+            for size in 12..=40 {
+                let (w, h) = container_box(shape, size);
+                assert_eq!((w - size) % 2, 0, "shape {shape} size {size}: odd horizontal margin");
+                assert_eq!((h - size) % 2, 0, "shape {shape} size {size}: odd vertical margin");
+                assert!(w >= size + 4 && h >= size + 4, "shape {shape} size {size}: margin under 2 px");
+                let (fill, _) = container_masks(shape, w, h);
+                // the fill is symmetric left-right and top-bottom: the glyph in the middle has the same room on both sides
+                for j in 0..h {
+                    for i in 0..w / 2 {
+                        let (a, b) = (fill[(j * w + i) as usize] as i32, fill[(j * w + (w - 1 - i)) as usize] as i32);
+                        assert!((a - b).abs() <= 2, "shape {shape} {w}x{h}: not symmetric at {i},{j}");
+                    }
+                }
+                for i in 0..w {
+                    for j in 0..h / 2 {
+                        let (a, b) = (fill[(j * w + i) as usize] as i32, fill[((h - 1 - j) * w + i) as usize] as i32);
+                        assert!((a - b).abs() <= 2, "shape {shape} {w}x{h}: not symmetric (rows) at {i},{j}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// the container shapes differ: a circle covers less than a square, a capsule is wider than tall
+    #[test]
+    fn container_shapes_are_distinct() {
+        let area = |sh: usize| {
+            let (w, h) = container_box(sh, 16);
+            container_masks(sh, w, h).0.iter().map(|v| *v as u32).sum::<u32>() as f32 / (w * h) as f32
+        };
+        assert!(area(1) < area(2) && area(2) < area(3) && area(3) < area(5), "circle < squircle < rounded < square");
+        let (w, h) = container_box(4, 16);
+        assert!(w > h);
+    }
+
     #[test]
     fn design_ids_round_trip_and_line_is_the_old_set() {
         for d in DESIGNS {
