@@ -1468,7 +1468,9 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 if ring {
                     crate::panel_look::ring(ui, st, x, cy, if a.muted { t.text_faint } else { t.red }, !a.muted, hov);
                 }
-                ui.cv.icon(if a.muted { "mute" } else { "speaker" }, if ring { crate::panel_look::ring_icon_x(x) } else { x }, crate::panel_look::icon_y(cy), 2, if a.muted { t.text_faint } else if hov { t.text_hi } else { t.text });
+                let lv = crate::iconmotion::level(ui, st, "bar-vol", a.volume.min(1.0) as f32);
+                let ix = if ring { crate::panel_look::ring_icon_x(x) } else { x };
+                crate::iconmotion::draw(ui, if a.muted { "mute" } else { "speaker" }, R::new(ix, crate::panel_look::icon_y(cy), 14, 14), if a.muted { t.text_faint } else if hov { t.text_hi } else { t.text }, neri_px::vicon::St { level: lv, swing: 0.0 });
                 if !ring {
                     ui.text_in(PX, R::new(x + 19, 0, w - 19, bar_h() - 1), &s, if a.muted { t.text_faint } else { t.text });
                 }
@@ -1655,7 +1657,8 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let r = R::new(x - 2, 0, w + 4, bar_h() - 1);
                 let hov = ui.hover(r);
                 let c = if crate::notif::dnd_on(&st.set) { t.text_faint } else if hov { t.text_hi } else if n > 0 { t.red } else { t.text_dim };
-                ui.cv.icon(if crate::notif::dnd_on(&st.set) { "bellx" } else { "bell" }, x, cy - 7, 2, c);
+                let sw = crate::iconmotion::swing(ui, st, "bar-bell", n as u32);
+                crate::iconmotion::draw(ui, if crate::notif::dnd_on(&st.set) { "bellx" } else { "bell" }, R::new(x, crate::panel_look::icon_y(cy), 14, 14), c, neri_px::vicon::St { level: 1.0, swing: sw });
                 if n > 0 {
                     ui.text_in(PX, R::new(x + 18, 0, 30, bar_h() - 1), &crate::notifcentre::unread_label(n as u32), t.text);
                 }

@@ -235,7 +235,7 @@ pub const RING: i32 = 24;
 
 /// the left edge of a 14 px icon centred in a ring button that starts at `x` (the one place that rounds this)
 pub fn ring_icon_x(x: i32) -> i32 {
-    x + (RING - ICON) / 2
+    x + neri_px::vicon::centre(RING, ICON)
 }
 
 /// the bar's own icons are 14 px (7 cells of 2 px)

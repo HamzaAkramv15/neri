@@ -307,13 +307,13 @@ pub fn shake_total_ms() -> f32 {
     SHAKE.iter().map(|k| k.1).sum()
 }
 
-/// the horizontal offset of the shake at `elapsed` ms (linear between the key frames, 0 before and after)
-pub fn shake_dx(elapsed: f32) -> f32 {
+/// a value along key frames (target, ms), linear between them, 0 before and after
+fn keys(frames: &[(f32, f32)], elapsed: f32) -> f32 {
     if elapsed <= 0.0 {
         return 0.0;
     }
     let (mut from, mut at) = (0.0f32, 0.0f32);
-    for (to, ms) in SHAKE {
+    for &(to, ms) in frames {
         if elapsed < at + ms {
             return from + (to - from) * ((elapsed - at) / ms);
         }
@@ -323,9 +323,45 @@ pub fn shake_dx(elapsed: f32) -> f32 {
     0.0
 }
 
+/// the horizontal offset of the shake at `elapsed` ms
+pub fn shake_dx(elapsed: f32) -> f32 {
+    keys(&SHAKE, elapsed)
+}
+
+/// the bell: swing in degrees (target, ms), a damped ring of 540 ms
+pub const RING: [(f32, f32); 6] = [(14.0, 90.0), (-11.0, 110.0), (8.0, 100.0), (-5.0, 90.0), (2.0, 80.0), (0.0, 70.0)];
+
+impl Motion {
+    /// the swing of a ringing bell at `elapsed` ms (0 with motion off)
+    pub fn ring(&self, elapsed: f32, g: Group) -> f32 {
+        if !self.enabled {
+            return 0.0;
+        }
+        keys(&RING, elapsed / (self.speed.clamp(0.1, 5.0) * self.mult[g.index()]))
+    }
+
+    /// the level of a state glyph (volume waves, Wi-Fi bars, battery fill) going from `from` to `to`: one fast out-cubic move
+    pub fn level(&self, from: f32, to: f32, elapsed: f32, g: Group) -> f32 {
+        from + (to - from) * ease_out_cubic(progress(elapsed, self.fast(g)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bell_rings_and_stops_and_the_level_glides() {
+        let m = Motion::default();
+        assert_eq!(m.ring(0.0, Group::Hover), 0.0);
+        assert!(m.ring(90.0, Group::Hover) > 13.9);
+        assert!(m.ring(200.0, Group::Hover) < -10.0);
+        assert_eq!(m.ring(600.0, Group::Hover), 0.0);
+        assert_eq!(Motion::off().ring(90.0, Group::Hover), 0.0);
+        assert_eq!(m.level(0.0, 1.0, 0.0, Group::Hover), 0.0);
+        assert_eq!(m.level(0.0, 1.0, 140.0, Group::Hover), 1.0);
+        assert_eq!(Motion::off().level(0.2, 0.8, 0.0, Group::Hover), 0.8);
+    }
 
     #[test]
     fn the_tokens_scale_with_the_speed_and_the_group() {

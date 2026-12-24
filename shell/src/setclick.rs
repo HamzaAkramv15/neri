@@ -764,7 +764,7 @@ impl App {
                     self.dirty(&SKind::Modal);
                 }
                 "icon_style" => {
-                    s.icon_style = cycle(&[("", ""), ("pixel", ""), ("normal", "")], &s.icon_style).into();
+                    s.icon_style = cycle(&[("", ""), ("line", ""), ("pixel", "")], &s.icon_style).into();
                     self.settings_changed();
                 }
                 "widget_panel" => {

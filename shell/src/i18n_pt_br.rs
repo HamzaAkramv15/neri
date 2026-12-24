@@ -1545,6 +1545,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("needs fish: install it from your distribution", "precisa do fish: instale pela sua distribuição"),
     ("ready scripts for the bar and widgets: uptime, load, disk, VPN, Docker…", "scripts prontos para a barra e os widgets: uptime, carga, disco, VPN, Docker…"),
     ("normal", "normais"),
+    ("linear", "lineares"),
     ("by style", "pelo estilo"),
     ("bar and panel icons", "ícones da barra e dos painéis"),
     ("ready scripts: add them all", "scripts prontos: adicionar todos"),
