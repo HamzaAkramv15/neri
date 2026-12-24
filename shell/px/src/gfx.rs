@@ -565,6 +565,55 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// the CRT effect with its options (scanlines.rs is the plain version: `Crt::plain(k)` draws exactly that): bands of `pitch` logical rows or columns,
+    /// every second one darker by `k`; an RGB aperture grille (`grille`: how much the two other channels are dimmed at each pixel, 0 = off) and a soft
+    /// vignette (`vignette`: the darkening of the corners, 0 = off). Only where something is drawn, premultiplied colour: the channels are scaled, alpha is kept
+    pub fn crt_in(&mut self, r: R, o: &Crt) {
+        let r = self.dev(r.inter(&R::new(0, 0, self.w, self.h)));
+        if r.empty() {
+            return;
+        }
+        let pitch = o.pitch.clamp(1, 8);
+        let mk = ((1.0 - o.k.clamp(0.0, 1.0)) * 256.0) as u32;
+        let mg = ((1.0 - o.grille.clamp(0.0, 0.6)) * 256.0) as u32;
+        let (cx, cy) = ((r.x + r.right()) as f32 / 2.0, (r.y + r.bottom()) as f32 / 2.0);
+        let (hx, hy) = ((r.w as f32 / 2.0).max(1.0), (r.h as f32 / 2.0).max(1.0));
+        let vig = o.vignette.clamp(0.0, 0.8);
+        let scale = |v: u32, m: u32| (((v & 0x00ff_00ff) * m) >> 8) & 0x00ff_00ff | (((v & 0x0000_ff00) * m) >> 8) & 0x0000_ff00;
+        for y in r.y.max(0)..r.bottom() {
+            let band_y = ((y as f32 / self.s).floor() as i32 / pitch) % 2 == 1;
+            let row = (y * self.pw) as usize;
+            let dy = (y as f32 - cy) / hy;
+            for x in r.x..r.right() {
+                let p = &mut self.buf[row + x as usize];
+                let mut v = *p;
+                if v >> 24 == 0 {
+                    continue;
+                }
+                let band = if o.vertical { ((x as f32 / self.s).floor() as i32 / pitch) % 2 == 1 } else { band_y };
+                if band && (o.vertical || y >= 1) {
+                    v = (v & 0xff00_0000) | scale(v, mk);
+                }
+                if o.grille > 0.0 {
+                    // the pixel's own channel stays, the other two are dimmed: red, green, blue columns
+                    let keep = match x % 3 {
+                        0 => 0x00ff_0000u32,
+                        1 => 0x0000_ff00,
+                        _ => 0x0000_00ff,
+                    };
+                    let dim = scale(v & !keep & 0x00ff_ffff, mg);
+                    v = (v & 0xff00_0000) | (v & keep) | dim;
+                }
+                if vig > 0.0 {
+                    let d = (((x as f32 - cx) / hx).powi(2) + dy * dy) / 2.0;
+                    let m = ((1.0 - vig * d.min(1.0).powi(2)) * 256.0) as u32;
+                    v = (v & 0xff00_0000) | scale(v, m);
+                }
+                *p = v;
+            }
+        }
+    }
+
     /// пунктир по контуру («бегущие муравьи»): phase сдвигает штрихи
     pub fn ants(&mut self, r: R, c: C, dash: i32, phase: i32) {
         let d = dash.max(1);
@@ -2489,6 +2538,74 @@ mod scale_tests {
             let dark = buf[(y * pw) as usize] & 0x00ff_ffff != 0x00ff_ffff;
             assert_eq!(dark, logical % 2 == 1, "row {y} (logical {logical})");
         }
+    }
+}
+
+/// the options of the CRT effect (`Canvas::crt_in`)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crt {
+    /// how much darker the dark bands are, 0..1
+    pub k: f32,
+    /// logical rows (or columns) in one band, 1..8
+    pub pitch: i32,
+    /// vertical bands instead of horizontal ones
+    pub vertical: bool,
+    /// RGB aperture grille strength, 0 = off
+    pub grille: f32,
+    /// corner darkening, 0 = off
+    pub vignette: f32,
+}
+
+impl Crt {
+    /// the classic effect: every second logical row darker by `k`
+    pub fn plain(k: f32) -> Crt {
+        Crt { k, pitch: 1, vertical: false, grille: 0.0, vignette: 0.0 }
+    }
+}
+
+#[cfg(test)]
+mod crt_tests {
+    use super::*;
+
+    fn white(w: i32, h: i32, s: f32) -> (Vec<u32>, i32) {
+        let (pw, ph) = phys(w, h, s as f64);
+        (vec![0xffff_ffffu32; (pw * ph) as usize], pw)
+    }
+
+    #[test]
+    fn the_plain_crt_is_the_classic_scanlines_to_the_bit() {
+        let (w, h, s) = (23, 17, 1.25f32);
+        let (mut a, _) = white(w, h, s);
+        let (mut b, _) = white(w, h, s);
+        Canvas::scaled(&mut a, w, h, s).scanlines(0.22);
+        Canvas::scaled(&mut b, w, h, s).crt_in(R::new(0, 0, w, h), &Crt::plain(0.22));
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn pitch_makes_wider_bands_and_vertical_swaps_the_axis() {
+        let (w, h) = (12, 12);
+        let (mut buf, pw) = white(w, h, 1.0);
+        Canvas::new(&mut buf, w, h).crt_in(R::new(0, 0, w, h), &Crt { k: 0.5, pitch: 2, vertical: false, grille: 0.0, vignette: 0.0 });
+        let dark = |buf: &Vec<u32>, x: i32, y: i32| buf[(y * pw + x) as usize] != 0xffff_ffff;
+        assert!(!dark(&buf, 3, 0) && !dark(&buf, 3, 1) && dark(&buf, 3, 2) && dark(&buf, 3, 3) && !dark(&buf, 3, 4));
+        let (mut v, _) = white(w, h, 1.0);
+        Canvas::new(&mut v, w, h).crt_in(R::new(0, 0, w, h), &Crt { k: 0.5, pitch: 1, vertical: true, grille: 0.0, vignette: 0.0 });
+        assert!(!dark(&v, 0, 5) && dark(&v, 1, 5) && !dark(&v, 2, 5) && dark(&v, 1, 0));
+    }
+
+    #[test]
+    fn the_grille_dims_two_channels_and_the_vignette_only_the_corners() {
+        let (w, h) = (30, 30);
+        let (mut buf, pw) = white(w, h, 1.0);
+        Canvas::new(&mut buf, w, h).crt_in(R::new(0, 0, w, h), &Crt { k: 0.0, pitch: 1, vertical: false, grille: 0.5, vignette: 0.0 });
+        let px = |x: i32| buf[(5 * pw + x) as usize];
+        assert_eq!(px(0) & 0x00ff_0000, 0x00ff_0000, "red column keeps red");
+        assert!(px(0) & 0x0000_ff00 < 0x0000_ff00 && px(1) & 0x00ff_0000 < 0x00ff_0000);
+        let (mut c, pw) = white(w, h, 1.0);
+        Canvas::new(&mut c, w, h).crt_in(R::new(0, 0, w, h), &Crt { k: 0.0, pitch: 1, vertical: false, grille: 0.0, vignette: 0.5 });
+        assert_eq!(c[(15 * pw + 15) as usize], 0xffff_ffff, "the centre is untouched");
+        assert!(c[0] != 0xffff_ffff, "the corner is darker");
     }
 }
 

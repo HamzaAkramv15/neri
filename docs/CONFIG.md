@@ -176,6 +176,14 @@ bar and widget scripts left out, the file untouched.
 | `animClose` | `true` | panels close with the reveal backwards; off: they vanish at once |
 | `anims` | `{}` | each group of panels its own animation (settings → animations): keys `windows`, `popups`, `menus`, `notifs`, `widgets`, `dock`, each `{"open": "", "close": "", "speed": 1.0, "motion": true}`; `open`/`close` = a `reveal` pattern or `none`, empty = as everywhere |
 | `scanlines` | `false` | every second line of the shell's panels a little darker, like an old monitor |
+| `crtStrength` | `22` | CRT: how dark the lines are, 5-60 percent (the classic look is 22; on a light theme it is scaled down) |
+| `crtPitch` | `1` | CRT: rows in one line, 1-4 |
+| `crtGrille` | `0` | CRT: the red, green and blue columns of an old tube, 0-40 percent (0 is off) |
+| `crtVignette` | `0` | CRT: darker corners of a panel, 0-60 percent (0 is off) |
+| `crtVertical` | `false` | CRT: vertical lines instead of horizontal ones |
+| `crtBar` | `true` | CRT effect on the bar (needs `scanlines`) |
+| `crtPanels` | `true` | CRT effect on windows, menus, popups, the dock and widgets (needs `scanlines`) |
+| `crtAuto` | `true` | CRT lines are much weaker on a light theme, so text stays readable |
 | `wallpaper` | `""` | path to your own image (PNG, JPEG, WebP); empty: the generated pixel wallpaper |
 | `wallDir` | `""` | the folder the wallpaper deck shows as cards (settings → wallpaper → pick, `neri open walls`; set by settings → wallpaper → folder, by a folder typed into the path field or by the picker's «folder…» button); empty: `~/Pictures/Wallpapers` (or `wallpapers`), else the folder of the current wallpaper, else `~/Pictures`. Thumbnails share neri-files' cache `~/.cache/neri/thumbs` |
 | `wallFavs` | `[]` | wallpapers marked as favourites in the deck (F, or the heart): a heart on the card and a mark on the colour ribbon |
