@@ -359,7 +359,7 @@ pub struct KeysUi {
 
 /// строка подходит под запрос: каждое слово есть в названии (на языке интерфейса и по-английски), в сочетании или в номере
 pub fn key_matches(b: &Bind, key: &str, q: &str) -> bool {
-    let hay = crate::searchfold::fold(&format!("{} {} {} {}", crate::i18n::tr(b.ru), b.en, key, b.id));
+    let hay = crate::searchfold::fold(&format!("{} {} {} {} {}", crate::i18n::tr(b.ru), b.en, key, shown(key), b.id));
     q.split_whitespace().all(|w| hay.contains(&crate::searchfold::fold(w)))
 }
 
@@ -573,6 +573,15 @@ fn canon(k: &str) -> (u8, String) {
     (m, key.to_ascii_lowercase())
 }
 
+/// a shortcut as people read it: the niri token `Mod` (and the old `Win`, `Mod4`) is called Super everywhere on screen.
+/// The saved form stays as it is, so config files and old saved keys keep working
+pub fn shown(key: &str) -> String {
+    key.split('+')
+        .map(|p| if matches!(p.to_ascii_lowercase().as_str(), "mod" | "win" | "mod4" | "super") { "Super" } else { p })
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
 pub fn combo(m: &Modifiers, key: &str) -> String {
     let mut s = String::new();
     for (on, n) in [(m.logo, "Mod+"), (m.ctrl, "Ctrl+"), (m.alt, "Alt+"), (m.shift, "Shift+")] {
@@ -771,7 +780,7 @@ fn key_chip(ui: &mut Ui, st: &State, r: R, key: &str, id: &str, label: &str) {
     } else if key.is_empty() {
         crate::i18n::tr("нет").to_string()
     } else {
-        key.to_string()
+        shown(key)
     };
     // сочетание — не перевод: рисуем как есть
     let s = ui.f.elide(PX, &s, r.w - 8);
@@ -980,7 +989,7 @@ impl App {
         // the application already has a shortcut: this one is a second key for it, and the page says so
         let had = self.st.set.custom_binds.iter().find(|c| c.app == id && c.action == action && !c.key.is_empty()).map(|c| c.key.clone());
         self.st.keys.note = match had {
-            Some(k) => crate::tf!("{} уже на {}: это будет второе сочетание", "{} already has {}: this will be a second shortcut", "{} já tem {}: este será um segundo atalho", name, k),
+            Some(k) => crate::tf!("{} уже на {}: это будет второе сочетание", "{} already has {}: this will be a second shortcut", "{} já tem {}: este será um segundo atalho", name, shown(&k)),
             None => String::new(),
         };
         self.st.set.custom_binds.push(Custom { key: String::new(), cmd: name.to_string(), app: id.to_string(), action: action.to_string(), ..Default::default() });
@@ -1061,7 +1070,7 @@ impl App {
         if let Some(k) = key.as_ref().filter(|k| !k.is_empty() && id != "new") {
             let owners = self.key_owners(k, &id);
             if !owners.is_empty() && self.st.keys.pending.as_ref() != Some(&(k.clone(), id.clone())) {
-                self.st.keys.note = crate::tf!("{} уже занято: {}. Нажми то же сочетание ещё раз, чтобы заменить, или Esc", "{} is already used by: {}. Press the same keys again to replace it, or Esc", "{} já é usado por: {}. Pressione as mesmas teclas de novo para substituir, ou Esc", k, owners.join(", "));
+                self.st.keys.note = crate::tf!("{} уже занято: {}. Нажми то же сочетание ещё раз, чтобы заменить, или Esc", "{} is already used by: {}. Press the same keys again to replace it, or Esc", "{} já é usado por: {}. Pressione as mesmas teclas de novo para substituir, ou Esc", shown(k), owners.join(", "));
                 self.st.keys.pending = Some((k.clone(), id));
                 self.dirty(&SKind::Modal);
                 return true;
@@ -1101,7 +1110,7 @@ impl App {
                 if !key.is_empty() && !c.app.is_empty() {
                     let what = if c.action.is_empty() { c.cmd.clone() } else { format!("{} — {}", c.cmd, c.action) };
                     let taken = std::mem::take(&mut self.st.keys.note);
-                    let line = crate::tf!("{} теперь запускает: {}", "{} now opens: {}", "{} agora abre: {}", key, what);
+                    let line = crate::tf!("{} теперь запускает: {}", "{} now opens: {}", "{} agora abre: {}", shown(&key), what);
                     self.st.keys.note = if taken.is_empty() { line } else { format!("{line} · {taken}") };
                 }
             }
@@ -1135,7 +1144,7 @@ impl App {
                 freed.push(custom_label(c));
             }
         }
-        self.st.keys.note = if freed.is_empty() { String::new() } else { crate::tf!("{key} снято с: {}", "{key} taken from: {}", "{key} removido de: {}", freed.join(", ")) };
+        self.st.keys.note = if freed.is_empty() { String::new() } else { let key = shown(key); crate::tf!("{key} снято с: {}", "{key} taken from: {}", "{key} removido de: {}", freed.join(", ")) };
     }
 
     /// settings_changed перепишет binds.kdl
@@ -1146,6 +1155,52 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_modifier_is_called_super_on_screen_and_the_saved_form_is_untouched() {
+        assert_eq!(super::shown("Mod+Shift+Return"), "Super+Shift+Return");
+        assert_eq!(super::shown("Win+P"), "Super+P");
+        assert_eq!(super::shown("mod4+x"), "Super+x");
+        assert_eq!(super::shown("Ctrl+Alt+Del"), "Ctrl+Alt+Del");
+        assert_eq!(super::shown(""), "");
+        // the saved form (and the niri file) keep the niri token
+        assert!(super::kdl(&crate::config::Settings::default()).contains("Mod+"));
+    }
+
+    /// no sentence the person can read names the modifier "Mod" or the "Windows key" (the niri token stays inside the code)
+    #[test]
+    fn no_user_facing_text_says_mod_plus_or_windows_key() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut files: Vec<std::path::PathBuf> = vec![];
+        for (dir, ext) in [("src", "rs"), ("../docs", "md"), ("..", "md")] {
+            for e in std::fs::read_dir(root.join(dir)).unwrap().flatten() {
+                let p = e.path();
+                if p.extension().is_some_and(|x| x == ext) {
+                    files.push(p);
+                }
+            }
+        }
+        let mut bad = vec![];
+        for p in files {
+            let name = p.file_name().unwrap().to_string_lossy().to_string();
+            // the table of niri tokens, the picture fixtures, the test driver and the history of changes name them on purpose
+            if ["keys.rs", "shot.rs", "testdrive.rs", "CHANGELOG.md", "CHANGELOG.ru.md"].contains(&name.as_str()) {
+                continue;
+            }
+            let text = std::fs::read_to_string(&p).unwrap_or_default();
+            let text = text.split("#[cfg(test)]").next().unwrap_or("");
+            for (n, l) in text.lines().enumerate() {
+                let low = l.to_lowercase();
+                if l.trim_start().starts_with("//") || l.trim_start().starts_with("///") {
+                    continue;
+                }
+                if l.contains("Mod+") || low.contains("windows key") || low.contains("клавиша windows") || low.contains("tecla windows") { // i18n-ok
+                    bad.push(format!("{name}:{}: {}", n + 1, l.trim()));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "say Super, not Mod or the Windows key:\n{}", bad.join("\n"));
+    }
+
     /// раскладки системы: оба формата, с вариантами; мусор отбрасывается
     #[test]
     fn the_system_keyboard_is_read() {

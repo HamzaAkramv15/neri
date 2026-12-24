@@ -791,6 +791,7 @@ impl App {
                 return;
             }
             Kind::Calc(s) | Kind::Emoji(s) => {
+                self.copied_note(&s);
                 std::thread::spawn(move || wl_copy(s.into_bytes(), "text/plain;charset=utf-8"));
             }
             Kind::Win(id) => self.st.niri.act(serde_json::json!({"FocusWindow": {"id": id}})),
@@ -921,6 +922,7 @@ impl App {
                     _ => None,
                 });
                 if let Some(t) = text {
+                    self.copied_note(&t);
                     std::thread::spawn(move || wl_copy(t.into_bytes(), "text/plain;charset=utf-8"));
                 }
             }

@@ -332,7 +332,7 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `dockBadges` | `false` | numbers and progress bars on the dock icons: what apps report themselves (Telegram, Firefox downloads, Thunderbird… over the Unity LauncherEntry interface) or, failing that, the number of that app's notifications in the history |
 | `dockZoom` | `8` | how many pixels an icon grows under the cursor, 0 to 32 (0: it does not grow); the wave setting (`dockAnim`) lets the neighbours grow too |
 | `dockPins` | | app ids (desktop file names) pinned to the dock |
-| `curtainStyle` | `"blur"` | what stream viewers see while the screen is hidden (Mod+Shift+H), no labels: `blur` the frozen screen blurred, `pixels` in big pixels, `wall` the wallpaper |
+| `curtainStyle` | `"blur"` | what stream viewers see while the screen is hidden (Super+Shift+H), no labels: `blur` the frozen screen blurred, `pixels` in big pixels, `wall` the wallpaper |
 | `curtainCell` | `24` | pixel size of `pixels` |
 | `lockAfter`, `screenOffAfter` | `10`, `15` | idle minutes; 0: never |
 | `lockSleep` | `true` | lock the screen before any sleep: the lid, `systemctl suspend`, the system's own timer; the shell holds a logind delay lock and lets the sleep go on once niri confirms the lock (at most 3 s) |
@@ -494,12 +494,12 @@ installer writes them to `~/.local/state/neri/packages-needed`; `neri update nee
 | Key | Default | Meaning |
 |---|---|---|
 | `bindsAlt` | `{}` | a second key for the same action: binding id → keys (the same ids as `binds`); written as a second line of the same action in `binds.kdl`, skipped when invalid or taken |
-| `binds` | `{}` | binding id → keys, e.g. `{"terminal": "Mod+Return", "launcher-2": ""}` (`""` turns it off). Ids: `neri-shell binds list` |
-| `customBinds` | `[]` | your commands: `[{"key": "Mod+Shift+B", "cmd": "kitty -e btop"}]` (run with `sh -c`) |
+| `binds` | `{}` | binding id → keys, e.g. `{"terminal": "Super+Return", "launcher-2": ""}` (`""` turns it off). Ids: `neri-shell binds list` |
+| `customBinds` | `[]` | your commands: `[{"key": "Super+Shift+B", "cmd": "kitty -e btop"}]` (run with `sh -c`) |
 | `kbLayout` | `""` | keyboard layouts, xkb codes separated by commas (`"us,ru"`, `"de"`, `"us,ara"`); empty: the keyboard layouts and variants the system itself is set up with (`localectl`: `/etc/vconsole.conf`, `00-keyboard.conf`), else from the system languages (LANG and LC_*: English gives `us`, every other language adds its layout, non-Latin ones after `us`) |
 | `kbSwitch` | `"grp:alt_shift_toggle"` | the xkb option that switches layouts (`grp:ctrl_shift_toggle`, `grp:caps_toggle`, `grp:alt_space_toggle`); empty: no switch |
 
-Keys are written as niri does: `Mod` (Super), `Ctrl`, `Alt`, `Shift`, then a key name (`Q`,
+Keys are written as niri does: `Super` (the logo key; the old name `Mod` still works in config files), `Ctrl`, `Alt`, `Shift`, then a key name (`Q`,
 `Slash`, `Page_Up`, `Print`, `XF86AudioMute`, `WheelScrollDown`). Anything the table cannot
 express goes into your `~/.config/niri/config.kdl` below neri's line, in plain niri syntax, and wins.
 

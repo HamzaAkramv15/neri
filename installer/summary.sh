@@ -58,7 +58,7 @@ summary_install() {
     if ((RUNNING_NIRI)); then
       printf '
   %s%s%s
-' "$T" "$(t "Всё уже работает. Нажми Mod+Space — откроется запуск программ." "Everything is live. Press Mod+Space to open the launcher." "Tudo pronto. Pressione Mod+Space para abrir o lançador.")" "$R"
+' "$T" "$(t "Всё уже работает. Нажми Super+Space — откроется запуск программ." "Everything is live. Press Super+Space to open the launcher." "Tudo pronto. Pressione Super+Space para abrir o lançador.")" "$R"
     else
       printf '
   %s%s%s

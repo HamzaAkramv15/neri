@@ -125,7 +125,7 @@ pub fn evaluate(p: &Probe) -> Vec<Finding> {
             sev: Sev::Error,
             what: crate::tf!("Нет ни одного включённого экрана", "No screen is active", "Nenhuma tela está ativa"),
             why: crate::tf!("niri не видит включённого выхода: картинки не будет", "niri sees no enabled output: there will be no picture", "O niri não vê nenhuma saída ativa: não haverá imagem"),
-            fix: crate::tf!("Mod+P и «Только экран компьютера», или подключите экран", "Press Mod+P and choose PC screen only, or plug a screen in", "Pressione Mod+P e escolha só a tela do computador, ou conecte uma tela"),
+            fix: crate::tf!("Super+P и «Только экран компьютера», или подключите экран", "Press Super+P and choose PC screen only, or plug a screen in", "Pressione Super+P e escolha só a tela do computador, ou conecte uma tela"),
         });
     }
     if p.no_sound {
