@@ -2080,6 +2080,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("расставить на баре", "move modules on the bar"),
     ("сбросить положения", "reset positions"),
     ("сохранить этот бар как новый дизайн", "save this bar as a new design"),
+    ("сохранить мой дизайн", "save my design"),
     ("вернуть прежний вид", "go back to the previous look"),
     ("копия", "copy"),
     ("мой бар", "my bar"),

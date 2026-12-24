@@ -107,6 +107,8 @@ pub(crate) fn tab_bar(ui: &mut Ui, st: &State, b: R) {
     let s = &st.set;
     let ed = &st.bar_ed;
     let drag = ed.drag.as_ref();
+    HOVER_DESIGN.with(|h| h.set(None));
+    crate::panel_look::frame_budget(2);
     // два раздела: модули (перетаскивание) и вид (форма бара, отступы, разделители)
     // ширина кнопок по надписи (в немецком «Aussehen» не влезало в одинаковые 70 px); ряд — справа налево
     let pages = [("модули", "menu", !ed.look && !ed.designs && !ed.notch, "bar_page_mods"), ("вид", "eye", ed.look, "bar_page_look"), ("выемка", "up", ed.notch, "bar_page_notch"), ("дизайны", "grid", ed.designs, "bar_page_designs")];
@@ -133,18 +135,26 @@ pub(crate) fn tab_bar(ui: &mut Ui, st: &State, b: R) {
     }
     // the sub-pages below start under the pills of the Orbit look (the rest of the pages look for `b.y + 24`)
     let b = if crate::settings::flat() { R::new(b.x, b.y + 16, b.w, b.h) } else { b };
+    // the live bar is pinned on top of all four sub-pages, same size and place on each (the page below it never jumps)
+    let (band_top, band_h) = (b.y + 24, band_height(s));
+    let vp = b.y - if crate::settings::flat() { 16 } else { 0 } + crate::settings::scroll_of(st);
+    let below = R::new(b.x, b.y + band_h + 16, b.w, b.h);
     if ed.designs {
-        tab_bar_designs(ui, st, b);
+        tab_bar_designs(ui, st, below);
+        preview_band(ui, st, b, band_top, vp, band_h);
         return;
     }
     if ed.notch {
-        tab_bar_notch(ui, st, b);
+        tab_bar_notch(ui, st, below);
+        preview_band(ui, st, b, band_top, vp, band_h);
         return;
     }
     if ed.look {
-        tab_bar_look(ui, st, b);
+        tab_bar_look(ui, st, below);
+        preview_band(ui, st, b, band_top, vp, band_h);
         return;
     }
+    let (b0, b) = (b, below);
     let mut y = title(ui, b.x, b.y + 24, b.w, "модули бара — тащи мышкой, × убрать");
     crate::schema::toggle(ui, st, R::new(b.x, y, b.w, 40), "bar_sort_alpha", None);
     y += 46;
@@ -234,6 +244,17 @@ pub(crate) fn tab_bar(ui: &mut Ui, st: &State, b: R) {
         let w = chip_w(ui, &d.name);
         chip(ui, R::new(d.x - d.off.0, d.y - d.off.1 - 2, w, 24), &d.name, true);
     }
+    preview_band(ui, st, b0, band_top, vp, band_h);
+}
+
+/// the height of the pinned band of the real bar: the bar, its margin and some desktop under it (a side bar's tall sample scrolls with the page)
+fn band_height(s: &crate::config::Settings) -> i32 {
+    if crate::bar::vert(s) {
+        crate::panel_look::preview_height(s).max(240)
+    } else {
+        let (m, _, _) = crate::bar::geo(s, 600);
+        (m + crate::bar::bar_h() + 30).max(92)
+    }
 }
 
 /// вкладка «бар» → вид: форма бара, отступы, разделители, вид часов и процессора
@@ -268,32 +289,126 @@ fn tab_bar_designs(ui: &mut Ui, st: &State, b: R) {
         ui.button(R::new(b.x, y, b.w, 28), "вернуть прежний вид", "reboot", Tone::Plain, false, true, Act::SBarBack);
         y += 34;
     }
-    let n_builtin = crate::barlib::builtin().len();
-    for (i, d) in crate::barlib::all().iter().enumerate() {
-        let row = R::new(b.x, y, b.w, 30);
-        ui.cv.fill(row, t.surface.alpha(0.5));
-        let tag = if d.builtin { crate::i18n::tr("встроенный") } else { crate::i18n::tr("свой") };
-        let name = if d.builtin { crate::i18n::tr(&d.name).to_string() } else { d.name.clone() };
-        // справа: применить, копия, у своих ещё изменить и убрать
-        let mut bx = row.right() - 4;
-        let mut btn = |ui: &mut Ui, w: i32, label: &str, icon: &str, act: Act, tone: Tone| {
-            bx -= w;
-            ui.button(R::new(bx, y + 3, w, 24), label, icon, tone, false, true, act);
-            bx -= 4;
+    // the library: a tile per design with the bar drawn by the real code, its name and a line about it; the one in use is lit, the pointer
+    // lays a design on the live bar above for a moment, a click keeps it
+    let all = crate::barlib::all_kept();
+    let now = crate::barlib::snapshot(s);
+    let cols = if b.w >= 520 { 3 } else { 2 };
+    let (gap, th) = (12, 118);
+    let base = crate::panel_look::set_hash(s);
+    let tiles = all.len() + 1;
+    for k in 0..tiles {
+        let r = grid_tile(b, y, k, cols, th, gap);
+        // tile 0 keeps the current bar as a new design; tile i + 1 is design i
+        let Some(i) = k.checked_sub(1) else {
+            let hov = tile_plate(ui, r, false);
+            let pic = R::new(r.x + 8, r.y + 8, r.w - 16, 60);
+            // an empty slot with a plus: the bar to keep is the one on the strip above
+            ui.cv.pxbox(pic, &BoxStyle { notch: 2, ..BoxStyle::new(t.bg.alpha(0.35), crate::theme::CLEAR) });
+            ui.cv.ants(pic, if hov { t.red } else { t.border.alpha(0.8) }, 2, 0);
+            let c = if hov { t.text_hi } else { t.text };
+            let ring = R::new(pic.x + pic.w / 2 - 15, pic.cy() - 15, 30, 30);
+            ui.cv.pxbox(ring, &BoxStyle { notch: 32, ..BoxStyle::new(if hov { t.red.alpha(0.25) } else { t.surface_hi.alpha(0.5) }, if hov { t.red } else { t.border.alpha(0.8) }) });
+            ui.cv.icon("plus", ring.x + 8, ring.y + 8, 2, c);
+            let (l1, l2) = (ui.f.elide(crate::font::PXB, crate::i18n::tr("сохранить мой дизайн"), r.w - 20), ui.f.elide(PX, crate::i18n::tr("сохранить этот бар как новый дизайн"), r.w - 20));
+            ui.cv.text_in(ui.f, crate::font::PXB, R::new(r.x + 10, r.y + 72, r.w - 20, 20), &l1, c);
+            ui.text_in(PX, R::new(r.x + 10, r.y + 94, r.w - 20, 16), &l2, t.text_faint);
+            ui.zone(r, Act::SBarSave, Cur::Pointer);
+            continue;
         };
-        btn(ui, 96, "применить", "check", Act::SBarDesign(i), Tone::Primary);
-        btn(ui, 70, "копия", "plus", Act::SBarDup(i), Tone::Plain);
-        if !d.builtin {
-            btn(ui, 90, "изменить", "gear", Act::SBarUpdate(i), Tone::Plain);
-            btn(ui, 70, "имя", "menu", Act::SBarRename(i), Tone::Plain);
-            btn(ui, 24, "", "close", Act::SBarDel(i), Tone::Ghost);
+        let d = &all[i];
+        let on = d.settings.iter().all(|(key, v)| now.get(key).is_none_or(|c| c == v));
+        let hov = tile_plate(ui, r, on);
+        let pic = R::new(r.x + 8, r.y + 8, r.w - 16, 60);
+        if !offscreen(ui, r) {
+            let salt = if d.builtin { design_salt(&d.id, None) } else { design_salt(&d.id, Some(&d.settings)) };
+            if !crate::panel_look::preview_derived(ui, base, salt, pic, true, &|| tile_set(s, d)) {
+                // not made yet (a few a frame, so scrolling stays smooth): the backdrop, and the next frame goes on
+                ui.cv.fill(pic, t.surface_hi.alpha(0.4));
+                ui.anim = true;
+            }
         }
-        let room = (bx - row.x - 12).max(40);
-        let label = ui.f.elide(PX, &format!("{name}  ·  {tag}"), room);
-        ui.text_in(PX, R::new(row.x + 8, y, room, 30), &label, if d.builtin { t.text } else { t.text_hi });
-        let _ = n_builtin;
-        y += 34;
+        ui.cv.pxbox(pic, &BoxStyle { notch: 2, ..BoxStyle::new(crate::theme::CLEAR, t.border.alpha(if on { 0.9 } else { 0.5 })) });
+        let name = if d.builtin { crate::i18n::tr(&d.name).to_string() } else { d.name.clone() };
+        let nm = ui.f.elide(crate::font::PXB, &name, r.w - 20);
+        ui.cv.text_in(ui.f, crate::font::PXB, R::new(r.x + 10, r.y + 72, r.w - 20, 20), &nm, if on { t.red } else { t.text_hi });
+        let tag = if d.builtin { String::new() } else { format!("{} · ", crate::i18n::tr("свой")) };
+        let line = ui.f.elide(PX, &format!("{tag}{}", blurb(d)), r.w - 20);
+        ui.text_in(PX, R::new(r.x + 10, r.y + 94, r.w - 20, 16), &line, if hov { t.text_dim } else { t.text_faint });
+        ui.zone(r, Act::SBarDesign(i), Cur::Pointer);
+        if hov {
+            HOVER_DESIGN.with(|h| h.set(Some(i)));
+            // small actions in the corner of the picture, over the tile's own zone: copy; for your own designs also update, rename, delete
+            let mut bx = pic.right() - 4;
+            let mut btn = |ui: &mut Ui, icon: &str, act: Act| {
+                bx -= 22;
+                let br = R::new(bx, pic.y + 4, 22, 22);
+                ui.cv.pxbox(br, &BoxStyle { notch: 2, ..BoxStyle::new(t.bg.alpha(0.82), t.border.alpha(0.6)) });
+                ui.ghost(br, icon, act);
+                bx -= 3;
+            };
+            btn(ui, "plus", Act::SBarDup(i));
+            if !d.builtin {
+                btn(ui, "gear", Act::SBarUpdate(i));
+                btn(ui, "menu", Act::SBarRename(i));
+                btn(ui, "close", Act::SBarDel(i));
+            }
+        }
     }
+    let _ = y + grid_h(tiles, cols, th, gap);
+}
+
+thread_local! {
+    /// the design under the pointer on the designs page: the live bar above shows it for a moment
+    static HOVER_DESIGN: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// a pointer for the pictures: the design `Some(i)` is shown as if the pointer were on its tile
+pub fn shot_hover(i: Option<usize>) {
+    FORCE_HOVER.store(i.map_or(usize::MAX, |i| i), std::sync::atomic::Ordering::Relaxed);
+}
+
+static FORCE_HOVER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(usize::MAX);
+
+fn design_salt(id: &str, own: Option<&serde_json::Map<String, serde_json::Value>>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    id.hash(&mut h);
+    if let Some(m) = own {
+        format!("{m:?}").hash(&mut h);
+    }
+    h.finish()
+}
+
+/// the settings of a design tile: the design laid over the current settings (the bar's icon design and containers stay yours). The notch
+/// shape is a surface of its own, so its tile shows the bar with the island inside instead
+fn tile_set(s: &crate::config::Settings, d: &crate::barlib::BarDesign) -> crate::config::Settings {
+    let mut n = s.clone();
+    crate::barlib::apply(&mut n, d);
+    if n.bar_shape == "notch" {
+        n.bar_shape = "hug".into();
+        n.bar_notch = true;
+    }
+    n
+}
+
+/// one line about a design, made from what it sets: where the bar sits, how it is built, how many modules it carries
+fn blurb(d: &crate::barlib::BarDesign) -> String {
+    let get = |k: &str| d.settings.get(k);
+    let flag = |k: &str| get(k).and_then(|v| v.as_bool()).unwrap_or(false);
+    let edge = get("barPos").and_then(|v| v.as_str()).unwrap_or("top");
+    let edge = crate::widgets::name_of(crate::bar::EDGES, edge);
+    let style = if flag("barPills") {
+        "таблетки"
+    } else if flag("barSplit") {
+        "раздельный"
+    } else if flag("barFloat") {
+        "плавающий"
+    } else {
+        "панель"
+    };
+    let n: usize = ["barLeft", "barCenter", "barRight", "barNotchMods"].iter().map(|k| get(k).and_then(|v| v.as_array()).map_or(0, |a| a.iter().filter(|m| m.as_str() != Some("sep")).count())).sum();
+    format!("{} · {} · {}: {n}", crate::i18n::tr(&edge), crate::i18n::tr(style), crate::i18n::tr("модули"))
 }
 
 /// всё про выемку на своей странице: включить, что показывает и как себя ведёт, закрытый вид, цвета и плашка
@@ -438,7 +553,20 @@ fn preview_band(ui: &mut Ui, st: &State, b: R, flow_y: i32, vp: i32, ph: i32) {
         ui.cv.fill(R::new(b.x - 16, top + ph + 10, b.w + 32, 1), t.border.alpha(0.6));
     }
     ui.cv.pxbox(R::new(r.x - 1, r.y - 1, r.w + 2, r.h + 2), &BoxStyle { notch: 2, ..BoxStyle::new(t.surface, t.border.alpha(0.7)) });
-    crate::panel_look::preview(ui, st, r);
+    // a design under the pointer on the designs page is laid on the live bar while it is there
+    let forced = FORCE_HOVER.load(std::sync::atomic::Ordering::Relaxed);
+    let hovered = if st.bar_ed.designs { HOVER_DESIGN.with(|h| h.get()).or((forced != usize::MAX).then_some(forced)) } else { None };
+    match hovered.and_then(|i| crate::barlib::all_kept().get(i).cloned()) {
+        Some(d) => {
+            let (base, salt) = (crate::panel_look::set_hash(&st.set), design_salt(&d.id, Some(&d.settings)));
+            let _ = crate::panel_look::preview_derived(ui, base, salt ^ 1, r, false, &|| {
+                let mut n = st.set.clone();
+                crate::barlib::apply(&mut n, &d);
+                n
+            });
+        }
+        None => crate::panel_look::preview(ui, st, r),
+    }
     if pinned && top > flow_y {
         ui.zone(R::new(b.x - 16, top - 16, b.w + 32, ph + 27), Act::Block, Cur::Default);
     }
@@ -447,16 +575,7 @@ fn preview_band(ui: &mut Ui, st: &State, b: R, flow_y: i32, vp: i32, ph: i32) {
 fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let s = &st.set;
-    let flat = crate::settings::flat();
-    let top = if flat { b.y + 24 } else { b.y + 24 };
-    // the band shows the bar (not the card an embedded notch opens below it): the bar, its margin and some desktop under it
-    let ph = if crate::bar::vert(s) {
-        crate::panel_look::preview_height(s).max(240)
-    } else {
-        let (m, _, _) = crate::bar::geo(s, 600);
-        (m + crate::bar::bar_h() + 30).max(92)
-    };
-    let mut y = top + ph + 16;
+    let mut y = b.y + 24;
     let faint = t.text_faint;
     let half = (b.w - 20) / 2;
     let col2 = b.x + half + 20;
@@ -718,7 +837,6 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     y += 34;
 
     crate::prof::record("part:bl-rest", tp, 0);
-    let tp = crate::prof::start();
     // ── advanced: icon by icon, packs, a plate for one module ──
     y = title(ui, b.x, y, b.w, "дополнительно");
     let adv = adv_open();
@@ -728,13 +846,6 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
         advanced(ui, st, b, y);
     }
 
-    crate::prof::record("part:bl-adv", tp, 0);
-    let tp = crate::prof::start();
-    // the band last: it is drawn over whatever scrolled under it
-    let tp = crate::prof::start();
-    // the top of what the window shows now: the page origin plus the scroll, minus the 16 px the pills pushed the page down
-    preview_band(ui, st, b, top, b.y - if flat { 16 } else { 0 } + crate::settings::scroll_of(st), ph);
-    crate::prof::record("part:bl-band", tp, 0);
 }
 
 /// icon designs (a tile each, with the bar's own glyphs drawn by the real code) and the container of an icon: shape and fill

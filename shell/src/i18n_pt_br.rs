@@ -2181,6 +2181,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("move modules on the bar", "mover módulos na barra"),
     ("reset positions", "redefinir posições"),
     ("save this bar as a new design", "salvar esta barra como novo design"),
+    ("save my design", "salvar meu design"),
     ("go back to the previous look", "voltar ao visual anterior"),
     ("copy", "cópia"),
     ("my bar", "minha barra"),

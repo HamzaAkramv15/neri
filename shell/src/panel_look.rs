@@ -85,7 +85,9 @@ fn preview_body(ui: &mut Ui, st: &State, r: R) {
         ui.cv.oy -= oy;
     } else {
         // the bar at its natural size in a buffer of its own, then one smooth scaling onto the sample
-        let (bw, bh) = if vertical { (crate::bar::bar_h(), nat) } else { (nat, m + th) };
+        // (the room an embedded notch keeps under the bar for its open card is not part of the sample)
+        let seen = if crate::bar::embedded(s) { th - crate::bar::EXP } else { th };
+        let (bw, bh) = if vertical { (crate::bar::bar_h(), nat) } else { (nat, m + seen) };
         let mut tmp = vec![0u32; (bw * bh) as usize];
         // SAFETY: `tmp` lives to the end of this block; the canvas on it replaces the window's only while the bar is drawn and is dropped before `tmp`.
         let slice: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(tmp.as_mut_ptr(), tmp.len()) };
@@ -117,13 +119,13 @@ thread_local! {
 }
 
 /// a hash of what a sample looks like: the settings, the colours of the theme, the size and the half minute (clock and battery move slowly)
-fn pic_key(ui: &Ui, s: &Settings, r: R) -> u64 {
+pub fn set_hash(s: &Settings) -> u64 {
     use std::hash::{Hash, Hasher};
     thread_local! {
         /// the hash of the last few settings seen: spelling a whole Settings out costs more than comparing it with a copy
         static SEEN: std::cell::RefCell<Vec<(Settings, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
     }
-    let set_hash = SEEN.with(|m| {
+    SEEN.with(|m| {
         let mut m = m.borrow_mut();
         if let Some(i) = m.iter().position(|(c, _)| c == s) {
             return m[i].1;
@@ -131,31 +133,43 @@ fn pic_key(ui: &Ui, s: &Settings, r: R) -> u64 {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         format!("{s:?}").hash(&mut h);
         let v = h.finish();
-        if m.len() >= 8 {
+        if m.len() >= 16 {
             m.remove(0);
         }
         m.push((s.clone(), v));
         v
-    });
+    })
+}
+
+fn pic_key(ui: &Ui, set_hash: u64, r: R, timed: bool) -> u64 {
+    use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     set_hash.hash(&mut h);
     let t = ui.t;
     (t.red.0, t.bg.0, t.surface.0, t.surface_hi.0, t.text.0, t.text_faint.0, t.light, r.w, r.h).hash(&mut h);
-    (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 30).unwrap_or(0)).hash(&mut h);
+    // (a tile of a library is not re-made as the minutes pass)
+    (if timed { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 30).unwrap_or(0) } else { 0 }).hash(&mut h);
     h.finish()
 }
 
 /// draws a sample from a picture kept from its last drawing while nothing it shows has changed; `make` builds the State of the sample (only when
 /// the picture has to be drawn again)
-fn cached(ui: &mut Ui, key_set: &Settings, extra: usize, r: R, draw: &mut dyn FnMut(&mut Ui, R)) {
+fn cached(ui: &mut Ui, set_hash: u64, extra: usize, r: R, lazy: bool, draw: &mut dyn FnMut(&mut Ui, R)) -> bool {
     // a mirrored (right-to-left) screen and the tests draw live; every other scale keeps a picture in its own pixels
     if cfg!(test) || ui.cv.mirror || r.w <= 0 || r.h <= 0 || std::env::var_os("NERI_NO_PIC_CACHE").is_some() {
         draw(ui, r);
-        return;
+        return true;
     }
-    let key = pic_key(ui, key_set, r) ^ ((ui.cv.s * 1000.0) as u64).wrapping_mul(0x1000_0000_01b3) ^ (extra as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let key = pic_key(ui, set_hash, r, !lazy) ^ ((ui.cv.s * 1000.0) as u64).wrapping_mul(0x1000_0000_01b3) ^ (extra as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
     let hit = PICS.with(|p| p.borrow().iter().position(|e| e.0 == key));
     if hit.is_none() {
+        // a lazy sample (one of many tiles) is made only while this frame's budget lasts; the rest wait for the next frame
+        if lazy && BUDGET.with(|b| b.get()) == 0 && !EAGER.load(std::sync::atomic::Ordering::Relaxed) {
+            return false;
+        }
+        if lazy {
+            BUDGET.with(|b| b.set(b.get() - 1));
+        }
         let sc = ui.cv.s;
         let (pw, ph) = if sc > 1.0 { neri_px::gfx::Canvas::phys_of(r.w, r.h, sc) } else { (r.w, r.h) };
         let mut buf = vec![0u32; (pw * ph) as usize];
@@ -174,8 +188,8 @@ fn cached(ui: &mut Ui, key_set: &Settings, extra: usize, r: R, draw: &mut dyn Fn
         }
         PICS.with(|p| {
             let mut p = p.borrow_mut();
-            if p.len() >= 12 {
-                p.clear();
+            if p.len() >= 64 {
+                p.remove(0);
             }
             p.push((key, pw, ph, buf));
         });
@@ -189,19 +203,54 @@ fn cached(ui: &mut Ui, key_set: &Settings, extra: usize, r: R, draw: &mut dyn Fn
             }
         }
     });
+    true
+}
+
+thread_local! {
+    /// how many lazy samples may still be made in this frame
+    static BUDGET: std::cell::Cell<u32> = const { std::cell::Cell::new(2) };
+}
+
+/// every sample is made at once (a picture of a page is one frame)
+pub static EAGER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// a frame starts: `n` lazy samples may be made in it
+pub fn frame_budget(n: u32) {
+    BUDGET.with(|b| b.set(n));
 }
 
 /// a sample of the bar of this State's settings
 pub fn preview(ui: &mut Ui, st: &State, r: R) {
-    cached(ui, &st.set, st.niri.ws.len(), r, &mut |ui, rr| preview_body(ui, st, rr));
+    let _ = cached(ui, set_hash(&st.set), st.niri.ws.len(), r, false, &mut |ui, rr| preview_body(ui, st, rr));
+}
+
+thread_local! {
+    /// the State the candidate samples are drawn with: built once (it scans the desktop files), only its settings change
+    static SCRATCH: std::cell::RefCell<Option<State>> = const { std::cell::RefCell::new(None) };
+}
+
+fn with_scratch(set: Settings, f: impl FnOnce(&State)) {
+    let mut st = SCRATCH.with(|s| s.borrow_mut().take()).unwrap_or_else(|| State::new(set.clone(), crate::niri::Niri::default()));
+    st.t = set.theme().apply();
+    st.set = set;
+    f(&st);
+    SCRATCH.with(|s| *s.borrow_mut() = Some(st));
 }
 
 /// a sample of the bar with other settings (a candidate look); the State for it is built only when the picture is made
 pub fn preview_set(ui: &mut Ui, set: &Settings, r: R) {
-    cached(ui, set, 0, r, &mut |ui, rr| {
-        let st2 = State::new(set.clone(), crate::niri::Niri::default());
-        preview_body(ui, &st2, rr);
+    let _ = cached(ui, set_hash(set), 0, r, false, &mut |ui, rr| {
+        with_scratch(set.clone(), |st2| preview_body(ui, st2, rr));
     });
+}
+
+/// a sample of a candidate look made from the current settings (a design tile): `base` is the hash of the settings it is made from, `salt` tells
+/// the candidates apart; `make` builds the candidate only when the picture has to be drawn again
+pub fn preview_derived(ui: &mut Ui, base: u64, salt: u64, r: R, lazy: bool, make: &dyn Fn() -> Settings) -> bool {
+    let key = base.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ salt;
+    cached(ui, key, 0, r, lazy, &mut |ui, rr| {
+        with_scratch(make(), |st2| preview_body(ui, st2, rr));
+    })
 }
 
 /// the height the sample needs for these settings

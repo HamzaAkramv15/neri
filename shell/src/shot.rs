@@ -136,6 +136,8 @@ const TARGETS: &[&str] = &[
     "settings:bar-look",
     "settings:bar-icons",
     "settings:bar-notch",
+    "settings:bar-designs",
+    "settings:bar-designs-hover",
     "settings:bar-clock",
     "settings:color-themes",
     "settings:color-studio",
@@ -537,6 +539,7 @@ static CLEAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 static SHOT_SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1000);
 
 pub fn run(args: &[String]) -> i32 {
+    crate::panel_look::EAGER.store(std::env::var_os("NERI_SHOT_BENCH").is_none(), std::sync::atomic::Ordering::Relaxed);
     let mut lang = String::new();
     let mut out = PathBuf::from("shots");
     let mut defaults = false;
@@ -1156,6 +1159,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             // вкладка «бар», раздел «вид»: форма бара, отступы
             st.bar_ed.look = arg == "bar-look" || arg == "bar-clock" || arg == "bar-icons";
             st.bar_ed.notch = arg == "bar-notch";
+            st.bar_ed.designs = arg.starts_with("bar-designs");
+            crate::bartab::shot_hover(if arg == "bar-designs-hover" { Some(8) } else { None });
             // вкладка «цвет», раздел «темы» (#8): свои темы карточками
             st.color_page = match arg {
                 "color-themes" => 1,
@@ -1196,6 +1201,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.skwd.pick = None;
             }
             if arg == "bar-look" {
+                st.stab = "bar";
+            }
+            if arg.starts_with("bar-designs") {
                 st.stab = "bar";
             }
             if arg == "bar-notch" {
