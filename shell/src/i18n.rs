@@ -130,14 +130,12 @@ mod src_tables {
 
 #[allow(dead_code)]
 const PAIRS: &[(&str, &str)] = &[
-    ("все", "all kinds"),
     ("время", "clocks"),
     ("медиа", "players"),
     ("заметки", "memos"),
     ("каталог", "catalog"),
     ("найти виджет…", "find a widget…"),
     ("плоская", "flat card"),
-    ("как общее", "as the shared value"),
     ("каждую секунду", "every second"),
     ("раз в 2 с", "every 2 s"),
     ("раз в 5 с", "every 5 s"),
@@ -977,7 +975,6 @@ const PAIRS: &[(&str, &str)] = &[
     ("тень поиска", "search shadow"),
     ("непрозрачность поиска", "search opacity"),
     ("размытие под поиском", "blur behind search"),
-    ("кто главнее", "who is in charge"),
     ("общий режим", "overall mode"),
     ("общее главнее: свои значения не действуют", "the global setting is in charge: own values do not apply"),
     ("своё окна главнее общего", "the surface's own value is in charge"),

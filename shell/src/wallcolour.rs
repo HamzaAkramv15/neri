@@ -117,12 +117,17 @@ pub fn pass(tiles: std::sync::Arc<[PathBuf]>, from: usize, scheme: String, send:
     });
 }
 
+/// tests that point XDG_CACHE_HOME somewhere else take this lock: the environment is one per process
+#[cfg(test)]
+pub(crate) static CACHE_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn the_hue_wheel_and_the_cache() {
+        let _env = crate::wallcolour::CACHE_ENV.lock().unwrap_or_else(|e| e.into_inner());
         assert_eq!(hue(0xff0000) as i32, 0);
         assert_eq!(hue(0x00ff00) as i32, 120);
         assert_eq!(hue(0x0000ff) as i32, 240);

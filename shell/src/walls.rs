@@ -1456,6 +1456,7 @@ mod tests {
 
     #[test]
     fn list_and_thumbs() {
+        let _env = crate::wallcolour::CACHE_ENV.lock().unwrap_or_else(|e| e.into_inner());
         let d = tmp("list");
         // кеш миниатюр — во временной папке, не в настоящем ~/.cache. Другие тесты кеш не читают;
         // переменная возвращается в конце

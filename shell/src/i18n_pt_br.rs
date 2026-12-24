@@ -1,14 +1,12 @@
 // Brazilian Portuguese. Keys are the English reference labels.
 #[rustfmt::skip]
 const PT_BR: &[(&str, &str)] = &[
-    ("all kinds", "todos"),
     ("clocks", "relógios"),
     ("players", "players"),
     ("memos", "notas"),
     ("catalog", "catálogo"),
     ("find a widget…", "buscar widget…"),
     ("flat card", "cartão plano"),
-    ("as the shared value", "como o valor geral"),
     ("every second", "a cada segundo"),
     ("every 2 s", "a cada 2 s"),
     ("every 5 s", "a cada 5 s"),
@@ -673,7 +671,6 @@ const PT_BR: &[(&str, &str)] = &[
     ("search shadow", "sombra da busca"),
     ("search opacity", "opacidade da busca"),
     ("blur behind search", "desfoque atrás da busca"),
-    ("who is in charge", "quem manda"),
     ("overall mode", "modo geral"),
     ("the global setting is in charge: own values do not apply", "o global manda: valores próprios não valem"),
     ("the surface's own value is in charge", "o valor da própria janela manda"),
@@ -1882,7 +1879,6 @@ const PT_BR: &[(&str, &str)] = &[
     ("all", "todos"),
     ("wallpaper deck", "baralho de papéis de parede"),
     ("card corners", "cantos das cartas"),
-    ("card opacity", "opacidade das cartas"),
     ("card shadow", "sombra das cartas"),
     ("cards each side", "cartas de cada lado"),
     ("card size", "tamanho das cartas"),
