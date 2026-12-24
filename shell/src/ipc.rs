@@ -110,7 +110,7 @@ impl crate::app::App {
             c if c.starts_with("night ") => self.night_cmd(c["night ".len()..].trim()),
             "caffeine" => self.caffeine_toggle(),
             c if c.starts_with("caffeine ") => self.caffeine_cmd(c["caffeine ".len()..].trim()),
-            "clipboard" => self.toggle_modal(Modal::Clipboard, false),
+            "clipboard" => self.clip_summon(),
             "power" => self.toggle_modal(Modal::Power, false),
             "settings" => self.toggle_modal(Modal::Settings, false),
             "displays" => self.open_display_modes(),

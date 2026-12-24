@@ -207,7 +207,6 @@ popups.rs ORBIT_H allow height of the orbit field in the Bluetooth and Wi-Fi pop
 setcard.rs STAT_H allow height of a metric card, a measurement of the card
 setcard.rs RADIO_H allow height of a radio-list row, a measurement
 wall.rs STEPS allow number of dither steps of the wallpaper fade (700 ms); an animation grain, not a look setting
-render.rs CLIP_REVEAL_MS allow the clipboard history opens as one 90 ms fade (owner: it must feel light); not a look setting
 control.rs O_FOOT allow bar-position row of the Control Center in the Orbit look: round 32 px buttons around the 16 px glyph (hit target floor)
 menu.rs ROW_H allow row height of the pixel looks' menu (unchanged)
 menu.rs ORBIT_ROW_H allow menu row height of the Orbit look: 32 px, the hit target and row floor

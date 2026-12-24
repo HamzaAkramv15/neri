@@ -416,9 +416,7 @@ pub fn orbit_reveal(st: &State, s: &Surf, group: &str) -> Option<(neri_px::motio
 pub const HANDOFF_SKIP: f32 = 0.6;
 
 /// the clipboard history is opened many times a day and must feel light: it appears exactly where it is (no 12 px rise, no pixel dissolve),
-/// as one short fade
-pub const CLIP_REVEAL_MS: f32 = 90.0;
-
+/// at once
 /// this surface is the clipboard history window
 pub fn clip_light(st: &State, s: &Surf) -> bool {
     matches!(s.kind, SKind::Modal) && st.modal == Some(crate::app::Modal::Clipboard)
@@ -429,10 +427,11 @@ pub fn reveal_of(st: &State, s: &Surf, group: &str) -> (f32, bool) {
         return (if s.closing { 0.0 } else { 1.0 }, true);
     }
     // закрытие быстрее открытия
-    let mut dur = st.set.anim_ms(group) * if s.closing { 0.7 } else { 1.0 };
     if clip_light(st, s) {
-        dur = dur.min(CLIP_REVEAL_MS);
+        // the clipboard history is on screen the very frame it is asked for, and gone the very frame it is dismissed
+        return (if s.closing { 0.0 } else { 1.0 }, true);
     }
+    let dur = st.set.anim_ms(group) * if s.closing { 0.7 } else { 1.0 };
     let t = (s.born.elapsed().as_secs_f32() * 1000.0 / dur).min(1.0);
     // открытие: быстро и мягко садится (ease-out cubic); закрытие: разгоняется (ease-in)
     let k = if s.closing { 1.0 - t * t } else { 1.0 - (1.0 - t).powi(3) };
