@@ -177,10 +177,14 @@ pub enum Design {
     Badge,
     /// the glyph cut out of a solid rounded square
     Tile,
+    /// a medium stroke in a colour of its own for every kind of glyph (blue Wi-Fi, green battery, amber bell...)
+    Tinted,
+    /// a smaller line glyph with a solid status dot at its top right
+    Dot,
 }
 
 /// every design in the order the picker shows them
-pub const DESIGNS: [Design; 6] = [Design::Line, Design::Bold, Design::Filled, Design::Capsule, Design::Badge, Design::Tile];
+pub const DESIGNS: [Design; 8] = [Design::Line, Design::Bold, Design::Filled, Design::Capsule, Design::Badge, Design::Tile, Design::Tinted, Design::Dot];
 
 impl Design {
     /// the id in shell.json
@@ -192,6 +196,8 @@ impl Design {
             Design::Capsule => "capsule",
             Design::Badge => "badge",
             Design::Tile => "tile",
+            Design::Tinted => "tinted",
+            Design::Dot => "dot",
         }
     }
 
@@ -212,9 +218,31 @@ pub fn coverage_design(name: &str, size: i32, st: St, d: Design) -> Option<Vec<u
         Design::Line => return coverage_st(name, size, st),
         Design::Bold => Sty { stroke: 2.0, min_px: 2.0, ..Sty::LINE },
         Design::Filled => Sty { stroke: 1.75, min_px: 1.5, fill: 1.0, knock: true },
-        Design::Capsule | Design::Badge | Design::Tile => Sty::LINE,
+        Design::Tinted => Sty { stroke: 1.75, min_px: 1.5, ..Sty::LINE },
+        Design::Capsule | Design::Badge | Design::Tile | Design::Dot => Sty::LINE,
     };
     match d {
+        Design::Dot => {
+            // the glyph a little smaller, low and to the left; the dot sits in the corner it leaves
+            let inner = (((size as f32 * 0.82).round() as i32).max(8) & !1) | (size & 1);
+            let g = glyph(name, inner, st, sty)?;
+            let mut out = vec![0u8; (size * size) as usize];
+            let off = size - inner;
+            let r = (size as f32 * 0.17).max(1.6);
+            let (cx, cy) = (size as f32 - r - 0.2, r + 0.2);
+            for j in 0..size {
+                for i in 0..size {
+                    let (gx, gy) = (i, j - off);
+                    let gv = if gx >= 0 && gy >= 0 && gx < inner && gy < inner { g[(gy * inner + gx) as usize] as f32 / 255.0 } else { 0.0 };
+                    let d = ((i as f32 + 0.5 - cx).powi(2) + (j as f32 + 0.5 - cy).powi(2)).sqrt() - r;
+                    // a clear ring of air around the dot so it never merges with the glyph
+                    let dot = (0.5 - d).clamp(0.0, 1.0);
+                    let air = if d < 1.3 { 0.0 } else { 1.0 };
+                    out[(j * size + i) as usize] = ((gv * air).max(dot) * 255.0).round() as u8;
+                }
+            }
+            Some(out)
+        }
         Design::Capsule | Design::Badge | Design::Tile => {
             let inner = (((size as f32 * 0.64).round() as i32).max(8) & !1) | (size & 1);
             let g = glyph(name, inner, st, sty)?;
@@ -499,7 +527,7 @@ mod tests {
                     let solid = c.iter().filter(|v| **v >= 200).count();
                     assert!(solid >= 6, "{n} in {d:?} at {sz}: only {solid} solid pixels");
                     // nothing is cut by the square: the outer rim holds at most a faint line (the ring of a capsule sits on it by design)
-                    if !d.grows() {
+                    if !d.grows() && d != Design::Dot {
                         let s = sz as usize;
                         let edge: u32 = (0..s).map(|i| c[i] as u32 + c[(s - 1) * s + i] as u32 + c[i * s] as u32 + c[i * s + s - 1] as u32).sum();
                         // a heavier stroke may rest on the rim, but never a whole side of it

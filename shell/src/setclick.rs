@@ -771,6 +771,13 @@ impl App {
                 k if (k.starts_with("bar_mod") || k == "bar_density") && crate::modchip::click(s, k) => {
                     self.settings_changed();
                 }
+                k if k.starts_with("icon_pack") || k.starts_with("bar_icon_pick") || k == "bar_icon_reset" => {
+                    match crate::iconpack::click(s, k) {
+                        Some(Err(e)) => self.toast_note("настройки", &e),
+                        _ => self.settings_changed(),
+                    }
+                    self.dirty(&SKind::Modal);
+                }
                 k if k.starts_with("bar_icon") && crate::baricons::click(s, k) => {
                     self.settings_changed();
                 }

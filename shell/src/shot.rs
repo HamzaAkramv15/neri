@@ -1175,8 +1175,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.stab = "bar";
                 st.set.bar_icon_style = "capsule".into();
                 st.set.bar_icon_styles.insert("vol".into(), "bold".into());
-                st.sscroll = (900, "bar");
-                st.sscroll_h.set(1400);
+                st.sscroll = (1900, "bar");
+                st.sscroll_h.set(3000);
             }
             if arg == "bar-drag" {
                 // фишка «часы» в руке над правым рядом, щель раскрыта

@@ -667,7 +667,7 @@ fn icon_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         // the sample: the bar's own glyphs in this design (Wi-Fi at two bars, speaker with a wave, bell, Bluetooth, battery) in the bar's ink
         let pick = if id.is_empty() { crate::baricons::follow(s) } else { crate::baricons::Pick::from_id(id).unwrap_or(crate::baricons::Pick::Pixel) };
         {
-            let _g = crate::baricons::enter(pick);
+            let _g = crate::baricons::enter(pick, s.light);
             let ink = if on || hov { t.text_hi } else { t.text };
             let names: [(&str, f32); 4] = [("wifi", 0.66), ("speaker", 0.66), ("bt", 1.0), ("bell", 1.0)];
             let step = 22;
@@ -681,19 +681,50 @@ fn icon_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         ui.zone(r, Act::SCycle(crate::baricons::pick_key(id)), Cur::Pointer);
     }
     y += (ids.len() as i32 + cols - 1) / cols * (th + gap) + 4;
-    // one module with a design of its own
-    ui.text_in(PX, R::new(b.x, y, b.w, 20), "свой вид значков у отдельного модуля (клик — следующий):", t.text_dim);
+    // icon by icon: every icon of the bar with a preview of it in every pack; click the one you want (the first cell follows the bar)
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "значок за значком: выбери вид для каждого (первая клетка — как у бара)", t.text_dim);
     y += 24;
-    let hw = (b.w - 12) / 2;
-    for (i, m) in crate::baricons::MODULES.iter().enumerate() {
-        let r = R::new(b.x + (i as i32 % 2) * (hw + 12), y + (i as i32 / 2) * 32, hw, 26);
-        let val = match s.bar_icon_styles.get(*m) {
-            Some(id) => crate::baricons::label(id),
-            None => "как у бара",
-        };
-        opt_btn(ui, r, crate::barmods::name(m), val, Act::SCycle(crate::baricons::module_key(m)));
+    let label_w = 130;
+    let cells = crate::baricons::IDS.len() as i32 + 1;
+    let cw = ((b.w - label_w) / cells).clamp(26, 44);
+    let row_h = 30;
+    for m in crate::baricons::MODULES {
+        ui.text_in(PX, R::new(b.x, y, label_w - 6, row_h), crate::barmods::name(m), t.text);
+        let own = s.bar_icon_styles.get(m).map(String::as_str).unwrap_or("");
+        for (j, id) in std::iter::once("").chain(crate::baricons::IDS).enumerate() {
+            let r = R::new(b.x + label_w + j as i32 * cw, y, cw - 2, row_h - 2);
+            let on = own == id;
+            let hov = ui.hover(r);
+            ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+            let pick = if id.is_empty() { crate::baricons::inherited(s) } else { crate::baricons::Pick::from_id(id).unwrap_or(crate::baricons::Pick::Pixel) };
+            {
+                let _g = crate::baricons::enter(pick, s.light);
+                let lv = if m == "vol" || m == "net" { 0.66 } else { 1.0 };
+                crate::iconmotion::draw(ui, crate::baricons::glyph_of(m), R::new(r.x + (r.w - 14) / 2, r.y + (r.h - 14) / 2, 14, 14), if on || hov { t.text_hi } else { t.text }, neri_px::vicon::St { level: lv, swing: 0.0 });
+            }
+            ui.zone(r, Act::SCycle(crate::modchip::key("bar_icon_pick:", &format!("{m}:{id}"))), Cur::Pointer);
+        }
+        y += row_h;
     }
-    y += crate::baricons::MODULES.len().div_ceil(2) as i32 * 32 + 6;
+    y += 6;
+    // my pack: the mix above, saved under a name, kept as a file that can be sent to a friend
+    let half = (b.w - 12) / 2;
+    ui.button(R::new(b.x, y, half, 28), "сохранить как мой набор", "plus", Tone::Primary, false, true, Act::SCycle("icon_pack_save"));
+    ui.button(R::new(b.x + half + 12, y, half, 28), "сбросить все значки", "reboot", Tone::Plain, false, !s.bar_icon_styles.is_empty() || !s.bar_icon_style.is_empty(), Act::SCycle("bar_icon_reset"));
+    y += 34;
+    for p in crate::iconpack::list_in(&crate::iconpack::dir()) {
+        let row = R::new(b.x, y, b.w, 28);
+        ui.cv.fill(row, t.surface.alpha(0.5));
+        let mut bx = row.right() - 4;
+        bx -= 24;
+        ui.button(R::new(bx, y + 2, 24, 24), "", "close", Tone::Ghost, false, true, Act::SCycle(crate::modchip::key("icon_pack_del:", &p.name)));
+        bx -= 100;
+        ui.button(R::new(bx, y + 2, 96, 24), "применить", "check", Tone::Plain, false, true, Act::SCycle(crate::modchip::key("icon_pack_apply:", &p.name)));
+        ui.text_in(PX, R::new(row.x + 8, y, bx - row.x - 12, 28), &p.name, t.text);
+        y += 30;
+    }
+    ui.wrap(PX, R::new(b.x, y, b.w, 40), "наборы — файлы в ~/.config/neri/iconpacks: отправь файл другу или положи чужой в эту папку, и он появится здесь", t.text_faint, 2);
+    y += 46;
     let istyle = match s.icon_style.as_str() {
         "line" | "normal" => "линейные",
         "pixel" => "пиксельные",

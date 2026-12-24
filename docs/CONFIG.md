@@ -283,7 +283,10 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `barHighlight` | `true` | the light line along the top edge of the plate (and the gloss of the `frost` style) |
 | `barRing` | `true` | Wi-Fi, Bluetooth and sound as round ring buttons (a ring in the state colour, a faint fill when active) |
 | `barSortAlpha` | `false` | keep every zone of the bar in alphabetical order of the shown module names (case and accents ignored, the order of the language); a separator stays where it is and each run of modules between separators is sorted. Off: the order you place. Settings → bar → modules |
-| `barIconStyle` | `""` | the icon design of the bar's modules: `""` follows `iconStyle`; `line`, `bold`, `filled`, `capsule` (in a ring), `badge` (cut out of a disc), `tile` (cut out of a rounded square), `pixel`. See [ICONS.md](ICONS.md). Settings → bar → look |
+| `barModuleStyle` | `""` | what stands behind every bar module: `""`/`none` (the bar's hover setting only), `pill`, `outline`, `square`, `accent`, `glass`, `underline`, `dot`, `bracket`, `tag`, `hatch`; each reacts to hover and press. Settings → bar → look |
+| `barModuleStyles` | `{}` | a plate design for single modules: module id → one of the designs above; a module without an entry uses `barModuleStyle` |
+| `barDensity` | `""` | the space between bar modules: `compact`, `""` (standard) or `roomy` |
+| `barIconStyle` | `""` | the icon design of the bar's modules: `""` follows `iconStyle`; `line`, `bold`, `filled`, `capsule` (in a ring), `badge` (cut out of a disc), `tile` (cut out of a rounded square), `tinted` (a colour for each kind of glyph), `dot` (a status dot at the corner), `pixel`. See [ICONS.md](ICONS.md). Settings → bar → look |
 | `barIconStyles` | `{}` | a design for single modules: module id → one of the ids above (`launcher`, `net`, `bt`, `vol`, `bat`, `profile`, `night`, `caffeine`, `media`, `weather`, `clock`, `notif`, `power`, `control`); a module without an entry uses `barIconStyle` |
 | `barClockGlyph` | `true` | a small clock glyph before the time and a thin divider before the date |
 | `barShadow`, `barShadowSize`, `barShadowDy` | `70`, `8`, `4` | the plate's shadow: strength in % of the style's own (0–150, 0 = none), spread (0–24 px) and offset downward (0–12 px); the bar surface grows to make room for it |

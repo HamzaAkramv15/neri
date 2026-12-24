@@ -22,6 +22,31 @@ pub fn set_icon_design(d: crate::vicon::Design) {
     ICON_DESIGN.store(i as u8, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// true on a light theme: the tinted design keeps the ink there (its colours are made for dark plates)
+static ICON_LIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_icon_light(on: bool) {
+    ICON_LIGHT.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// the colour of a glyph kind in the tinted design (RGB), or none when the glyph keeps the ink
+pub fn icon_tint(name: &str) -> Option<u32> {
+    Some(match name {
+        "wifi" | "wifi-off" | "lan" => 0x5ab0ff,
+        "bt" | "bluetooth" => 0x7a8cff,
+        "speaker" | "volume-high" | "volume-mid" | "volume-low" | "mute" | "volume-mute" => 0x4dd0c8,
+        "battery" | "battery-charging" | "bolt" | "zap" | "run" => 0x6ddb7c,
+        "bell" | "bell-off" | "bellx" | "dnd" => 0xffc24d,
+        "clock" | "gauge" => 0xb8a4ff,
+        "moon" | "sleep" => 0xb39dff,
+        "coffee" => 0xffa24d,
+        "sun" => 0xffd24d,
+        "cloud" | "cloudsun" | "rain" | "snow" | "storm" | "fog" => 0x9ad0ff,
+        "music" => 0xff7eb6,
+        _ => return None,
+    })
+}
+
 pub fn icon_design() -> crate::vicon::Design {
     crate::vicon::DESIGNS.get(ICON_DESIGN.load(std::sync::atomic::Ordering::Relaxed) as usize).copied().unwrap_or(crate::vicon::Design::Line)
 }
@@ -989,6 +1014,10 @@ impl<'a> Canvas<'a> {
         let (x, y, size) = if design.grows() { (x - 1, y - 1, size + 2) } else { (x, y, size) };
         let tag = if design == crate::vicon::Design::Line { String::new() } else { format!("{}:", design.id()) };
         let key = if st == St::FULL { format!("v:{tag}{name}") } else { format!("v:{tag}{name}:{}:{}", st.key().0, st.key().1) };
+        let c = match icon_tint(name) {
+            Some(rgb) if design == crate::vicon::Design::Tinted && !ICON_LIGHT.load(std::sync::atomic::Ordering::Relaxed) => C((c.0 & 0xff00_0000) | rgb),
+            _ => c,
+        };
         let src = self.eff(c);
         if self.s > 1.0 {
             // на крупном буфере значок рисуется контурами в его пикселях, а не растягивается блоками

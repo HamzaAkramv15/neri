@@ -9,7 +9,7 @@ use neri_px::vicon::DESIGNS;
 use neri_px::vicon::Design;
 
 /// the design ids, in the order the picker shows them; "pixel" is the 7x7 bitmap set
-pub const IDS: [&str; 7] = ["line", "bold", "filled", "capsule", "badge", "tile", "pixel"];
+pub const IDS: [&str; 9] = ["line", "bold", "filled", "capsule", "badge", "tile", "tinted", "dot", "pixel"];
 
 /// the modules that draw an icon of their own (the ones a design can be chosen for one by one)
 pub const MODULES: [&str; 14] = ["launcher", "net", "bt", "vol", "bat", "profile", "night", "caffeine", "media", "weather", "clock", "notif", "power", "control"];
@@ -23,50 +23,40 @@ pub fn pick_key(id: &str) -> &'static str {
         "capsule" => "bar_icon:capsule",
         "badge" => "bar_icon:badge",
         "tile" => "bar_icon:tile",
+        "tinted" => "bar_icon:tinted",
+        "dot" => "bar_icon:dot",
         "pixel" => "bar_icon:pixel",
         _ => "bar_icon:",
     }
 }
 
-/// the click key of a module's own design: the module id after "bar_icon_of:"
-pub fn module_key(m: &str) -> &'static str {
-    match m {
-        "launcher" => "bar_icon_of:launcher",
-        "net" => "bar_icon_of:net",
-        "bt" => "bar_icon_of:bt",
-        "vol" => "bar_icon_of:vol",
-        "bat" => "bar_icon_of:bat",
-        "profile" => "bar_icon_of:profile",
-        "night" => "bar_icon_of:night",
-        "caffeine" => "bar_icon_of:caffeine",
-        "media" => "bar_icon_of:media",
-        "weather" => "bar_icon_of:weather",
-        "clock" => "bar_icon_of:clock",
-        "notif" => "bar_icon_of:notif",
-        "power" => "bar_icon_of:power",
-        _ => "bar_icon_of:control",
-    }
-}
-
-/// a click on a picker tile or a module's button: the new settings value
+/// a click on a picker tile: the new settings value
 pub fn click(s: &mut Settings, key: &str) -> bool {
     if let Some(id) = key.strip_prefix("bar_icon:") {
         s.bar_icon_style = id.to_string();
         return true;
     }
-    if let Some(m) = key.strip_prefix("bar_icon_of:") {
-        // inherit -> every design -> inherit
-        let next = match s.bar_icon_styles.get(m).and_then(|c| IDS.iter().position(|i| i == c)) {
-            None => Some(IDS[0]),
-            Some(i) => IDS.get(i + 1).copied(),
-        };
-        match next {
-            Some(id) => s.bar_icon_styles.insert(m.to_string(), id.to_string()),
-            None => s.bar_icon_styles.remove(m),
-        };
-        return true;
-    }
     false
+}
+
+/// the glyph that stands for an icon of the bar in the pickers and the tests
+pub fn glyph_of(module: &str) -> &'static str {
+    match module {
+        "launcher" => "grid",
+        "net" => "wifi",
+        "bt" => "bt",
+        "vol" => "speaker",
+        "bat" => "battery",
+        "profile" => "gauge",
+        "night" => "moon",
+        "caffeine" => "coffee",
+        "media" => "music",
+        "weather" => "cloudsun",
+        "clock" => "clock",
+        "notif" => "bell",
+        "power" => "power",
+        _ => "gear",
+    }
 }
 
 pub fn valid(id: &str) -> bool {
@@ -82,6 +72,8 @@ pub fn label(id: &str) -> &'static str {
         "capsule" => "в кольце",
         "badge" => "на круге",
         "tile" => "в плитке",
+        "tinted" => "цветные",
+        "dot" => "с точкой",
         _ => "пиксели",
     }
 }
@@ -108,6 +100,11 @@ pub fn follow(s: &Settings) -> Pick {
     if s.vector_icons() { Pick::Design(Design::Line) } else { Pick::Pixel }
 }
 
+/// what an icon without a pick of its own gets: the bar's design, else what `iconStyle` says
+pub fn inherited(s: &Settings) -> Pick {
+    Pick::from_id(&s.bar_icon_style).unwrap_or_else(|| follow(s))
+}
+
 /// the design of a module: its own choice, else the bar's, else what `iconStyle` and the look say
 pub fn pick(s: &Settings, module: &str) -> Pick {
     s.bar_icon_styles
@@ -122,7 +119,8 @@ pub struct Scope {
     was: (bool, Design),
 }
 
-pub fn enter(p: Pick) -> Scope {
+pub fn enter(p: Pick, light: bool) -> Scope {
+    neri_px::gfx::set_icon_light(light);
     let was = (neri_px::gfx::vector_icons(), neri_px::gfx::icon_design());
     match p {
         Pick::Pixel => neri_px::gfx::set_vector_icons(false),
@@ -144,7 +142,7 @@ impl Drop for Scope {
 /// the scope of one module of the bar
 pub fn scope(s: &Settings, module: &str) -> Scope {
     // a script's module ("x:name") has the bar's design
-    enter(pick(s, module))
+    enter(pick(s, module), s.light)
 }
 
 #[cfg(test)]

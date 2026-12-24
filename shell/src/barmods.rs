@@ -99,6 +99,11 @@ pub fn sort_by_name<S: AsRef<str>>(ids: &mut [S]) {
     ids.sort_by_cached_key(|m| sort_key(&shown(m.as_ref())));
 }
 
+/// any list sorted by a name taken from each item, in the same order as the module lists
+pub fn sort_by_name_with<T>(items: &mut [T], name: impl Fn(&T) -> String) {
+    items.sort_by_cached_key(|i| sort_key(&name(i)));
+}
+
 /// a zone of the bar in alphabetical order: separators stay where they are and each run of modules between them is sorted, so the
 /// groups a person made stay groups
 pub fn sort_zone(list: &mut Vec<String>) {
