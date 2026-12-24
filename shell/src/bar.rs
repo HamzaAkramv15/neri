@@ -410,6 +410,8 @@ pub(crate) fn scrim_for_surface(st: &State, kind: &crate::app::SKind, t: &crate:
     use crate::app::{Modal, SKind};
     let class = match kind {
         SKind::Modal => match st.modal {
+            // the Orbit look draws the search window and the clipboard on the popup glass token, like a drop-down
+            Some(Modal::Launcher | Modal::Clipboard) if st.set.look_id() == neri_px::look::LookId::Orbit => PlateClass::Panel,
             Some(Modal::Launcher | Modal::Clipboard | Modal::Power | Modal::Cheat) => PlateClass::Window,
             Some(Modal::Walls) | None => return None,
             _ => PlateClass::Glass,
@@ -453,6 +455,10 @@ pub(crate) fn scrim_for_class(st: &State, t: &crate::theme::Theme, class: PlateC
     let plate = match class {
         PlateClass::Window => window_density(s.window_alpha, t.glass),
         PlateClass::Glass => t.glass,
+        // the Orbit look's popups are drawn on the popup glass token (0.82 of the glass), not on the bare glass
+        PlateClass::Panel if s.look_id() == neri_px::look::LookId::Orbit && !s.popup_follow_bar => {
+            if s.popup_alpha > 0.0 { s.popup_alpha } else { t.glass * 0.82 }
+        }
         PlateClass::Panel => {
             let own = !s.bar_panel.is_empty() || s.bar_alpha > 0.0 || s.bar_radius >= 0 || s.bar_border >= 0;
             if s.popup_follow_bar && (own || s.popup_alpha > 0.0) {

@@ -486,7 +486,7 @@ fn orbit_tabs(ui: &mut Ui, st: &State, r: R) {
             crate::popkit::fill(ui, cell, rad, t.glass.card_hover);
         }
         // the icon and the label as one block, centred in the cell
-        let ink = if on { c.accent } else { c.text_sub };
+        let ink = if on { crate::popkit::safe(ui, st, c.accent) } else { c.text_sub };
         let (ih, gap, lh) = (15, 3, 12);
         let top = cell.y + neri_px::vicon::centre(cell.h, ih + gap + lh);
         crate::popkit::icon_in(ui, icon, R::new(cell.x, top, cell.w, ih), ih, ink);

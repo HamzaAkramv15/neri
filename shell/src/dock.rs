@@ -550,11 +550,11 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
                 ok::track(ui, bar, pg as f32, c_.accent, tk.glass.popup_solid);
             }
             if let Some(txt) = count {
-                let tw = ui.w(ok::micro(), &txt);
+                let tw = ui.w(ok::small(), &txt);
                 let bw = (tw + 10).max(16);
                 let br = R::new(ic.right() - bw + 4, ic.y - 3, bw, 16);
                 round_fill(ui, br, 8, c_.accent);
-                ui.text_in(ok::micro(), ok::centre(br, tw + 2, br.h), &txt, tk.on_accent);
+                ui.text_in(ok::small(), ok::centre(br, tw + 2, br.h), &txt, tk.on_accent);
             }
         }
         // running windows: up to three round lights at the plate's edge, the focused one a wider accent pill

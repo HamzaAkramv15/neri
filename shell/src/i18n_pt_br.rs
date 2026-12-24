@@ -1014,6 +1014,8 @@ const PT_BR: &[(&str, &str)] = &[
     ("monochrome", "monocromática"),
     ("wallpaper palette scheme", "esquema da paleta do papel de parede"),
     ("on", "ligado"),
+    ("orbits", "órbitas"),
+    ("list", "lista"),
     ("control center", "central de controle"),
     ("home", "início"),
     ("monitoring", "monitoramento"),

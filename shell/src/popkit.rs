@@ -27,9 +27,14 @@ fn radius_of(s: &Settings, base: i32) -> i32 {
 
 /// the plate of a drop-down: `fr` is the plate itself, the shadow falls outside it
 pub fn plate(ui: &mut Ui, st: &State, fr: R, solid: bool) {
+    plate_of(ui, st, fr, if solid { Plate::PopupSolid } else { Plate::Popup });
+}
+
+/// the same for any plate kind (menus and tooltips use the toast plate: the medium radius)
+pub fn plate_of(ui: &mut Ui, st: &State, fr: R, kind: Plate) {
     let s = &st.set;
     let t = tokens(ui, s);
-    let p = t.plate(if solid { Plate::PopupSolid } else { Plate::Popup });
+    let p = t.plate(kind);
     let rad = radius_of(s, p.radius);
     if s.popup_blur {
         ui.cv.blur_round(fr, rad);
@@ -50,6 +55,29 @@ pub fn icon_in(ui: &mut Ui, name: &str, cell: R, size: i32, c: C) {
     if !ui.cv.icon_st(name, cell, size, c, St::FULL) {
         ui.cv.icon_in(name, cell, (size / 7).max(1), c);
     }
+}
+
+/// the hover amount of a control, 0..1, gliding over the shared fast token (140 ms; at once with reduce motion), and whether it is pressed
+pub fn hot(ui: &mut Ui, st: &State, r: R, enabled: bool) -> (f32, bool) {
+    let hov = enabled && ui.hover(r);
+    let ms = neri_px::motion::Motion::new(true, st.set.anim_speed.max(0.1), false).fast(neri_px::motion::Group::Hover);
+    let k = crate::panel_look::tween(ui, st, (900_000 + r.x, r.y * 8 + r.w), if hov { 1.0 } else { 0.0 }, ms.max(1.0));
+    (k.clamp(0.0, 1.0), hov && ui.down)
+}
+
+/// a card fill that follows hover and press
+pub fn card_fill(t: &Tokens, base: C, (k, down): (f32, bool)) -> C {
+    if down { t.glass.card_active } else { base.lerp(t.glass.card_hover, k) }
+}
+
+/// a colour used for small text on a see-through plate: lifted until it reaches the guard's contrast against the worst backdrop that can show
+/// through (the same rule that lifts the text roles; off with the readability guard)
+pub fn safe(ui: &Ui, st: &State, c: C) -> C {
+    if !st.set.readability_guard {
+        return c;
+    }
+    let bg = C(0xff00_0000 | (ui.t.bg.0 & 0x00ff_ffff)).lerp(crate::bar::worst_backdrop(&ui.t), 1.0 - crate::theme::SCRIM_FLOOR);
+    crate::widgets::readable(c, bg, 7.5)
 }
 
 /// a rounded fill (any radius, whole pixels)
@@ -96,21 +124,23 @@ pub fn caption(ui: &mut Ui, st: &State, x: i32, y: i32, w: i32, text: &str) -> i
 pub fn card(ui: &mut Ui, st: &State, r: R, hover: bool) {
     let t = tokens(ui, &st.set);
     let rad = t.radii.md.min(r.h / 2);
-    fill(ui, r, rad, if hover { t.glass.card_hover } else { t.glass.card });
-    ring(ui, r, rad, if hover { t.border.glass_hover } else { t.border.soft });
+    let h = if hover { 1.0 } else { 0.0 };
+    fill(ui, r, rad, t.glass.card.lerp(t.glass.card_hover, h));
+    ring(ui, r, rad, t.border.soft.lerp(t.border.glass_hover, h));
 }
 
 /// one choice of a list (output, port, input device): a card row with a dot that is filled for the chosen one. 26 px steps, 24 px high
 pub fn choice(ui: &mut Ui, st: &State, r: R, label: &str, on_: bool, act: Act) {
     let t = tokens(ui, &st.set);
     let c = t.roles;
-    let hov = ui.hover(r);
+    let hv = hot(ui, st, r, true);
     let rad = t.radii.sm.min(r.h / 2);
     if on_ {
         fill(ui, r, rad, t.tile_on_fill);
         ring(ui, r, rad, t.tile_on_border);
-    } else if hov {
-        fill(ui, r, rad, t.glass.card_hover);
+    } else if hv.0 > 0.0 || hv.1 {
+        let c0 = if hv.1 { t.glass.card_active } else { t.glass.card_hover };
+        fill(ui, r, rad, c0.alpha(c0.a() as f32 / 255.0 * if hv.1 { 1.0 } else { hv.0 }));
     }
     let dot = R::new(r.x + 8, r.y + vicon::centre(r.h, 8), 8, 8);
     if on_ {
@@ -118,7 +148,7 @@ pub fn choice(ui: &mut Ui, st: &State, r: R, label: &str, on_: bool, act: Act) {
     } else {
         ring(ui, dot, 4, t.border.glass);
     }
-    ui.text_in(PX, R::new(r.x + 24, r.y, r.w - 30, r.h), label, if on_ { c.accent } else { c.text });
+    ui.text_in(PX, R::new(r.x + 24, r.y, r.w - 30, r.h), label, if on_ { safe(ui, st, c.accent) } else { c.text });
     ui.zone(r, act, Cur::Pointer);
 }
 
@@ -128,7 +158,7 @@ pub fn slider(ui: &mut Ui, st: &State, r: R, label: &str, v: f32, vtext: &str, a
     let c = t.roles;
     ui.note(neri_px::a11y::Role::Slider, label, vtext, R::new(r.x, r.y, r.w, 40), false, false, true, v);
     ui.text_in(PX, R::new(r.x, r.y, (r.w - 80).max(0), 20), label, c.text);
-    ui.text_right(PX, R::new(r.x, r.y, r.w, 20), vtext, c.accent);
+    ui.text_right(PX, R::new(r.x, r.y, r.w, 20), vtext, safe(ui, st, c.accent));
     let tr = track(R::new(r.x, r.y + 20, r.w, 20));
     bar(ui, &t, tr, v, ui.hover(R::new(r.x, r.y + 18, r.w, 22)));
     ui.zone(R::new(tr.x, r.y + 18, tr.w, 22), act, Cur::Pointer);
@@ -161,10 +191,10 @@ pub fn bar(ui: &mut Ui, t: &Tokens, tr: R, v: f32, hot: bool) {
 pub fn tile(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str, lit: bool, edge: Option<C>, act: Act) {
     let t = tokens(ui, &st.set);
     let c = t.roles;
-    let hov = ui.hover(r);
+    let hv = hot(ui, st, r, true);
     let rad = t.radii.lg.min(r.h / 2);
-    fill(ui, r, rad, if lit { t.tile_on_fill } else if hov { t.glass.card_hover } else { t.glass.card });
-    ring(ui, r, rad, edge.unwrap_or(if lit { t.tile_on_border } else if hov { t.border.glass_hover } else { t.border.soft }));
+    fill(ui, r, rad, if lit { t.tile_on_fill.lerp(c.accent.alpha(0.24), hv.0 * 0.5) } else { card_fill(&t, t.glass.card, hv) });
+    ring(ui, r, rad, edge.unwrap_or(if lit { t.tile_on_border } else { t.border.soft.lerp(t.border.glass_hover, hv.0) }));
     let holder = R::new(r.x + 12, r.y + vicon::centre(r.h, 30), 30, 30);
     fill(ui, holder, 10, if lit { c.accent } else { c.surface.alpha(0.70) });
     icon_in(ui, icon, holder, tokens::size::ICON, if lit { t.on_accent } else { c.text });
@@ -173,7 +203,7 @@ pub fn tile(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str, l
     let (hi, lo) = (PX, font::px(13));
     let (h1, h2) = (ui.f.line(hi), ui.f.line(lo));
     let ty = r.y + vicon::centre(r.h, h1 + 2 + h2);
-    ui.text_in(hi, R::new(tx, ty, tw, h1), title, if lit { c.accent } else { c.text });
+    ui.text_in(hi, R::new(tx, ty, tw, h1), title, if lit { safe(ui, st, c.accent) } else { c.text });
     ui.text_in(lo, R::new(tx, ty + h1 + 2, tw, h2), sub, t.roles.text_sub);
     ui.zone(r, act, Cur::Pointer);
 }
@@ -200,10 +230,10 @@ pub fn switch(ui: &mut Ui, st: &State, r: R, label: &str, on_: bool, act: Act) {
 pub fn row(ui: &mut Ui, st: &State, r: R, icon: &str, name: &str, note: &str, on_: bool, enabled: bool, act: Act) {
     let t = tokens(ui, &st.set);
     let c = t.roles;
-    let hov = enabled && ui.hover(r);
+    let hv = hot(ui, st, r, enabled);
     let rad = t.radii.md.min(r.h / 2);
-    fill(ui, r, rad, if on_ { t.tile_on_fill } else if hov { t.glass.card_hover } else { t.glass.card });
-    ring(ui, r, rad, if on_ { t.tile_on_border } else if hov { t.border.glass_hover } else { t.border.soft });
+    fill(ui, r, rad, if on_ { t.tile_on_fill } else { card_fill(&t, t.glass.card, hv) });
+    ring(ui, r, rad, if on_ { t.tile_on_border } else { t.border.soft.lerp(t.border.glass_hover, hv.0) });
     let hd = (r.h - 8).min(26);
     let holder = R::new(r.x + 4, r.y + vicon::centre(r.h, hd), hd, hd);
     if !icon.is_empty() {
@@ -213,7 +243,7 @@ pub fn row(ui: &mut Ui, st: &State, r: R, icon: &str, name: &str, note: &str, on
     let nx = holder.right() + 8;
     let nw = ui.w(PX, note);
     ui.text_right(PX, R::new(r.x, r.y, r.w - 10, r.h), note, t.roles.text_sub);
-    ui.text_in(PX, R::new(nx, r.y, (r.right() - nx - nw - 18).max(0), r.h), name, if on_ { c.accent } else { c.text });
+    ui.text_in(PX, R::new(nx, r.y, (r.right() - nx - nw - 18).max(0), r.h), name, if on_ { safe(ui, st, c.accent) } else { c.text });
     ui.zone(r, act, Cur::Pointer);
 }
 
@@ -258,7 +288,7 @@ pub fn keycap(ui: &mut Ui, st: &State, r: R, text: &str) {
     ring(ui, r, t.radii.sm.min(r.h / 2), t.border.glass);
     let face = crate::orbitkit::small();
     let tw = ui.w(face, text);
-    ui.text_in(face, crate::orbitkit::centre(r, tw, r.h), text, t.roles.text_sub);
+    ui.text_in(face, crate::orbitkit::centre(r, tw, r.h), text, safe(ui, st, t.roles.text_sub));
 }
 
 /// the filter chips of a list: "All 99", "Text 81": a pill each, equal gaps, the chosen one in the accent tile colours. `act(i)` is the click
@@ -278,7 +308,7 @@ pub fn chips(ui: &mut Ui, st: &State, r: R, labels: &[(String, String)], chosen:
         if on_ {
             ring(ui, c, c.h / 2, t.tile_on_border);
         }
-        let ink = if on_ { t.roles.accent } else { t.roles.text_sub };
+        let ink = if on_ { safe(ui, st, t.roles.accent) } else { t.roles.text_sub };
         let content = crate::orbitkit::centre(c, nw + if cw > 0 { cw + 6 } else { 0 }, c.h);
         ui.text_in(face, R::new(content.x, c.y, nw + 2, c.h), name, ink);
         if cw > 0 {
@@ -310,6 +340,85 @@ pub fn kind_tile(ui: &mut Ui, st: &State, r: R, icon: &str, ink: C) {
     let t = tokens(ui, &st.set);
     fill(ui, r, t.radii.sm.min(r.h / 2), t.glass.card);
     icon_in(ui, icon, r, 16, ink);
+}
+
+/// two pills side by side (a segmented switch): the active one is the accent card. `r` is the whole control (24 high)
+pub fn segmented(ui: &mut Ui, st: &State, r: R, labels: [&str; 2], active: usize, acts: [Act; 2]) {
+    let t = tokens(ui, &st.set);
+    let c = t.roles;
+    fill(ui, r, r.h / 2, t.glass.card);
+    ring(ui, r, r.h / 2, t.border.soft);
+    for (i, cell) in cells(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 2, 0).into_iter().enumerate() {
+        let on_ = i == active;
+        let hv = hot(ui, st, cell, !on_);
+        if on_ {
+            fill(ui, cell, cell.h / 2, c.accent);
+        } else if hv.0 > 0.0 {
+            fill(ui, cell, cell.h / 2, t.glass.card_hover.alpha(t.glass.card_hover.a() as f32 / 255.0 * hv.0));
+        }
+        ui.text_center(font::px(12), cell, crate::i18n::tr(labels[i]), if on_ { t.on_accent } else { c.text });
+        if !on_ {
+            ui.zone(cell, acts[i].clone(), Cur::Pointer);
+        }
+    }
+}
+
+/// a planet of the orbit view
+pub struct Planet {
+    pub label: String,
+    pub icon: &'static str,
+    pub ink: C,
+    pub on: bool,
+    pub act: Act,
+}
+
+/// where planet `i` of `n` stands on a ring of radius `rad` about (cx, cy): whole pixels, the first one straight up, evenly spread
+pub fn orbit_at(cx: i32, cy: i32, rad: i32, i: usize, n: usize, phase: f32) -> (i32, i32) {
+    let a = -std::f32::consts::FRAC_PI_2 + phase + std::f32::consts::TAU * i as f32 / n.max(1) as f32;
+    (cx + (rad as f32 * a.cos()).round() as i32, cy + (rad as f32 * a.sin()).round() as i32)
+}
+
+/// the orbit view (video: the "solar system" window): a centre planet, up to 6 + 10 + 14 others on three rings, names under them. `r` is the
+/// field; a click on a planet runs its action. Rings are 1 px strokes, the connected planets glow in the success colour
+pub fn orbits(ui: &mut Ui, st: &State, r: R, centre: (&str, &str), planets: &[Planet]) {
+    let t = tokens(ui, &st.set);
+    let c = t.roles;
+    fill(ui, r, t.radii.md, c.background.alpha(0.55));
+    ring(ui, r, t.radii.md, t.border.soft);
+    let (cx, cy) = (r.x + r.w / 2, r.y + r.h / 2 - 8);
+    let rings = [(70, 6usize), (112, 10), (150, 14)];
+    for (rad, _) in rings {
+        if rad * 2 + 40 <= r.w.min(r.h + 30) {
+            ring(ui, R::new(cx - rad, cy - rad, 2 * rad, 2 * rad), rad, t.border.soft);
+        }
+    }
+    let big = R::new(cx - 26, cy - 26, 52, 52);
+    fill(ui, R::new(big.x - 4, big.y - 4, 60, 60), 30, c.accent.alpha(0.14));
+    fill(ui, big, 26, c.accent);
+    icon_in(ui, centre.0, big, 22, t.on_accent);
+    ui.text_center(font::px(11), R::new(cx - 60, big.bottom() + 5, 120, 14), centre.1, c.text_sub);
+    let mut i = 0;
+    for (ri, (rad, cap)) in rings.iter().enumerate() {
+        if rad * 2 + 40 > r.w.min(r.h + 30) {
+            break;
+        }
+        let n = (planets.len() - i).min(*cap);
+        for k in 0..n {
+            let p = &planets[i + k];
+            let (px, py) = orbit_at(cx, cy, *rad, k, n, ri as f32 * 0.35);
+            let pr = R::new(px - 17, py - 17, 34, 34);
+            let hv = hot(ui, st, pr, true);
+            let ink = if p.on { c.success } else { p.ink };
+            fill(ui, R::new(pr.x - 3, pr.y - 3, 40, 40), 20, ink.alpha(0.10 + 0.10 * hv.0 + if p.on { 0.08 } else { 0.0 }));
+            fill(ui, pr, 17, ink.alpha(0.22));
+            ring(ui, pr, 17, ink);
+            icon_in(ui, p.icon, pr, 14, ink);
+            let w = (ui.w(font::px(11), &p.label) + 6).min(92);
+            ui.text_center(font::px(11), R::new(px - w / 2, pr.bottom() + 2, w, 14), &p.label, c.text_sub);
+            ui.zone(R::new(px - 22, py - 20, 44, 50), p.act.clone(), Cur::Pointer);
+        }
+        i += n;
+    }
 }
 
 /// `n` equal cells across `w` with a gap: returns their rects of height `h` at (x, y). The widths differ by at most one pixel and the gaps are exact

@@ -402,7 +402,7 @@ pub fn draw_card(ui: &mut Ui, n: &Note, r: R, close: bool) {
         x += 22;
     }
     let app = if n.app.is_empty() { "система".to_string() } else { n.app.to_lowercase() };
-    let aw = ui.text_in(PX, R::new(x, r.y, r.w / 2, 18), &app, if n.critical { t.ember } else { t.red });
+    let aw = ui.text_in(PX, R::new(x, r.y, r.w / 2, 18), &app, if n.critical { t.ember } else if t.plate_floor > 0.0 && neri_px::style::current() == neri_px::style::Style::ORBIT { crate::widgets::readable(t.red, crate::gfx::C(0xff00_0000 | (t.bg.0 & 0x00ff_ffff)).lerp(crate::bar::worst_backdrop(&t), 1.0 - crate::theme::SCRIM_FLOOR), 7.5) } else { t.red });
     let tw = ui.text_in(PX, R::new(x + aw + 8, r.y, 60, 18), &n.time, t.text_faint);
     if n.count > 1 {
         ui.text_in(PX, R::new(x + aw + 8 + tw + 8, r.y, 50, 18), &format!("×{}", n.count), t.red);

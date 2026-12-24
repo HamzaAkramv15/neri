@@ -207,3 +207,4 @@ dock.rs ROOM allow the room the Orbit plate leaves around itself for its shadow 
 popkit.rs FIELD_ICON allow magnifier size of the search field (icon scale step 16)
 popkit.rs FIELD_PAD allow padding of the search field (token step 12)
 popkit.rs KEY_H allow height of a keycap (spec: 18)
+popups.rs ORBIT_H allow height of the orbit field in the Bluetooth and Wi-Fi popups (a layout size like the other popup heights)

@@ -1157,6 +1157,7 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let ink = c_.text;
         // the letters of the query in the accent: the name is drawn in pieces (whole pixels, the pieces end where the next begins)
         let spans = if nw < ui.f.width(face, &shown) { vec![] } else { neri_px::matchx::spans(&shown, &mark_q) };
+        let hot = pk::safe(ui, st, c_.accent);
         let name_r = R::new(x, r.y, nw, r.h);
         if spans.is_empty() {
             ui.cv.text_in(ui.f, face, name_r, &shown, ink);
@@ -1164,7 +1165,7 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
             let (mut at, mut px) = (0, x);
             let y = r.y + (r.h - ui.f.line(face)) / 2;
             for (a, z) in spans.into_iter().chain(std::iter::once((shown.len(), shown.len()))) {
-                for (piece, col) in [(&shown[at..a], ink), (&shown[a..z], c_.accent)] {
+                for (piece, col) in [(&shown[at..a], ink), (&shown[a..z], hot)] {
                     if !piece.is_empty() {
                         px += ui.cv.text(ui.f, face, px, y, piece, col);
                     }
