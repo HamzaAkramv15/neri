@@ -84,7 +84,7 @@ pub fn shape_label(id: &str) -> &'static str {
     match id {
         "circle" => "круг",
         "squircle" => "сквиркл",
-        "rounded" => "скруглённый квадрат",
+        "rounded" => "скруглённый",
         "capsule" => "капсула",
         "square" => "квадратный",
         _ => "без контейнера",

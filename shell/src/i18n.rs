@@ -1191,7 +1191,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("контейнер значка", "icon container"),
     ("круг", "circle"),
     ("сквиркл", "squircle"),
-    ("скруглённый квадрат", "rounded square"),
+    ("скруглённый", "rounded"),
     ("без контейнера", "no container"),
     ("без заливки", "no fill"),
     ("контейнер у каждого значка (первая клетка — как у бара)", "a container for each icon (the first cell follows the bar)"),

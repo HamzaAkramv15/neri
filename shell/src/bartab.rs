@@ -685,7 +685,7 @@ fn icon_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     // icon by icon: every icon of the bar with a preview of it in every pack; click the one you want (the first cell follows the bar)
     ui.text_in(PX, R::new(b.x, y, b.w, 20), "значок за значком", t.text_dim);
     y += 24;
-    let label_w = 130;
+    let label_w = 170;
     let cells = crate::baricons::IDS.len() as i32 + 1;
     let cw = ((b.w - label_w) / cells).clamp(26, 44);
     let row_h = 30;
@@ -823,7 +823,7 @@ fn icon_containers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     y += 62;
     ui.text_in(PX, R::new(b.x, y, b.w, 20), "контейнер у каждого значка (первая клетка — как у бара)", t.text_dim);
     y += 24;
-    let label_w = 130;
+    let label_w = 170;
     let cells = crate::baricons::SHAPES.len() as i32 + 1;
     let cw = ((b.w - label_w) / cells).clamp(30, 52);
     for mod_id in crate::baricons::MODULES {

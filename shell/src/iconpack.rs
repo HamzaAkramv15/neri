@@ -146,7 +146,7 @@ mod tests {
         assert_eq!(list_in(&d), vec![p.clone()]);
         assert!(delete_in(&d, &p.name));
         assert!(list_in(&d).is_empty());
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&d); // ignore-ok: test clean-up
     }
 
     #[test]

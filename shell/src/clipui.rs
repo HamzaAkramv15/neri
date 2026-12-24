@@ -1510,7 +1510,7 @@ mod tests {
         let lines = vec![format!("9\t{plain}")];
         let e = build_entries(&lines, &[], &HashMap::new());
         assert_eq!(e[0].kind, ClipKind::Image, "listed under Images");
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir); // ignore-ok: test clean-up
     }
 
     #[test]
