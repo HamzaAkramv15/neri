@@ -165,3 +165,18 @@ panel_look.rs ORB allow diameter of an idle workspace orb (the pixel rhythm of o
 panel_look.rs ORB_ACTIVE allow diameter of the active workspace orb (the pixel rhythm of one module); moves with the density token when CU4 lands
 panel_look.rs ICON allow side of the bar icons (7 cells of 2 px: the icon grid of the whole bar); moves with the density token when CU4 lands
 icongallery.rs SC_ROW allow the layout of the icon scales picture (a test picture, not a surface)
+toast.rs W allow normal toast width of the spec (352), a measurement of the card anatomy
+toast.rs PADX allow card padding of the spec (token scale step 12)
+toast.rs PADY allow card padding of the spec (token scale step 10)
+toast.rs GAP allow gap between the icon box and the text column (token scale step 10)
+toast.rs MARGIN allow room for the shadow around a card (spec toast margin)
+toast.rs STACK_GAP allow gap between stacked cards (token scale step 8)
+toast.rs HEAD_H allow height of the card's header row
+toast.rs BODY_LINES allow body lines shown before the ellipsis (the old limit)
+power.rs ORBIT_ROOM allow room for the shadow around the power window
+osd.rs W allow capsule width of the spec OSD (200)
+osd.rs H allow capsule height of the spec OSD (34)
+osd.rs INSET allow gap between the capsule and its round tile
+orbitkit.rs ACTION_PAD allow padding of a text action (token step 10)
+orbitkit.rs ACTION_H allow height of a text action (spec: 22)
+orbitkit.rs ACTION_GAP allow gap between text actions

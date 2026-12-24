@@ -100,7 +100,7 @@ pub fn plate(ui: &mut Ui, st: &State, r: R, kind: Plate, own: &Own) -> i32 {
         let k = if own.shadow >= 0 { own.shadow as f32 / 100.0 } else { 1.0 };
         if k > 0.0 {
             let spread = if own.room > 0 { sh.blur.min(own.room) } else { sh.blur };
-            soft_shadow(ui, r, radius, C(0xff000000), sh.alpha * k, spread, sh.dy.min(spread));
+            soft_shadow(ui, r, radius, ui.t.shade.alpha(1.0), sh.alpha * k, spread, sh.dy.min(spread));
         }
     }
     if own.blur && fill.a() < 255 {
