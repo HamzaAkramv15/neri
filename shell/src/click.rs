@@ -337,10 +337,20 @@ impl App {
             }
             Act::NotifMute(id) => self.notif_mute_app(id),
             Act::NotifSnooze(id) => {
-                if self.st.notifs.snooze(id, 600) {
+                // left: 10 minutes, right: 1 hour, middle: tomorrow at 9:00
+                let tm = neri_px::time::local_now();
+                let secs = crate::notif::snooze_secs(button, tm.hour, tm.min, tm.sec);
+                if self.st.notifs.snooze(id, secs) {
                     crate::dbus::notif_closed(id, 2);
                     self.sync_notifs();
-                    self.toast_note(&crate::tf!("напомню через {} мин", "will remind you in {} min", "lembro em {} min", 10), "");
+                    let msg = if button == MMB {
+                        crate::i18n::tr("напомню завтра в 9:00").to_string()
+                    } else if button == RMB {
+                        crate::tf!("напомню через {} ч", "will remind you in {} h", "lembro em {} h", 1)
+                    } else {
+                        crate::tf!("напомню через {} мин", "will remind you in {} min", "lembro em {} min", 10)
+                    };
+                    self.toast_note(&msg, "");
                 }
             }
             Act::NotifDismiss(id) => self.notif_click(id, false),

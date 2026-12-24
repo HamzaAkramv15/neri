@@ -25,7 +25,7 @@ pub const STACK_GAP: i32 = 8;
 /// the header row (app name, time) and the largest image in a card
 const HEAD_H: i32 = 16;
 const IMG_MAX: (i32, i32) = (84, 64);
-const BODY_LINES: usize = 4;
+const BODY_LINES: usize = 3;
 
 fn text_w() -> i32 {
     W - 2 * PADX - ok::HOLDER - GAP
@@ -134,7 +134,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
             let vis = r;
             ui.cv.push_clip(vis);
             let (rt, rb) = if low { (tk.radii.lg, 0) } else { (0, tk.radii.lg) };
-            crate::notif::pill2(ui, r, rt, rb, tk.plate(Plate::Bar).fill, if n.critical { ui.t.err } else { tk.border.glass });
+            let fill = tk.plate(Plate::Bar).fill;
+            crate::notif::pill2(ui, r, rt, rb, fill, if n.critical { ui.t.err } else { tk.border.glass });
+            // the flat side sits on the bar: no border row across it, so the card joins the bar plate without a seam
+            let seam = if low { R::new(r.x + 1, r.bottom() - 1, r.w - 2, 1) } else { R::new(r.x + 1, r.y, r.w - 2, 1) };
+            ui.cv.fill(seam, fill);
         } else {
             let rad = ok::plate(ui, st, r, Plate::Toast, &own(st));
             if n.critical {

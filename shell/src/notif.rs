@@ -48,6 +48,19 @@ pub struct Note {
     pub progress: Option<u8>,
 }
 
+/// how long a snooze lasts for the button that was pressed: left 10 minutes, right 1 hour, middle until 9:00 tomorrow (`hour`, `min`, `sec`
+/// are the local time now); the text of the toast that confirms it follows the same choice
+pub fn snooze_secs(button: u32, hour: u32, min: u32, sec: u32) -> u64 {
+    match button {
+        0x111 => 3600,
+        0x112 => {
+            let since_midnight = (hour * 3600 + min * 60 + sec) as u64;
+            86_400 - since_midnight + 9 * 3600
+        }
+        _ => 600,
+    }
+}
+
 /// a snoozed card and when it comes back
 pub type Snoozed = (Instant, Note);
 
@@ -265,7 +278,7 @@ fn card_h(ui_f: &mut font::Fonts, n: &Note) -> i32 {
     let mut h = 18 + 6;
     let mut body = ui_f.wrap_height(PX, &n.summary, tw, 2);
     if !n.body.is_empty() {
-        body += 3 + ui_f.wrap_height(PX, &n.body, tw, 4);
+        body += 3 + ui_f.wrap_height(PX, &n.body, tw, 3);
     }
     h += body.max(ih);
     if n.progress.is_some() {
@@ -354,6 +367,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
             ui.cv.push_clip(vis);
             let (rt, rb) = if low { (14, 0) } else { (0, 14) };
             pill2(ui, r, rt, rb, t.glass_panel(), edge);
+            // the flat side sits on the bar: its border row would cut into the bar, so the card joins the bar plate without a seam
+            if !low {
+                ui.cv.fill(R::new(r.x + 1, r.y, r.w - 2, 1), t.glass_panel());
+            }
         } else {
             // срочное уведомление сохраняет свою яркую рамку; обычные — как у бара
             if n.critical || !(crate::notifcentre::paint(ui, st, r) || crate::bar::follow_plate(ui, st, r)) {
@@ -426,7 +443,7 @@ pub fn draw_card(ui: &mut Ui, n: &Note, r: R, close: bool) {
     y += ui.wrap(PX, R::new(tx, y, tw, 40), &n.summary, t.text, 2);
     if !n.body.is_empty() {
         y += 3;
-        y += ui.wrap(PX, R::new(tx, y, tw, 80), &n.body, t.text_dim, 4);
+        y += ui.wrap(PX, R::new(tx, y, tw, 80), &n.body, t.text_dim, 3);
     }
     y = y.max(r.y + 24 + ih);
     // для чтеца с экрана: карточка — заголовок с текстом
@@ -473,11 +490,6 @@ pub fn same_message(old: &Note, new: &Note) -> bool {
     old.id != new.id && old.app == new.app && old.summary == new.summary && old.body == new.body && old.born.elapsed().as_secs() < 120
 }
 
-/// левый край острова шириной `sw` с центром в `cx` на экране шириной `ow`: не выходит за экран
-pub fn island_left_of(cx: i32, sw: i32, ow: i32) -> i32 {
-    (cx - sw / 2).clamp(0, (ow - sw).max(0))
-}
-
 /// ширина карточки-острова: по самому длинному, что в ней есть (шапка, строки текста, кнопки, картинка), не уже
 /// 260 и не шире W; перенос строк считается по полной ширине, так что сужение его не меняет
 fn island_w(f: &mut font::Fonts, n: &Note) -> i32 {
@@ -490,7 +502,7 @@ fn island_w(f: &mut font::Fonts, n: &Note) -> i32 {
     for l in f.wrap(PX, &n.summary, tw, 2) {
         text = text.max(f.width(PX, &l));
     }
-    for l in f.wrap(PX, &n.body, tw, 4) {
+    for l in f.wrap(PX, &n.body, tw, 3) {
         text = text.max(f.width(PX, &l));
     }
     // кнопки больше не обязаны уместиться в одну строку: шире карточки они всё равно перенесутся
@@ -709,7 +721,9 @@ impl App {
             if let Some(br) = self.bar_rect(out) {
                 let (ow, oh) = self.output_size(out);
                 let (bt, _, bb, _) = self.bar_reserve(out);
-                let left = island_left_of(br.x + br.w / 2, sw, ow);
+                // the shared anchor rule (anchor.rs): centred on the bar, flush on its inner side, never off the screen
+                let edge = crate::anchor::Edge::of(&self.st.set.bar_pos);
+                let left = crate::anchor::resolve(crate::anchor::Anchor { rect: br, edge, out: (ow, oh) }, sw, 1, 14, false).rect.x;
                 return if crate::bar::low(&self.st.set) {
                     (Anchor::BOTTOM | Anchor::LEFT, (0, 0, bb - (oh - br.y), left))
                 } else {
@@ -969,28 +983,6 @@ mod pill_tests {
 }
 
 #[cfg(test)]
-mod island_place_tests {
-    use super::island_left_of;
-
-    /// остров шириной 386 под серединой бара: его центр — центр бара
-    #[test]
-    fn the_island_is_centred_under_the_bar() {
-        let left = island_left_of(960, 386, 1920);
-        assert_eq!(left + 386 / 2, 960);
-        // бар не на весь экран и смещён: остров следует за ним
-        assert_eq!(island_left_of(600, 386, 1920) + 193, 600);
-    }
-
-    /// у края экрана остров не вылезает за него ни слева, ни справа
-    #[test]
-    fn the_island_never_leaves_the_screen() {
-        assert_eq!(island_left_of(50, 386, 1920), 0);
-        assert_eq!(island_left_of(1900, 386, 1920), 1920 - 386);
-        assert_eq!(island_left_of(960, 3000, 1920), 0, "wider than the screen: start at the edge");
-    }
-}
-
-#[cfg(test)]
 mod dup_tests {
     use super::*;
 
@@ -1165,6 +1157,15 @@ mod snooze_tests {
 
     fn note(id: u32) -> Note {
         Note { id, app: "mail".into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None }
+    }
+
+    #[test]
+    fn the_snooze_button_picks_the_time() {
+        assert_eq!(snooze_secs(0x110, 12, 0, 0), 600, "left: ten minutes");
+        assert_eq!(snooze_secs(0x111, 12, 0, 0), 3600, "right: an hour");
+        // middle: 9:00 tomorrow; at 22:30 that is 10 h 30 min away
+        assert_eq!(snooze_secs(0x112, 22, 30, 0), 10 * 3600 + 30 * 60);
+        assert_eq!(snooze_secs(0x112, 0, 0, 0), 33 * 3600);
     }
 
     #[test]
