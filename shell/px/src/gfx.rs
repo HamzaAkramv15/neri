@@ -813,6 +813,12 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// a 1 px ring with round corners (the border of a tile or a pill drawn without the glass plate)
+    pub fn round_outline(&mut self, r: R, rad: i32, c: C) {
+        let rad = rad.min(r.w / 2).min(r.h / 2).max(1);
+        self.round_ring(r, rad, 1, c);
+    }
+
     /// контур толщиной s со скруглёнными углами
     fn round_ring(&mut self, r: R, rad: i32, s: i32, c: C) {
         self.fill(R::new(r.x + rad, r.y, r.w - 2 * rad, s), c);
