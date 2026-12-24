@@ -127,6 +127,10 @@ fn paint_plate(ui: &mut Ui, st: &State, r: R, bar_plate: bool, inset: bool, edge
 /// shared rule (`overrideMode`); inside the notch the pill sits on the notch's plate and gets no border of its own
 fn orbit_plate(ui: &mut Ui, st: &State, r: R, inset: bool, edge: crate::gfx::C) {
     let s = &st.set;
+    // inside the notch the body itself widens for the event: it is one continuous shape, so the event gets no second plate (no sticker on a plate)
+    if inset {
+        return;
+    }
     let tk = crate::orbitkit::tok(ui, st);
     let rad = crate::overrides::effective(s.island_radius, -1, crate::overrides::mode_of(s, crate::overrides::Group::Radius));
     let rad = if rad >= 0 { rad } else { r.h / 2 }.min(r.h / 2);
