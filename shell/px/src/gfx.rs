@@ -1527,11 +1527,31 @@ impl<'a> Canvas<'a> {
                     t
                 }
             };
-            let rnd = |v: f32| -> u32 { ((v + 0.5) as u32).min(255) };
+            // two channels at a time in one word (0x00RR00BB and 0x00AA00GG): a blend of two pixels is one multiply-add per word, the lanes are 16 bits
+            // wide and never carry into each other (255 * 256 < 65536). Weights are 8-bit; each stage rounds to nearest (so within one level of the float version)
+            const M: u32 = 0x00ff_00ff;
+            let lerp = |a: u32, b: u32, w: u32| -> u32 { ((a * (256 - w) + b * w + 0x0080_0080) >> 8) & M };
+            let k8 = if k >= 1.0 { 256 } else { (k * 256.0 + 0.5) as u32 };
+            let (cu, cv_) = (cs * inv, -sn * inv);
             for y in vis.y..vis.bottom() {
                 let dy = (y - cy) as f32 + 0.5;
                 let row = (y + oy) as usize * pw;
-                for x in vis.x..vis.right() {
+                // the columns of this row that can land inside the card (u and v are straight lines in x): the rest of the turned box is not even looked at
+                let (u0, v0) = (((vis.x - cx) as f32 + 0.5) * cu + dy * sn * inv + fw * 0.5 - 0.5, ((vis.x - cx) as f32 + 0.5) * cv_ + dy * cs * inv + fh * 0.5 - 0.5);
+                let (mut xa, mut xb) = (0i32, vis.w);
+                for (b0, d, hi) in [(u0, cu, fw), (v0, cv_, fh)] {
+                    if d.abs() < 1e-6 {
+                        if b0 < -1.0 || b0 > hi {
+                            xb = 0;
+                        }
+                    } else {
+                        let (p, q) = ((-1.0 - b0) / d, (hi - b0) / d);
+                        let (lo, up) = if p < q { (p, q) } else { (q, p) };
+                        xa = xa.max(lo.floor() as i32 - 1);
+                        xb = xb.min(up.ceil() as i32 + 2);
+                    }
+                }
+                for x in (vis.x + xa.max(0))..(vis.x + xb.min(vis.w)) {
                     let dx = (x - cx) as f32 + 0.5;
                     let u = (dx * cs + dy * sn) * inv + fw * 0.5 - 0.5;
                     let v = (-dx * sn + dy * cs) * inv + fh * 0.5 - 0.5;
@@ -1539,32 +1559,19 @@ impl<'a> Canvas<'a> {
                         continue;
                     }
                     let (x0, y0) = (flo(u), flo(v));
-                    let (tx, ty) = (u - x0 as f32, v - y0 as f32);
+                    let wx = (((u - x0 as f32) * 256.0) as u32).min(255);
+                    let wy = (((v - y0 as f32) * 256.0) as u32).min(255);
                     let (p00, p10, p01, p11) = (at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1));
                     if (p00 | p10 | p01 | p11) >> 24 == 0 {
                         continue;
                     }
-                    // a channel that is zero in all four neighbours is zero in the blend (a silhouette such as a card's shadow has no colour)
-                    let any = p00 | p10 | p01 | p11;
-                    let mix = |shift: u32| {
-                        if (any >> shift) & 255 == 0 {
-                            return 0;
-                        }
-                        let c = |q: u32| ((q >> shift) & 255) as f32;
-                        let top = c(p00) + (c(p10) - c(p00)) * tx;
-                        let bot = c(p01) + (c(p11) - c(p01)) * tx;
-                        rnd(top + (bot - top) * ty) << shift
-                    };
-                    let q = mix(24) | mix(16) | mix(8) | mix(0);
+                    let rb = lerp(lerp(p00 & M, p10 & M, wx), lerp(p01 & M, p11 & M, wx), wy);
+                    let ag = lerp(lerp((p00 >> 8) & M, (p10 >> 8) & M, wx), lerp((p01 >> 8) & M, (p11 >> 8) & M, wx), wy);
+                    let (rb, ag) = if k8 >= 256 { (rb, ag) } else { (((rb * k8 + 0x0080_0080) >> 8) & M, ((ag * k8 + 0x0080_0080) >> 8) & M) };
+                    let q = ag << 8 | rb;
                     if q >> 24 == 0 {
                         continue;
                     }
-                    let q = if k >= 1.0 {
-                        q
-                    } else {
-                        let m = |s: u32| rnd(((q >> s) & 255) as f32 * k) << s;
-                        m(24) | m(16) | m(8) | m(0)
-                    };
                     let i = row + (x + ox) as usize;
                     self.buf[i] = over(self.buf[i], q);
                 }
@@ -2744,7 +2751,9 @@ mod xform_tests {
             let mut cv = Canvas::new(&mut b, w, h);
             cv.push_clip(clip);
             cv.image_xform(&src, sw, sh, 55, 41, angle, scale, k);
-            assert!(a == b, "angle {angle} scale {scale} k {k}");
+            // the packed integer blend rounds each stage: within two levels of the float reference, and the same pixels are touched
+            let worst = a.iter().zip(&b).map(|(p, q)| (0..4).map(|c| ((p >> (8 * c)) & 255).abs_diff((q >> (8 * c)) & 255)).max().unwrap_or(0)).max().unwrap_or(0);
+            assert!(worst <= 2, "angle {angle} scale {scale} k {k}: worst channel difference {worst}");
         }
     }
 }

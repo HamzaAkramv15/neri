@@ -511,6 +511,25 @@ def case_wallpapers(e):
     e.shot("wallpapers")
 
 
+def case_wallperf(e):
+    print("wallperf: the deck with big pictures: turn through the cards; draw times come from NERI_PROFILE=<file> (run: NERI_PROFILE=/tmp/p.txt tools/e2e.sh wallperf)")
+    from PIL import Image
+    import random
+    pics = os.path.join(e.HOME, "Pictures")
+    os.makedirs(pics, exist_ok=True)
+    rnd = random.Random(5)
+    for i in range(14):
+        small = Image.frombytes("RGB", (96, 54), bytes(rnd.randrange(256) for _ in range(96 * 54 * 3)))
+        small.resize((3840, 2160), Image.BICUBIC).save(os.path.join(pics, "w%02d.png" % i))
+    open_walls(e)
+    e.settle(3.0)
+    for rep in range(3):
+        for i in list(range(2, 9)) + list(range(8, 1, -1)):
+            e.send("t:click modal WallFront(%d)" % i, 0.35)
+    e.settle(2.0)
+    e.shot("wallperf")
+
+
 def case_walltrans(e):
     print("deck: trying a card changes the desktop at once (no animation), choosing keeps it, closing without choosing puts the old one back")
     from PIL import Image
@@ -1204,7 +1223,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
+>>>>>>> main
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which
