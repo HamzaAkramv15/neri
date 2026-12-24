@@ -187,7 +187,10 @@ impl App {
                     }
                 }
             match &s.kind {
-                SKind::Wall => crate::wall::draw(&mut ui, st, w, h),
+                SKind::Wall => {
+                    s.wall_step = if st.wall_prev.is_some() { crate::wall::step(st.wall_changed.elapsed()) } else { crate::wall::STEPS };
+                    crate::wall::draw(&mut ui, st, w, h)
+                }
                 SKind::Bar => crate::bar::draw(&mut ui, st, &s.output, w, h),
                 SKind::Dim => {
                     // затемнение цветом фона темы, а не чёрным: стол остаётся виден
