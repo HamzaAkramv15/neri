@@ -204,3 +204,4 @@ orbitkit.rs ACTION_PAD allow padding of a text action (token step 10)
 orbitkit.rs ACTION_H allow height of a text action (spec: 22)
 orbitkit.rs ACTION_GAP allow gap between text actions
 popups.rs ORBIT_H allow height of the orbit field in the Bluetooth and Wi-Fi popups (a layout size like the other popup heights)
+setcard.rs STAT_H allow height of a metric card, a measurement of the card
