@@ -104,6 +104,8 @@ pub struct Surf {
     pub pool: Option<SlotPool>,
     pub dirty: bool,
     pub frame_pending: bool,
+    /// the wallpaper transition step this surface last drew (wall::step): a frame callback with the same step needs no redraw
+    pub wall_step: u32,
     /// когда поверхность рисовалась в последний раз: анимация не чаще ~70 кадров в секунду на любом мониторе
     pub last_draw: Instant,
     pub anim: bool,
@@ -1150,6 +1152,7 @@ impl App {
                 pool: None,
                 dirty: true,
                 frame_pending: false,
+                wall_step: 0,
                 last_draw: Instant::now(),
                 anim: false,
                 zones: vec![],

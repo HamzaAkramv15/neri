@@ -368,6 +368,14 @@ fn shrink(img: &Img, max: i32) -> Img {
 /// обои на весь экран «как обложка» (картинка уже в пропорциях экрана — без обрезки)
 /// сколько тают прежние обои при смене (DH2)
 pub const TRANSITION: std::time::Duration = std::time::Duration::from_millis(700);
+/// ступеней матрицы Байера в переходе обоев
+pub const STEPS: u32 = 16;
+
+/// на какой ступени (0..=16) переход обоев спустя `since`: клетка со значением матрицы b показывает новые обои, когда b < ступени.
+/// Раньше порог считался плавно (b/16 >= k), но клетки целые, так что картинка менялась только при смене этого числа
+pub fn step(since: std::time::Duration) -> u32 {
+    ((since.as_secs_f32() / TRANSITION.as_secs_f32()) * STEPS as f32).ceil().clamp(0.0, STEPS as f32) as u32
+}
 
 /// картинка, заполняющая прямоугольник r (лишнее по краям обрезано): большая картинка колоды обоев
 pub fn cover_in(ui: &mut Ui, img: &Img, r: R) {
@@ -384,24 +392,31 @@ pub fn cover(ui: &mut Ui, img: &Img, w: i32, h: i32) {
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
-    ui.cv.fill(R::new(0, 0, w, h), t.bg);
-    if let Some(img) = &st.wall {
-        cover(ui, img, w, h);
+    let fading = st.wall_prev.is_some() && step(st.wall_changed.elapsed()) < STEPS;
+    if !fading {
+        ui.cv.fill(R::new(0, 0, w, h), t.bg);
+        if let Some(img) = &st.wall {
+            cover(ui, img, w, h);
+        }
     }
-    // переход: клетки прежних обоев, ещё не растаявшие по матрице Байера (в духе пиксельного вида, без размытия и без GPU)
+    // переход: клетки прежних обоев, ещё не растаявшие по матрице Байера (в духе пиксельного вида, без размытия и без GPU).
+    // Картинка меняется только на шаге матрицы (16 ступеней): между шагами кадр тот же, и его не перерисовывают (wayland.rs).
+    // Каждая точка пишется один раз: прежние обои целиком, поверх них — клетки, которые уже растаяли
     if let Some(old) = &st.wall_prev {
-        let k = st.wall_changed.elapsed().as_secs_f32() / TRANSITION.as_secs_f32();
-        if k < 1.0 {
+        let stp = step(st.wall_changed.elapsed());
+        if stp < STEPS {
             ui.anim = true;
-            const BAYER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+            ui.cv.fill(R::new(0, 0, w, h), t.bg);
+            cover(ui, old, w, h);
             let cell = 32;
-            for cy in 0..(h + cell - 1) / cell {
-                for cx in 0..(w + cell - 1) / cell {
-                    let th = BAYER[((cy % 4) * 4 + cx % 4) as usize] as f32 / 16.0;
-                    if th >= k {
-                        ui.cv.push_clip(R::new(cx * cell, cy * cell, cell, cell));
-                        cover(ui, old, w, h);
-                        ui.cv.pop_clip();
+            if let Some(img) = &st.wall {
+                for cy in 0..(h + cell - 1) / cell {
+                    for cx in 0..(w + cell - 1) / cell {
+                        if (BAYER4[((cy % 4) * 4 + cx % 4) as usize] as u32) < stp {
+                            ui.cv.push_clip(R::new(cx * cell, cy * cell, cell, cell));
+                            cover(ui, img, w, h);
+                            ui.cv.pop_clip();
+                        }
                     }
                 }
             }
@@ -799,6 +814,23 @@ impl App {
 #[cfg(test)]
 mod tests {
     use neri_px::gfx::Img;
+    #[test]
+    fn the_transition_steps_follow_the_old_smooth_threshold() {
+        use crate::wall::{step, STEPS, TRANSITION};
+        use std::time::Duration;
+        assert_eq!(step(Duration::ZERO), 0);
+        assert_eq!(step(TRANSITION), STEPS);
+        assert_eq!(step(TRANSITION * 3), STEPS);
+        for ms in (0..700).step_by(7) {
+            let k = ms as f32 / 700.0;
+            let stp = step(Duration::from_millis(ms));
+            for b in 0..16u32 {
+                // the old test: the old picture stays where b/16 >= k
+                assert_eq!(b as f32 / 16.0 >= k, b >= stp, "ms {ms} b {b}");
+            }
+        }
+    }
+
     #[test]
     fn shrink_odd_sizes() {
         for (w, h) in [(4000, 3), (3, 4000), (1, 1), (1920, 1080), (641, 2)] {
