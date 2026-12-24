@@ -637,6 +637,14 @@ pub struct Settings {
     pub island_media: bool,
     /// остров: тихие сообщения (срочность 0, без хода работы) идут молча в историю, без таблетки и карточки
     pub island_calm: bool,
+    /// как приходит уведомление при острове: pill (только таблетка, карточка по наведению), card (карточка у длинных, как раньше), both
+    pub notif_style: String,
+    /// что раскрывает карточку из таблетки: hover, click, never
+    pub notif_drop_on: String,
+    /// тихие обстоятельства (набор текста, полный экран, игра): срочные не падают сами, а ждут таблеткой
+    pub notif_quiet: bool,
+    /// программы, чьи карточки падают сразу (через запятую, как notifMuted)
+    pub notif_always_drop: String,
     /// остров: кнопки «позже» и «закрыть» (и пауза и дальше у трека) под курсором
     pub island_hover: bool,
     /// остров: вид (plate — плашка бара, notch — тёмное тело выемки, capsule — круглая капсула)
@@ -978,7 +986,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
         "dock" => &["dock*"],
         "windows" => &["stacking", "titlebars", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
-        "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge", "islandMedia", "islandCalm", "islandHover", "islandStyle", "islandAlpha", "islandRadius", "islandShadow", "islandBlur", "islandSpeed", "islandOsd", "overrideMode"],
+        "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge", "islandMedia", "islandCalm", "notifStyle", "notifDropOn", "notifQuiet", "notifAlwaysDrop", "islandHover", "islandStyle", "islandAlpha", "islandRadius", "islandShadow", "islandBlur", "islandSpeed", "islandOsd", "overrideMode"],
         "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
         "system" => &["sessionRestore"],
@@ -1369,6 +1377,10 @@ impl Default for Settings {
             osd_bright: true,
             island_media: true,
             island_calm: true,
+            notif_style: "pill".into(),
+            notif_drop_on: "hover".into(),
+            notif_quiet: true,
+            notif_always_drop: String::new(),
             island_hover: true,
             island_style: "plate".into(),
             island_alpha: 0.0,
@@ -1607,6 +1619,12 @@ impl Settings {
         self.launcher_border = self.launcher_border.clamp(-1, 6);
         self.launcher_shadow = self.launcher_shadow.clamp(-1, 100);
         self.launcher_alpha = if self.launcher_alpha <= 0 { 0 } else { self.launcher_alpha.clamp(20, 100) };
+        if !matches!(self.notif_style.as_str(), "pill" | "card" | "both") {
+            self.notif_style = "pill".into();
+        }
+        if !matches!(self.notif_drop_on.as_str(), "hover" | "click" | "never") {
+            self.notif_drop_on = "hover".into();
+        }
         if !matches!(self.island_style.as_str(), "plate" | "notch" | "capsule") {
             self.island_style = "plate".into();
         }
@@ -1646,6 +1664,7 @@ impl Settings {
         let ids = |s: &mut String| s.retain(|c| c.is_alphanumeric() || "._-*!+, ".contains(c));
         ids(&mut self.float_apps);
         ids(&mut self.notif_muted);
+        ids(&mut self.notif_always_drop);
         ids(&mut self.cast_hide);
         ids(&mut self.game_apps);
         self.kb_switch.retain(|c| c.is_ascii_alphanumeric() || "_:,()-".contains(c));
@@ -2018,12 +2037,18 @@ impl Settings {
 
     /// плеер виден и без всплывашки звука: модуль `media` в баре или виджет музыки
     pub fn media_placed(&self) -> bool {
-        self.on_bar("media") || crate::widgetkind::any_needs(&self.widgets, crate::widgetkind::Need::Media)
+        self.on_bar("media") || self.notch_media() || crate::widgetkind::any_needs(&self.widgets, crate::widgetkind::Need::Media)
     }
 
     /// эквалайзер рисуется вне всплывашек: в модуле `media` (если не выключен) или в виджете музыки
     pub fn viz_placed(&self) -> bool {
-        (self.on_bar("media") && self.media_viz != "off") || crate::widgetkind::any_needs(&self.widgets, crate::widgetkind::Need::Media)
+        ((self.on_bar("media") || self.notch_media()) && self.media_viz != "off") || crate::widgetkind::any_needs(&self.widgets, crate::widgetkind::Need::Media)
+    }
+
+    /// the notch (or its card) can show the player: the equaliser and the progress need audio levels and redraws like the `media` module does.
+    /// Before this the notch was not counted, so no audio was captured for it and its bars never moved
+    pub fn notch_media(&self) -> bool {
+        self.on_bar("notch") && self.bar_notch_show != "clock"
     }
 
     /// модули стороны бара: 0 — слева, 1 — по центру, 2 — справа, 3 — выемки

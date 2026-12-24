@@ -859,6 +859,11 @@ pub(crate) fn tab_notif(ui: &mut Ui, st: &State, b: R) {
     opt_btn(ui, R::new(lx, y, half, 26), "вид острова", match s.island_style.as_str() { "notch" => "выемка", "capsule" => "капсула", _ => "плашка" }, Act::SCycle("island_style"));
     opt_btn(ui, R::new(rx, y, half, 26), "размытие острова", match s.island_blur { 1 => "вкл", 0 => "выкл", _ => "как у бара" }, Act::SCycle("island_blur"));
     y += 36;
+    opt_btn(ui, R::new(lx, y, half, 26), "уведомление", match s.notif_style.as_str() { "card" => "карточка", "both" => "оба", _ => "таблетка" }, Act::SCycle("notif_style"));
+    opt_btn(ui, R::new(rx, y, half, 26), "карточка падает", match s.notif_drop_on.as_str() { "click" => "по щелчку", "never" => "никогда", _ => "по наведению" }, Act::SCycle("notif_drop_on"));
+    y += 36;
+    ui.toggle(R::new(lx, y, half, 40), "тишина без падений", "срочные ждут таблеткой", s.notif_quiet, Act::SBool("notif_quiet"));
+    y += 50;
     let like = |on: bool, v: String| if on { v } else { crate::i18n::tr("как у бара").to_string() };
     ui.slider(R::new(lx, y, half, 40), "непрозрачность острова", (s.island_alpha - 0.25).max(0.0) / 0.75, &like(s.island_alpha > 0.0, format!("{}%", (s.island_alpha * 100.0).round())), 12, Act::SSlider("island_alpha", 0.25, 1.0, 15));
     ui.slider(R::new(rx, y, half, 40), "радиус острова", (s.island_radius + 1) as f32 / 31.0, &like(s.island_radius >= 0, format!("{} px", s.island_radius)), 12, Act::SSlider("island_radius", -1.0, 30.0, 31));

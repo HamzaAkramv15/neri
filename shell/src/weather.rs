@@ -218,7 +218,7 @@ impl App {
     /// погода нужна: модуль в баре или виджет на столе
     pub fn weather_wanted(&self) -> bool {
         let s = &self.st.set;
-        s.on_bar("weather") || crate::widgetkind::any_needs(&s.widgets, crate::widgetkind::Need::Weather)
+        s.on_bar("weather") || s.on_bar("notch") || crate::widgetkind::any_needs(&s.widgets, crate::widgetkind::Need::Weather)
     }
 
     /// из tick: пора спросить — одна нить на запрос

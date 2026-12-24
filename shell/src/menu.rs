@@ -19,6 +19,8 @@ pub enum MAct {
     Tab(&'static str),
     /// режим правки стола
     Edit,
+    /// отложить уведомление на столько секунд (меню у кнопки «часы»)
+    Snooze(u32, u64),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -293,6 +295,7 @@ impl App {
             }
             MAct::Dock(id, op) => self.dock_op(id, op),
             MAct::Tab(t) => self.open_settings_tab(t),
+            MAct::Snooze(id, secs) => self.notif_snooze(id, secs),
             MAct::Edit => {
                 self.close_popup();
                 self.set_editing(true);
