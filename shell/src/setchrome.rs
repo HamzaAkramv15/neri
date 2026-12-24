@@ -181,6 +181,77 @@ pub fn strip(ui: &mut Ui, st: &State, w: i32) {
     }
 }
 
+
+/// space between two section cards, taken from the title position of the lower one
+const CARD_GAP: i32 = 12;
+
+/// Section cards of the pages. A page calls `settings::title` for each section; the card behind a section needs the section's height,
+/// which is only known after the page is drawn, so the extents of the last draw of the same page are kept (relative to the page origin)
+/// and the first draw of a page is made once invisibly to learn them.
+#[derive(Default)]
+struct Sect {
+    tab: &'static str,
+    origin: i32,
+    prev: Vec<i32>,
+    prev_end: i32,
+    cur: Vec<i32>,
+    cur_end: i32,
+    measured: bool,
+}
+
+thread_local! {
+    static SECT: std::cell::RefCell<Sect> = std::cell::RefCell::new(Sect::default());
+}
+
+/// a page starts drawing at `origin` (its top, scrolled); true when the extents of the sections are not known yet
+pub fn sect_begin(tab: &'static str, origin: i32) -> bool {
+    SECT.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.tab != tab {
+            *s = Sect { tab, ..Default::default() };
+        } else if !s.cur.is_empty() {
+            s.prev = std::mem::take(&mut s.cur);
+            s.prev_end = s.cur_end;
+        }
+        s.origin = origin;
+        !s.measured && s.prev.is_empty()
+    })
+}
+
+/// the page is drawn: its bottom edge (`reach`); true when the sections moved since the last draw (draw once more)
+pub fn sect_end(reach: i32) -> bool {
+    SECT.with(|s| {
+        let mut s = s.borrow_mut();
+        s.cur_end = reach.saturating_sub(s.origin);
+        s.measured = true;
+        s.cur != s.prev || (!s.cur.is_empty() && s.cur_end != s.prev_end)
+    })
+}
+
+/// a section starts at `y`: draw its card (from the extents of the last draw) and the caption; returns the y of the first row
+pub fn section(ui: &mut Ui, x: i32, y: i32, w: i32, caption: &str) -> i32 {
+    let t = ui.t;
+    let mut first = false;
+    let plate = SECT.with(|s| {
+        let mut s = s.borrow_mut();
+        let i = s.cur.len();
+        first = i == 0;
+        let rel = y - s.origin;
+        s.cur.push(rel);
+        let top = *s.prev.get(i)? + if i == 0 { 0 } else { CARD_GAP };
+        let end = s.prev.get(i + 1).map_or(s.prev_end + 12, |n| n + 2);
+        Some(R::new(x - 12, s.origin + top, w + 24, (end - top).max(40)))
+    });
+    if let Some(r) = plate {
+        ui.cv.pxbox(r, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface.alpha(0.5), t.border.alpha(0.4)) });
+    }
+    // the caption sits in the card, below the gap that separates it from the card above
+    let top = y + if first { 0 } else { CARD_GAP };
+    let cap_s = (ui.tr)(caption).to_uppercase();
+    ui.cv.text_in(ui.f, PX, R::new(x, top + 14, w, 18), &cap_s, t.text_faint);
+    top + 44
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1381,6 +1381,8 @@ impl<'a> Canvas<'a> {
             let d = (fonts.line(face) / 16).max(1);
             self.glyphs(fonts, face, x + d, y + d, s, sh);
         }
+        // the lowest text counts for the length of a scrolled page, like the zones do
+        self.reach = self.reach.max(y + fonts.line(face));
         let w = self.glyphs(fonts, face, x, y, s, c);
         if WATCH.load(std::sync::atomic::Ordering::Relaxed) {
             // знак без глифа (или с пустым) — пустота на экране: в отчёт `shot --fit`

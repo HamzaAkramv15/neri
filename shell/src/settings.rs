@@ -350,7 +350,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let d = ui.f.elide(PX, &d, body.w);
         ui.text_in(PX, R::new(body.x, 32, body.w, 16), &d, t.text_faint);
     }
-    ui.cv.push_clip(R::new(body.x - 4, body.y - 4, body.w + 8, body.h + 8));
+    if flat {
+        ui.cv.push_clip(R::new(body.x - 16, body.y - 10, body.w + 32, body.h + 14));
+    } else {
+        ui.cv.push_clip(R::new(body.x - 4, body.y - 4, body.w + 8, body.h + 8));
+    }
     ui.cv.reach = i32::MIN;
     // page switch (Orbit): the page fades in from 0.55 and rises 4 px (motion.rs, 140 ms); the first draw and the single frames of `shot` show the finished page
     let (fx_alpha, fx_dy) = if flat {
@@ -377,7 +381,25 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let off = off - fx_dy;
     let z0 = ui.zones.len();
     if st.search_field.text.trim().is_empty() {
-        (tb.draw)(ui, st, R::new(body.x, body.y - off, body.w, body.h));
+        let pg = R::new(body.x, body.y - off, body.w, body.h);
+        if flat {
+            if crate::setchrome::sect_begin(tb.id, pg.y) {
+                // first draw of a page: once invisibly, to learn where its sections end (the cards behind them)
+                ui.cv.push_clip(R::new(0, 0, 0, 0));
+                (tb.draw)(ui, st, pg);
+                ui.cv.pop_clip();
+                crate::setchrome::sect_end(ui.cv.reach);
+                ui.cv.reach = i32::MIN;
+                ui.zones.truncate(z0);
+                crate::setchrome::sect_begin(tb.id, pg.y);
+            }
+            (tb.draw)(ui, st, pg);
+            if crate::setchrome::sect_end(ui.cv.reach) {
+                ui.anim = true;
+            }
+        } else {
+            (tb.draw)(ui, st, pg);
+        }
     } else {
         crate::setindex::draw_results(ui, st, R::new(body.x, body.y - off, body.w, body.h));
     }
@@ -401,7 +423,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let full = if own { body.h } else { ui.cv.reach.saturating_add(off + 12 - body.y).max(body.h) };
     st.sscroll_h.set(full);
     ui.cv.pop_clip();
-    scrollbar(ui, R::new(body.right() + if flat { 14 } else { 18 }, body.y, 4, body.h), body.h, full, off);
+    scrollbar(ui, R::new(body.right() + if flat { 18 } else { 18 }, body.y, 4, body.h), body.h, full, off);
 }
 
 impl App {
@@ -438,10 +460,7 @@ impl App {
 pub fn title(ui: &mut Ui, x: i32, y: i32, w: i32, s: &str) -> i32 {
     let t = ui.t;
     if flat() {
-        // Orbit: a small caption over a hairline, no marker square
-        ui.text_in(PX, R::new(x, y, w, 20), s, t.text_dim);
-        ui.cv.fill(R::new(x, y + 24, w, 1), t.border.alpha(0.4));
-        return y + 34;
+        return crate::setchrome::section(ui, x, y, w, s);
     }
     ui.cv.fill(R::new(x, y + 7, 6, 6), t.red);
     ui.text_in(PX, R::new(x + 14, y, w - 14, 20), s, t.text);
