@@ -29,7 +29,10 @@ impl App {
             ids.retain(|i| self.surfs[i].kind != SKind::Wall);
         }
         for id in ids {
+            let t = crate::prof::start();
+            let (kind, px) = self.surfs.get(&id).map_or((String::new(), 0), |s| (format!("{:?}", s.kind).chars().take_while(|c| c.is_alphanumeric()).collect(), (s.w as u64 * s.h as u64 * (s.scale.max(1.0) * s.scale.max(1.0)) as u64)));
             self.draw(id);
+            crate::prof::record(&kind, t, px);
         }
         for i in 0..self.lock_surfs.len() {
             if self.lock_surfs[i].dirty {
