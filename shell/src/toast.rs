@@ -185,7 +185,7 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
     let hold = R::new(x0, y0, ok::HOLDER, ok::HOLDER);
     ok::holder(ui, st, hold, if n.critical { t.err.alpha(0.16) } else { tk.roles.surface.alpha(0.85) });
     if n.icon.is_empty() {
-        ok::glyph(ui, "bell", hold, 16, if n.critical { t.err } else { tk.roles.icon_active() });
+        ok::glyph(ui, crate::notif::kind_icon(n), hold, 16, if n.critical { t.err } else { tk.roles.icon_active() });
     } else {
         let g = ok::centre(hold, 20, 20);
         let icon = n.icon.clone();
