@@ -88,6 +88,8 @@ pub enum Ev {
     KbSwitched,
     /// трансляции экрана поменялись
     Casts,
+    /// экраны: подключили, отключили, поменялся режим (список объектов Output)
+    Outputs(Value),
     Changed,
 }
 
@@ -488,6 +490,7 @@ impl Niri {
                 self.overview = d["is_open"].as_bool().unwrap_or(false);
             }
             // весь список — в начале потока, дальше по одной: началась (или сменилась) и кончилась
+            "OutputsChanged" => out.push(Ev::Outputs(d["outputs"].clone())),
             "CastsChanged" => {
                 let old = std::mem::take(&mut self.casts);
                 self.casts = d["casts"].as_array().into_iter().flatten().filter_map(|c| cast_of(c, &old)).collect();

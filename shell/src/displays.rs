@@ -26,6 +26,8 @@ pub struct Mode {
 pub struct Out {
     pub name: String,
     pub desc: String,
+    /// серийный номер монитора (по нему профиль узнаёт его на другом порту), пусто — не сообщил
+    pub serial: String,
     pub mm: (i64, i64),
     pub modes: Vec<Mode>,
     pub mode: usize,
@@ -64,6 +66,10 @@ pub struct Disp {
     /// прежний outputs.kdl (None — его не было) и когда откатить
     pub revert: Option<(Option<String>, Instant)>,
     pub reload_at: Option<Instant>,
+    /// расклад применён транзакцией композитора и ещё не записан в outputs.kdl: этот текст пишется на «оставить»
+    pub tx_kdl: Option<String>,
+    /// набор мониторов, виденный в прошлый раз (подключили или отключили — набор другой); None — событий ещё не было
+    pub seen_set: Option<String>,
     /// wl-mirror повторяет экран (проверяется при открытии страницы, не в каждом кадре)
     pub mirror: bool,
     /// wl-mirror установлен (тоже при открытии: картинки shot не зависят от машины)
@@ -186,11 +192,15 @@ fn on_demand() -> Vec<String> {
 }
 
 pub fn load() -> Vec<Out> {
-    let od = on_demand();
     let Some(r) = crate::niri::request(&Value::String("Outputs".into())) else { return vec![] };
     let Some(m) = r.pointer("/Ok/Outputs").and_then(|v| v.as_object()) else { return vec![] };
-    let mut outs: Vec<Out> = m
-        .values()
+    from_values(m.values())
+}
+
+/// экраны из ответа `Outputs` или события `OutputsChanged` (те же объекты)
+pub fn from_values<'a>(vals: impl Iterator<Item = &'a Value>) -> Vec<Out> {
+    let od = on_demand();
+    let mut outs: Vec<Out> = vals
         .map(|o| {
             let s = |k: &str| o.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
             let modes: Vec<Mode> = o
@@ -213,6 +223,7 @@ pub fn load() -> Vec<Out> {
             Out {
                 name: s("name"),
                 desc: format!("{} {}", s("make"), s("model")).trim().to_string(),
+                serial: s("serial"),
                 mm: (o["physical_size"][0].as_i64().unwrap_or(0), o["physical_size"][1].as_i64().unwrap_or(0)),
                 mode: cur.or_else(|| modes.iter().position(|m| m.pref)).unwrap_or(0),
                 modes,
@@ -297,7 +308,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         let modes = [(DMode::Pc, "только этот", "screen"), (DMode::Extend, "расширить", "grid"), (DMode::Second, "только второй", "full"), (DMode::Duplicate, "повторить", "window")];
         let bw = (b.w - 3 * 6) / 4;
         for (i, (m, label, icon)) in modes.into_iter().enumerate() {
-            let can = with_mode(&d.outs, m).is_some() && (m != DMode::Duplicate || (d.mirror_ok && d.outs.iter().any(|o| internal(&o.name))));
+            let can = with_mode(&d.outs, m).is_some() && (m != DMode::Duplicate || d.mirror_ok);
             ui.button(R::new(b.x + i as i32 * (bw + 6), y, bw, 26), label, icon, Tone::Ghost, now == m, can && d.revert.is_none(), Act::Disp(m.act()));
         }
         y += 34;
@@ -574,13 +585,33 @@ impl App {
     fn disp_apply(&mut self) {
         let p = path();
         let prev = std::fs::read_to_string(&p).ok();
+        let present: Vec<String> = self.st.disp.outs.iter().map(|o| o.name.clone()).collect();
+        // отключённые сейчас мониторы не забываются: их блоки остаются в файле
+        let text = crate::dispprof::kdl_keep(&kdl(&self.st.disp.outs), prev.as_deref(), &present);
+        // композитор-форк: одним запросом, откат по таймеру внутри него (переживёт падение шелла), в файл — только на «оставить»
+        if crate::dispprof::tx_supported() {
+            match crate::dispprof::tx_apply(&text, (REVERT_S * 1000) as u32) {
+                Ok(got) => {
+                    let bad = crate::dispprof::mismatches(&self.st.disp.outs, &got);
+                    if !bad.is_empty() {
+                        self.toast_alert(&crate::tf!("экран включился не так, как просили", "a screen did not come up as asked", "uma tela não ficou como pedido"), &bad.join("; "));
+                    }
+                    self.st.disp.edited = false;
+                    self.st.disp.tx_kdl = Some(text);
+                    crate::txlog::note("screens", &format!("changed the screen layout (it goes back by itself in {REVERT_S} s unless kept)"), crate::txlog::Class::Partly, serde_json::json!({"kind": "displays", "previous": prev.clone()}));
+                    self.st.disp.revert = Some((prev, Instant::now() + Duration::from_secs(REVERT_S)));
+                }
+                Err(m) => self.toast_alert("экраны не изменены", &crate::tf!("{}. Прежняя раскладка осталась", "{}. The previous layout stays", "{}. O layout anterior continua", m)),
+            }
+            return;
+        }
         // сначала запись «как вернуть», потом сама раскладка: не получилось записать откат — раскладку не применяем
         // (без отката упавший шелл оставил бы нерабочий экран), и человек узнаёт, почему ничего не произошло
         if let Err(m) = pending_write_at(&pending_path(), &p, &prev, unix_now() + REVERT_S) {
             self.toast_alert("экраны не изменены", &crate::tf!("{}. Без записи об откате менять раскладку небезопасно", "{}. Changing the layout without a way back is not safe", "{}. Mudar o layout sem um caminho de volta não é seguro", m));
             return;
         }
-        if let Err(m) = crate::config::write_state(&p, &kdl(&self.st.disp.outs), "the display layout") {
+        if let Err(m) = crate::config::write_state(&p, &text, "the display layout") {
             pending_clear_at(&pending_path());
             self.toast_alert("экраны не изменены", &crate::tf!("{}. Прежняя раскладка осталась", "{}. The previous layout stays", "{}. O layout anterior continua", m));
             return;
@@ -597,6 +628,17 @@ impl App {
         crate::txlog::note("screens", "kept the new screen layout", crate::txlog::Class::Partly, serde_json::json!({"kind": "displays-kept"}));
         self.st.disp.revert = None;
         pending_clear_at(&pending_path());
+        if let Some(text) = self.st.disp.tx_kdl.take() {
+            crate::dispprof::tx_confirm();
+            if let Err(m) = crate::config::write_state(&path(), &text, "the display layout") {
+                self.toast_alert("экраны не сохранены", &crate::tf!("{}. Раскладка работает, но после перезапуска вернётся прежняя", "{}. The layout works now but the old one comes back after a restart", "{}. O layout funciona agora, mas o anterior volta após reiniciar", m));
+            }
+        }
+        // набор мониторов запомнен: при следующем подключении этого же набора расклад вернётся сам
+        let key = crate::dispprof::set_key(&self.st.disp.outs);
+        if let Err(m) = crate::dispprof::profile_save_at(&crate::dispprof::profiles_path(), &key, crate::dispprof::snapshot(&self.st.disp.outs)) {
+            eprintln!("neri: {m}");
+        }
     }
 
     /// запуск шелла: откат, оставшийся от прошлого запуска, значит, раскладку не подтвердили (падение, перезапуск, выход)
@@ -619,6 +661,14 @@ impl App {
             self.close_modal();
         }
         let p = path();
+        // транзакция композитора: файл не трогали, достаточно вернуть то, что было в памяти niri
+        if self.st.disp.tx_kdl.take().is_some() {
+            crate::dispprof::tx_revert();
+            crate::txlog::note("screens", "the screen layout went back (it was not kept)", crate::txlog::Class::Partly, serde_json::json!({"kind": "displays-reverted"}));
+            crate::login::publish(&self.st.set);
+            self.st.disp.reload_at = Some(Instant::now() + Duration::from_millis(800));
+            return;
+        }
         let r = match &prev {
             Some(t) => crate::config::write_state(&p, t, "the display layout could not be put back"),
             None => match std::fs::remove_file(&p) {
@@ -636,6 +686,69 @@ impl App {
         }
         crate::login::publish(&self.st.set);
         self.st.disp.reload_at = Some(Instant::now() + Duration::from_millis(800));
+    }
+
+    /// niri сообщил экраны (при подключении потока, при подключении или отключении монитора, при смене режима).
+    /// Набор изменился и такой набор уже настраивали (профиль) — расклад возвращается сам, без отсчёта: его когда-то оставили.
+    pub fn outputs_changed(&mut self, list: &Value) {
+        let Some(arr) = list.as_array() else { return };
+        let live = from_values(arr.iter());
+        let key = crate::dispprof::set_key(&live);
+        let first = self.st.disp.seen_set.is_none();
+        let changed = self.st.disp.seen_set.as_deref() != Some(key.as_str());
+        self.st.disp.seen_set = Some(key.clone());
+        // отсчёт «оставить?» идёт: это наше же изменение
+        if self.st.disp.revert.is_some() {
+            return;
+        }
+        if !self.st.disp.edited && matches!(self.st.modal, Some(crate::app::Modal::Settings) | Some(crate::app::Modal::Displays)) {
+            self.st.disp.sel = self.st.disp.sel.min(live.len().saturating_sub(1));
+            self.st.disp.outs = live.clone();
+            self.dirty(&SKind::Modal);
+        }
+        if first || !changed {
+            return;
+        }
+        let known = crate::dispprof::profiles_at(&crate::dispprof::profiles_path()).get(&key).cloned();
+        let msg = match known {
+            Some(p) => {
+                let mut v = live.clone();
+                if crate::dispprof::apply_profile(&mut v, &p) && self.disp_write_quiet(&v) {
+                    Some((crate::i18n::tr("экраны вернулись как были"), crate::i18n::tr("этот набор мониторов уже настраивали: расклад применён")))
+                } else {
+                    None
+                }
+            }
+            None if live.len() >= 2 => Some((crate::i18n::tr("новый экран"), crate::i18n::tr("настройте его: Super+P или настройки, экраны"))),
+            None => None,
+        };
+        if let Some((a, b)) = msg {
+            self.notice_later(a, b);
+        }
+    }
+
+    /// записать расклад без отсчёта (знакомый набор): сначала в композитор, потом в файл; true — вышло
+    fn disp_write_quiet(&mut self, v: &[Out]) -> bool {
+        let prev = std::fs::read_to_string(path()).ok();
+        let present: Vec<String> = v.iter().map(|o| o.name.clone()).collect();
+        let text = crate::dispprof::kdl_keep(&kdl(v), prev.as_deref(), &present);
+        if crate::dispprof::tx_supported() {
+            if let Err(m) = crate::dispprof::tx_apply(&text, 0) {
+                eprintln!("neri: the saved screen layout was refused: {m}");
+                return false;
+            }
+        }
+        match crate::config::write_state(&path(), &text, "the display layout") {
+            Ok(()) => {
+                crate::txlog::note("screens", "a known set of screens was plugged in: its saved layout was applied", crate::txlog::Class::Partly, serde_json::json!({"kind": "displays", "previous": prev}));
+                self.st.disp.outs = v.to_vec();
+                true
+            }
+            Err(m) => {
+                eprintln!("neri: {m}");
+                false
+            }
+        }
     }
 
     /// раз в тик: отсчёт отката и перечитывание после применения
@@ -658,8 +771,8 @@ impl App {
 pub fn mock() -> Vec<Out> {
     let m = |w, h, mhz, pref| Mode { w, h, mhz, pref };
     vec![
-        Out { name: "eDP-1".into(), desc: "Built-in 16\" QHD".into(), mm: (345, 215), modes: vec![m(2560, 1440, 165000, true), m(2560, 1440, 60000, false), m(1920, 1080, 144001, false)], mode: 0, on: true, live: true, x: 0, y: 0, scale: 1.0, transform: "normal".into(), vrr_ok: true, vrr: 2 },
-        Out { name: "HDMI-A-1".into(), desc: "Dell P2419H".into(), mm: (527, 296), modes: vec![m(1920, 1080, 60000, true)], mode: 0, on: true, live: true, x: 2560, y: 180, scale: 1.25, transform: "normal".into(), vrr_ok: false, vrr: 0 },
+        Out { name: "eDP-1".into(), desc: "Built-in 16\" QHD".into(), serial: String::new(), mm: (345, 215), modes: vec![m(2560, 1440, 165000, true), m(2560, 1440, 60000, false), m(1920, 1080, 144001, false)], mode: 0, on: true, live: true, x: 0, y: 0, scale: 1.0, transform: "normal".into(), vrr_ok: true, vrr: 2 },
+        Out { name: "HDMI-A-1".into(), desc: "Dell P2419H".into(), serial: String::new(), mm: (527, 296), modes: vec![m(1920, 1080, 60000, true)], mode: 0, on: true, live: true, x: 2560, y: 180, scale: 1.25, transform: "normal".into(), vrr_ok: false, vrr: 0 },
     ]
 }
 
@@ -724,18 +837,23 @@ impl DMode {
     }
 }
 
-/// экраны в режиме `m`; None — с этими экранами так нельзя (нет внешнего или нет встроенного).
+/// главный экран: встроенная панель ноутбука, а без неё первый по расположению (у стола с двумя мониторами — левый)
+pub fn main_idx(outs: &[Out]) -> Option<usize> {
+    outs.iter().position(|o| internal(&o.name)).or(if outs.is_empty() { None } else { Some(0) })
+}
+
+/// экраны в режиме `m`; None — с этими экранами так нельзя (меньше двух).
+/// Работает с любыми экранами: «этот» — главный (встроенный или первый), «второй» — все остальные.
 /// Никогда не выключает все экраны.
 pub fn with_mode(outs: &[Out], m: DMode) -> Option<Vec<Out>> {
-    let has_int = outs.iter().any(|o| internal(&o.name));
-    let has_ext = outs.iter().any(|o| !internal(&o.name));
-    if outs.len() < 2 || !has_ext || (!has_int && m != DMode::Extend) {
+    let main = main_idx(outs)?;
+    if outs.len() < 2 {
         return None;
     }
     let mut v = outs.to_vec();
     match m {
-        DMode::Pc => v.iter_mut().for_each(|o| o.on = internal(&o.name)),
-        DMode::Second => v.iter_mut().for_each(|o| o.on = !internal(&o.name)),
+        DMode::Pc => v.iter_mut().enumerate().for_each(|(i, o)| o.on = i == main),
+        DMode::Second => v.iter_mut().enumerate().for_each(|(i, o)| o.on = i != main),
         DMode::Extend | DMode::Duplicate => {
             let mut right = v.iter().filter(|o| o.on).map(|o| o.x + o.size().0).max().unwrap_or(0);
             for o in v.iter_mut().filter(|o| !o.on) {
@@ -751,12 +869,13 @@ pub fn with_mode(outs: &[Out], m: DMode) -> Option<Vec<Out>> {
 
 /// какой режим сейчас (для галочки); повтор виден только по запущенному wl-mirror
 pub fn mode_now(outs: &[Out], mirror: bool) -> Option<DMode> {
-    let int_on = outs.iter().any(|o| internal(&o.name) && o.on);
-    let ext_on = outs.iter().any(|o| !internal(&o.name) && o.on);
-    if outs.len() < 2 || !outs.iter().any(|o| !internal(&o.name)) {
+    let main = main_idx(outs)?;
+    if outs.len() < 2 {
         return None;
     }
-    Some(match (int_on, ext_on) {
+    let main_on = outs[main].on;
+    let other_on = outs.iter().enumerate().any(|(i, o)| i != main && o.on);
+    Some(match (main_on, other_on) {
         (true, false) => DMode::Pc,
         (false, true) => DMode::Second,
         _ if mirror => DMode::Duplicate,
@@ -794,15 +913,15 @@ impl App {
                 None => self.st.disp.revert = Some((prev, at)),
             }
         }
-        // the way back on disk is the ORIGINAL one as well
-        if let Some((p, at)) = &self.st.disp.revert {
+        // the way back on disk is the ORIGINAL one as well (a compositor transaction keeps it in the compositor)
+        if let (Some((p, at)), None) = (&self.st.disp.revert, &self.st.disp.tx_kdl) {
             let left = at.saturating_duration_since(Instant::now()).as_secs();
             let _ = pending_write_at(&pending_path(), &path(), p, unix_now() + left);
         }
         if m == DMode::Duplicate {
             // встроенный (источник) показывается во весь экран на каждом внешнем
-            if let Some(src) = outs.iter().find(|o| internal(&o.name)).map(|o| o.name.clone()) {
-                for o in outs.iter().filter(|o| !internal(&o.name)) {
+            if let Some(src) = main_idx(outs).map(|i| outs[i].name.clone()) {
+                for o in outs.iter().filter(|o| o.name != src) {
                     let _ = std::process::Command::new("setsid").args(["-f", "wl-mirror", "--fullscreen", MIRROR_TAG, &o.name, &src]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
                 }
             }
@@ -851,7 +970,7 @@ mod mode_tests {
         assert_eq!(ext[1].x, 1920, "the screen that was off goes to the right");
         assert_eq!(mode_now(&two, false), Some(DMode::Pc));
         assert_eq!(mode_now(&vec![out("eDP-1", true, 0)], false), None, "one screen: no mode row");
-        assert_eq!(mode_now(&vec![out("DP-1", true, 0)], false), None, "one desktop screen is not «second screen only»");
+        assert_eq!(mode_now(&vec![out("DP-1", true, 0)], false), None, "one desktop screen: no mode row");
     }
 
     #[test]
@@ -861,8 +980,12 @@ mod mode_tests {
                 assert!(with_mode(&one, m).is_none(), "{m:?} with one screen ({})", one[0].name);
             }
         }
+        // a desktop with two monitors has the same four modes: the first one is the main screen
         let desktop = vec![out("DP-1", true, 0), out("DP-2", false, 0)];
-        assert!(with_mode(&desktop, DMode::Pc).is_none() && with_mode(&desktop, DMode::Second).is_none(), "no laptop panel: only extend");
+        let on = |v: Vec<Out>| v.iter().filter(|o| o.on).map(|o| o.name.clone()).collect::<Vec<_>>();
+        assert_eq!(on(with_mode(&desktop, DMode::Pc).unwrap()), ["DP-1"]);
+        assert_eq!(on(with_mode(&desktop, DMode::Second).unwrap()), ["DP-2"]);
+        assert_eq!(mode_now(&desktop, false), Some(DMode::Pc));
         for set in [vec![out("eDP-1", false, 0), out("DP-1", false, 0)], vec![out("eDP-1", true, 0), out("DP-1", true, 1920)]] {
             for m in [DMode::Pc, DMode::Extend, DMode::Second, DMode::Duplicate] {
                 if let Some(v) = with_mode(&set, m) {
