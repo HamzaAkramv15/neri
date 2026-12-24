@@ -198,6 +198,17 @@ impl Job {
     }
 }
 
+/// the newest wallpaper job (`App::wall_job`): an older one that is still waiting to start gives up
+static LATEST_JOB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// this thread only: nicer than the shell's drawing thread, so a decode does not steal frames
+fn lower_priority() {
+    // SAFETY: setpriority on the calling thread (a thread id is a valid PRIO_PROCESS target on Linux); a failure only leaves the priority as it was
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, libc::syscall(libc::SYS_gettid) as libc::id_t, 10);
+    }
+}
+
 /// готовая картинка и (если просили) акцент из неё
 pub fn prepare(j: &Job) -> (Option<Img>, Option<crate::wallpal::Colours>) {
     // свой JPEG — сразу не меньше экрана (4K-обои на экране 1080p декодируются вдвое меньшими: вчетверо дешевле)
@@ -593,6 +604,7 @@ impl App {
         }
         self.wall_key = full;
         self.wall_job += 1;
+        LATEST_JOB.store(self.wall_job, std::sync::atomic::Ordering::SeqCst);
         let (n, tx) = (self.wall_job, self.tx.clone());
         let ljob = match lmode {
             "pixel" => Some(Job::new(&self.st.set, &self.st.t, w, h, None)),
@@ -602,6 +614,14 @@ impl App {
         let fallback = Job::new(&self.st.set, &self.st.t, w, h, None);
         let failed_path = job.own.then(|| job.path.to_string_lossy().to_string());
         std::thread::spawn(move || {
+            // a 4K picture takes a few hundred milliseconds of decode and scaling: that must never take the time of the frames the person is looking at
+            // (the deck tries a card on the desktop while its hand slides), so this thread runs at a lower priority ...
+            lower_priority();
+            // ... and a picture that a newer choice has already replaced is not decoded at all (turning through the deck fast made one decode per card)
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            if LATEST_JOB.load(std::sync::atomic::Ordering::SeqCst) != n {
+                return;
+            }
             let (mut img, mut accent) = prepare(&job);
             // K-11 (W-1, W-10): the chosen file did not load (damaged, deleted, too big): the desktop shows the palette wallpaper, not a black
             // screen, and the person is told which file and why (once per file)
