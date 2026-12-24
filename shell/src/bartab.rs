@@ -564,7 +564,7 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     // значки бара: пиксельные или обычные (то же, что в настройках → вид)
     y = title(ui, b.x, y, b.w, "значки бара и панелей");
     let istyle = match s.icon_style.as_str() {
-        "normal" => "обычные",
+        "line" | "normal" => "линейные",
         "pixel" => "пиксельные",
         _ => "по стилю",
     };

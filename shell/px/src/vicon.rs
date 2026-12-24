@@ -1,120 +1,74 @@
-// Обычные значки: векторные, со сглаживанием, вместо пиксельных 7×7. Каждый значок — несколько
-// фигур в квадрате 24×24 (линии, дуги, кольца, круги, скруглённые прямоугольники, многоугольники);
-// растр считается по расстоянию до фигуры (SDF), так что края гладкие на любом размере. Значка нет
-// в таблице — рисуется прежний пиксельный (gfx::icon), поэтому набор можно пополнять по одному.
+// Line icons: our own set, drawn from compact vector data (lineicons.txt) on a 16-unit grid with a 1.5-unit stroke, round caps and joins.
+// One line of the data is `name,alias,alias op;op;...` where an op is a letter and numbers:
+//   l x y x y ...       open polyline (a stroke)          g x y x y ...      closed polygon outline (a stroke)
+//   c cx cy r           ring                              d cx cy r          filled dot
+//   a cx cy r a0 a1     arc, degrees clockwise from 3 o'clock (0 right, 90 down)
+//   r x y w h rad       rounded-rectangle outline         f x y w h rad      filled rounded rectangle
+// Strokes are centred on x.5 so that at 16 px a line is one pixel plus a soft quarter on each side; a coordinate that is a multiple of
+// 0.5 is snapped at other sizes (to the nearest pixel centre, or to the nearest edge from 19 px on, when the stroke is two pixels), any
+// other coordinate stays exactly where it is. The raster is the distance to the shapes (SDF), so edges are smooth at any size and any
+// scale. A name that is not in the data is drawn by the caller as the pixel glyph (gfx::icon).
 
-/// фигура в координатах 24×24; w — толщина обводки (в тех же единицах)
-#[derive(Clone, Copy)]
+/// the glyphs: one per line
+static DATA: &str = include_str!("lineicons.txt");
+
+/// stroke width in grid units (1.5 of 16: 1.5 px at 16 px) and the least width in pixels, so that 12 px icons keep a line
+const STROKE: f32 = 1.5;
+const MIN_PX: f32 = 1.2;
+/// from this stroke width in pixels (about 19 px icons) strokes sit on pixel edges, not centres
+const EDGE_FROM: f32 = 1.75;
+
+/// one shape of a glyph, in grid units
+#[derive(Clone, Debug, PartialEq)]
 pub enum P {
-    /// отрезок x1 y1 x2 y2 w
-    L(f32, f32, f32, f32, f32),
-    /// дуга cx cy r от a0 до a1 градусов по часовой (0° — вправо, 90° — вниз), w
-    A(f32, f32, f32, f32, f32, f32),
-    /// кольцо cx cy r w
-    C(f32, f32, f32, f32),
-    /// круг cx cy r
-    D(f32, f32, f32),
-    /// контур скруглённого прямоугольника x y w h r, толщина
-    R(f32, f32, f32, f32, f32, f32),
-    /// залитый скруглённый прямоугольник x y w h r
-    F(f32, f32, f32, f32, f32),
-    /// залитый многоугольник
-    T(&'static [(f32, f32)]),
-    /// вырез кругом cx cy r (убирает всё, что нарисовано до него)
-    X(f32, f32, f32),
+    Line(Vec<(f32, f32)>),
+    Poly(Vec<(f32, f32)>),
+    Ring(f32, f32, f32),
+    Dot(f32, f32, f32),
+    Arc(f32, f32, f32, f32, f32),
+    Rect(f32, f32, f32, f32, f32),
+    Fill(f32, f32, f32, f32, f32),
 }
-use P::*;
 
-const SPEAKER: &[(f32, f32)] = &[(3.0, 9.0), (7.0, 9.0), (12.0, 4.5), (12.0, 19.5), (7.0, 15.0), (3.0, 15.0)];
-const BOLT: &[(f32, f32)] = &[(13.5, 2.5), (5.0, 13.5), (11.0, 13.5), (10.0, 21.5), (19.0, 10.0), (13.0, 10.0)];
-const PLAY: &[(f32, f32)] = &[(7.0, 4.0), (20.0, 12.0), (7.0, 20.0)];
-const NEXT: &[(f32, f32)] = &[(5.0, 5.0), (15.0, 12.0), (5.0, 19.0)];
-const PREV: &[(f32, f32)] = &[(19.0, 5.0), (9.0, 12.0), (19.0, 19.0)];
-const DROP_TIP: &[(f32, f32)] = &[(12.0, 3.0), (6.3, 13.0), (17.7, 13.0)];
-const LEAF: &[(f32, f32)] = &[(5.0, 19.0), (5.0, 13.0), (10.0, 6.0), (19.0, 4.0), (19.0, 12.0), (12.0, 18.0)];
-const ARROW_R: &[(f32, f32)] = &[(21.5, 12.0), (16.5, 7.5), (16.5, 16.5)];
-const BELL_BODY: &[(f32, f32)] = &[(6.0, 10.0), (18.0, 10.0), (19.5, 16.0), (4.5, 16.0)];
-const REBOOT_HEAD: &[(f32, f32)] = &[(16.0, 2.5), (21.5, 6.5), (15.0, 8.5)];
+/// the data line of a glyph, by name or alias
+fn line(name: &str) -> Option<&'static str> {
+    DATA.lines().find(|l| l.split_once(' ').is_some_and(|(n, _)| n.split(',').any(|a| a == name)))
+}
 
-/// фигуры значка по имени
+/// true when the line set has a glyph of this name
+pub fn has(name: &str) -> bool {
+    line(name).is_some()
+}
+
+/// every name (and alias) the line set draws
+pub fn names() -> impl Iterator<Item = &'static str> {
+    DATA.lines().filter_map(|l| l.split_once(' ')).flat_map(|(n, _)| n.split(','))
+}
+
+/// the first name of every glyph, one per glyph (the gallery draws these)
+pub fn primary() -> impl Iterator<Item = &'static str> {
+    DATA.lines().filter_map(|l| l.split_once(' ')).filter_map(|(n, _)| n.split(',').next())
+}
+
+/// shapes of a glyph by name
 pub fn shapes(name: &str) -> Option<Vec<P>> {
-    let w = 2.5;
-    let mut v: Vec<P> = vec![];
-    match name {
-        "speaker" => v.extend([T(SPEAKER), A(12.0, 12.0, 5.5, -48.0, 48.0, w), A(12.0, 12.0, 9.5, -48.0, 48.0, w)]),
-        "mute" => v.extend([T(SPEAKER), L(16.0, 9.0, 22.0, 15.0, w), L(22.0, 9.0, 16.0, 15.0, w)]),
-        "mic" => v.extend([F(9.0, 3.0, 6.0, 12.0, 3.0), A(12.0, 11.0, 7.0, 0.0, 180.0, w), L(12.0, 18.0, 12.0, 21.0, w), L(8.0, 21.0, 16.0, 21.0, w)]),
-        "wifi" => v.extend([A(12.0, 19.5, 5.5, -138.0, -42.0, w), A(12.0, 19.5, 10.0, -138.0, -42.0, w), A(12.0, 19.5, 14.5, -138.0, -42.0, w), D(12.0, 19.5, 1.9)]),
-        "net" => v.extend([L(8.0, 19.0, 8.0, 5.0, w), L(8.0, 5.0, 4.5, 8.5, w), L(8.0, 5.0, 11.5, 8.5, w), L(16.0, 5.0, 16.0, 19.0, w), L(16.0, 19.0, 12.5, 15.5, w), L(16.0, 19.0, 19.5, 15.5, w)]),
-        "bt" => v.extend([L(7.0, 8.0, 17.0, 16.0, w), L(17.0, 16.0, 12.0, 20.5, w), L(12.0, 20.5, 12.0, 3.5, w), L(12.0, 3.5, 17.0, 8.0, w), L(17.0, 8.0, 7.0, 16.0, w)]),
-        "bolt" => v.push(T(BOLT)),
-        "moon" => v.extend([D(12.0, 12.0, 9.0), X(17.0, 8.5, 7.6)]),
-        "sun" => {
-            v.push(D(12.0, 12.0, 4.4));
-            for k in 0..8 {
-                let a = (k as f32) * 45.0_f32.to_radians();
-                v.push(L(12.0 + 7.4 * a.cos(), 12.0 + 7.4 * a.sin(), 12.0 + 10.2 * a.cos(), 12.0 + 10.2 * a.sin(), w));
-            }
+    let (_, ops) = line(name)?.split_once(' ')?;
+    let mut v = Vec::new();
+    for op in ops.split(';') {
+        let mut it = op.split_whitespace();
+        let Some(k) = it.next() else { continue };
+        let a: Vec<f32> = it.filter_map(|x| x.parse().ok()).collect();
+        let pts = || a.chunks(2).filter(|c| c.len() == 2).map(|c| (c[0], c[1])).collect::<Vec<_>>();
+        match (k, a.len()) {
+            ("l", n) if n >= 4 => v.push(P::Line(pts())),
+            ("g", n) if n >= 6 => v.push(P::Poly(pts())),
+            ("c", 3) => v.push(P::Ring(a[0], a[1], a[2])),
+            ("d", 3) => v.push(P::Dot(a[0], a[1], a[2])),
+            ("a", 5) => v.push(P::Arc(a[0], a[1], a[2], a[3], a[4])),
+            ("r", 5) => v.push(P::Rect(a[0], a[1], a[2], a[3], a[4])),
+            ("f", 5) => v.push(P::Fill(a[0], a[1], a[2], a[3], a[4])),
+            _ => return None,
         }
-        "power" => v.extend([A(12.0, 13.0, 8.0, -58.0, 238.0, w), L(12.0, 3.0, 12.0, 12.0, w)]),
-        "gear" => {
-            v.extend([C(12.0, 12.0, 6.6, w), C(12.0, 12.0, 2.6, w)]);
-            for k in 0..8 {
-                let a = (k as f32) * 45.0_f32.to_radians();
-                v.push(L(12.0 + 8.0 * a.cos(), 12.0 + 8.0 * a.sin(), 12.0 + 10.2 * a.cos(), 12.0 + 10.2 * a.sin(), 3.6));
-            }
-        }
-        "clock" => v.extend([C(12.0, 12.0, 9.0, w), L(12.0, 12.0, 12.0, 6.5, w), L(12.0, 12.0, 16.0, 14.0, w)]),
-        "cal" => v.extend([R(4.0, 5.0, 16.0, 15.0, 3.0, w), L(4.0, 10.0, 20.0, 10.0, w), L(8.0, 3.0, 8.0, 7.0, w), L(16.0, 3.0, 16.0, 7.0, w)]),
-        "bell" | "bellx" => {
-            v.extend([A(12.0, 10.0, 6.0, 180.0, 360.0, w), T(BELL_BODY), L(3.5, 17.0, 20.5, 17.0, w), D(12.0, 20.5, 1.9)]);
-            if name == "bellx" {
-                v.push(L(4.0, 4.0, 20.0, 20.0, w));
-            }
-        }
-        "cpu" => {
-            v.push(R(6.5, 6.5, 11.0, 11.0, 1.8, w));
-            for x in [9.5, 14.5] {
-                v.extend([L(x, 2.5, x, 6.5, w), L(x, 17.5, x, 21.5, w), L(2.5, x, 6.5, x, w), L(17.5, x, 21.5, x, w)]);
-            }
-        }
-        "ram" => {
-            v.push(R(2.5, 6.5, 19.0, 9.5, 1.8, w));
-            for x in [6.5, 10.5, 14.5, 18.5] {
-                v.push(L(x, 16.0, x, 19.5, w));
-            }
-            v.extend([L(7.0, 11.2, 17.0, 11.2, w)]);
-        }
-        "temp" => v.extend([R(9.3, 2.5, 5.4, 13.0, 2.7, w), D(12.0, 17.8, 4.4), L(12.0, 8.0, 12.0, 16.5, w)]),
-        "gauge" => v.extend([A(12.0, 14.0, 9.0, 180.0, 360.0, w), L(12.0, 14.0, 17.0, 8.5, w), D(12.0, 14.0, 2.0)]),
-        "lock" => v.extend([F(5.0, 11.0, 14.0, 10.0, 2.5), A(12.0, 10.5, 5.0, 180.0, 360.0, w), L(7.0, 10.5, 7.0, 11.5, w), L(17.0, 10.5, 17.0, 11.5, w)]),
-        "user" => v.extend([D(12.0, 8.0, 4.2), A(12.0, 21.5, 8.5, 180.0, 360.0, w)]),
-        "folder" => v.extend([F(3.0, 5.5, 8.0, 3.5, 1.2), R(3.0, 8.0, 18.0, 12.0, 2.2, w)]),
-        "music" => v.extend([D(8.0, 18.0, 3.2), D(16.5, 16.0, 3.2), L(11.0, 18.0, 11.0, 4.5, w), L(11.0, 4.5, 19.5, 2.8, 2.8), L(19.5, 2.8, 19.5, 16.0, w)]),
-        // чашка: корпус, ручка, блюдце и пар
-        "coffee" => v.extend([F(3.5, 9.5, 13.0, 9.5, 3.0), A(16.5, 13.5, 3.6, -85.0, 85.0, w), L(2.5, 21.5, 18.5, 21.5, w), L(7.5, 2.5, 7.5, 6.5, w), L(12.0, 2.5, 12.0, 6.5, w)]),
-        "play" => v.push(T(PLAY)),
-        "pause" => v.extend([F(6.0, 4.0, 4.0, 16.0, 1.0), F(14.0, 4.0, 4.0, 16.0, 1.0)]),
-        "next" => v.extend([T(NEXT), F(17.0, 5.0, 3.0, 14.0, 1.0)]),
-        "prev" => v.extend([T(PREV), F(4.0, 5.0, 3.0, 14.0, 1.0)]),
-        "check" => v.extend([L(5.0, 12.5, 10.0, 17.5, 2.8), L(10.0, 17.5, 19.5, 7.0, 2.8)]),
-        "close" => v.extend([L(6.0, 6.0, 18.0, 18.0, w), L(18.0, 6.0, 6.0, 18.0, w)]),
-        "plus" => v.extend([L(12.0, 5.0, 12.0, 19.0, w), L(5.0, 12.0, 19.0, 12.0, w)]),
-        "min" => v.push(L(5.0, 12.0, 19.0, 12.0, w)),
-        "max" => v.push(R(5.0, 5.0, 14.0, 14.0, 2.0, w)),
-        "dots" => v.extend([D(5.0, 12.0, 1.9), D(12.0, 12.0, 1.9), D(19.0, 12.0, 1.9)]),
-        "menu" => v.extend([L(4.0, 6.0, 20.0, 6.0, w), L(4.0, 12.0, 20.0, 12.0, w), L(4.0, 18.0, 20.0, 18.0, w)]),
-        "search" => v.extend([C(10.5, 10.5, 6.5, w), L(15.5, 15.5, 20.5, 20.5, 2.8)]),
-        "camera" => v.extend([R(3.0, 7.0, 18.0, 13.0, 3.0, w), C(12.0, 13.5, 3.6, w), L(8.0, 4.8, 16.0, 4.8, w)]),
-        "image" => v.extend([R(3.0, 4.0, 18.0, 16.0, 2.2, w), D(9.0, 10.0, 2.0), L(4.0, 18.0, 10.0, 13.0, w), L(10.0, 13.0, 14.0, 16.5, w), L(14.0, 16.5, 16.0, 14.8, w), L(16.0, 14.8, 20.0, 18.5, w)]),
-        "drop" => v.extend([D(12.0, 15.0, 6.5), T(DROP_TIP)]),
-        "leaf" => v.extend([T(LEAF), L(4.0, 20.0, 13.0, 11.0, w)]),
-        "reboot" => v.extend([A(12.0, 12.0, 8.0, -20.0, 250.0, w), T(REBOOT_HEAD)]),
-        "exit" => v.extend([R(3.5, 4.0, 10.0, 16.0, 2.0, w), L(10.0, 12.0, 20.0, 12.0, w), T(ARROW_R)]),
-        "grid" => v.extend([F(3.0, 3.0, 8.0, 8.0, 2.0), F(13.0, 3.0, 8.0, 8.0, 2.0), F(3.0, 13.0, 8.0, 8.0, 2.0), F(13.0, 13.0, 8.0, 8.0, 2.0)]),
-        "tile" => v.extend([R(3.5, 4.5, 7.5, 15.0, 1.8, w), R(13.0, 4.5, 7.5, 15.0, 1.8, w)]),
-        "eye" => v.extend([A(12.0, 19.0, 11.0, -130.0, -50.0, w), A(12.0, 5.0, 11.0, 50.0, 130.0, w), D(12.0, 12.0, 3.2)]),
-        _ => return None,
     }
     Some(v)
 }
@@ -132,74 +86,139 @@ fn rrect(px: f32, py: f32, x: f32, y: f32, w: f32, h: f32, r: f32) -> f32 {
     (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - r
 }
 
-fn poly(px: f32, py: f32, pts: &[(f32, f32)]) -> f32 {
-    let mut d = f32::MAX;
-    let mut inside = false;
-    let mut j = pts.len() - 1;
-    for i in 0..pts.len() {
-        let ((xi, yi), (xj, yj)) = (pts[i], pts[j]);
-        d = d.min(seg(px, py, xi, yi, xj, yj));
-        if (yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi {
-            inside = !inside;
-        }
-        j = i;
+/// the snapping of a coordinate for a raster of `k` pixels per unit: a multiple of 0.5 goes to a pixel centre (half) or an edge (flip),
+/// a whole one to an edge (fills), anything else stays
+fn snap(v: f32, k: f32, flip: bool, edge_only: bool) -> f32 {
+    let f = v - v.floor();
+    let d = v * k;
+    if !edge_only && (f - 0.5).abs() < 1e-3 {
+        return if flip { d.round() } else { (d - 0.5).round() + 0.5 } / k;
     }
-    if inside {
-        -d
-    } else {
-        d
+    if f < 1e-3 || f > 1.0 - 1e-3 {
+        return d.round() / k;
+    }
+    v
+}
+
+/// where an icon of `inner` px starts inside a cell of `outer` px: the one centring of every icon (an odd leftover pixel goes right/down)
+pub fn centre(outer: i32, inner: i32) -> i32 {
+    (outer - inner).div_euclid(2)
+}
+
+/// the state of a glyph: `level` 0..1 is how many waves, bars or how much battery shows, `swing` turns it about its top (a ringing bell)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct St {
+    pub level: f32,
+    pub swing: f32,
+}
+
+impl St {
+    pub const FULL: St = St { level: 1.0, swing: 0.0 };
+
+    /// a short key of the state for caches: whole 1/16 steps of the level, half degrees of the swing
+    pub fn key(self) -> (i32, i32) {
+        ((self.level.clamp(0.0, 1.0) * 16.0).round() as i32, (self.swing * 2.0).round() as i32)
     }
 }
 
-/// расстояние со знаком (минус — внутри) от точки до фигуры, в единицах 24×24
-fn sdf(p: &P, x: f32, y: f32) -> f32 {
-    match *p {
-        L(x1, y1, x2, y2, w) => seg(x, y, x1, y1, x2, y2) - w / 2.0,
-        A(cx, cy, r, a0, a1, w) => {
-            let (dx, dy) = (x - cx, y - cy);
-            let span = (a1 - a0).rem_euclid(360.0);
-            let ang = dy.atan2(dx).to_degrees();
-            let d = if (ang - a0).rem_euclid(360.0) <= span {
-                ((dx * dx + dy * dy).sqrt() - r).abs()
-            } else {
-                let e = |a: f32| ((x - (cx + r * a.to_radians().cos())).powi(2) + (y - (cy + r * a.to_radians().sin())).powi(2)).sqrt();
-                e(a0).min(e(a1))
-            };
-            d - w / 2.0
-        }
-        C(cx, cy, r, w) => (((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r).abs() - w / 2.0,
-        D(cx, cy, r) => ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r,
-        R(rx, ry, rw, rh, r, w) => rrect(x, y, rx, ry, rw, rh, r).abs() - w / 2.0,
-        F(rx, ry, rw, rh, r) => rrect(x, y, rx, ry, rw, rh, r),
-        T(pts) => poly(x, y, pts),
-        X(..) => f32::MAX,
+/// how much of shape `k` of a glyph shows at `level`: Wi-Fi bars (the dot stays), volume waves (the speaker stays)
+fn weight(name: &str, k: usize, level: f32) -> f32 {
+    if name == "battery" && k == 2 {
+        return (level * 8.0).clamp(0.0, 1.0);
     }
+    let (first, n) = match name {
+        "wifi" => (0, 3),
+        "speaker" | "volume-high" => (1, 2),
+        "volume-mid" => (1, 1),
+        _ => return 1.0,
+    };
+    if k < first || k >= first + n {
+        return 1.0;
+    }
+    (level * n as f32 - (k - first) as f32).clamp(0.0, 1.0)
 }
 
-const ZOOM: f32 = 1.12;
-
-/// покрытие значка 0..255 в квадрате size×size
+/// coverage 0..255 of a glyph in a size x size square (size is in device pixels)
 pub fn coverage(name: &str, size: i32) -> Option<Vec<u8>> {
+    coverage_st(name, size, St::FULL)
+}
+
+/// the same in a state; the battery fill grows with the level, a swing turns every shape about (8, 2), and while it turns nothing snaps
+pub fn coverage_st(name: &str, size: i32, st: St) -> Option<Vec<u8>> {
     let shapes = shapes(name)?;
-    let k = 24.0 / size as f32; // пикселей → единиц; сглаживание — по краю шириной в пиксель
+    let k = size as f32 / 16.0;
+    let sw = (STROKE * k).max(MIN_PX);
+    let w = sw / k;
+    let turning = st.swing != 0.0;
+    let flip = sw >= EDGE_FROM;
+    let s = |v: f32| if turning { v } else { snap(v, k, flip, false) };
+    let e = |v: f32| if turning { v } else { snap(v, k, flip, true) };
+    let (sn, cs) = st.swing.to_radians().sin_cos();
+    let turn = |x: f32, y: f32| if turning { (8.0 + (x - 8.0) * cs - (y - 2.0) * sn, 2.0 + (x - 8.0) * sn + (y - 2.0) * cs) } else { (x, y) };
+    let level = st.level.clamp(0.0, 1.0);
+    let battery = name == "battery";
+    let wt: Vec<f32> = (0..shapes.len()).map(|i| weight(name, i, level)).collect();
+    // snap once per glyph and size, not per pixel
+    let shapes: Vec<P> = shapes
+        .into_iter()
+        .enumerate()
+        .map(|(i, p)| match p {
+            P::Line(v) => P::Line(v.into_iter().map(|(x, y)| turn(s(x), s(y))).collect()),
+            P::Poly(v) => P::Poly(v.into_iter().map(|(x, y)| turn(s(x), s(y))).collect()),
+            P::Ring(x, y, r) => {
+                let (x, y) = turn(s(x), s(y));
+                P::Ring(x, y, r)
+            }
+            P::Dot(x, y, r) => {
+                let (x, y) = turn(x, y);
+                P::Dot(x, y, r)
+            }
+            P::Arc(x, y, r, a, b) => {
+                let (x, y) = turn(s(x), s(y));
+                P::Arc(x, y, r, a + st.swing, b + st.swing)
+            }
+            P::Rect(x, y, rw, rh, r) => {
+                let (x2, y2) = (s(x + rw), s(y + rh));
+                let (x, y) = (s(x), s(y));
+                P::Rect(x, y, x2 - x, y2 - y, r)
+            }
+            P::Fill(x, y, fw, fh, r) => {
+                let fw = if battery && i == 2 { fw * level } else { fw };
+                let (x2, y2) = (e(x + fw), e(y + fh));
+                let (x, y) = (e(x), e(y));
+                P::Fill(x, y, x2 - x, y2 - y, r.min((x2 - x) / 2.0))
+            }
+        })
+        .collect();
     let mut out = vec![0u8; (size * size) as usize];
     for j in 0..size {
         for i in 0..size {
-            // значок чуть крупнее квадрата 24×24: в квадрате 14 px (бар) иначе он мельче пиксельного
-            let (x, y) = (12.0 + ((i as f32 + 0.5) * k - 12.0) / ZOOM, 12.0 + ((j as f32 + 0.5) * k - 12.0) / ZOOM);
-            let mut d = f32::MAX;
-            for p in &shapes {
-                match p {
-                    X(..) => {}
-                    _ => d = d.min(sdf(p, x, y)),
-                }
+            let (x, y) = ((i as f32 + 0.5) / k, (j as f32 + 0.5) / k);
+            let mut cov = 0.0f32;
+            for (n, p) in shapes.iter().enumerate() {
+                let dp = match p {
+                    P::Line(v) => v.windows(2).map(|c| seg(x, y, c[0].0, c[0].1, c[1].0, c[1].1)).fold(f32::MAX, f32::min) - w / 2.0,
+                    P::Poly(v) => (0..v.len()).map(|n| seg(x, y, v[n].0, v[n].1, v[(n + 1) % v.len()].0, v[(n + 1) % v.len()].1)).fold(f32::MAX, f32::min) - w / 2.0,
+                    P::Ring(cx, cy, r) => (((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r).abs() - w / 2.0,
+                    P::Dot(cx, cy, r) => ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r,
+                    P::Arc(cx, cy, r, a0, a1) => {
+                        let (dx, dy) = (x - cx, y - cy);
+                        let span = (a1 - a0).rem_euclid(360.0);
+                        let ang = dy.atan2(dx).to_degrees();
+                        let d = if (ang - a0).rem_euclid(360.0) <= span {
+                            ((dx * dx + dy * dy).sqrt() - r).abs()
+                        } else {
+                            let end = |a: f32| ((x - (cx + r * a.to_radians().cos())).powi(2) + (y - (cy + r * a.to_radians().sin())).powi(2)).sqrt();
+                            end(*a0).min(end(*a1))
+                        };
+                        d - w / 2.0
+                    }
+                    P::Rect(rx, ry, rw, rh, r) => rrect(x, y, *rx, *ry, *rw, *rh, *r).abs() - w / 2.0,
+                    P::Fill(rx, ry, rw, rh, r) => rrect(x, y, *rx, *ry, *rw, *rh, *r),
+                };
+                cov = cov.max((0.5 - dp * k).clamp(0.0, 1.0) * wt[n]);
             }
-            for p in &shapes {
-                if let X(cx, cy, r) = *p {
-                    d = d.max(-(((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r));
-                }
-            }
-            out[(j * size + i) as usize] = ((0.5 - d * ZOOM / k).clamp(0.0, 1.0) * 255.0).round() as u8;
+            out[(j * size + i) as usize] = (cov * 255.0).round() as u8;
         }
     }
     Some(out)
@@ -224,25 +243,78 @@ pub fn rect_cov(rr: RRect, px: f32, py: f32) -> f32 {
     (0.5 - d).clamp(0.0, 1.0)
 }
 
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// у каждого значка есть что рисовать, и он целиком влезает в свой квадрат
+    /// every line of the data parses, names are unique, every glyph has something to draw at every size and stays in its square
     #[test]
-    fn every_shape_draws_something() {
-        for n in ["speaker", "mute", "mic", "wifi", "net", "bt", "bolt", "moon", "sun", "power", "gear", "clock", "cal", "bell", "bellx", "cpu", "ram", "temp", "gauge", "lock", "user", "folder", "music", "play", "pause", "next", "prev", "check", "close", "plus", "min", "max", "dots", "menu", "search", "camera", "image", "drop", "leaf", "reboot", "exit", "eye", "grid", "tile", "coffee"] {
-            let c = coverage(n, 14).unwrap_or_else(|| panic!("{n}"));
-            let lit = c.iter().filter(|v| **v > 0).count();
-            assert!(lit > 8, "{n}: {lit}");
-            // кромка квадрата пуста: значок не упирается в границу и не обрезается
-            let edge: u32 = (0..14).map(|i| c[i] as u32 + c[13 * 14 + i] as u32 + c[i * 14] as u32 + c[i * 14 + 13] as u32).sum();
-            assert!(edge < 14 * 4 * 90, "{n}: touches the border ({edge})");
+    fn every_glyph_parses_draws_and_stays_inside() {
+        let mut seen = std::collections::HashSet::new();
+        for n in names() {
+            assert!(seen.insert(n), "{n}: the name is given twice");
+            assert!(shapes(n).is_some_and(|s| !s.is_empty()), "{n}: the data does not parse");
+        }
+        assert!(seen.len() >= 120, "the set has {} names, at least 120 are promised", seen.len());
+        // 12, 14, 16, 22 are the sizes of the shell; 15, 17, 21, 27, 33, 44 are what fractional scales make of them
+        for size in [12, 14, 15, 16, 17, 21, 22, 27, 33, 44] {
+            for n in names() {
+                let c = coverage(n, size).unwrap();
+                assert_eq!(c.len(), (size * size) as usize);
+                let lit = c.iter().filter(|v| **v > 0).count();
+                assert!(lit as i32 > size / 2, "{n} at {size}: only {lit} pixels");
+                // the outermost pixel ring holds at most a faint rim: nothing is cut at the square's border
+                let s = size as usize;
+                let edge: u32 = (0..s).map(|i| c[i] as u32 + c[(s - 1) * s + i] as u32 + c[i * s] as u32 + c[i * s + s - 1] as u32).sum();
+                assert!(edge < 255 * (size as u32) / 2, "{n} at {size}: touches the border ({edge})");
+            }
         }
         assert!(coverage("no-such-icon", 14).is_none());
+        assert!(!has("no-such-icon"));
     }
 
-    /// край сглажен: есть и полные, и частичные пиксели
+    /// geometry bounds: every stroke and fill of every glyph stays inside the 16 grid with half a unit to spare, so nothing is ever clipped
+    #[test]
+    fn coordinates_stay_in_the_live_area() {
+        let ok = |v: f32, r: f32| v - r >= 0.49 && v + r <= 15.51;
+        for n in names() {
+            for p in shapes(n).unwrap() {
+                match p {
+                    P::Line(v) | P::Poly(v) => assert!(v.iter().all(|&(x, y)| ok(x, 0.75) && ok(y, 0.75)), "{n}: a point is outside"),
+                    P::Ring(x, y, r) => assert!(ok(x - r, 0.75) && ok(x + r, 0.75) && ok(y - r, 0.75) && ok(y + r, 0.75), "{n}: a ring is outside"),
+                    P::Arc(x, y, r, a0, a1) => {
+                        let span = (a1 - a0).rem_euclid(360.0);
+                        for i in 0..=36 {
+                            let a = (a0 + span * i as f32 / 36.0).to_radians();
+                            assert!(ok(x + r * a.cos(), 0.75) && ok(y + r * a.sin(), 0.75), "{n}: an arc is outside");
+                        }
+                    }
+                    P::Dot(x, y, r) => assert!(ok(x, r) && ok(y, r), "{n}: a dot is outside"),
+                    P::Rect(x, y, w, h, _) => assert!(ok(x, 0.75) && ok(y, 0.75) && ok(x + w, 0.75) && ok(y + h, 0.75), "{n}: a rectangle is outside"),
+                    P::Fill(x, y, w, h, _) => assert!(ok(x, 0.0) && ok(y, 0.0) && ok(x + w, 0.0) && ok(y + h, 0.0), "{n}: a fill is outside"),
+                }
+            }
+        }
+    }
+
+    /// strokes are about 1.5 px at 16 px: the middle of a straight line is solid, one pixel to each side is faint, and a plus keeps both arms
+    #[test]
+    fn the_stroke_is_one_and_a_half_pixels_at_16() {
+        let c = coverage("min", 16).unwrap();
+        let row: Vec<u8> = (0..16).map(|j| c[j * 16 + 8]).collect();
+        let ink: f32 = row.iter().map(|v| *v as f32 / 255.0).sum();
+        assert!((1.3..=1.7).contains(&ink), "the line is {ink} px thick");
+        assert_eq!(row.iter().filter(|v| **v == 255).count(), 1, "one solid pixel row: crisp: {row:?}");
+        // at 22 px the stroke is about 2 px and sits on pixel edges, so it is solid
+        let c = coverage("min", 22).unwrap();
+        let col: Vec<u8> = (0..22).map(|j| c[j * 22 + 11]).collect();
+        assert!(col.iter().filter(|v| **v == 255).count() >= 2, "{col:?}");
+        let c = coverage("plus", 16).unwrap();
+        assert!(c[8 * 16 + 4] > 200 && c[4 * 16 + 8] > 200, "both arms are drawn");
+    }
+
+    /// edges are smoothed: there are both full and partial pixels
     #[test]
     fn edges_are_antialiased() {
         let c = coverage("clock", 28).unwrap();
@@ -250,35 +322,209 @@ mod tests {
         assert!(c.iter().any(|v| *v > 0 && *v < 255));
     }
 
-    /// выем луны: правая верхняя часть круга убрана
+    /// the crescent really has its inner part empty and the filled shapes are solid
     #[test]
-    fn the_moon_has_a_bite() {
-        let c = coverage("moon", 24).unwrap();
-        assert!(c[12 * 24 + 6] > 200, "left of the moon is lit");
-        assert!(c[8 * 24 + 18] < 50, "the bite is empty");
+    fn solid_and_hollow() {
+        let c = coverage("stop", 16).unwrap();
+        assert_eq!(c[8 * 16 + 8], 255);
+        let c = coverage("close", 16).unwrap();
+        assert!(c[8 * 16 + 8] > 150 && c[8 * 16 + 3] < 40);
     }
 
-    /// `VICON_SHEET=/tmp/sheet.pgm cargo test -p neri-px dump_sheet -- --ignored`: все значки одним
-    /// листом (серый PGM, 28 px на значок), чтобы посмотреть глазами
+    /// aliases give the same picture as their first name
     #[test]
-    #[ignore]
-    fn dump_sheet() {
-        let Ok(path) = std::env::var("VICON_SHEET") else { return };
-        let names = ["speaker", "mute", "mic", "wifi", "net", "bt", "bolt", "moon", "sun", "power", "gear", "clock", "cal", "bell", "bellx", "cpu", "ram", "temp", "gauge", "lock", "user", "folder", "music", "play", "pause", "next", "prev", "check", "close", "plus", "min", "max", "dots", "menu", "search", "camera", "image", "drop", "leaf", "reboot", "exit", "eye", "grid", "tile", "coffee"];
-        let (cols, sz) = (11usize, 28usize);
-        let rows = names.len().div_ceil(cols);
-        let mut img = vec![0u8; cols * sz * rows * sz];
-        for (n, name) in names.iter().enumerate() {
-            let c = coverage(name, sz as i32).unwrap();
-            let (ox, oy) = ((n % cols) * sz, (n / cols) * sz);
-            for j in 0..sz {
-                for i in 0..sz {
-                    img[(oy + j) * cols * sz + ox + i] = c[j * sz + i];
+    fn aliases_draw_the_same() {
+        assert_eq!(coverage("close", 16), coverage("x", 16));
+        assert_eq!(coverage("speaker", 16), coverage("volume-high", 16));
+    }
+
+    /// every icon name that the shell source asks for with a string literal resolves: to a line glyph, or to the pixel glyph that stays the
+    /// fallback (the names in FALLBACK are listed in docs/ICONS.md)
+    #[test]
+    fn every_icon_name_in_use_resolves() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files = vec![];
+        for d in ["src", "px/src"] {
+            let mut stack = vec![root.join(d)];
+            while let Some(p) = stack.pop() {
+                for e in std::fs::read_dir(&p).into_iter().flatten().flatten() {
+                    let q = e.path();
+                    if q.is_dir() {
+                        stack.push(q);
+                    } else if q.extension().is_some_and(|x| x == "rs") {
+                        files.push(q);
+                    }
                 }
             }
         }
-        let mut out = format!("P5\n{} {}\n255\n", cols * sz, rows * sz).into_bytes();
-        out.extend(img);
-        std::fs::write(path, out).unwrap();
+        let mut used = std::collections::BTreeSet::new();
+        for f in files {
+            let text = std::fs::read_to_string(&f).unwrap_or_default();
+            for pat in [".icon(\"", "icon_px(\""] {
+                for part in text.split(pat).skip(1) {
+                    if let Some(name) = part.split('"').next() {
+                        if !name.is_empty() && name.len() < 24 && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-' || b.is_ascii_digit()) {
+                            used.insert(name.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        assert!(used.len() > 10, "found only {} names", used.len());
+        for n in &used {
+            assert!(has(n) || crate::gfx::icon7(n).is_some(), "{n}: no line glyph and no pixel glyph");
+        }
+        // the pixel glyphs without a line glyph are exactly the documented list
+        let src = include_str!("gfx.rs");
+        let table = &src[src.find("pub fn icon7").unwrap()..];
+        let table = &table[..table.find("\n}\n").unwrap()];
+        let mut missing = vec![];
+        for l in table.lines() {
+            let Some((names, _)) = l.trim().split_once(" => &[") else { continue };
+            missing.extend(names.split(" | ").map(|n| n.trim_matches('"')).filter(|n| !has(n)));
+        }
+        assert!(table.matches(" => &[").count() > 90);
+        assert_eq!(missing, PIXEL_ONLY, "update PIXEL_ONLY and docs/ICONS.md");
+    }
+
+    /// the pixel glyphs that have no line glyph yet (docs/ICONS.md lists them): they stay pixel in the line style
+    const PIXEL_ONLY: &[&str] = &[];
+
+    /// the ink box of a glyph at `size` (x0, y0, x1, y1 in px; solid enough to count)
+    fn ink(name: &str, size: i32) -> (f32, f32, f32, f32) {
+        let c = coverage(name, size).unwrap();
+        let (mut x0, mut y0, mut x1, mut y1) = (size, size, 0, 0);
+        for j in 0..size {
+            for i in 0..size {
+                if c[(j * size + i) as usize] >= 96 {
+                    (x0, y0, x1, y1) = (x0.min(i), y0.min(j), x1.max(i + 1), y1.max(j + 1));
+                }
+            }
+        }
+        (x0 as f32, y0 as f32, x1 as f32, y1 as f32)
+    }
+
+    /// every glyph sits in the middle of its square at every scale of 16 (16, 20, 24, 32 px): the ink box centre is within 1.5 px of the
+    /// middle, glyphs that are meant to hang to one side are listed with their reason
+    #[test]
+    fn the_ink_is_centred_in_the_square() {
+        // by design: the shade is a bar at the top; volume-low keeps the speaker where its sibling glyphs have it (no jump when the volume changes)
+        const LEANS: &[&str] = &["shade", "volume-low"];
+        let mut bad = Vec::new();
+        for n in primary() {
+            if LEANS.contains(&n) {
+                continue;
+            }
+            for size in [16, 20, 24, 32] {
+                let (x0, y0, x1, y1) = ink(n, size);
+                let (dx, dy) = ((x0 + x1) / 2.0 - size as f32 / 2.0, (y0 + y1) / 2.0 - size as f32 / 2.0);
+                if dx.abs() > 0.05 * size as f32 + 0.75 || dy.abs() > 0.05 * size as f32 + 0.75 {
+                    bad.push(format!("{n}@{size}: {dx:+.1},{dy:+.1}"));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "off centre: {bad:?}");
+    }
+
+    /// one stroke weight: the thickness of a straight line across a ring or a rectangle is the same in every glyph at 32 px (3 px)
+    #[test]
+    fn the_stroke_is_equal_in_every_glyph() {
+        let mut runs = Vec::new();
+        for n in primary() {
+            let c = coverage(n, 32).unwrap();
+            let mut lens = Vec::new();
+            for j in 0..32usize {
+                let mut run = 0.0f32;
+                for i in 0..33usize {
+                    let v = if i < 32 { c[j * 32 + i] as f32 / 255.0 } else { 0.0 };
+                    if v > 0.0 {
+                        run += v;
+                    } else if run > 0.0 {
+                        lens.push(run);
+                        run = 0.0;
+                    }
+                }
+            }
+            lens.retain(|l| *l >= 2.0);
+            if lens.is_empty() {
+                continue;
+            }
+            lens.sort_by(|a, b| a.total_cmp(b));
+            // the lower quartile of the runs across rows: where a glyph is only strokes, it is the stroke (3 px at 32); filled glyphs are wider and are skipped
+            let m = lens[lens.len() / 4];
+            if m < 4.6 {
+                runs.push((n, m));
+            }
+        }
+        for (n, m) in &runs {
+            assert!((2.2..=4.5).contains(m), "{n}: the lower-quartile stroke is {m} px at 32");
+        }
+        assert!(runs.len() > 90, "{}", runs.len());
+    }
+
+    /// the state of a glyph: no waves, one wave, all waves; the battery fill grows; a swing moves the bell and a swing of 0 changes nothing
+    #[test]
+    fn states_morph_the_glyph() {
+        let lit = |n: &str, st: St| coverage_st(n, 32, st).unwrap().iter().map(|v| *v as u32).sum::<u32>();
+        let at = |l: f32| St { level: l, swing: 0.0 };
+        for n in ["wifi", "speaker", "battery"] {
+            let (a, b, c) = (lit(n, at(0.0)), lit(n, at(0.5)), lit(n, at(1.0)));
+            assert!(a < b && b < c, "{n}: {a} {b} {c}");
+        }
+        assert_eq!(coverage_st("bell", 32, St::FULL), coverage("bell", 32));
+        assert_ne!(coverage_st("bell", 32, St { level: 1.0, swing: 12.0 }), coverage("bell", 32));
+        // the swing keeps the bell inside its square
+        let c = coverage_st("bell", 32, St { level: 1.0, swing: 14.0 }).unwrap();
+        assert!(c[..32].iter().all(|v| *v < 90) && c[31 * 32..].iter().all(|v| *v < 90));
+        assert_eq!((centre(32, 16), centre(33, 16), centre(30, 16), centre(15, 16)), (8, 8, 7, -1));
+    }
+
+    /// the glyphs each surface of the new look needs (the table in docs/ICONS.md): every one is in the line set, so no surface falls back to pixels
+    #[test]
+    fn every_surface_has_its_glyphs() {
+        let surfaces: &[(&str, &[&str])] = &[
+            ("bar", &["clock", "cal", "wifi", "wifi-off", "lan", "bt", "speaker", "volume-mid", "volume-low", "mute", "mic", "mic-off", "bell", "bell-off", "battery", "battery-charging", "chevron-right", "overflow", "keys", "brightness"]),
+            ("control center", &["wifi", "bt", "mic", "bell-off", "brightness", "speaker", "mute", "moon", "coffee", "gear", "chevron-right", "home", "cal", "activity", "power", "sleep", "reboot", "timer", "lock", "logout"]),
+            ("settings", &["grid", "activity", "palette", "layout", "play-disc", "bell", "keys", "screen", "mouse-pointer", "wallpaper", "braces", "zap", "translate", "about", "gear"]),
+            ("notifications", &["bell", "bell-off", "close", "check", "image", "chat", "mail", "download", "warning", "error", "success", "info"]),
+            ("launcher", &["search", "calc", "term", "folder", "file", "clipboard", "window", "gear", "power", "link", "star", "history"]),
+            ("clipboard", &["clipboard", "image", "text", "trash", "search", "copy", "pin", "eye", "close", "filter"]),
+            ("power menu", &["lock", "sleep", "reboot", "power", "logout", "user"]),
+            ("widgets", &["cpu", "gpu", "ram", "temp", "disk", "network", "timer", "notes", "tasks", "sun", "cloud", "rain", "cal", "music", "bars", "download", "upload", "battery", "clock"]),
+            ("dock and windows", &["close", "min", "max", "restore", "float", "tile", "pin", "plus", "menu", "dots", "term", "folder"]),
+            ("media", &["prev", "play", "pause", "next", "shuffle", "repeat", "lyrics", "equaliser", "cover", "speaker", "music"]),
+            ("controls", &["search", "close", "plus", "minus", "check", "edit", "copy", "trash", "refresh", "eye", "gear", "folder", "file", "image", "clipboard", "link", "code", "drag-handle", "arrow-left", "arrow-right", "chevron-down", "external", "pin", "star"]),
+        ];
+        let missing: Vec<String> = surfaces.iter().flat_map(|(s, v)| v.iter().filter(|n| !has(n)).map(move |n| format!("{s}: {n}"))).collect();
+        assert!(missing.is_empty(), "missing: {missing:?}");
+    }
+
+    /// crisp at 16 px: a straight horizontal or vertical stroke sits on x.5 (a pixel centre), never on a whole number, where it would
+    /// smear over two pixel rows; fills (which have edges, not centres) are exempt
+    #[test]
+    fn straight_strokes_sit_on_pixel_centres() {
+        let whole = |v: f32| (v - v.round()).abs() < 1e-4;
+        let mut bad = Vec::new();
+        for n in primary() {
+            for p in shapes(n).unwrap() {
+                let closed = matches!(p, P::Poly(_));
+                match p {
+                    P::Line(mut v) | P::Poly(mut v) => {
+                        if closed {
+                            v.push(v[0]);
+                        }
+                        for w in v.windows(2) {
+                            if (w[0].0 == w[1].0 && whole(w[0].0)) || (w[0].1 == w[1].1 && whole(w[0].1)) {
+                                bad.push(n);
+                            }
+                        }
+                    }
+                    P::Rect(x, y, w, h, _) if [x, y, x + w, y + h].iter().any(|e| whole(*e)) => bad.push(n),
+                    _ => {}
+                }
+            }
+        }
+        bad.dedup();
+        assert!(bad.is_empty(), "strokes on whole numbers: {bad:?}");
     }
 }

@@ -434,6 +434,10 @@ const TARGETS: &[&str] = &[
     "gallery:rtl",
     "tokens",
     "tokens:light",
+    "icons:line",
+    "icons:line-light",
+    "icons:scales",
+    "icons:scales-light",
     "settings:keys-app",
     "settings:keys-applied",
     "launcher:pick",
@@ -1834,6 +1838,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             (1280, 720)
         }
         // значки программ во всех видах и размерах: как есть, пиксельные, в тонах палитры
+        "icons" if arg.starts_with("scales") => (crate::icongallery::SC_W, crate::icongallery::scales_height()),
+        "icons" if arg.starts_with("line") => (crate::icongallery::W, crate::icongallery::height()),
         "icons" => (16 + 96 + ICON_APPS.len() as i32 * 56, 16 + 9 * 56),
         // every component in every state (gallery.rs)
         "gallery" => (crate::gallery::W, crate::gallery::H),
@@ -1966,6 +1972,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "curtain" if arg == "badge" => crate::curtain::draw_badge(&mut ui, w, h),
             "curtain" => crate::curtain::draw(&mut ui, st, "shot", w, h),
             "dock" => crate::dock::draw(&mut ui, st, w, h),
+            "icons" if arg.starts_with("scales") => crate::icongallery::draw_scales(&mut ui, st, arg.strip_prefix("scales-").unwrap_or("")),
+            "icons" if arg.starts_with("line") => crate::icongallery::draw(&mut ui, st, arg.strip_prefix("line-").unwrap_or(""), w, h),
             "icons" => icons_grid(&mut ui, st),
             "gallery" => crate::gallery::draw(&mut ui, st, arg, w, h),
             "tokens" => crate::tokgallery::draw(&mut ui, st, arg, w, h),

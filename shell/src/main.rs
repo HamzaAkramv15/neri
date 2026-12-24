@@ -81,6 +81,8 @@ mod sdnotify;
 mod svcunits;
 mod gallery;
 mod tokgallery;
+mod icongallery;
+mod iconmotion;
 mod gpu;
 mod health;
 mod games;

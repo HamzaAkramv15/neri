@@ -33,7 +33,7 @@
   "dim": 0.5,
   "blurShell": true,
   "blurTerm": true,
-  "iconStyle": "normal",
+  "iconStyle": "",
   "blurXray": true,
   "blurStrength": 3,
   "animations": true,
