@@ -262,19 +262,19 @@ fn pill_remember(id: u32, start: i32, cur: i32) {
 
 /// одна строка для таблетки: программа, заголовок и, если влезает как строка, текст; без переводов строк
 pub fn line(n: &Note) -> String {
-    let mut s = format!("{} · {}", if n.app.is_empty() { crate::i18n::tr("система").to_string() } else { n.app.to_lowercase() }, n.summary);
-    if !n.body.is_empty() && !rich(n) {
-        s.push_str(" — ");
-        s.push_str(&n.body);
-    }
+    // app and title only: the body is for the card (hover or click), the pill stays short and calm
+    let s = format!("{} · {}", if n.app.is_empty() { crate::i18n::tr("система").to_string() } else { n.app.to_lowercase() }, n.summary);
     s.replace(['\n', '\r'], " ")
 }
 
 
+/// the widest an arriving notification pill gets, px
+pub const PILL_MAX: i32 = 240;
+
 /// ширина таблетки с полным содержимым `inner` px: поля с обеих сторон, не уже 150 и не шире 520 или бара
 pub fn pill_width(inner: i32, bar_w: i32) -> i32 {
-    // never wider than 360 px or two fifths of the bar (a long title is cut with an ellipsis, the full text is in the card and the tooltip)
-    (inner + 36).clamp(150, (bar_w * 2 / 5).clamp(150, 360))
+    // never wider than PILL_MAX or a quarter of the bar (a long title is cut with an ellipsis, the full text is in the card and the tooltip)
+    (inner + 36).clamp(150, (bar_w / 4).clamp(150, PILL_MAX))
 }
 
 /// просвет между содержимым выемки (часы) и таблеткой острова внутри неё
@@ -319,7 +319,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let pct = n.progress.map(|p| format!("{}%", p.min(100))).unwrap_or_default();
             let (extra, count) = (if pct.is_empty() { extra } else if extra.is_empty() { pct.clone() } else { format!("{pct} {extra}") }, count);
             let chips = if count.is_empty() { 0 } else { ui.w(PX, &count) + 8 } + if extra.is_empty() { 0 } else { ui.w(PX, &extra) + 8 };
-            let room = (span.1 - span.0).min(520) - 36 - icon_w - chips;
+            let room = (span.1 - span.0).min(PILL_MAX) - 36 - icon_w - chips;
             let text = ui.f.elide(PX, &line(n), room);
             let inner = icon_w + ui.w(PX, &text) + chips;
             let (px, full) = placed(inset, pill_width(inner, w), span, w);
@@ -593,7 +593,7 @@ mod tests {
 
     #[test]
     fn the_line_joins_app_summary_and_a_short_text_without_breaks() {
-        assert_eq!(line(&note("Steam", "Download complete", "Cyberpunk is ready")), "steam · Download complete — Cyberpunk is ready");
+        assert_eq!(line(&note("Steam", "Download complete", "Cyberpunk is ready")), "steam · Download complete", "no body in the pill");
         assert_eq!(line(&note("steam", "Done", "")), "steam · Done");
         let l = line(&note("a", "multi\nline", ""));
         assert!(!l.contains('\n'));
@@ -604,10 +604,28 @@ mod tests {
     #[test]
     fn the_pill_is_never_tiny_or_wider_than_the_bar() {
         assert_eq!(pill_width(10, 1920), 150);
-        assert_eq!(pill_width(2000, 1920), 360, "a long title stops at 360 px");
-        assert_eq!(pill_width(2000, 600), 240, "and at two fifths of a narrow bar");
+        assert_eq!(pill_width(2000, 1920), 240, "a long title stops at 240 px");
+        assert_eq!(pill_width(2000, 800), 200, "and at a quarter of a narrow bar");
         assert_eq!(pill_width(2000, 300), 150, "never narrower than the minimum");
         assert_eq!(pill_width(200, 1920), 236);
+        assert_eq!(pill_width(120, 1920), 156);
+    }
+
+    #[test]
+    fn a_title_of_any_length_in_any_language_fits_the_short_pill() {
+        let mut f = neri_px::font::Fonts::new();
+        let words = ["Привет мир ", "Hello world ", "Olá, mundo inteiro "]; // i18n-ok
+        for w in words {
+            for len in [5usize, 40, 150] {
+                let title: String = w.chars().cycle().take(len).collect();
+                let l = line(&note("mail", &title, "a long body that never reaches the pill"));
+                assert!(!l.contains("long body"));
+                let room = PILL_MAX - 36 - 22;
+                let shown = f.elide(PX, &l, room);
+                assert!(f.width(PX, &shown) <= room, "{len} chars of {w}");
+                assert_eq!(pill_width(22 + f.width(PX, &shown), 1920).min(PILL_MAX), pill_width(22 + f.width(PX, &shown), 1920));
+            }
+        }
     }
 
     #[test]

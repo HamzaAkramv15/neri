@@ -320,8 +320,9 @@ pub(crate) fn soft_shadow(ui: &mut Ui, r: R, rad: i32, color: C, amp: f32, sprea
     // the shadow of a plate that stands still is the same run list every frame, and building it costs one SDF per pixel of the whole halo
     // (4 ms for the open notch): the last six are kept and replayed as plain fills
     type Key = (R, i32, u32, i32, i32, u32);
+    type Runs = Vec<(R, C)>;
     thread_local! {
-        static LAST: std::cell::RefCell<Vec<(Key, Vec<(R, C)>)>> = const { std::cell::RefCell::new(Vec::new()) };
+        static LAST: std::cell::RefCell<Vec<(Key, Runs)>> = const { std::cell::RefCell::new(Vec::new()) };
     }
     let key: Key = (r, rad, (amp * 1000.0).round() as u32, spread, dy, color.0);
     let hit = LAST.with(|l| l.borrow().iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone()));

@@ -278,7 +278,7 @@ mod tests {
     fn a_long_text_stays_within_three_lines_and_ends_with_an_ellipsis() {
         let mut f = neri_px::font::Fonts::new();
         let face = crate::orbitkit::small();
-        for text in ["x".repeat(400), "слово ".repeat(80), "word ".repeat(120), format!("{} {}", "https://example.org/".repeat(12), "end"), "😀".repeat(200)] {
+        for text in ["x".repeat(400), "слово ".repeat(80) /* i18n-ok */, "word ".repeat(120), format!("{} {}", "https://example.org/".repeat(12), "end"), "😀".repeat(200)] {
             let lines = f.wrap(face, &text, 280, BODY_LINES);
             assert!(lines.len() <= BODY_LINES, "{} lines for {:.20}", lines.len(), text);
             assert!(lines.iter().all(|l| f.width(face, l) <= 280 + 2), "every line fits the card");

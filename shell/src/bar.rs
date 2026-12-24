@@ -926,7 +926,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     let motion = crate::island::motion(st);
     let widen = event_widen(event, motion.normal(neri_px::motion::Group::Panel), motion.close(neri_px::motion::Group::Panel), std::time::Instant::now());
     if widen > 0.0 {
-        want_w = want_w.max(cw + 2 * pad + ((300 + crate::island::NOTCH_GAP) as f32 * widen).round() as i32);
+        want_w = want_w.max(cw + 2 * pad + ((crate::island::PILL_MAX + crate::island::NOTCH_GAP) as f32 * widen).round() as i32);
         if widen < 1.0 && !measure {
             ui.anim = true;
         }
