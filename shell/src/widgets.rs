@@ -115,6 +115,13 @@ pub fn set_opt(w: &mut Widget, key: &str, val: &str) {
         "hours" => w.hours = val.into(),
         "font" => w.font = val.into(),
         "ink" => w.ink = val.into(),
+        // own look of the plate: "" = as the shared one
+        "radius" => w.radius = val.parse().unwrap_or(-1),
+        "border" => w.border = val.parse().unwrap_or(-1),
+        "shadow" => w.shadow = val.parse().unwrap_or(-1),
+        "alpha" => w.alpha = val.parse().unwrap_or(0.0),
+        "blur" => w.blur = val.parse().unwrap_or(-1),
+        "refresh" => w.refresh = val.parse().unwrap_or(0),
         "frame" => w.frame = !w.frame,
         "label" => w.label = !w.label,
         "seconds" => w.seconds = !w.seconds,
@@ -433,7 +440,7 @@ pub(crate) fn panel(ui: &mut Ui, st: &State, w: &Widget, r: R) {
     }
     let style = crate::widgetpanel::style_of(w, st).to_string();
     if w.frame {
-        crate::widgetpanel::paint(ui, st, &style, st.set.widget_alpha, r);
+        crate::widgetpanel::paint_widget(ui, st, w, &style, r);
     }
     // отделка остаётся и без подложки (пузырьки всплывают из пустого места)
     crate::widgetpanel::decorate(ui, st, &st.set.widget_look, &style, r, w.frame);

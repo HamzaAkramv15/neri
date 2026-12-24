@@ -98,6 +98,7 @@ const TARGETS: &[&str] = &[
     "settings:widgets-panels",
     "settings:widgets-gallery",
     "settings:widgets-gallery-end",
+    "settings:widgets-surface",
     "settings:startup",
     "settings:search",
     "settings:search-long",
@@ -1052,6 +1053,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 crate::barlib::set_mock(Some(vec![crate::barlib::BarDesign { id: "mine".into(), name: "Evening notch".into(), settings: crate::barlib::snapshot(&st.set), ..Default::default() }]));
                 st.bar_name.set("Desk bar");
             }
+            // the lower part of a widget's own page: shape and glass, size and position
+            if arg == "widgets-surface" {
+                st.stab = "widgets";
+                st.sscroll = (330, "widgets");
+                st.widget_gallery = false;
+            }
             if arg == "widgets-gallery" || arg == "widgets-gallery-end" {
                 st.stab = "widgets";
                 st.widget_gallery = true;
@@ -1575,6 +1582,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 } else if var.ends_with("-l") {
                     w.size = "l".into();
                 }
+            }
+            // -bare: the widget with its plate off (the forced-plate test, shell/tests/bare_widgets.rs)
+            if var.ends_with("bare") && var != "reefbare" {
+                w.frame = false;
             }
             if var == "serif" {
                 w.font = "Liberation Serif".into();

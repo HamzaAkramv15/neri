@@ -287,6 +287,8 @@
   "widgetRadius": -1,
   "widgetBorder": -1,
   "widgetShadow": -1,
+  "widgetBlur": true,
+  "widgetOverrideMode": "surface",
   "barRadius": -1,
   "barBorder": -1,
   "barSplitGap": 6,

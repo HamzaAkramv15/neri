@@ -151,6 +151,12 @@ pub const ANIM_SPEEDS: [f32; 6] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 fn is_zero(v: &i32) -> bool {
     *v == 0
 }
+fn is_unset(v: &i32) -> bool {
+    *v < 0
+}
+fn is_zero_f(v: &f32) -> bool {
+    *v == 0.0
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -195,6 +201,22 @@ pub struct Widget {
     /// цвет текста виджета (#rrggbb); пусто — по теме
     #[serde(skip_serializing_if = "String::is_empty")]
     pub ink: String,
+    /// own corner radius, border width (px), shadow (%), fill opacity (0.2..1) of this widget's plate; -1 / 0 = follow the global value
+    /// (who wins is `widgetOverrideMode`)
+    #[serde(skip_serializing_if = "is_unset")]
+    pub radius: i32,
+    #[serde(skip_serializing_if = "is_unset")]
+    pub border: i32,
+    #[serde(skip_serializing_if = "is_unset")]
+    pub shadow: i32,
+    #[serde(skip_serializing_if = "is_zero_f")]
+    pub alpha: f32,
+    /// blur behind this widget's own rectangle: -1 as the global `widgetBlur`, 0 off, 1 on
+    #[serde(skip_serializing_if = "is_unset")]
+    pub blur: i32,
+    /// seconds between redraws of the live parts (0 = every second, the default)
+    #[serde(skip_serializing_if = "is_zero")]
+    pub refresh: i32,
     #[serde(skip_serializing_if = "is_zero")]
     pub cw: i32,
     #[serde(skip_serializing_if = "is_zero")]
@@ -228,6 +250,12 @@ impl Default for Widget {
             hours: String::new(),
             font: String::new(),
             ink: String::new(),
+            radius: -1,
+            border: -1,
+            shadow: -1,
+            alpha: 0.0,
+            blur: -1,
+            refresh: 0,
             cw: 0,
             ch: 0,
             fx: -1.0,
@@ -240,6 +268,13 @@ impl Widget {
     pub fn new(id: u32, kind: &str) -> Widget {
         let mut w = Widget { id, kind: kind.into(), ..Default::default() };
         crate::widgetkind::apply_defaults(&mut w);
+        w
+    }
+
+    /// a widget the owner adds: no plate unless its kind is a card by nature (sky, state, week...); the plate is a choice, never a default
+    pub fn fresh(id: u32, kind: &str) -> Widget {
+        let mut w = Widget::new(id, kind);
+        w.frame = crate::widgetkind::get(kind).is_some_and(|k| k.card);
         w
     }
 }
@@ -658,6 +693,10 @@ pub struct Settings {
     pub widget_border: i32,
     /// сила тени подложек виджетов, % от задуманной стилем (-1 — как задумано; 0 — без тени)
     pub widget_shadow: i32,
+    /// glass blur behind a widget plate (still needs the global blur on): the global value; a widget may have its own
+    pub widget_blur: bool,
+    /// who wins when a widget has its own radius / border / shadow / opacity / blur: "surface" (the widget's own) or "global" (the shared one)
+    pub widget_override_mode: String,
 
     /// клавиши: id из keys::BINDS → сочетание ("" — выключено); чего нет — по умолчанию
     pub binds: std::collections::BTreeMap<String, String>,
@@ -802,7 +841,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "anim" => &["animations", "animSpeed", "animClose", "reveal", "revealGrain", "anims"],
         "wall" => &["wallDir", "wallFit", "wallPixel", "wallTone", "wallDim", "wallKanji"],
         "bar" => &["bar*", "taskWidth", "cpuStyle", "tempStyle", "trayMode", "trayPixel", "batHideFull", "privacyMic", "privacyCam", "privacyScreen", "mediaViz", "mediaView", "controlTiles"],
-        "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow"],
+        "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
         "dock" => &["dock*"],
         "windows" => &["stacking", "titlebars", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
         "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality"],
@@ -1227,6 +1266,8 @@ impl Default for Settings {
             widget_radius: -1,
             widget_border: -1,
             widget_shadow: -1,
+            widget_blur: true,
+            widget_override_mode: "surface".into(),
             bar_panel: String::new(),
             bar_radius: -1,
             bar_border: -1,
@@ -1484,6 +1525,19 @@ impl Settings {
         self.widget_radius = self.widget_radius.clamp(-1, 24);
         self.widget_border = self.widget_border.clamp(-1, 4);
         self.widget_shadow = self.widget_shadow.clamp(-1, 100);
+        if !matches!(self.widget_override_mode.as_str(), "surface" | "global") {
+            self.widget_override_mode = "surface".into();
+        }
+        for w in self.widgets.iter_mut() {
+            w.radius = w.radius.clamp(-1, 24);
+            w.border = w.border.clamp(-1, 4);
+            w.shadow = w.shadow.clamp(-1, 100);
+            w.blur = w.blur.clamp(-1, 1);
+            w.refresh = w.refresh.clamp(0, 60);
+            if w.alpha != 0.0 {
+                w.alpha = w.alpha.clamp(0.2, 1.0);
+            }
+        }
         self.bar_radius = self.bar_radius.clamp(-1, 24);
         self.bar_border = self.bar_border.clamp(-1, 4);
         self.bar_split_gap = self.bar_split_gap.clamp(2, 32);

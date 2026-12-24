@@ -13,7 +13,7 @@ use crate::config::Widget;
 use crate::gfx::{C, R};
 use crate::ui::Ui;
 
-pub const STYLES: &[(&str, &str)] = &[("glass", "стекло"), ("frost", "иней"), ("solid", "плотная"), ("pixel", "пиксельный"), ("outline", "контур"), ("glow", "свечение")];
+pub const STYLES: &[(&str, &str)] = &[("glass", "стекло"), ("flat", "плоская"), ("frost", "иней"), ("solid", "плотная"), ("pixel", "пиксельный"), ("outline", "контур"), ("glow", "свечение")];
 pub const LOOKS: &[(&str, &str)] = &[("plain", "чисто"), ("accent", "метка"), ("reef", "рифовый"), ("tide", "прилив"), ("hud", "прицел")];
 
 thread_local! {
@@ -75,6 +75,12 @@ impl Opts {
     pub fn widgets(s: &crate::config::Settings) -> Opts {
         Opts { radius: s.widget_radius, border: s.widget_border, shadow: s.widget_shadow, spread_cap: 0 }
     }
+    /// the shape of one widget's plate: its own value or the shared one, whichever the owner made the boss (`widgetOverrideMode`)
+    pub fn of_widget(s: &crate::config::Settings, w: &crate::config::Widget) -> Opts {
+        use crate::overrides::{effective, Mode};
+        let m = Mode::parse(&s.widget_override_mode).unwrap_or(Mode::Surface);
+        Opts { radius: effective(w.radius, s.widget_radius, m), border: effective(w.border, s.widget_border, m), shadow: effective(w.shadow, s.widget_shadow, m), spread_cap: 0 }
+    }
     pub fn bar(s: &crate::config::Settings) -> Opts {
         Opts { radius: s.bar_radius, border: s.bar_border, shadow: -1, spread_cap: 3 }
     }
@@ -124,6 +130,8 @@ fn base_recipe(ui: &Ui, st: &State, style: &str, alpha: f32) -> Recipe {
     let hi = if t.light { C(0xff000000) } else { t.text_hi };
     let amp = |v: f32| if t.light { v * 0.5 } else { v };
     match style {
+        // flat: a calm, almost opaque card, no border and no shadow
+        "flat" => Recipe { shape: Shape::Round(8), fill: t.surface.alpha(a(0.94)), border: t.border, bw: 0, shade: Shade::None, sheen: false, scan: false },
         "frost" => Recipe { shape: Shape::Round(10), fill: t.surface.alpha(a(0.62)), border: hi.alpha(0.22), bw: 1, shade: Shade::Soft(amp(0.28), 10, 2), sheen: true, scan: false },
         "solid" => Recipe { shape: Shape::Round(5), fill: t.panel.alpha(a(1.0)), border: t.border.lerp(hi, 0.10), bw: 1, shade: Shade::Soft(amp(0.30), 6, 2), sheen: false, scan: false },
         "pixel" => Recipe {
@@ -348,9 +356,19 @@ fn brackets(ui: &mut Ui, r: R, len: i32, th: i32, c: C) {
 
 // ── рисование ───────────────────────────────────────────────────────────────
 
-/// нарисовать подложку стилем `style` в прямоугольнике r (карточка; поле под тень — вокруг, окно виджета его вмещает: widgets::MARGIN)
-pub fn paint(ui: &mut Ui, st: &State, style: &str, alpha: f32, r: R) {
-    paint_with(ui, st, style, alpha, Opts::widgets(&st.set), r, true)
+/// the plate of one widget: its own opacity, radius, border, shadow and blur over the shared ones (who wins: `widgetOverrideMode`)
+pub fn paint_widget(ui: &mut Ui, st: &State, w: &crate::config::Widget, style: &str, r: R) {
+    use crate::overrides::{effective_pct, Mode};
+    let s = &st.set;
+    let m = Mode::parse(&s.widget_override_mode).unwrap_or(Mode::Surface);
+    let blur = match m {
+        Mode::Global => s.widget_blur,
+        Mode::Surface => if w.blur < 0 { s.widget_blur } else { w.blur == 1 },
+    } && s.blur_on();
+    let a = effective_pct((w.alpha * 100.0).round() as i32, (s.widget_alpha * 100.0).round() as i32, m) as f32 / 100.0;
+    // readability floor: a plate thinner than this lets a bright or busy wallpaper under the text (less when the glass is blurred)
+    let a = if a > 0.0 { a.max(if blur { 0.3 } else { 0.45 }) } else { a };
+    paint_with(ui, st, style, a, Opts::of_widget(s, w), r, blur)
 }
 
 /// то же с настройками формы по выбору (плашки бара)
@@ -441,6 +459,7 @@ fn edge_inset(style: &str, radius: i32) -> i32 {
 pub fn default_radius(style: &str) -> i32 {
     match style {
         "pixel" => 3,
+        "flat" => 8,
         "solid" => 5,
         "glow" => 8,
         "outline" => 0,

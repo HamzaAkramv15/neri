@@ -488,6 +488,9 @@ pub struct State {
     pub shot_field: Field,
     pub rec_field: Field,
     pub float_field: Field,
+    /// the widget catalogue: search text and the chosen category (0 = all)
+    pub wcat_field: Field,
+    pub wcat: usize,
     /// имя нового дизайна бара (и переименования своего)
     pub bar_name: Field,
     /// поле «тихие программы» (настройки → уведомления)
@@ -777,6 +780,8 @@ impl State {
             shot_field: Field::default(),
             rec_field: Field::default(),
             float_field: Field::default(),
+            wcat_field: Field::default(),
+            wcat: 0,
             bar_name: Field::default(),
             muted_field: Field::default(),
             cast_field: Field::default(),

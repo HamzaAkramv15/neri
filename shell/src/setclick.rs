@@ -472,6 +472,14 @@ impl App {
                 }
                 "open_setup" => self.welcome_open("modules"),
                 "open_welcome" => self.welcome_open("hello"),
+                "widget_override" => {
+                    s.widget_override_mode = if s.widget_override_mode == "global" { "surface" } else { "global" }.into();
+                    self.widgets_changed();
+                }
+                "wcat_0" | "wcat_1" | "wcat_2" | "wcat_3" | "wcat_4" => {
+                    self.st.wcat = k.trim_start_matches("wcat_").parse().unwrap_or(0);
+                    self.dirty(&SKind::Modal);
+                }
                 "widget_gallery" => {
                     self.st.widget_gallery = !self.st.widget_gallery;
                     self.st.widget_panels = false;
@@ -1070,7 +1078,7 @@ impl App {
             }
             Act::SWidgetAddD(k, d) => {
                 let id = s.next_widget_id();
-                let mut w = Widget::new(id, k);
+                let mut w = Widget::fresh(id, k);
                 w.design = d.to_string();
                 // «двойной час» живёт прямо на обоях, как на образце
                 if *d == "koku" {
@@ -1180,7 +1188,7 @@ impl App {
             }
             Act::SWidgetAdd(k) => {
                 let id = s.next_widget_id();
-                let mut w = Widget::new(id, k);
+                let mut w = Widget::fresh(id, k);
                 if *k == "net" {
                     w.style = "line".into();
                 }
@@ -1215,7 +1223,7 @@ impl App {
                 // готовый скрипт в папку (свой файл с этим именем остаётся как есть)
                 let _ = crate::scriptlib::add(name);
                 let id = s.next_widget_id();
-                let mut w = Widget::new(id, "script");
+                let mut w = Widget::fresh(id, "script");
                 w.source = name.to_string();
                 s.widgets.push(w);
                 self.st.sel_widget = id;
@@ -1272,6 +1280,17 @@ impl App {
                     widgets::set_opt(w, key, &v);
                 }
                 self.widgets_changed();
+            }
+            Act::SWidgetNudge(id, dx, dy) => {
+                if let Some(w) = s.widget_mut(*id) {
+                    if w.x >= 0 && w.y >= 0 {
+                        w.x = (w.x + dx).max(0);
+                        w.y = (w.y + dy).max(0);
+                        // the share of the monitor is worked out again from the pixels
+                        (w.fx, w.fy) = (-1.0, -1.0);
+                    }
+                }
+                self.settings_changed();
             }
             Act::SEdit => {
                 self.close_all();
