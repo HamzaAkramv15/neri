@@ -89,6 +89,19 @@ impl App {
                     self.on_key(&e);
                 }
             }
+            Some("snooze") => {
+                // snooze SECS — put the newest card away for SECS seconds (the menu's entries are minutes; a test cannot wait that long)
+                let secs = it.next().and_then(|v| v.parse::<u64>().ok()).unwrap_or(5);
+                if let Some(id) = self.st.notifs.popups.last().copied() {
+                    self.notif_snooze(id, secs);
+                }
+            }
+            Some("notifinfo") => {
+                // notifinfo — what the notification state holds: shown cards, history, snoozed, and the titles of the shown ones
+                let n = &self.st.notifs;
+                let titles: Vec<String> = n.popups.iter().filter_map(|i| n.get(*i)).map(|x| x.summary.clone()).collect();
+                let _ = std::fs::write(out, format!("popups {} history {} snoozed {} titles {}\n", n.popups.len(), n.history.len(), n.snoozed.len(), titles.join("|"))); // ignore-ok: answer file of the test driver
+            }
             Some("lockinfo") => {
                 let _ = std::fs::write(out, format!("locked {} surfs {} len {} fails {} wait {}\n", self.lock.is_some() as u8, self.lock_surfs.len(), self.st.lock_field.text.chars().count(), self.st.lock_fails, self.st.lock_wait.map_or(0, |t| { let d = t.saturating_duration_since(std::time::Instant::now()); if d.is_zero() { 0 } else { d.as_secs() + 1 } }))); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
             }

@@ -268,13 +268,30 @@ pub fn line(n: &Note) -> String {
 }
 
 
-/// the widest an arriving notification pill gets, px
-pub const PILL_MAX: i32 = 240;
+/// every size of the island's content (pill, volume capsule, message card, icon tile), derived from the bar's thickness and nothing else, so
+/// the pill, the volume and brightness capsule, the player and the message never disagree and a thin or thick bar scales them all
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Metrics {
+    /// the widest an arriving pill gets, and the narrowest
+    pub pill_max: i32,
+    pub pill_min: i32,
+    /// the volume / brightness capsule
+    pub osd_w: i32,
+    /// the message card
+    pub card_w: i32,
+    /// the kind-glyph tile in a pill
+    pub tile: i32,
+}
+
+pub fn metrics(bar_h: i32) -> Metrics {
+    Metrics { pill_max: (bar_h * 6).clamp(180, 320), pill_min: (bar_h * 15 / 4).clamp(110, 200), osd_w: crate::osd::width_for(bar_h), card_w: crate::toast::width_for(bar_h), tile: (bar_h - 10).clamp(16, 22) }
+}
 
 /// ширина таблетки с полным содержимым `inner` px: поля с обеих сторон, не уже 150 и не шире 520 или бара
-pub fn pill_width(inner: i32, bar_w: i32) -> i32 {
-    // never wider than PILL_MAX or a quarter of the bar (a long title is cut with an ellipsis, the full text is in the card and the tooltip)
-    (inner + 36).clamp(150, (bar_w / 4).clamp(150, PILL_MAX))
+pub fn pill_width(inner: i32, bar_w: i32, bar_h: i32) -> i32 {
+    // never wider than the metrics' cap or a quarter of the bar (a long title is cut with an ellipsis, the full text is in the card and the tooltip)
+    let m = metrics(bar_h);
+    (inner + 36).clamp(m.pill_min, (bar_w / 4).clamp(m.pill_min, m.pill_max))
 }
 
 /// просвет между содержимым выемки (часы) и таблеткой острова внутри неё
@@ -319,10 +336,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let pct = n.progress.map(|p| format!("{}%", p.min(100))).unwrap_or_default();
             let (extra, count) = (if pct.is_empty() { extra } else if extra.is_empty() { pct.clone() } else { format!("{pct} {extra}") }, count);
             let chips = if count.is_empty() { 0 } else { ui.w(PX, &count) + 8 } + if extra.is_empty() { 0 } else { ui.w(PX, &extra) + 8 };
-            let room = (span.1 - span.0).min(PILL_MAX) - 36 - icon_w - chips;
+            let room = (span.1 - span.0).min(metrics(bar_h).pill_max) - 36 - icon_w - chips;
             let text = ui.f.elide(PX, &line(n), room);
             let inner = icon_w + ui.w(PX, &text) + chips;
-            let (px, full) = placed(inset, pill_width(inner, w), span, w);
+            let (px, full) = placed(inset, pill_width(inner, w, bar_h), span, w);
             let cx = px + full / 2;
             let age = n.born.elapsed().as_secs_f32();
             // the motion tokens: OutBack on the width (a small overshoot, never past the slot), the content fades in after the shape
@@ -360,7 +377,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let x = cx - full / 2 + 18;
             if n.icon.is_empty() {
                 // the kind of message on a small rounded tile (a faint accent tint for an urgent one): mail, chat, download, calendar, bell
-                let side = (ph - 10).clamp(16, 22);
+                let side = metrics(bar_h).tile.min(ph - 4);
                 let tile = R::new(x - 3, py + (ph - side) / 2, side, side);
                 crate::widgetpanel::round_fill(ui, tile, side / 4 + 2, accent.alpha(if n.critical { 0.22 } else { 0.14 }));
                 let name = if crate::gfx::vector_icons() || neri_px::gfx::icon7(crate::notif::kind_icon(n)).is_some() { crate::notif::kind_icon(n) } else { "bell" };
@@ -435,7 +452,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let label = if me.artist.is_empty() { me.title.clone() } else { format!("{} — {}", me.artist, me.title) };
             let (bw, bh) = hover_buttons_size(ph);
             let tw = ui.w(PX, &label);
-            let (px, full) = placed(inset, pill_width(22 + tw, w), span, w);
+            let (px, full) = placed(inset, pill_width(22 + tw, w, bar_h), span, w);
             let r = R::new(px, py, full, ph);
             paint_plate(ui, st, r, plated, inset, t.border);
             let hov = st.set.island_hover && ui.hover(r);
@@ -464,7 +481,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
         Pick::Osd(kind) if crate::orbitkit::on(st) => {
             // the same capsule as the floating OSD, as wide as it and as high as the pill
             let m = crate::osd::model(st, kind);
-            let (px, full) = placed(inset, crate::osd::width_for(bar_h).min(span.1 - span.0).max(MIN_PILL.min(crate::osd::width_for(bar_h))), span, w);
+            let (px, full) = placed(inset, metrics(bar_h).osd_w.min(span.1 - span.0).max(MIN_PILL.min(metrics(bar_h).osd_w)), span, w);
             let r = R::new(px, py, full, ph);
             paint_plate(ui, st, r, plated, inset, t.border);
             crate::osd::content(ui, st, r, &m);
@@ -488,7 +505,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let gauge_w = if value.is_some() { 120 } else { 0 };
             let lw = ui.w(PX, &label);
             let inner = 22 + if gauge_w > 0 { gauge_w + 10 } else { 0 } + lw;
-            let (px, full) = placed(inset, pill_width(inner, w), span, w);
+            let (px, full) = placed(inset, pill_width(inner, w, bar_h), span, w);
             let cx = px + full / 2;
             let r = R::new(cx - full / 2, py, full, ph);
             paint_plate(ui, st, r, plated, inset, t.border);
@@ -617,12 +634,25 @@ mod tests {
 
     #[test]
     fn the_pill_is_never_tiny_or_wider_than_the_bar() {
-        assert_eq!(pill_width(10, 1920), 150);
-        assert_eq!(pill_width(2000, 1920), 240, "a long title stops at 240 px");
-        assert_eq!(pill_width(2000, 800), 200, "and at a quarter of a narrow bar");
-        assert_eq!(pill_width(2000, 300), 150, "never narrower than the minimum");
-        assert_eq!(pill_width(200, 1920), 236);
-        assert_eq!(pill_width(120, 1920), 156);
+        assert_eq!(pill_width(10, 1920, 40), 150);
+        assert_eq!(pill_width(2000, 1920, 40), 240, "a long title stops at 240 px");
+        assert_eq!(pill_width(2000, 800, 40), 200, "and at a quarter of a narrow bar");
+        assert_eq!(pill_width(2000, 300, 40), 150, "never narrower than the minimum");
+        assert_eq!(pill_width(200, 1920, 40), 236);
+        assert_eq!(pill_width(120, 1920, 40), 156);
+    }
+
+    #[test]
+    fn every_island_size_comes_from_the_bar_and_grows_with_it() {
+        let m40 = metrics(40);
+        assert_eq!((m40.pill_max, m40.pill_min, m40.osd_w, m40.card_w), (240, 150, 280, 352), "the usual bar keeps the spec sizes");
+        let mut last = metrics(24);
+        for h in 25..=80 {
+            let m = metrics(h);
+            assert!(m.pill_max >= last.pill_max && m.pill_min >= last.pill_min && m.osd_w >= last.osd_w && m.card_w >= last.card_w && m.tile >= last.tile, "{h}: nothing shrinks as the bar grows");
+            assert!(m.pill_min < m.pill_max && m.tile <= h - 4 + 2, "{h}");
+            last = m;
+        }
     }
 
     #[test]
@@ -634,10 +664,10 @@ mod tests {
                 let title: String = w.chars().cycle().take(len).collect();
                 let l = line(&note("mail", &title, "a long body that never reaches the pill"));
                 assert!(!l.contains("long body"));
-                let room = PILL_MAX - 36 - 22;
+                let room = metrics(40).pill_max - 36 - 22;
                 let shown = f.elide(PX, &l, room);
                 assert!(f.width(PX, &shown) <= room, "{len} chars of {w}");
-                assert_eq!(pill_width(22 + f.width(PX, &shown), 1920).min(PILL_MAX), pill_width(22 + f.width(PX, &shown), 1920));
+                assert_eq!(pill_width(22 + f.width(PX, &shown), 1920, 40).min(metrics(40).pill_max), pill_width(22 + f.width(PX, &shown), 1920, 40));
             }
         }
     }
