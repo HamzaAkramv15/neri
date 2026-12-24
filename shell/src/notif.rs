@@ -477,11 +477,6 @@ pub fn same_message(old: &Note, new: &Note) -> bool {
     old.id != new.id && old.app == new.app && old.summary == new.summary && old.body == new.body && old.born.elapsed().as_secs() < 120
 }
 
-/// левый край острова шириной `sw` с центром в `cx` на экране шириной `ow`: не выходит за экран
-pub fn island_left_of(cx: i32, sw: i32, ow: i32) -> i32 {
-    (cx - sw / 2).clamp(0, (ow - sw).max(0))
-}
-
 /// ширина карточки-острова: по самому длинному, что в ней есть (шапка, строки текста, кнопки, картинка), не уже
 /// 260 и не шире W; перенос строк считается по полной ширине, так что сужение его не меняет
 fn island_w(f: &mut font::Fonts, n: &Note) -> i32 {
@@ -713,7 +708,9 @@ impl App {
             if let Some(br) = self.bar_rect(out) {
                 let (ow, oh) = self.output_size(out);
                 let (bt, _, bb, _) = self.bar_reserve(out);
-                let left = island_left_of(br.x + br.w / 2, sw, ow);
+                // the shared anchor rule (anchor.rs): centred on the bar, flush on its inner side, never off the screen
+                let edge = crate::anchor::Edge::of(&self.st.set.bar_pos);
+                let left = crate::anchor::resolve(crate::anchor::Anchor { rect: br, edge, out: (ow, oh) }, sw, 1, 14, false).rect.x;
                 return if crate::bar::low(&self.st.set) {
                     (Anchor::BOTTOM | Anchor::LEFT, (0, 0, bb - (oh - br.y), left))
                 } else {
@@ -969,28 +966,6 @@ mod pill_tests {
         let s = round_spans(20, 18, 18);
         assert!(s[0].0 <= 10 && s.len() == 20);
         assert_eq!(round_spans(10, 0, 0).iter().filter(|x| x.0 > 0).count(), 0, "no radius: a plain box");
-    }
-}
-
-#[cfg(test)]
-mod island_place_tests {
-    use super::island_left_of;
-
-    /// остров шириной 386 под серединой бара: его центр — центр бара
-    #[test]
-    fn the_island_is_centred_under_the_bar() {
-        let left = island_left_of(960, 386, 1920);
-        assert_eq!(left + 386 / 2, 960);
-        // бар не на весь экран и смещён: остров следует за ним
-        assert_eq!(island_left_of(600, 386, 1920) + 193, 600);
-    }
-
-    /// у края экрана остров не вылезает за него ни слева, ни справа
-    #[test]
-    fn the_island_never_leaves_the_screen() {
-        assert_eq!(island_left_of(50, 386, 1920), 0);
-        assert_eq!(island_left_of(1900, 386, 1920), 1920 - 386);
-        assert_eq!(island_left_of(960, 3000, 1920), 0, "wider than the screen: start at the edge");
     }
 }
 

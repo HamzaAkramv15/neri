@@ -157,6 +157,7 @@ mod report;
 mod personality;
 mod hijri;
 mod emoji;
+mod anchor;
 mod island;
 mod launcher_entry;
 mod cheat;
