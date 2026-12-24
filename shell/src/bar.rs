@@ -548,6 +548,30 @@ fn notch_silhouette(ui: &mut Ui, x0: i32, pw: i32, y0: i32, hh: i32, paint: Notc
     }
 }
 
+/// the Orbit body of the notch and of the island: ONE shape for pill, banner and panel, flat top flush with the screen edge (its top corners
+/// and ring are drawn above the edge and clipped away), round lower corners, one glass fill, a soft ring only on the sides and the bottom.
+/// `rad` is the notch's own radius setting (9 = untouched: the Orbit token), `alpha` the plate opacity, `e` how open it is (the shadow grows)
+pub fn orbit_body(ui: &mut Ui, st: &State, r: R, rad: i32, alpha: f32, e: f32) {
+    let s = &st.set;
+    let tk = crate::orbitkit::tok(ui, st);
+    let rad = if rad == 9 { neri_px::tokens::ORBIT_RADIUS } else { rad }.clamp(0, (r.h).min(r.w / 2));
+    let full = R::new(r.x, r.y - rad - 2, r.w, r.h + rad + 2);
+    ui.cv.push_clip(R::new(r.x - 24, r.y, r.w + 48, r.h + 24));
+    if s.bar_notch_shadow && e > 0.02 {
+        crate::widgetpanel::soft_shadow(ui, full, rad, ui.t.shade.alpha(1.0), tk.shadow_bar.alpha * e, tk.shadow_bar.blur, tk.shadow_bar.dy);
+    }
+    ui.cv.pop_clip();
+    ui.cv.push_clip(r);
+    if s.bar_notch_blur {
+        ui.cv.blur_round(full, rad);
+    }
+    crate::widgetpanel::round_fill(ui, full, rad, tk.glass.card.alpha(alpha.clamp(0.0, 1.0)));
+    if s.bar_notch_border {
+        crate::widgetpanel::round_ring(ui, full, rad, 1, tk.border.soft.alpha(0.55));
+    }
+    ui.cv.pop_clip();
+}
+
 /// раскрытость выемки 0..1: к цели (1 — открыта) за ~0,18 с; без анимаций в настройках — сразу. Пока идёт, просит новые кадры
 fn notch_progress(ui: &mut Ui, st: &State, open: bool) -> f32 {
     if let Some(f) = NOTCH_FREEZE.with(|x| x.get()) {
@@ -671,9 +695,12 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
             list.pop();
         }
     }
+    // Orbit: one body, flat top flush with the screen edge, round lower corners, no flared ears (standalone and embedded alike)
+    let orbit = crate::orbitkit::on(st);
+    let ear = if embedded || orbit { 0 } else { EAR };
     let pad = if embedded { set.num("bar_notch_pad") } else { 14 };
     let has_tasks = list.iter().any(|m| m == "tasks");
-    let room = (w - 2 * EAR - 2 * pad).max(120);
+    let room = (w - 2 * ear - 2 * pad).max(120);
     let tw = if has_tasks { tasks_width(st, out, room * 6 / 10) } else { 0 };
     let chev = if dynamic && click_mode { 22 } else { 0 };
     let cw = row(ui, st, out, &mut list.iter(), Flow { from: 0, dir: 1, draw: false, room: tw }).min(room) + chev;
@@ -688,7 +715,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
             ui.anim = true;
         }
     }
-    let pw = if embedded { want_w.max(set.num("bar_notch_width")) } else { want_w.clamp(160, w - 2 * EAR) };
+    let pw = if embedded { want_w.max(set.num("bar_notch_width")) } else { want_w.clamp(160, w - 2 * ear) };
     if measure {
         return pw;
     }
@@ -710,7 +737,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     let (p_prev, _) = NOTCH_ANIM.with(|a| a.get());
     let (px_prev, pw_prev) = ex_at(ease(p_prev));
     let hh_prev = base_h + (CARD as f32 * ease(p_prev)).round() as i32;
-    let hover = ui.hover(R::new(px_prev - if embedded { 4 } else { EAR }, y0, pw_prev + if embedded { 8 } else { 2 * EAR }, hh_prev)) || NOTCH_FORCE.with(|f| f.get());
+    let hover = ui.hover(R::new(px_prev - if embedded { 4 } else { ear }, y0, pw_prev + if embedded { 8 } else { 2 * ear }, hh_prev)) || NOTCH_FORCE.with(|f| f.get());
     // одна всплывающая вещь за раз: карточка не открывается поверх панели от бара или меню и во время расстановки модулей рукой
     let busy = st.popup.is_some() || st.menu.is_some() || st.bar_editing;
     let open = dynamic && hover && !busy && (!click_mode || was_open);
@@ -741,7 +768,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     let a_now = if set.bar_notch_alpha > 0.0 { a } else { a + (a.max(0.9) - a) * e };
     let body_fill = base.alpha(a_now);
     let rad = set.num("bar_notch_radius");
-    let sil = R::new(cur_x - if embedded { 0 } else { EAR }, y0, cur_w + if embedded { 0 } else { 2 * EAR }, hh);
+    let sil = R::new(cur_x - ear, y0, cur_w + 2 * ear, hh);
     // закрытая выемка в баре невидима: бар выглядит как без неё, меняется только поведение; плашка появляется при открытии
     // в раздельном баре закрытую плашку рисует сам бар (как остальные группы); в сплошном — по настройке «плашка выемки»
     let draw_plate = !embedded || e > 0.02 || (set.bar_notch_plate == "always" && !split(set));
@@ -755,6 +782,8 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
         ui.cv.blur_rect(sil, rad);
     }
     if !draw_plate {
+    } else if orbit && set.bar_notch_color.is_empty() {
+        orbit_body(ui, st, sil, rad, if embedded { set.bar_alpha + (set.bar_alpha.max(0.9) - set.bar_alpha) * e } else { a_now }, e);
     } else if embedded && set.bar_notch_color.is_empty() && crate::widgetpanel::valid_style(notch_style(set)) {
         // выемка в баре одного стиля с баром: тот же «стиль плашки», рамка и скругление из настроек; верхняя кромка уходит за край поверхности
         let mut o = crate::widgetpanel::Opts::bar(set);
@@ -799,7 +828,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
         ui.cv.pop_clip();
         ui.cv.opacity = old;
     }
-    let shape_rect = R::new(cur_x - if embedded { 4 } else { EAR }, y0, cur_w + if embedded { 8 } else { 2 * EAR }, hh + 2);
+    let shape_rect = R::new(cur_x - if embedded { 4 } else { ear }, y0, cur_w + if embedded { 8 } else { 2 * ear }, hh + 2);
     if embedded {
         INPUT_EXTRA.with(|x| x.borrow_mut().push(shape_rect));
     } else {
