@@ -453,6 +453,10 @@ pub(crate) fn scrim_for_class(st: &State, t: &crate::theme::Theme, class: PlateC
     let plate = match class {
         PlateClass::Window => window_density(s.window_alpha, t.glass),
         PlateClass::Glass => t.glass,
+        // the Orbit look's popups are drawn on the popup glass token (0.82 of the glass), not on the bare glass
+        PlateClass::Panel if s.look_id() == neri_px::look::LookId::Orbit && !s.popup_follow_bar => {
+            if s.popup_alpha > 0.0 { s.popup_alpha } else { t.glass * 0.82 }
+        }
         PlateClass::Panel => {
             let own = !s.bar_panel.is_empty() || s.bar_alpha > 0.0 || s.bar_radius >= 0 || s.bar_border >= 0;
             if s.popup_follow_bar && (own || s.popup_alpha > 0.0) {

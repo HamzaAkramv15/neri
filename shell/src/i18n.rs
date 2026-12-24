@@ -822,6 +822,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("монохром", "monochrome"),
     ("схема палитры из обоев", "wallpaper palette scheme"),
     ("вкл", "on"),
+    ("орбиты", "orbits"),
+    ("список", "list"),
     ("центр управления", "control center"),
     ("главная", "home"),
     ("мониторинг", "monitoring"),

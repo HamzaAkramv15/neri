@@ -110,6 +110,8 @@ pub enum Act {
     CaffeineToggle,
     /// плитка панели управления (control.rs): левый щелчок — её действие с ожиданием результата, правый — её настройки
     Tile(&'static str),
+    /// the Orbits / List switch of the Bluetooth and Wi-Fi drop-downs (Orbit look)
+    PopView(bool),
     ReplySend,
     SModDel(usize, usize),
     /// свои темы: применить, удалить (themetab.rs)

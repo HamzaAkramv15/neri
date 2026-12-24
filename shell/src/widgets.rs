@@ -1152,7 +1152,7 @@ pub fn media_card(ui: &mut Ui, st: &State, r: R, style: &str, c: C, label: bool,
 /// месяц сеткой: сегодня — в акценте, выходные — тусклее
 pub fn calendar(ui: &mut Ui, st: &State, r: R, month_shift: i32, c: C, nav: bool) {
     let t = ui.t;
-    let ar = readable(t.red, t.bg, 4.5);
+    let ar = if crate::popkit::on(st) { crate::popkit::safe(ui, st, t.red) } else { readable(t.red, t.bg, 4.5) };
     let now = local_now();
     let mut y = now.year;
     let mut m = now.mon as i32 - 1 + month_shift;
