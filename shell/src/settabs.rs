@@ -845,6 +845,13 @@ pub(crate) fn tab_notif(ui: &mut Ui, st: &State, b: R) {
     y += 38;
     ui.text_in(PX, R::new(b.x, y, b.w, 20), "их уведомления сразу идут в историю (средняя кнопка по карточке — заглушить)", ui.t.text_faint);
     y += 34;
+    y = title(ui, b.x, y, b.w, "всегда падают сразу");
+    let df = st.field_focus == Some("notif_always_drop");
+    ui.field(R::new(b.x, y, b.w - 130, 30), &st.drop_field, "программы через запятую: calendar, alarm", df, false, Act::SField("notif_always_drop"));
+    ui.button(R::new(b.right() - 120, y + 2, 120, 26), "применить", "check", Tone::Primary, false, true, Act::SCycle("drop_apply"));
+    y += 38;
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "их карточка не ждёт таблетку (кроме тихих минут)", ui.t.text_faint);
+    y += 34;
     y = title(ui, b.x, y, b.w, "остров");
     ui.toggle(R::new(b.x, y, b.w, 40), "остров", "уведомления и громкость вверху по центру, пилюлей под баром", s.island, Act::SBool("island"));
     y += 50;

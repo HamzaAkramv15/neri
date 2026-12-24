@@ -373,6 +373,7 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "notif", label: "новый трек на острове", kw: "island media track music now playing artist title" },
     Entry { tab: "notif", label: "тихие сообщения молча", kw: "island calm quiet low urgency queue history silent" },
     Entry { tab: "notif", label: "кнопки острова", kw: "island hover buttons snooze remind later close pause next" },
+    Entry { tab: "notif", label: "всегда падают сразу", kw: "always drop apps card at once urgent calendar alarm" },
     Entry { tab: "notif", label: "уведомление", kw: "notification style pill card both drop hover island" },
     Entry { tab: "notif", label: "карточка падает", kw: "card drop hover click never expand pill notification" },
     Entry { tab: "notif", label: "тишина без падений", kw: "quiet no drop typing fullscreen game do not disturb urgent wait pill" },

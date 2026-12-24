@@ -67,8 +67,12 @@ impl App {
                 let want_bar = (self.st.set.on_bar("media") || self.st.set.notch_media()) && self.st.set.media_viz != "off";
                 // the bar is the expensive surface (full width, blur, plate): redraw it only when what the equaliser shows has changed (the five
                 // bar heights, whole pixels; all bands in 16 steps while the notch card is open) and at most 25 times a second
-                let sig: Vec<i32> = if crate::bar::notch_is_open() { self.st.viz.iter().map(|v| (v * 16.0).round() as i32).collect() } else { crate::bar::eq_heights(&self.st.viz, self.st.media.playing()).to_vec() };
-                let bar = want_bar && sig != self.st.viz_sig && self.st.viz_bar_at.elapsed() >= Duration::from_millis(40);
+                // an open card costs about five times a closed bar to draw: on a page that does not show the bands it follows the five bars of
+                // the header only, and at most 12 times a second
+                let music_page = crate::bar::notch_is_open() && crate::bar::notch_tab_now() == 1;
+                let sig: Vec<i32> = if music_page { self.st.viz.iter().map(|v| (v * 16.0).round() as i32).collect() } else { crate::bar::eq_heights(&self.st.viz, self.st.media.playing()).to_vec() };
+                let gap = if crate::bar::notch_is_open() && !music_page { 83 } else { 40 };
+                let bar = want_bar && sig != self.st.viz_sig && self.st.viz_bar_at.elapsed() >= Duration::from_millis(gap);
                 if bar {
                     self.st.viz_sig = sig;
                     self.st.viz_bar_at = std::time::Instant::now();

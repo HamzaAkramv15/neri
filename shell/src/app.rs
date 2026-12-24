@@ -421,6 +421,8 @@ pub struct State {
     pub notif_sel: Option<u32>,
     /// подпись истории, что лежит на диске (0 — ничего не записано), и когда писали в последний раз (notifcentre.rs)
     pub notif_sig: u64,
+    /// the snoozed list as last written (ids and counts), so it is saved when it changes
+    pub snooze_sig: u64,
     pub notif_saved: Instant,
     pub wifi_target: String,
     /// о низком заряде уже сказали: 1 — на 10%, 2 — на 5%; сбрасывается на зарядке
@@ -518,6 +520,7 @@ pub struct State {
     pub bar_name: Field,
     /// поле «тихие программы» (настройки → уведомления)
     pub muted_field: Field,
+    pub drop_field: Field,
     pub cast_field: Field,
     /// идёт прицел niri «какое окно спрятать из трансляций»; true — потом вернуть настройки
     pub cast_pick: Option<bool>,
@@ -755,6 +758,7 @@ impl State {
             notif_q: Field::default(),
             notif_sel: None,
             notif_sig: 0,
+            snooze_sig: 0,
             notif_saved: Instant::now() - Duration::from_secs(60),
             wifi_target: String::new(),
             bat_warn: 0,
@@ -817,6 +821,7 @@ impl State {
             wcat: 0,
             bar_name: Field::default(),
             muted_field: Field::default(),
+            drop_field: Field::default(),
             cast_field: Field::default(),
             cast_pick: None,
             dock_hover: false,

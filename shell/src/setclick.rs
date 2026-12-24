@@ -1093,6 +1093,11 @@ impl App {
                     self.st.field_focus = None;
                     self.settings_changed();
                 }
+                "drop_apply" => {
+                    self.st.set.notif_always_drop = self.st.drop_field.text.trim().to_string();
+                    self.st.field_focus = None;
+                    self.settings_changed();
+                }
                 "muted_apply" => {
                     self.st.set.notif_muted = self.st.muted_field.text.trim().to_string();
                     self.st.field_focus = None;
@@ -1443,6 +1448,10 @@ impl App {
                     self.st.font_pick = None;
                 }
                 self.st.field_focus = Some(k);
+                if *k == "notif_always_drop" && self.st.drop_field.text.is_empty() {
+                    let p = self.st.set.notif_always_drop.clone();
+                    self.st.drop_field.set(&p);
+                }
                 if *k == "notif_muted" && self.st.muted_field.text.is_empty() {
                     let p = self.st.set.notif_muted.clone();
                     self.st.muted_field.set(&p);
