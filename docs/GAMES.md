@@ -65,8 +65,8 @@ on the game list with that prefix. A sandbox limits the harm a bad installer can
 ## Recording, saves, a desk for games
 - `neri-game record start [SECONDS]|save|pause|toggle|stop|status`: with gpu-screen-recorder an instant replay (the last seconds are kept in memory;
   `save` writes them to `~/Videos/neri-replays`; a replay buffer cannot be paused, per the program's manual), with only wf-recorder a plain recording.
-  The shell shows its red dot while one runs and stops it when the screen locks. Starting is always your own act. Keys: `Mod+Alt+R` saves the
-  replay, `Mod+Alt+Shift+R` starts or stops it (settings → keys). The flags and signals were taken from `gpu-screen-recorder`'s manual and tested
+  The shell shows its red dot while one runs and stops it when the screen locks. Starting is always your own act. Keys: `Super+Alt+R` saves the
+  replay, `Super+Alt+Shift+R` starts or stops it (settings → keys). The flags and signals were taken from `gpu-screen-recorder`'s manual and tested
   against a stand-in process; a real recording was not made on this machine, because it would record the live screen.
 - `neri-game saves ID backup|restore|list` and `backup_saves`: Ludusavi copies the saves (it knows where thousands of games keep them). Not installed
   by Neri: `flatpak install flathub com.mtkennerly.ludusavi`.

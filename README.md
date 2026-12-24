@@ -144,7 +144,7 @@ first); see [Updates](#updates). Bugs that come from the Yami foundation are bes
 - **Qt and KDE apps look like the shell.** Notched buttons, fields, checkboxes and tabs drawn from
   the palette (qt6ct + QSS, KDE apps kept on Fusion instead of Breeze), and their file dialogs open
   in neri-files through the portal, like GTK apps and browsers (Tor Browser included).
-- **A curtain for streams.** Mod+Shift+H: viewers of a stream, a Discord demo or an OBS recording
+- **A curtain for streams.** Super+Shift+H: viewers of a stream, a Discord demo or an OBS recording
   see the frozen screen blurred (or in big pixels, or just the wallpaper), while you keep your
   desktop and a small «hidden» badge. A single shared window is covered too, and notifications
   never reach a recording (settings → services). Settings → screenshots. Needs neri-niri
@@ -378,25 +378,25 @@ program has stopped running (its start-up, a closed settings window) goes back t
 
 | Keys | Action |
 |---|---|
-| `Mod+Space`, `Mod+D` | launcher (`Tab` switches to the clipboard) |
-| `Mod+V` | clipboard: `Ctrl+P` pin, `Del` delete |
-| `Mod+S` | shell settings |
-| `Mod+T` | kitty |
-| `Mod+Shift+Space` | desk mode ↔ tiling |
-| `Mod+N`, `Mod+Shift+N` | minimize window, restore the last one |
-| `Mod+Q`, `Alt+F4` | close window |
-| `Mod+F`, `Mod+Shift+F` | maximize column, fullscreen |
-| `Mod+G` | toggle floating |
-| `Mod+Tab` | overview |
+| `Super+Space`, `Super+D` | launcher (`Tab` switches to the clipboard) |
+| `Super+V` | clipboard: `Ctrl+P` pin, `Del` delete |
+| `Super+S` | shell settings |
+| `Super+T` | kitty |
+| `Super+Shift+Space` | desk mode ↔ tiling |
+| `Super+N`, `Super+Shift+N` | minimize window, restore the last one |
+| `Super+Q`, `Alt+F4` | close window |
+| `Super+F`, `Super+Shift+F` | maximize column, fullscreen |
+| `Super+G` | toggle floating |
+| `Super+Tab` | overview |
 | `Alt+Tab`, ``Alt+` `` | recent windows, windows of the same app |
-| `Mod+1…9`, `Mod+Shift+1…9` | focus workspace, move column there |
-| `Mod+arrows`, `Mod+HJKL` | focus; with `Ctrl` move |
-| `Print`, `Mod+Shift+S` | screenshot overlay; `Ctrl+Print` monitor, `Alt+Print` window, `Shift+Print` start or stop screen recording (needs `wf-recorder`) |
-| `Mod+E` | neri-files |
-| `Mod+Escape` | lock |
-| `Mod+Shift+E`, `Ctrl+Alt+Del` | power menu |
-| `Mod+B` | hide the bar |
-| `Mod+Shift+/` | all key bindings |
+| `Super+1…9`, `Super+Shift+1…9` | focus workspace, move column there |
+| `Super+arrows`, `Super+HJKL` | focus; with `Ctrl` move |
+| `Print`, `Super+Shift+S` | screenshot overlay; `Ctrl+Print` monitor, `Alt+Print` window, `Shift+Print` start or stop screen recording (needs `wf-recorder`) |
+| `Super+E` | neri-files |
+| `Super+Escape` | lock |
+| `Super+Shift+E`, `Ctrl+Alt+Del` | power menu |
+| `Super+B` | hide the bar |
+| `Super+Shift+/` | all key bindings |
 | `Alt+Shift` | next keyboard layout (settings → keys → layout) |
 
 These are the defaults: change any of them in settings → keys (`neri-shell binds list` prints the
@@ -472,14 +472,14 @@ dnf transaction and says if a reboot is advisable. `neri-fedora-update --held` s
 
 ## Configuration
 
-Everything in settings (`Mod+S`) is also a key in `~/.config/neri/shell.json`, reloaded live when
+Everything in settings (`Super+S`) is also a key in `~/.config/neri/shell.json`, reloaded live when
 edited by hand; one bad value falls back to its default instead of resetting the file. The full
 reference is [docs/CONFIG.md](docs/CONFIG.md). From the terminal:
 
 ```sh
 neri-shell config list                 # every key, * marks what differs from the default
 neri-shell config set dockSide '"left"'
-neri-shell config set binds '{"terminal": "Mod+Return"}'
+neri-shell config set binds '{"terminal": "Super+Return"}'
 neri-shell config check                # bad values and unknown keys
 neri-shell binds list                  # keybindings: id, keys, action
 ```

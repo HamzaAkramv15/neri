@@ -1,6 +1,6 @@
 // Шпаргалка по клавишам: окно со всеми биндами (свои и встроенные, с текущими сочетаниями из настроек),
-// строка поиска вверху — печатай «обои», «mod+t», «скриншот», остаётся подходящее. Открывается
-// командой `neri msg cheat` (и клавишей Mod+F1 по умолчанию), закрывается Esc. Вкладка «клавиши» в
+// строка поиска вверху — печатай «обои», «super+t», «скриншот», остаётся подходящее. Открывается
+// командой `neri msg cheat` (и клавишей Super+F1 по умолчанию), закрывается Esc. Вкладка «клавиши» в
 // настройках остаётся для переназначения; здесь — только посмотреть быстро.
 
 use crate::app::{App, SKind, State};
@@ -35,16 +35,16 @@ pub fn rows(st: &State, query: &str) -> Vec<Row> {
         let mut items: Vec<Row> = vec![];
         if *id == "custom" {
             for c in &st.set.custom_binds {
-                if !c.key.is_empty() && hit(&format!("{} {} {cat_name}", c.cmd, c.key)) {
-                    items.push(Row::Bind { title: c.cmd.clone(), key: c.key.clone() });
+                if !c.key.is_empty() && hit(&format!("{} {} {} {cat_name}", c.cmd, c.key, keys::shown(&c.key))) {
+                    items.push(Row::Bind { title: c.cmd.clone(), key: keys::shown(&c.key) });
                 }
             }
         } else {
             for b in BINDS.iter().filter(|b| b.cat == *id) {
                 let key = keys::key_of(&st.set, b);
                 let title = keys::title_of(b).to_string();
-                if !key.is_empty() && hit(&format!("{title} {} {} {key} {cat_name}", b.ru, b.en)) {
-                    items.push(Row::Bind { title, key });
+                if !key.is_empty() && hit(&format!("{title} {} {} {key} {} {cat_name}", b.ru, b.en, keys::shown(&key))) {
+                    items.push(Row::Bind { title, key: keys::shown(&key) });
                 }
             }
         }
@@ -155,8 +155,11 @@ mod tests {
     #[test]
     fn a_bind_is_found_by_its_key_and_by_its_name() {
         let s = st();
-        let by_key = rows(&s, "mod+t");
-        assert!(by_key.iter().any(|r| matches!(r, Row::Bind { key, .. } if key.eq_ignore_ascii_case("mod+t"))));
+        // the key is Super on screen, but the niri name still finds it
+        for q in ["super+t", "mod+t"] {
+            let by_key = rows(&s, q);
+            assert!(by_key.iter().any(|r| matches!(r, Row::Bind { key, .. } if key.eq_ignore_ascii_case("super+t"))), "{q}");
+        }
         assert!(rows(&s, "launcher").iter().any(|r| matches!(r, Row::Bind { .. })));
     }
 

@@ -901,7 +901,7 @@ pub(crate) fn tab_windows(ui: &mut Ui, st: &State, b: R) {
     ui.text_in(PX, R::new(b.x, y, b.w, 20), "зрители видят на их месте чёрное, у тебя на экране всё как обычно", t.text_faint);
     y += 28;
     y = title(ui, b.x, y, b.w, "режим «стол»");
-    ui.toggle(R::new(b.x, y, half, 40), "окна плавают, как в DE", "Mod+Shift+Space — назад к ленте", s.stacking, Act::SBool("stacking"));
+    ui.toggle(R::new(b.x, y, half, 40), "окна плавают, как в DE", "Super+Shift+Space — назад к ленте", s.stacking, Act::SBool("stacking"));
     ui.toggle(R::new(b.x + half + 20, y, half, 40), "заголовки окон", "полоса с кнопками над окном", s.titlebars, Act::SBool("titlebars"));
 }
 
@@ -960,7 +960,7 @@ pub(crate) fn tab_shots(ui: &mut Ui, st: &State, b: R) {
         y += 24;
     }
     y = title(ui, b.x, y, b.w, "клавиши");
-    for (k, v) in [("print", "область · окно · экран"), ("shift+print", "начать и остановить запись"), ("mod+shift+h", "скрыть экран в трансляции"), ("в оверлее", "1–7 инструменты · tab режим · enter готово · ctrl+s файл")] {
+    for (k, v) in [("print", "область · окно · экран"), ("shift+print", "начать и остановить запись"), ("super+shift+h", "скрыть экран в трансляции"), ("в оверлее", "1–7 инструменты · tab режим · enter готово · ctrl+s файл")] {
         ui.text_in(PX, R::new(b.x, y, 130, 20), k, t.red);
         ui.text_in(PX, R::new(b.x + 140, y, b.w - 140, 20), v, t.text_dim);
         y += 22;

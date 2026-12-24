@@ -609,7 +609,7 @@ pub fn done(ui: &mut Ui, st: &State, b: R) {
     let y = summary(ui, st, b, y);
     let y = title(ui, b.x, y, b.w, "главные клавиши");
     let y = keys_grid(ui, st, b, y, &["launcher", "settings", "terminal", "files", "clipboard", "shot", "walls", "lock", "overview", "hotkeys", "close", "power"]);
-    ui.wrap(PX, R::new(b.x, y + 6, b.w, 40), "все клавиши — в настройках → клавиши; их подсказка в niri — Mod+Shift+/", t.text_faint, 2);
+    ui.wrap(PX, R::new(b.x, y + 6, b.w, 40), "все клавиши — в настройках → клавиши; их подсказка в niri — Super+Shift+/", t.text_faint, 2);
 }
 
 /// выборы мастера, у которых в настройках нет своего действия «поставить именно это»
