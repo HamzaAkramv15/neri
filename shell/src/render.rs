@@ -209,7 +209,7 @@ impl App {
             // размытие — с первой трети проявления (#18: раньше ждало конца анимации и появлялось
             // рывком): под почти пустыми клетками ещё не нужно, дальше идёт вместе с панелью
             // (прямоугольники размытия сдвигаются с её всплытием); при закрытии гаснет так же
-            blur = if !st.set.blur_on() || k < 0.35 {
+            blur = if !(if s.kind == SKind::Notifs { crate::notifcentre::blur_on(&st.set) } else { st.set.blur_on() }) || k < 0.35 {
                 vec![]
             } else if let SKind::Title(_) = s.kind {
                 s.input.clone().unwrap_or_else(|| vec![R::new(0, 0, s.w, s.h)])

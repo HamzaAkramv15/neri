@@ -113,3 +113,4 @@ clipui.rs TILE allow size of the kind tile in a row, a measurement of the layout
 clipui.rs SWATCH_MAX allow how many rows get a number badge (the keys 1-9)
 clipui.rs MAX_THUMBS allow a limit: how many thumbnails are decoded per opening
 clipui.rs PREVIEW_PX allow a limit: the biggest side of a previewed image kept in memory
+notifcentre.rs MAX_FIELD allow a safety limit on a saved text, not a look

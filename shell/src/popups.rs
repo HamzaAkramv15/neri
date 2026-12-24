@@ -291,7 +291,14 @@ fn note_card(ui: &mut Ui, st: &State, note: &crate::notif::Note, at: R, _depth: 
     let ch = if note.body.is_empty() { 52 } else { 70 };
     let r = R::new(at.x, at.y, at.w, ch);
     let hov = ui.hover(r);
-    ui.cv.pxbox(r, &BoxStyle::new(if hov { t.surface_hi } else { t.surface }, if note.critical { t.ember } else { t.border }));
+    let sel = st.notif_sel == Some(note.id);
+    if note.critical || !crate::notifcentre::paint(ui, st, r) {
+        ui.cv.pxbox(r, &BoxStyle::new(if hov { t.surface_hi } else { t.surface }, if note.critical { t.ember } else { t.border }));
+    }
+    if sel {
+        // выбранная клавишами: рамка акцентом в 2 px
+        ui.cv.outline(r, t.red, 2);
+    }
     ui.zone(r, Act::NotifClick(note.id), Cur::Pointer);
     let mut x = r.x + 8;
     if !note.icon.is_empty() {
@@ -303,6 +310,11 @@ fn note_card(ui: &mut Ui, st: &State, note: &crate::notif::Note, at: R, _depth: 
     let aw = ui.text_in(PX, R::new(x, r.y + 4, r.w / 2, 18), &app, t.red);
     ui.text_in(PX, R::new(x + aw + 8, r.y + 4, 60, 18), &note.time, t.text_faint);
     ui.ghost(R::new(r.right() - 24, r.y + 4, 20, 18), "close", Act::NotifDel(note.id));
+    ui.ghost(R::new(r.right() - 46, r.y + 4, 20, 18), "clock", Act::NotifSnooze(note.id));
+    ui.ghost(R::new(r.right() - 68, r.y + 4, 20, 18), "bellx", Act::NotifMute(note.id));
+    if note.actions.iter().any(|a| a.0 == "inline-reply") {
+        ui.ghost(R::new(r.right() - 90, r.y + 4, 20, 18), "send", Act::NotifAction(note.id, "inline-reply".into()));
+    }
     ui.text_in(PX, R::new(r.x + 8, r.y + 26, r.w - 16, 18), &note.summary, t.text);
     if !note.body.is_empty() {
         ui.text_in(PX, R::new(r.x + 8, r.y + 46, r.w - 16, 18), &note.body.replace('\n', " "), t.text_dim);
@@ -742,6 +754,9 @@ impl App {
                 }
             }
             self.dirty(&SKind::Popup);
+            return;
+        }
+        if self.st.popup.as_ref().is_some_and(|p| p.kind == "cal") && self.st.field_focus.is_none() && self.notif_centre_key(e) {
             return;
         }
         if self.st.field_focus == Some("notifq") {

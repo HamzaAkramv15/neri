@@ -181,6 +181,10 @@ impl App {
         if self.notif_tick() {
             self.sync_notifs();
         }
+        self.notif_save_tick();
+        if self.st.popup.as_ref().is_some_and(|p| p.kind == "cal") {
+            self.notif_mark_read();
+        }
         self.dock_tick();
         self.disp_tick();
         self.notices_tick();

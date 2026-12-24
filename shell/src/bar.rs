@@ -1586,15 +1586,15 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             w
         }
         "notif" => {
-            let n = st.notifs.history.len();
-            let w = 14 + if n > 0 { 4 + ui.w(PX, &n.to_string()) } else { 0 };
+            let n = if st.set.notif_badge { st.notifs.unread as usize } else { st.notifs.history.len() };
+            let w = 14 + if n > 0 { 4 + ui.w(PX, &crate::notifcentre::unread_label(n as u32)) } else { 0 };
             if !measure {
                 let r = R::new(x - 2, 0, w + 4, H - 1);
                 let hov = ui.hover(r);
                 let c = if crate::notif::dnd_on(&st.set) { t.text_faint } else if hov { t.text_hi } else if n > 0 { t.red } else { t.text_dim };
                 ui.cv.icon(if crate::notif::dnd_on(&st.set) { "bellx" } else { "bell" }, x, cy - 7, 2, c);
                 if n > 0 {
-                    ui.text_in(PX, R::new(x + 18, 0, 30, H - 1), &n.to_string(), t.text);
+                    ui.text_in(PX, R::new(x + 18, 0, 30, H - 1), &crate::notifcentre::unread_label(n as u32), t.text);
                 }
                 ui.zone(r, Act::Popup("cal"), Cur::Pointer);
             }
@@ -2151,7 +2151,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
             h
         }
         "notif" => {
-            let n = st.notifs.history.len();
+            let n = if st.set.notif_badge { st.notifs.unread as usize } else { st.notifs.history.len() };
             let hov = !measure && ui.hover(R::new(x0, y - 2, W, 34));
             let c = if crate::notif::dnd_on(&st.set) { t.text_faint } else if hov { t.text_hi } else if n > 0 { t.red } else { t.text_dim };
             vstack(ui, st, y, (if crate::notif::dnd_on(&st.set) { "bellx" } else { "bell" }, c), (&if n > 0 { n.min(99).to_string() } else { String::new() }, t.text), Act::Popup("cal"), measure)

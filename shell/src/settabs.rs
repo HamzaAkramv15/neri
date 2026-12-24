@@ -767,6 +767,29 @@ pub(crate) fn tab_notif(ui: &mut Ui, st: &State, b: R) {
     opt_btn(ui, R::new(lx, y, half, 26), "на экране сразу", &s.notif_max.to_string(), Act::SCycle("notif_max"));
     opt_btn(ui, R::new(rx, y, half, 26), "в истории", &s.notif_history.to_string(), Act::SCycle("notif_history"));
     y += 40;
+    ui.toggle(R::new(lx, y, half, 40), "история после перезапуска", "частный файл, не в журнале", s.notif_persist, Act::SBool("notif_persist"));
+    ui.toggle(R::new(rx, y, half, 40), "число непрочитанных", "на колокольчике бара", s.notif_badge, Act::SBool("notif_badge"));
+    y += 50;
+    y = title(ui, b.x, y, b.w, "вид карточек и центра");
+    let by_style = |v: i32, unit: &str| if v < 0 { crate::i18n::tr("по теме").to_string() } else { format!("{v}{unit}") };
+    opt_btn(ui, R::new(lx, y, half, 26), "кто главнее", crate::i18n::tr(if s.notif_override == "global" { "общие настройки" } else { "свои значения" }), Act::SCycle("notif_override"));
+    let blur = match s.notif_blur {
+        0 => "выкл",
+        1 => "вкл",
+        _ => "как общее",
+    };
+    opt_btn(ui, R::new(rx, y, half, 26), "размытие фона", crate::i18n::tr(blur), Act::SCycle("notif_blur"));
+    y += 36;
+    ui.slider(R::new(lx, y, half, 40), "скругление", (s.notif_radius + 1) as f32 / 25.0, &by_style(s.notif_radius, " px"), 25, Act::SSlider("notif_radius", 0.0, 1.0, 25));
+    ui.slider(R::new(rx, y, half, 40), "рамка", (s.notif_border + 1) as f32 / 5.0, &by_style(s.notif_border, " px"), 5, Act::SSlider("notif_border", 0.0, 1.0, 5));
+    y += 48;
+    let shadow_frac = if s.notif_shadow < 0 { 0.0 } else { (s.notif_shadow / 10 + 1) as f32 / 11.0 };
+    ui.slider(R::new(lx, y, half, 40), "тень", shadow_frac, &by_style(s.notif_shadow, "%"), 11, Act::SSlider("notif_shadow", 0.0, 1.0, 11));
+    let alpha = if s.notif_alpha == 0.0 { crate::i18n::tr("по теме").to_string() } else { format!("{:.0}%", s.notif_alpha * 100.0) };
+    ui.slider(R::new(rx, y, half, 40), "прозрачность карточек", if s.notif_alpha == 0.0 { 0.0 } else { (s.notif_alpha - 0.2) / 0.8 }, &alpha, 20, Act::SSlider("notif_alpha", 0.0, 1.0, 20));
+    y += 50;
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "«общие настройки» — карточки следуют общим скруглению и размытию; свои значения хранятся, но не действуют", ui.t.text_faint);
+    y += 30;
     y = title(ui, b.x, y, b.w, "где на экране — щёлкни место на схеме");
     // две схемы экрана: углы карточек и места OSD; бар — у своего края, туда не встают
     let mh = crate::screenmap::draw(ui, st, R::new(lx + 6, y + 4, half - 12, 160), crate::screenmap::Pick::Notif);

@@ -100,6 +100,7 @@ mod netx;
 mod niri;
 mod niricfg;
 mod notif;
+mod notifcentre;
 mod need;
 mod night;
 mod pam;
