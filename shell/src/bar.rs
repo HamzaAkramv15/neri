@@ -491,6 +491,45 @@ pub(crate) fn draw_preview(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     BAR_W.with(|b| b.set(saved.2));
 }
 
+#[cfg(test)]
+thread_local! {
+    /// the modules the sample in settings drew, in drawing order (the test that the sample shows the whole bar)
+    static DRAWN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_drawn() -> Vec<String> {
+    DRAWN.with(|d| std::mem::take(&mut *d.borrow_mut()))
+}
+
+/// how long the bar wants to be along its edge to show every module at its own size (the sample in settings fits it to its room by scaling,
+/// it never drops a module): the width of a top or bottom bar, the height of a side bar
+pub(crate) fn natural_len(ui: &mut Ui, st: &State, out: &str) -> i32 {
+    let set = &st.set;
+    set_height(set);
+    if vert(set) {
+        let mid = set.num("bar_mid");
+        let nat = vtasks_h(st, out, i32::MAX);
+        let mut g = [0; 3];
+        for (i, l) in [&set.bar_left, &set.bar_center, &set.bar_right].into_iter().enumerate() {
+            let room = if l.iter().any(|m| m == "tasks") { nat } else { 0 };
+            g[i] = col(ui, st, out, &mut l.iter(), Flow { from: 0, dir: 1, draw: false, room });
+        }
+        let mids = mid * ((g[0] > 0 && (g[1] > 0 || g[2] > 0)) as i32 + (g[1] > 0 && g[2] > 0) as i32);
+        return g.iter().sum::<i32>() + mids + set.num("bar_pad_l") + set.num("bar_pad_r");
+    }
+    let mid = if split(set) { set.num("bar_mid").max(2 * PAD_IN + set.bar_split_gap) } else { set.num("bar_mid") };
+    let ins = if shape(set) == "hug" { EAR / 2 } else { 0 };
+    let nat = tasks_width(st, out, i32::MAX);
+    let mut g = [0; 3];
+    for (i, l) in [&set.bar_left, &set.bar_center, &set.bar_right].into_iter().enumerate() {
+        let room = if l.iter().any(|m| m == "tasks") { nat } else { 0 };
+        g[i] = row(ui, st, out, &mut l.iter(), Flow { from: 0, dir: 1, draw: false, room });
+    }
+    let mids = mid * ((g[0] > 0 && (g[1] > 0 || g[2] > 0)) as i32 + (g[1] > 0 && g[2] > 0) as i32);
+    g.iter().sum::<i32>() + mids + set.num("bar_pad_l") + set.num("bar_pad_r") + 2 * ins + shade(set)
+}
+
 /// свои цвета и шрифт бара (настройки → бар → вид): на всё, что бар рисует
 pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let s = &st.set;
@@ -1108,10 +1147,6 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let set = if rec_dot || embedded(&st.set) || crate::panel_look::previewing() {
         eff = {
             let mut c = st.set.clone();
-            // the sample in settings is narrow: a few modules of each group show the look, the whole bar would not fit
-            if crate::panel_look::previewing() {
-                crate::panel_look::compact(&mut c);
-            }
             if rec_dot {
                 c.bar_right.insert(0, "privacy".into());
             }
@@ -1279,6 +1314,10 @@ fn row(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &Strin
             let (fdx, fdy) = if st.set.bar_free { (st.set.bar_dx.get(m.as_str()).copied().unwrap_or(0), st.set.bar_dy.get(m.as_str()).copied().unwrap_or(0)) } else { (0, 0) };
             ui.cv.ox += fdx;
             ui.cv.oy += fdy;
+            #[cfg(test)]
+            if crate::panel_look::previewing() {
+                DRAWN.with(|d| d.borrow_mut().push(m.clone()));
+            }
             if m == "tasks" {
                 tasks(ui, st, out, R::new(mx, 0, mw, bar_h() - 1));
             } else {
@@ -1388,6 +1427,8 @@ pub fn tray_icon(ui: &mut Ui, it: &crate::dbus::TrayItem, x: i32, y: i32, pixel:
 
 /// модуль бара: рисует (или только меряет) с левого края x, возвращает ширину
 fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) -> i32 {
+    // the icon design of this module (Settings → bar → icons) holds until the function ends
+    let _icons = crate::baricons::scope(&st.set, m);
     let t = ui.t;
     let cy = (bar_h() - 1) / 2;
     match m {
@@ -2070,6 +2111,7 @@ pub fn rate3(b: f64) -> String {
 
 /// модуль бокового бара: рисует (или только меряет) с верхнего края y, возвращает высоту
 fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -> i32 {
+    let _icons = crate::baricons::scope(&st.set, m);
     let t = ui.t;
     let (x0, cx) = (vx(st), vx(st) + bar_w() / 2);
     // полоса под мышью — со стороны стола, как подчёркивание часов у верхнего бара

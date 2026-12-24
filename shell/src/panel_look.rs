@@ -44,8 +44,8 @@ pub fn previewing() -> bool {
 }
 
 /// a live sample of the bar with the current settings, drawn by the same code as the real one over a two-tone backdrop (so transparency shows).
-/// Returns its height. Clicks on it do nothing; hover and workspace styles react to the pointer like the real bar. Side and notch bars
-/// are shown by the pictures only: their sample would need a surface of their own
+/// Every module of the real bar is in it (a bar too long for the room is scaled down whole, never cut). Clicks on it do nothing; hover and
+/// workspace styles react to the pointer like the real bar. Only the notch shape is left to the pictures: it is a surface of its own
 pub fn preview(ui: &mut Ui, st: &State, r: R) {
     let s = &st.set;
     let t = ui.t;
@@ -55,54 +55,60 @@ pub fn preview(ui: &mut Ui, st: &State, r: R) {
     for j in 0..r.h {
         ui.cv.fill(R::new(r.x + half - 3 + (j % 6), r.y + j, 1, 1), t.text_faint.alpha(0.25));
     }
-    if crate::bar::vert(s) || crate::bar::embedded(s) || crate::bar::shape(s) == "notch" {
-        ui.text_center(crate::font::PX, r, "образец — на картинках: боковой бар и выемка рисуются отдельной поверхностью", t.text_faint);
+    // the notch shape is a surface of its own (its card opens downwards over the desktop): the pictures show it
+    if crate::bar::shape(s) == "notch" {
+        ui.text_center(crate::font::PX, r, "образец — на картинках: выемка рисуется отдельной поверхностью", t.text_faint);
         return;
     }
-    // the sample is narrow: a bar that takes a part of the screen would leave no room for its modules, so a short one is shown whole
-    let mut wide = s.clone();
-    if r.w * wide.bar_width_pc / 100 < 460 {
-        wide.bar_width_pc = 100;
-    }
-    let (m, side, th) = crate::bar::geo(&wide, r.w);
-    let sw = (r.w - 2 * side).max(40);
-    let y0 = if crate::bar::low(s) { r.bottom() - m - th } else { r.y + m };
+    let (m, side, th) = crate::bar::geo(s, r.w);
+    let vertical = crate::bar::vert(s);
     let out = st.niri.ws.first().map(|w| w.output.clone()).unwrap_or_default();
     PREVIEW.with(|p| p.set(true));
     crate::widgetpanel::set_preview(true);
     ui.cv.push_clip(r);
-    let (ox, oy) = (r.x + side, y0);
-    ui.cv.ox += ox;
-    ui.cv.oy += oy;
     let n = ui.zones.len();
-    crate::bar::draw_preview(ui, st, &out, sw, th);
+    // every module of the real bar is drawn: at its own size when it fits, else the whole bar is scaled down evenly (never a module dropped)
+    let nat = crate::bar::natural_len(ui, st, &out);
+    let room = if vertical { r.h - 8 } else { r.w - 2 * side.min(8) - 8 };
+    if !vertical && nat <= r.w - 2 * side {
+        let sw = (r.w - 2 * side).max(40);
+        let y0 = if crate::bar::low(s) { r.bottom() - m - th } else { r.y + m };
+        let (ox, oy) = (r.x + side, y0);
+        ui.cv.ox += ox;
+        ui.cv.oy += oy;
+        crate::bar::draw_preview(ui, st, &out, sw, th);
+        ui.cv.ox -= ox;
+        ui.cv.oy -= oy;
+    } else {
+        // the bar at its natural size in a buffer of its own, then one smooth scaling onto the sample
+        let (bw, bh) = if vertical { (crate::bar::bar_h(), nat) } else { (nat, m + th) };
+        let mut tmp = vec![0u32; (bw * bh) as usize];
+        // SAFETY: `tmp` lives to the end of this block; the canvas on it replaces the window's only while the bar is drawn and is dropped before `tmp`.
+        let slice: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(tmp.as_mut_ptr(), tmp.len()) };
+        let mut small = neri_px::gfx::Canvas::new(slice, bw, bh);
+        small.shade = ui.cv.shade;
+        small.text_shade = ui.cv.text_shade;
+        let saved = std::mem::replace(&mut ui.cv, small);
+        let oy = if !vertical && crate::bar::low(s) { 0 } else if vertical { 0 } else { m };
+        ui.cv.oy += oy;
+        crate::bar::draw_preview(ui, st, &out, if vertical { bw } else { nat }, if vertical { nat } else { th });
+        drop(std::mem::replace(&mut ui.cv, saved));
+        let k = (room as f32 / if vertical { bh } else { bw } as f32).min(1.0);
+        let (dw, dh) = (((bw as f32 * k).round() as i32).max(1), ((bh as f32 * k).round() as i32).max(1));
+        let (dx, dy) = (r.x + if vertical { 8 } else { (r.w - dw) / 2 }, r.y + (r.h - dh) / 2);
+        ui.cv.image_smooth(&tmp, bw, bh, R::new(dx, dy, dw, dh));
+    }
     ui.zones.truncate(n);
-    ui.cv.ox -= ox;
-    ui.cv.oy -= oy;
     ui.cv.pop_clip();
     crate::widgetpanel::set_preview(false);
     PREVIEW.with(|p| p.set(false));
 }
 
-/// a few modules of each group for the narrow sample: separators and the window list stay out, the ends of the groups stay (the outermost are the most telling)
-pub fn compact(c: &mut Settings) {
-    let keep = |v: &mut Vec<String>, n: usize, from_end: bool| {
-        v.retain(|m| m != "sep" && m != "tasks");
-        if v.len() > n {
-            if from_end {
-                v.drain(..v.len() - n);
-            } else {
-                v.truncate(n);
-            }
-        }
-    };
-    keep(&mut c.bar_left, 3, false);
-    keep(&mut c.bar_center, 1, false);
-    keep(&mut c.bar_right, 3, true);
-}
-
 /// the height the sample needs for these settings
 pub fn preview_height(s: &Settings) -> i32 {
+    if crate::bar::vert(s) {
+        return 240;
+    }
     let (m, _, th) = crate::bar::geo(s, 600);
     (m + th + 14).max(58)
 }
@@ -227,7 +233,10 @@ pub fn ring(ui: &mut Ui, st: &State, x: i32, cy: i32, c: crate::gfx::C, on: bool
     if on || hov {
         crate::widgetpanel::round_fill(ui, r, r.w / 2, c.alpha(if hov { 0.22 } else { 0.10 }));
     }
-    crate::widgetpanel::round_ring(ui, r, r.w / 2, 1, c);
+    // the ring and disc designs carry their own ring: no second one around them
+    if !(neri_px::gfx::vector_icons() && neri_px::gfx::icon_design().grows()) {
+        crate::widgetpanel::round_ring(ui, r, r.w / 2, 1, c);
+    }
 }
 
 /// press feedback for a bare bar icon: a round wash behind it that fades in under the pointer (140 ms) and deepens while the button is down.
@@ -403,5 +412,29 @@ mod tests {
         assert_eq!(ws_width(0, "dots", None), 0);
         assert!(ws_width(5, "dots", Some(1)) < ws_width(5, "numbers", Some(1)));
         assert_eq!(ws_width(3, "circles", None), 3 * CELL + 2 * CELL_GAP);
+    }
+
+    /// the sample in settings draws every module of the configured bar, in the bar's own order, at any width: a bar too long for the sample
+    /// is scaled down whole, never cut
+    #[test]
+    fn the_sample_draws_exactly_the_modules_of_the_bar_at_any_width() {
+        let strs = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let mut set = Settings::default();
+        set.bar_left = strs(&["launcher", "sep", "caffeine", "night", "cpu"]);
+        set.bar_center = strs(&["clock"]);
+        set.bar_right = strs(&["net", "ram", "sep", "power"]);
+        let st = State::new(set.clone(), crate::niri::Niri::default());
+        let mut fonts = neri_px::font::Fonts::new();
+        let mut icons = neri_px::icons::Icons::new("");
+        // the order the bar draws in: the left run, the right run from its outer end, then the middle
+        let expected: Vec<String> = ["launcher", "caffeine", "night", "cpu", "power", "ram", "net", "clock"].iter().map(|s| s.to_string()).collect();
+        for w in [1600, 700, 320] {
+            let (rw, rh) = (w, 90);
+            let mut buf = vec![0u32; (rw * rh) as usize];
+            let mut ui = Ui { cv: neri_px::gfx::Canvas::new(&mut buf, rw, rh), f: &mut fonts, ic: &mut icons, t: st.t, zones: vec![], ptr: None, down: false, anim: false, blink: false, tr: crate::i18n::tr };
+            crate::bar::take_drawn();
+            preview(&mut ui, &st, R::new(0, 0, rw, rh));
+            assert_eq!(crate::bar::take_drawn(), expected, "at {w} px");
+        }
     }
 }

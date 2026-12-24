@@ -51,12 +51,8 @@ pub struct BDrag {
     pub at: std::time::Instant,
 }
 
-pub(crate) fn mod_name(m: &str) -> &str {
-    // модуль-скрипт — по имени файла
-    if let Some(n) = m.strip_prefix("x:") {
-        return n;
-    }
-    crate::barmods::name(m)
+pub(crate) fn mod_name(m: &str) -> String {
+    crate::barmods::shown(m)
 }
 
 pub(crate) fn chip_w(ui: &mut Ui, m: &str) -> i32 {
@@ -64,7 +60,7 @@ pub(crate) fn chip_w(ui: &mut Ui, m: &str) -> i32 {
     if m == "sep" {
         16 + 12 + 20
     } else {
-        16 + ui.w(PX, mod_name(m)) + 4 + 20
+        16 + ui.w(PX, &mod_name(m)) + 4 + 20
     }
 }
 
@@ -99,7 +95,7 @@ pub(crate) fn chip(ui: &mut Ui, r: R, m: &str, lifted: bool) {
     if m == "sep" {
         ui.cv.sep(r.x + 20, r.cy(), t.text_dim);
     } else {
-        ui.text_in(PX, R::new(r.x + 16, r.y, r.w - 36, r.h), mod_name(m), t.text);
+        ui.text_in(PX, R::new(r.x + 16, r.y, r.w - 36, r.h), &mod_name(m), t.text);
     }
 }
 
@@ -134,6 +130,8 @@ pub(crate) fn tab_bar(ui: &mut Ui, st: &State, b: R) {
         return;
     }
     let mut y = title(ui, b.x, b.y + 24, b.w, "модули бара — тащи мышкой, × убрать");
+    crate::schema::toggle(ui, st, R::new(b.x, y, b.w, 40), "bar_sort_alpha", None);
+    y += 46;
     // четвёртая строка — свои модули выемки; показывается, когда выемка нужна (внутри бара или как форма бара)
     let notch_on = s.bar_notch || s.bar_shape == "notch";
     let sides = [&s.bar_left, &s.bar_center, &s.bar_right, &s.bar_notch_mods];
@@ -204,7 +202,9 @@ pub(crate) fn tab_bar(ui: &mut Ui, st: &State, b: R) {
     let plugs = crate::plugins::available();
     let mut free: Vec<&str> = crate::barmods::ids().collect();
     free.extend(plugs.iter().map(|p| p.as_str()));
-    let free: Vec<&str> = free.into_iter().filter(|id| *id == "sep" || !all.iter().any(|m| m == id)).collect();
+    let mut free: Vec<&str> = free.into_iter().filter(|id| *id == "sep" || !all.iter().any(|m| m == id)).collect();
+    // the list of what can be added is always alphabetical by the shown name, whatever was dropped where
+    crate::barmods::sort_by_name(&mut free);
     let ws: Vec<i32> = free.iter().map(|m| chip_w(ui, m)).collect();
     let rs = flow(&ws, R::new(b.x - 4, y - 4, b.w + 8, 0));
     for (r, id) in rs.iter().zip(&free) {
@@ -561,15 +561,7 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
         y += 32;
     }
     y += 6;
-    // значки бара: пиксельные или обычные (то же, что в настройках → вид)
-    y = title(ui, b.x, y, b.w, "значки бара и панелей");
-    let istyle = match s.icon_style.as_str() {
-        "line" | "normal" => "линейные",
-        "pixel" => "пиксельные",
-        _ => "по стилю",
-    };
-    opt_btn(ui, R::new(b.x, y, b.w, 26), "стиль", istyle, Act::SCycle("icon_style"));
-    y += 38;
+    y = icon_designs(ui, st, b, y);
     // переключатели — в два столбца, они короче
     let toggles: [(&str, bool, &'static str); 5] = [
         ("трей клетками", s.tray_pixel, "tray_pixel"),
@@ -653,4 +645,59 @@ impl App {
         }
         self.dirty(&SKind::Modal);
     }
+}
+
+/// icon designs of the bar: a tile per design (the bar's own icons in it, drawn by the real code), and a design for one module
+fn icon_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
+    let t = ui.t;
+    let s = &st.set;
+    y = title(ui, b.x, y, b.w, "значки модулей бара");
+    // a tile per choice: "" (as the panels' icons) first, then the designs
+    let ids: Vec<&str> = std::iter::once("").chain(crate::baricons::IDS).collect();
+    let cols = 3;
+    let gap = 8;
+    let tw = (b.w - (cols - 1) * gap) / cols;
+    let th = 56;
+    for (i, id) in ids.iter().enumerate() {
+        let r = R::new(b.x + (i as i32 % cols) * (tw + gap), y + (i as i32 / cols) * (th + gap), tw, th);
+        let on = s.bar_icon_style == *id;
+        let hov = ui.hover(r);
+        ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+        // the sample: the bar's own glyphs in this design (Wi-Fi at two bars, speaker with a wave, bell, Bluetooth, battery) in the bar's ink
+        let pick = if id.is_empty() { crate::baricons::follow(s) } else { crate::baricons::Pick::from_id(id).unwrap_or(crate::baricons::Pick::Pixel) };
+        {
+            let _g = crate::baricons::enter(pick);
+            let ink = if on || hov { t.text_hi } else { t.text };
+            let names: [(&str, f32); 4] = [("wifi", 0.66), ("speaker", 0.66), ("bt", 1.0), ("bell", 1.0)];
+            let step = 22;
+            let x0 = r.x + neri_px::vicon::centre(r.w, step * 3 + 14);
+            for (j, (n, lv)) in names.iter().enumerate() {
+                crate::iconmotion::draw(ui, n, R::new(x0 + j as i32 * step, r.y + 8, 14, 14), ink, neri_px::vicon::St { level: *lv, swing: 0.0 });
+            }
+        }
+        let name = if id.is_empty() { "как у панелей" } else { crate::baricons::label(id) };
+        ui.text_center(PX, R::new(r.x + 2, r.y + 32, r.w - 4, 20), name, if on { t.text_hi } else { t.text_dim });
+        ui.zone(r, Act::SCycle(crate::baricons::pick_key(id)), Cur::Pointer);
+    }
+    y += (ids.len() as i32 + cols - 1) / cols * (th + gap) + 4;
+    // one module with a design of its own
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "свой вид значков у отдельного модуля (клик — следующий):", t.text_dim);
+    y += 24;
+    let hw = (b.w - 12) / 2;
+    for (i, m) in crate::baricons::MODULES.iter().enumerate() {
+        let r = R::new(b.x + (i as i32 % 2) * (hw + 12), y + (i as i32 / 2) * 32, hw, 26);
+        let val = match s.bar_icon_styles.get(*m) {
+            Some(id) => crate::baricons::label(id),
+            None => "как у бара",
+        };
+        opt_btn(ui, r, crate::barmods::name(m), val, Act::SCycle(crate::baricons::module_key(m)));
+    }
+    y += crate::baricons::MODULES.len().div_ceil(2) as i32 * 32 + 6;
+    let istyle = match s.icon_style.as_str() {
+        "line" | "normal" => "линейные",
+        "pixel" => "пиксельные",
+        _ => "по стилю",
+    };
+    opt_btn(ui, R::new(b.x, y, b.w, 26), "значки панелей и всего остального", istyle, Act::SCycle("icon_style"));
+    y + 38
 }

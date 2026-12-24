@@ -53,6 +53,78 @@ pub fn group(id: &str) -> i32 {
     MODULES.iter().find(|m| m.id == id).map_or(7, |m| m.group)
 }
 
+/// the name a person sees for a module in the current language. A script's module is its file name followed by "script": a script called
+/// "clock" or "weather" is not mistaken for the built-in module of that name
+pub fn shown(id: &str) -> String {
+    match id.strip_prefix("x:") {
+        Some(n) => format!("{n} · {}", crate::i18n::tr("скрипт")),
+        None => crate::i18n::tr(name(id)).to_string(),
+    }
+}
+
+/// a letter without its mark, in lower case: «Ç» and «c», «É» and «e», «ł» and «l», «ё» and «е» sort together, so the order of a list
+/// follows how a person reads it, not the code points (Latin accents of the languages Neri has: pt, es, de, fr, pl; Cyrillic; Arabic as is)
+fn fold_char(c: char) -> char {
+    let c = c.to_lowercase().next().unwrap_or(c);
+    match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ą' => 'a',
+        'ç' | 'ć' | 'č' => 'c',
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ę' => 'e',
+        'ì' | 'í' | 'î' | 'ï' => 'i',
+        'ł' => 'l',
+        'ñ' | 'ń' => 'n',
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' => 'o',
+        'ś' | 'š' | 'ß' => 's',
+        'ù' | 'ú' | 'û' | 'ü' => 'u',
+        'ý' | 'ÿ' => 'y',
+        'ź' | 'ż' | 'ž' => 'z',
+        'ё' => 'е',
+        'й' => 'и',
+        'ґ' => 'г',
+        // Arabic: the letter forms with hamza or a mark sort as the plain one; the tashkeel marks are dropped by the caller
+        'أ' | 'إ' | 'آ' => 'ا',
+        'ة' => 'ه',
+        'ى' => 'ي',
+        c => c,
+    }
+}
+
+/// the key a list is sorted by: folded letters, without marks and spaces' weight (a space sorts before any letter)
+pub fn sort_key(name: &str) -> String {
+    name.chars().filter(|c| !('\u{064B}'..='\u{065F}').contains(c) && !('\u{0300}'..='\u{036F}').contains(c)).map(fold_char).collect()
+}
+
+/// module ids in the alphabetical order of their shown names (case-insensitive, accents ignored); the same name keeps the given order
+pub fn sort_by_name<S: AsRef<str>>(ids: &mut [S]) {
+    ids.sort_by_cached_key(|m| sort_key(&shown(m.as_ref())));
+}
+
+/// a zone of the bar in alphabetical order: separators stay where they are and each run of modules between them is sorted, so the
+/// groups a person made stay groups
+pub fn sort_zone(list: &mut Vec<String>) {
+    let mut out: Vec<String> = Vec::with_capacity(list.len());
+    let mut run: Vec<String> = vec![];
+    for m in list.drain(..) {
+        if m == "sep" {
+            sort_by_name(&mut run);
+            out.append(&mut run);
+            out.push(m);
+        } else {
+            run.push(m);
+        }
+    }
+    sort_by_name(&mut run);
+    out.append(&mut run);
+    *list = out;
+}
+
+/// the three zones of the bar sorted (the setting `barSortAlpha`)
+pub fn sort_bar(s: &mut crate::config::Settings) {
+    sort_zone(&mut s.bar_left);
+    sort_zone(&mut s.bar_center);
+    sort_zone(&mut s.bar_right);
+}
+
 pub fn ids() -> impl Iterator<Item = &'static str> {
     MODULES.iter().map(|m| m.id)
 }
@@ -70,6 +142,22 @@ mod tests {
             let n = src.matches(&format!("\"{}\" =>", m.id)).count() + src.matches(&format!("\"{}\" |", m.id)).count();
             assert!(n >= 2, "module «{}» is drawn {} time(s) in bar.rs, the horizontal and the side bar both need it", m.id, n);
         }
+    }
+
+    /// the order follows how a person reads: case and accents do not matter, ё sorts with е, a separator keeps its place and splits runs
+    #[test]
+    fn zones_sort_by_the_shown_name() {
+        assert_eq!(sort_key("Çay"), sort_key("cay"));
+        assert!(sort_key("Écran") < sort_key("fenêtre"));
+        assert!(sort_key("Łódź") < sort_key("mapa"));
+        assert!(sort_key("ёлка") > sort_key("еж") && sort_key("ёлка") < sort_key("жук"), "ё sorts with е");
+        let mut z: Vec<String> = ["weather", "net", "sep", "vol", "clock", "bat"].iter().map(|s| s.to_string()).collect();
+        sort_zone(&mut z);
+        // the Russian names: погода < сеть, батарея < звук < часы
+        assert_eq!(z, ["weather", "net", "sep", "bat", "vol", "clock"]);
+        let mut again = z.clone();
+        sort_zone(&mut again);
+        assert_eq!(again, z, "sorting twice changes nothing");
     }
 
     #[test]

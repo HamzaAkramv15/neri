@@ -768,6 +768,9 @@ impl App {
                     self.settings_changed();
                     self.dirty(&SKind::Modal);
                 }
+                k if k.starts_with("bar_icon") && crate::baricons::click(s, k) => {
+                    self.settings_changed();
+                }
                 "icon_style" => {
                     s.icon_style = cycle(&[("", ""), ("line", ""), ("pixel", "")], &s.icon_style).into();
                     self.settings_changed();

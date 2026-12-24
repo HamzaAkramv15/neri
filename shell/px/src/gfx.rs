@@ -14,6 +14,18 @@ pub fn set_vector_icons(on: bool) {
     VECTOR_ICONS.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// the design the line icons are drawn in right now (the bar sets it for each module; everything else draws `Line`)
+static ICON_DESIGN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn set_icon_design(d: crate::vicon::Design) {
+    let i = crate::vicon::DESIGNS.iter().position(|x| *x == d).unwrap_or(0);
+    ICON_DESIGN.store(i as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn icon_design() -> crate::vicon::Design {
+    crate::vicon::DESIGNS.get(ICON_DESIGN.load(std::sync::atomic::Ordering::Relaxed) as usize).copied().unwrap_or(crate::vicon::Design::Line)
+}
+
 pub fn vector_icons() -> bool {
     VECTOR_ICONS.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -972,7 +984,11 @@ impl<'a> Canvas<'a> {
     }
     /// обычный (линейный) значок в квадрате size×size; false — такого нет, рисуй пиксельный
     fn icon_vector(&mut self, name: &str, x: i32, y: i32, size: i32, c: C, st: St) -> bool {
-        let key = if st == St::FULL { format!("v:{name}") } else { format!("v:{name}:{}:{}", st.key().0, st.key().1) };
+        let design = icon_design();
+        // a ring or disc around the glyph is a pixel larger than the cell on every side
+        let (x, y, size) = if design.grows() { (x - 1, y - 1, size + 2) } else { (x, y, size) };
+        let tag = if design == crate::vicon::Design::Line { String::new() } else { format!("{}:", design.id()) };
+        let key = if st == St::FULL { format!("v:{tag}{name}") } else { format!("v:{tag}{name}:{}:{}", st.key().0, st.key().1) };
         let src = self.eff(c);
         if self.s > 1.0 {
             // на крупном буфере значок рисуется контурами в его пикселях, а не растягивается блоками
@@ -981,7 +997,7 @@ impl<'a> Canvas<'a> {
             let cl = self.dclip();
             return ICONS.with(|m| {
                 let mut m = m.borrow_mut();
-                let cov = m.entry((key.clone(), dsize)).or_insert_with(|| crate::vicon::coverage_st(name, dsize, st).unwrap_or_default());
+                let cov = m.entry((key.clone(), dsize)).or_insert_with(|| crate::vicon::coverage_design(name, dsize, st, design).unwrap_or_default());
                 if cov.len() != (dsize * dsize) as usize {
                     return false;
                 }
@@ -998,7 +1014,7 @@ impl<'a> Canvas<'a> {
         }
         ICONS.with(|m| {
             let mut m = m.borrow_mut();
-            let cov = m.entry((key.clone(), size)).or_insert_with(|| crate::vicon::coverage_st(name, size, st).unwrap_or_default());
+            let cov = m.entry((key.clone(), size)).or_insert_with(|| crate::vicon::coverage_design(name, size, st, design).unwrap_or_default());
             if cov.len() != (size * size) as usize {
                 return false;
             }
@@ -1088,7 +1104,14 @@ impl<'a> Canvas<'a> {
             (x, y)
         };
         let cl = self.dclip();
-        let s = (c * 0.8).max(1.3);
+        use crate::vicon::Design as D;
+        let design = icon_design();
+        let s = match design {
+            D::Bold => (c * 1.1).max(1.9),
+            D::Minimal => (c * 0.5).max(1.0),
+            D::Filled => (c * 0.9).max(1.5),
+            _ => (c * 0.8).max(1.3),
+        };
         let (body, fill, empty) = (self.eff(body), self.eff(fill), self.eff(empty));
         let lit = frac.clamp(0.0, 1.0);
         let lit_w = if frac <= 0.0 { 0.0 } else { (6.0 * c * lit).max(c) };
@@ -1107,7 +1130,13 @@ impl<'a> Canvas<'a> {
                 let (fx, fy) = (i as f32 + 0.5, j as f32 + 0.5);
                 let ring = crate::vicon::rect_cov(crate::vicon::RRect { x: s / 2.0, y: s / 2.0, w: 10.0 * c - s, h: 7.0 * c - s, r: c * 1.2, stroke: s }, fx, fy);
                 let nub = crate::vicon::rect_cov(crate::vicon::RRect { x: 10.0 * c - 0.2, y: 2.0 * c, w: c + 0.2, h: 3.0 * c, r: c * 0.5, stroke: 0.0 }, fx, fy);
-                paint(i, j, body, ring.max(nub));
+                // duotone: a soft body; filled: a solid body with the charge in a dark well
+                let tint = match design {
+                    D::Duotone => 0.3 * crate::vicon::rect_cov(crate::vicon::RRect { x: s / 2.0, y: s / 2.0, w: 10.0 * c - s, h: 7.0 * c - s, r: c * 1.2, stroke: 0.0 }, fx, fy),
+                    D::Filled => crate::vicon::rect_cov(crate::vicon::RRect { x: 0.0, y: 0.0, w: 10.0 * c, h: 7.0 * c, r: c * 1.2, stroke: 0.0 }, fx, fy),
+                    _ => 0.0,
+                };
+                paint(i, j, body, ring.max(nub).max(tint));
                 let inner = crate::vicon::rect_cov(crate::vicon::RRect { x: 2.0 * c, y: 2.0 * c, w: 6.0 * c, h: 3.0 * c, r: c * 0.5, stroke: 0.0 }, fx, fy);
                 let on = crate::vicon::rect_cov(crate::vicon::RRect { x: 2.0 * c, y: 2.0 * c, w: lit_w, h: 3.0 * c, r: c * 0.5, stroke: 0.0 }, fx, fy);
                 paint(i, j, empty, (inner - on).max(0.0));

@@ -8,6 +8,10 @@ The line icon set is Neri's own: about 160 glyphs drawn for this project as comp
 
 `iconStyle` is `""` (follow the look: line for Orbit and plain, pixel for the others), `line` or `pixel`; settings → look and settings → bar have the same button. `normal`, the old name of the smooth vector icons, is read as `line`. A glyph that the line set lacks is drawn as the pixel glyph, so a missing line glyph never leaves a hole.
 
+## Designs of the bar
+
+The bar's modules can draw the same glyphs in eight designs (`barIconStyle` for the whole bar, `barIconStyles` for one module; settings → bar → look shows each design with the bar's own Wi-Fi, sound, Bluetooth and bell glyphs): `line` (1.5 px stroke), `bold` (2 px), `minimal` (1 px, a smaller glyph with air around it), `duotone` (line plus a soft fill of closed shapes), `filled` (solid shapes, open strokes cut through them), `capsule` (a small line glyph inside a ring), `badge` (the glyph cut out of a solid disc) and `pixel` (the 7x7 bitmaps). Levels (Wi-Fi bars, sound waves, battery charge) show in every design. Every design draws in the ink the module chose, so the 3:1 floor of icons holds unchanged. `iconStyle` keeps its meaning for the panels and is what the bar follows when no design is chosen.
+
 ## How a glyph is drawn
 
 Each line of the data is `name,alias,alias ops`, and the ops are separated by `;`. The grid is 16 units; strokes are centred on `x.5`, so at 16 px a line is one solid pixel row with a soft quarter on each side.

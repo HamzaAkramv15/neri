@@ -119,6 +119,7 @@ const TARGETS: &[&str] = &[
     "settings:color",
     "settings:bar",
     "settings:bar-look",
+    "settings:bar-icons",
     "settings:bar-notch",
     "settings:bar-clock",
     "settings:color-themes",
@@ -1110,7 +1111,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.sel_widget = st.set.widgets.first().map(|w| w.id).unwrap_or(0);
             }
             // вкладка «бар», раздел «вид»: форма бара, отступы
-            st.bar_ed.look = arg == "bar-look" || arg == "bar-clock";
+            st.bar_ed.look = arg == "bar-look" || arg == "bar-clock" || arg == "bar-icons";
             st.bar_ed.notch = arg == "bar-notch";
             // вкладка «цвет», раздел «темы» (#8): свои темы карточками
             st.color_page = match arg {
@@ -1166,6 +1167,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.week_start = "sun".into();
                 st.sscroll = (480, "bar");
                 st.sscroll_h.set(1200);
+            }
+            if arg == "bar-icons" {
+                // раздел «вид», пролистанный до значков модулей: у бара вид «на круге», у звука свой
+                st.stab = "bar";
+                st.set.bar_icon_style = "capsule".into();
+                st.set.bar_icon_styles.insert("vol".into(), "bold".into());
+                st.sscroll = (900, "bar");
+                st.sscroll_h.set(1400);
             }
             if arg == "bar-drag" {
                 // фишка «часы» в руке над правым рядом, щель раскрыта

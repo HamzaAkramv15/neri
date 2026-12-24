@@ -565,6 +565,12 @@ pub struct Settings {
     pub bar_notch_pad: i32,
     /// как открывается: «hover» — при наведении, «click» — по щелчку
     pub bar_notch_open: String,
+    /// icon design of the bar's modules: "" follows `iconStyle`, else one of baricons::IDS (line, bold, minimal, duotone, filled, capsule, badge, pixel)
+    pub bar_icon_style: String,
+    /// a design for one module (module id -> design id); a module without an entry uses `bar_icon_style`
+    pub bar_icon_styles: std::collections::BTreeMap<String, String>,
+    /// keep every zone of the bar in alphabetical order (by the shown name) after each drop
+    pub bar_sort_alpha: bool,
     pub bar_free: bool,
     pub bar_dx: std::collections::BTreeMap<String, i32>,
     pub bar_dy: std::collections::BTreeMap<String, i32>,
@@ -1290,6 +1296,9 @@ impl Default for Settings {
             bar_notch_pad: 10,
             bar_notch_open: "hover".into(),
             bar_free: false,
+            bar_icon_style: String::new(),
+            bar_icon_styles: Default::default(),
+            bar_sort_alpha: false,
             bar_dx: Default::default(),
             bar_dy: Default::default(),
             bar_font: String::new(),
@@ -1742,6 +1751,10 @@ impl Settings {
         if !["", "line", "pixel"].contains(&self.icon_style.as_str()) {
             self.icon_style.clear();
         }
+        if !self.bar_icon_style.is_empty() && !crate::baricons::valid(&self.bar_icon_style) {
+            self.bar_icon_style.clear();
+        }
+        self.bar_icon_styles.retain(|k, v| !k.is_empty() && crate::baricons::valid(v));
         for p in [&mut self.profile_battery, &mut self.profile_ac] {
             if !["", "power-saver", "balanced", "performance"].contains(&p.as_str()) {
                 p.clear();
