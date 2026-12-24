@@ -791,10 +791,10 @@ fn icon_containers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         crate::iconmotion::draw(ui, glyph, R::new(r.x + (r.w - 14) / 2, r.y + (r.h - 14) / 2, 14, 14), ink, neri_px::vicon::St { level: 0.66, swing: 0.0 });
     };
     let gap = 6;
-    let n = crate::baricons::SHAPES.len() as i32;
+    let n = 4;
     let tw = (b.w - (n - 1) * gap) / n;
     for (i, id) in crate::baricons::SHAPES.iter().enumerate() {
-        let r = R::new(b.x + i as i32 * (tw + gap), y, tw, 54);
+        let r = R::new(b.x + (i as i32 % n) * (tw + gap), y + (i as i32 / n) * 60, tw, 54);
         let on = shape_now == *id;
         let hov = ui.hover(r);
         ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
@@ -802,7 +802,7 @@ fn icon_containers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         ui.text_center(PX, R::new(r.x + 2, r.y + 32, r.w - 4, 20), crate::baricons::shape_label(id), if on { t.text_hi } else { t.text_dim });
         ui.zone(r, Act::SCycle(crate::modchip::key("bar_icon_shape:", id)), Cur::Pointer);
     }
-    y += 60;
+    y += 120;
     let shape_i = crate::baricons::SHAPES.iter().position(|f| *f == shape_now).unwrap_or(0).max(1);
     let m = crate::baricons::FILLS.len() as i32;
     let fw = (b.w - (m - 1) * gap) / m;
