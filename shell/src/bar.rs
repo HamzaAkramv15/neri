@@ -1321,7 +1321,7 @@ fn row(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &Strin
             if m == "tasks" {
                 tasks(ui, st, out, R::new(mx, 0, mw, bar_h() - 1));
             } else {
-                crate::panel_look::hover_under(ui, st, R::new(mx - 4, 4, mw + 8, bar_h() - 8 - 1));
+                crate::modchip::under(ui, st, m, R::new(mx - 4, 4, mw + 8, bar_h() - 8 - 1));
                 module(ui, st, out, m, mx, false);
             }
             // режим расстановки: рамка и ручка поверх модуля — тянуть можно за любое место

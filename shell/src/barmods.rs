@@ -150,7 +150,7 @@ mod tests {
         assert_eq!(sort_key("Çay"), sort_key("cay"));
         assert!(sort_key("Écran") < sort_key("fenêtre"));
         assert!(sort_key("Łódź") < sort_key("mapa"));
-        assert!(sort_key("ёлка") > sort_key("еж") && sort_key("ёлка") < sort_key("жук"), "ё sorts with е");
+        assert!(sort_key("ёлка") > sort_key("еж") && sort_key("ёлка") < sort_key("жук"), "e-diaeresis sorts with e"); // i18n-ok
         let mut z: Vec<String> = ["weather", "net", "sep", "vol", "clock", "bat"].iter().map(|s| s.to_string()).collect();
         sort_zone(&mut z);
         // the Russian names: погода < сеть, батарея < звук < часы

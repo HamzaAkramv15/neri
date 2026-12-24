@@ -468,6 +468,8 @@ const TARGETS: &[&str] = &[
     "dock",
     "dock:badges",
     "icons",
+    "barsheet:modules",
+    "barsheet:icons",
     "gallery",
     "gallery:light",
     "gallery:sakura",
@@ -1952,6 +1954,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         "icons" if arg.starts_with("line") => (crate::icongallery::W, crate::icongallery::height()),
         "icons" => (16 + 96 + ICON_APPS.len() as i32 * 56, 16 + 9 * 56),
         // every component in every state (gallery.rs)
+        "barsheet" => crate::modchip::sheet_size(arg),
         "gallery" => (crate::gallery::W, crate::gallery::H),
         "tokens" => (crate::tokgallery::W, crate::tokgallery::H),
         "dock" => {
@@ -2118,6 +2121,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "icons" if arg.starts_with("scales") => crate::icongallery::draw_scales(&mut ui, st, arg.strip_prefix("scales-").unwrap_or("")),
             "icons" if arg.starts_with("line") => crate::icongallery::draw(&mut ui, st, arg.strip_prefix("line-").unwrap_or(""), w, h),
             "icons" => icons_grid(&mut ui, st),
+            "barsheet" => crate::modchip::sheet(&mut ui, st, arg),
             "gallery" => crate::gallery::draw(&mut ui, st, arg, w, h),
             "tokens" => crate::tokgallery::draw(&mut ui, st, arg, w, h),
             _ => {}

@@ -9,7 +9,7 @@ use neri_px::vicon::DESIGNS;
 use neri_px::vicon::Design;
 
 /// the design ids, in the order the picker shows them; "pixel" is the 7x7 bitmap set
-pub const IDS: [&str; 8] = ["line", "bold", "minimal", "duotone", "filled", "capsule", "badge", "pixel"];
+pub const IDS: [&str; 8] = ["line", "bold", "duotone", "filled", "capsule", "badge", "tile", "pixel"];
 
 /// the modules that draw an icon of their own (the ones a design can be chosen for one by one)
 pub const MODULES: [&str; 14] = ["launcher", "net", "bt", "vol", "bat", "profile", "night", "caffeine", "media", "weather", "clock", "notif", "power", "control"];
@@ -19,11 +19,11 @@ pub fn pick_key(id: &str) -> &'static str {
     match id {
         "line" => "bar_icon:line",
         "bold" => "bar_icon:bold",
-        "minimal" => "bar_icon:minimal",
         "duotone" => "bar_icon:duotone",
         "filled" => "bar_icon:filled",
         "capsule" => "bar_icon:capsule",
         "badge" => "bar_icon:badge",
+        "tile" => "bar_icon:tile",
         "pixel" => "bar_icon:pixel",
         _ => "bar_icon:",
     }
@@ -79,11 +79,11 @@ pub fn label(id: &str) -> &'static str {
     match id {
         "line" => "тонкая линия",
         "bold" => "жирная линия",
-        "minimal" => "лёгкий контур",
         "duotone" => "мягкая заливка",
         "filled" => "сплошные",
         "capsule" => "в кольце",
         "badge" => "на круге",
+        "tile" => "в плитке",
         _ => "пиксели",
     }
 }

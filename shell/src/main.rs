@@ -16,6 +16,7 @@ mod clipwatch;
 mod agents;
 mod baricons;
 mod barmods;
+mod modchip;
 mod namecheck;
 mod why;
 mod setchanged;

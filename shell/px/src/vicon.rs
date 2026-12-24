@@ -169,8 +169,6 @@ pub enum Design {
     Line,
     /// a 2 px stroke
     Bold,
-    /// a 1 px stroke and a smaller glyph with air around it
-    Minimal,
     /// the line glyph over a soft fill of its closed shapes
     Duotone,
     /// solid shapes, open strokes cut through them
@@ -179,10 +177,12 @@ pub enum Design {
     Capsule,
     /// the glyph cut out of a solid disc
     Badge,
+    /// the glyph cut out of a solid rounded square
+    Tile,
 }
 
 /// every design in the order the picker shows them
-pub const DESIGNS: [Design; 7] = [Design::Line, Design::Bold, Design::Minimal, Design::Duotone, Design::Filled, Design::Capsule, Design::Badge];
+pub const DESIGNS: [Design; 7] = [Design::Line, Design::Bold, Design::Duotone, Design::Filled, Design::Capsule, Design::Badge, Design::Tile];
 
 impl Design {
     /// the id in shell.json
@@ -190,11 +190,11 @@ impl Design {
         match self {
             Design::Line => "line",
             Design::Bold => "bold",
-            Design::Minimal => "minimal",
             Design::Duotone => "duotone",
             Design::Filled => "filled",
             Design::Capsule => "capsule",
             Design::Badge => "badge",
+            Design::Tile => "tile",
         }
     }
 
@@ -204,7 +204,7 @@ impl Design {
 
     /// a design that draws its glyph inside a disc or ring a little larger than the cell (1 px each side)
     pub fn grows(self) -> bool {
-        matches!(self, Design::Capsule | Design::Badge)
+        matches!(self, Design::Capsule | Design::Badge | Design::Tile)
     }
 }
 
@@ -213,20 +213,13 @@ impl Design {
 pub fn coverage_design(name: &str, size: i32, st: St, d: Design) -> Option<Vec<u8>> {
     let sty = match d {
         Design::Line => return coverage_st(name, size, st),
-        Design::Bold => Sty { stroke: 2.0, min_px: 1.8, ..Sty::LINE },
-        Design::Minimal => Sty { stroke: 1.0, min_px: 1.0, ..Sty::LINE },
-        Design::Duotone => Sty { fill: 0.34, ..Sty::LINE },
+        Design::Bold => Sty { stroke: 2.0, min_px: 2.0, ..Sty::LINE },
+        Design::Duotone => Sty { fill: 0.5, ..Sty::LINE },
         Design::Filled => Sty { stroke: 1.75, min_px: 1.5, fill: 1.0, knock: true },
-        Design::Capsule | Design::Badge => Sty::LINE,
+        Design::Capsule | Design::Badge | Design::Tile => Sty::LINE,
     };
     match d {
-        Design::Minimal => {
-            // 12 of 14: the glyph sits inside with a pixel of air all round
-            let inner = (size as f32 * 0.86).round() as i32 & !1 | (size & 1);
-            let g = glyph(name, inner.max(8), st, sty)?;
-            Some(place(&g, inner.max(8), size))
-        }
-        Design::Capsule | Design::Badge => {
+        Design::Capsule | Design::Badge | Design::Tile => {
             let inner = (((size as f32 * 0.64).round() as i32).max(8) & !1) | (size & 1);
             let g = glyph(name, inner, st, sty)?;
             let mut out = vec![0u8; (size * size) as usize];
@@ -243,8 +236,13 @@ pub fn coverage_design(name: &str, size: i32, st: St, d: Design) -> Option<Vec<u
                         let ring = (0.5 - ((dist - r).abs() - sw / 2.0)).clamp(0.0, 1.0);
                         ring.max(gv)
                     } else {
-                        let disc = (0.5 - (dist - (c - 0.5))).clamp(0.0, 1.0);
-                        disc * (1.0 - gv)
+                        let body = if d == Design::Tile {
+                            let sd = rrect(i as f32 + 0.5, j as f32 + 0.5, 0.5, 0.5, size as f32 - 1.0, size as f32 - 1.0, size as f32 * 0.26);
+                            (0.5 - sd).clamp(0.0, 1.0)
+                        } else {
+                            (0.5 - (dist - (c - 0.5))).clamp(0.0, 1.0)
+                        };
+                        body * (1.0 - gv)
                     };
                     out[(j * size + i) as usize] = (v * 255.0).round() as u8;
                 }
@@ -548,7 +546,6 @@ mod tests {
             }
         }
         assert!(ink(Design::Bold) > ink(Design::Line), "bold is heavier than line");
-        assert!(ink(Design::Minimal) < ink(Design::Line), "minimal is lighter than line");
         assert!(ink(Design::Duotone) > ink(Design::Line), "duotone adds a fill");
         assert!(ink(Design::Filled) > ink(Design::Duotone), "filled is the most solid");
         // filled keeps the hands of the clock: the strokes cut through the solid face

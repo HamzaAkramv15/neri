@@ -177,6 +177,7 @@ pub fn each(s: &Settings) -> bool {
 /// the space between two modules: the capsules of neighbours must not touch, so with a capsule per module it is at least two paddings and a gap
 pub fn gap_of(s: &Settings, pad_in: i32) -> i32 {
     let g = s.num("bar_gap");
+    let g = (g + crate::modchip::density_gap(s)).max(2);
     if each(s) { g.max(2 * pad_in + s.bar_split_gap) } else { g }
 }
 

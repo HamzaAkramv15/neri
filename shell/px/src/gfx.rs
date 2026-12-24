@@ -1108,7 +1108,6 @@ impl<'a> Canvas<'a> {
         let design = icon_design();
         let s = match design {
             D::Bold => (c * 1.1).max(1.9),
-            D::Minimal => (c * 0.5).max(1.0),
             D::Filled => (c * 0.9).max(1.5),
             _ => (c * 0.8).max(1.3),
         };

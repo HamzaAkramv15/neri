@@ -16,6 +16,7 @@ mod tests {
             ("widget kinds".to_string(), own(crate::widgetkind::kinds().collect())),
             ("settings pages".to_string(), own(crate::settings::tabs().map(|t| (t.id, t.name)).collect())),
             ("bar icon designs".to_string(), own(crate::baricons::IDS.iter().map(|i| (*i, crate::baricons::label(i))).collect())),
+            ("bar module designs".to_string(), own(crate::modchip::IDS.iter().map(|i| (*i, crate::modchip::label(i))).collect())),
             ("clock designs".to_string(), own(crate::clockdesign::DESIGNS.to_vec())),
             ("calendar designs".to_string(), own(crate::caldesign::DESIGNS.to_vec())),
             ("media views".to_string(), own(crate::config::MEDIA_VIEWS.to_vec())),

@@ -1,0 +1,242 @@
+// Module designs of the bar: what stands behind (or around) every module. Eleven shapes that differ at a glance: none, a round pill, a thin
+// outline, a sharp square, an accent plate, glass, an underline, a dot, corner brackets, a side tag and a hatch. One per bar (`barModuleStyle`)
+// or one per module (`barModuleStyles`); each reacts to the pointer (rest, hover, press) through the shared 140 ms tween, and all of them are
+// drawn with low-alpha fills and strokes under the module's own ink, so text and icons keep their contrast.
+
+use crate::app::State;
+use crate::config::Settings;
+use crate::gfx::{C, R};
+use crate::ui::Ui;
+
+pub const IDS: [&str; 11] = ["none", "pill", "outline", "square", "accent", "glass", "underline", "dot", "bracket", "tag", "hatch"];
+
+/// the density choices: the gap between modules
+pub const DENSITIES: [&str; 3] = ["compact", "", "roomy"];
+
+pub fn valid(id: &str) -> bool {
+    IDS.contains(&id)
+}
+
+pub fn valid_density(id: &str) -> bool {
+    DENSITIES.contains(&id)
+}
+
+/// the name of a design in plain words (a Russian key of the translation table)
+pub fn label(id: &str) -> &'static str {
+    match id {
+        "pill" => "таблетка",
+        "outline" => "рамка",
+        "square" => "квадрат",
+        "accent" => "акцент",
+        "glass" => "стекло",
+        "underline" => "подчёркивание",
+        "dot" => "точка",
+        "bracket" => "скобки",
+        "tag" => "метка",
+        "hatch" => "штриховка",
+        _ => "без плашки",
+    }
+}
+
+pub fn density_label(id: &str) -> &'static str {
+    match id {
+        "compact" => "тесно",
+        "roomy" => "просторно",
+        _ => "стандартно",
+    }
+}
+
+/// extra pixels between modules for a density
+pub fn density_gap(s: &Settings) -> i32 {
+    match s.bar_density.as_str() {
+        "compact" => -3,
+        "roomy" => 6,
+        _ => 0,
+    }
+}
+
+/// the design of a module: its own, else the bar's, else none
+pub fn pick<'a>(s: &'a Settings, module: &str) -> &'a str {
+    s.bar_module_styles.get(module).map(String::as_str).filter(|i| valid(i)).or(Some(s.bar_module_style.as_str()).filter(|i| valid(i))).unwrap_or("none")
+}
+
+/// the click keys are static strings: one leaked copy per distinct key
+pub fn key(prefix: &str, id: &str) -> &'static str {
+    thread_local! {
+        static KEYS: std::cell::RefCell<std::collections::HashMap<String, &'static str>> = std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    KEYS.with(|k| *k.borrow_mut().entry(format!("{prefix}{id}")).or_insert_with_key(|s| Box::leak(s.clone().into_boxed_str())))
+}
+
+/// a click on a design tile (`bar_mod:<id>`) or on a module's button (`bar_mod_of:<module>`: inherit, then every design in turn)
+pub fn click(s: &mut Settings, k: &str) -> bool {
+    if let Some(id) = k.strip_prefix("bar_mod:") {
+        s.bar_module_style = id.to_string();
+        return true;
+    }
+    if let Some(m) = k.strip_prefix("bar_mod_of:") {
+        let next = match s.bar_module_styles.get(m).and_then(|c| IDS.iter().position(|i| i == c)) {
+            None => Some(IDS[0]),
+            Some(i) => IDS.get(i + 1).copied(),
+        };
+        match next {
+            Some(id) => s.bar_module_styles.insert(m.to_string(), id.to_string()),
+            None => s.bar_module_styles.remove(m),
+        };
+        return true;
+    }
+    if k == "bar_density" {
+        let i = DENSITIES.iter().position(|d| *d == s.bar_density).unwrap_or(1);
+        s.bar_density = DENSITIES[(i + 1) % DENSITIES.len()].to_string();
+        return true;
+    }
+    false
+}
+
+/// what a module stands on: the design's drawing under the module's rectangle `r` (rest, hover and press states); the plain look keeps the
+/// bar's hover setting
+pub fn under(ui: &mut Ui, st: &State, module: &str, r: R) {
+    let id = pick(&st.set, module);
+    if id == "none" {
+        return crate::panel_look::hover_under(ui, st, r);
+    }
+    draw(ui, st, id, r, ui.hover(r), ui.hover(r) && ui.down, (6000 + IDS.iter().position(|i| *i == id).unwrap_or(0) as i32, r.x));
+}
+
+/// one design on a rectangle, in the given pointer state (also used by the picker tiles and the contact sheet)
+pub fn draw(ui: &mut Ui, st: &State, id: &str, r: R, hov: bool, down: bool, tween_key: (i32, i32)) {
+    let t = ui.t;
+    let k = crate::panel_look::tween(ui, st, tween_key, if down { 1.6 } else if hov { 1.0 } else { 0.0 }, 140.0).clamp(0.0, 1.6);
+    let ink = if t.light { C(0xff00_0000) } else { t.text_hi };
+    let acc = t.red;
+    let rad = r.h / 2;
+    match id {
+        "pill" => crate::widgetpanel::round_fill(ui, r, rad, ink.alpha((0.08 + 0.07 * k).min(0.3))),
+        "outline" => {
+            if k > 0.02 {
+                crate::widgetpanel::round_fill(ui, r, 6, ink.alpha((0.05 * k).min(0.12)));
+            }
+            crate::widgetpanel::round_ring(ui, r, 6, 1, ink.alpha((0.30 + 0.30 * k).min(0.8)));
+        }
+        "square" => ui.cv.fill(r, ink.alpha((0.09 + 0.08 * k).min(0.3))),
+        "accent" => {
+            crate::widgetpanel::round_fill(ui, r, 7, acc.alpha((0.20 + 0.14 * k).min(0.5)));
+            crate::widgetpanel::round_ring(ui, r, 7, 1, acc.alpha((0.55 + 0.3 * k).min(1.0)));
+        }
+        "glass" => {
+            crate::widgetpanel::round_fill(ui, r, 9, C(0xffff_ffff).alpha((0.10 + 0.07 * k).min(0.3)));
+            crate::widgetpanel::round_ring(ui, r, 9, 1, C(0xffff_ffff).alpha(0.14));
+            ui.cv.fill(R::new(r.x + 9, r.y + 1, (r.w - 18).max(2), 1), C(0xffff_ffff).alpha(0.38));
+        }
+        "underline" => {
+            let w = r.w - 8;
+            ui.cv.fill(R::new(r.x + 4, r.bottom() - 2, w.max(2), 2), if k > 0.02 { acc } else { ink.alpha(0.30) });
+        }
+        "dot" => {
+            let d = R::new(r.x + (r.w - 4) / 2, r.bottom() - 3, 4, 4);
+            crate::widgetpanel::round_fill(ui, d, 2, if k > 0.02 { acc } else { ink.alpha(0.40) });
+        }
+        "bracket" => {
+            let c = if k > 0.02 { acc } else { ink.alpha(0.45) };
+            let a = 5;
+            for (x, y, dx, dy) in [(r.x, r.y, 1, 1), (r.right() - 1, r.y, -1, 1), (r.x, r.bottom() - 1, 1, -1), (r.right() - 1, r.bottom() - 1, -1, -1)] {
+                ui.cv.fill(R::new(if dx > 0 { x } else { x - a + 1 }, y, a, 1), c);
+                ui.cv.fill(R::new(x, if dy > 0 { y } else { y - a + 1 }, 1, a), c);
+            }
+        }
+        "tag" => {
+            if k > 0.02 {
+                ui.cv.fill(r, ink.alpha((0.06 * k).min(0.12)));
+            }
+            ui.cv.fill(R::new(r.x, r.y + 2, if k > 0.02 { 3 } else { 2 }, (r.h - 4).max(2)), acc);
+        }
+        "hatch" => {
+            let a = ink.alpha((0.12 + 0.10 * k).min(0.35));
+            for j in 0..r.h {
+                let mut i = (4 - j.rem_euclid(4)) % 4;
+                while i < r.w {
+                    ui.cv.fill(R::new(r.x + i, r.y + j, 1, 1), a);
+                    i += 4;
+                }
+            }
+            ui.cv.fill(R::new(r.x, r.bottom() - 1, r.w, 1), ink.alpha(0.45));
+        }
+        _ => {}
+    }
+}
+
+/// the contact sheet (`shot barsheet:modules` and `barsheet:icons`): one row per design, each row the same full bar, so the designs can be told
+/// apart side by side. `modules` varies the module plate (icons as the line design), `icons` varies the icon design (no plate)
+pub const SHEET_W: i32 = 980;
+const SHEET_ROW: i32 = 64;
+
+pub fn sheet_size(arg: &str) -> (i32, i32) {
+    let n = if arg == "icons" { crate::baricons::IDS.len() } else { IDS.len() };
+    (SHEET_W, n as i32 * SHEET_ROW + 8)
+}
+
+pub fn sheet(ui: &mut Ui, st: &State, arg: &str) {
+    let t = ui.t;
+    let ids: Vec<&str> = if arg == "icons" { crate::baricons::IDS.to_vec() } else { IDS.to_vec() };
+    for (i, id) in ids.iter().enumerate() {
+        let mut set = st.set.clone();
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        set.bar_left = s(&["launcher", "sep", "workspaces"]);
+        set.bar_center = s(&["clock"]);
+        set.bar_right = s(&["net", "bt", "vol", "bat", "profile", "caffeine", "sep", "power"]);
+        set.bar_module_styles.clear();
+        set.bar_icon_styles.clear();
+        if arg == "icons" {
+            set.bar_module_style = "none".into();
+            set.bar_icon_style = id.to_string();
+        } else {
+            set.bar_module_style = id.to_string();
+            set.bar_icon_style = "line".into();
+        }
+        set.bar_width_pc = 100;
+        let st2 = State::new(set, crate::niri::Niri::default());
+        let y = 4 + i as i32 * SHEET_ROW;
+        let name = if arg == "icons" { crate::baricons::label(id) } else { label(id) };
+        ui.text_in(crate::font::PX, R::new(10, y, 130, SHEET_ROW - 6), name, t.text);
+        crate::panel_look::preview(ui, &st2, R::new(140, y, SHEET_W - 150, SHEET_ROW - 6));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_are_unique_and_every_id_has_one() {
+        let mut seen = std::collections::HashSet::new();
+        for id in IDS {
+            assert!(valid(id));
+            assert!(seen.insert(label(id)), "two module designs are called «{}»", label(id));
+        }
+        assert_eq!(IDS.len(), 11, "at least ten module designs are promised");
+    }
+
+    #[test]
+    fn the_choice_falls_back_module_then_bar_then_none() {
+        let mut s = Settings::default();
+        assert_eq!(pick(&s, "net"), "none");
+        s.bar_module_style = "pill".into();
+        s.bar_module_styles.insert("net".into(), "tag".into());
+        assert_eq!(pick(&s, "net"), "tag");
+        assert_eq!(pick(&s, "vol"), "pill");
+        s.bar_module_styles.insert("vol".into(), "bogus".into());
+        assert_eq!(pick(&s, "vol"), "pill", "an unknown design is ignored");
+    }
+
+    #[test]
+    fn clicks_walk_every_design_and_back_to_inherit() {
+        let mut s = Settings::default();
+        for id in IDS {
+            assert!(click(&mut s, "bar_mod_of:net"));
+            assert_eq!(s.bar_module_styles.get("net").map(String::as_str), Some(id));
+        }
+        assert!(click(&mut s, "bar_mod_of:net"));
+        assert!(!s.bar_module_styles.contains_key("net"), "after the last design the module follows the bar again");
+        assert!(click(&mut s, "bar_density") && s.bar_density == "roomy");
+    }
+}

@@ -561,6 +561,7 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
         y += 32;
     }
     y += 6;
+    y = module_designs(ui, st, b, y);
     y = icon_designs(ui, st, b, y);
     // переключатели — в два столбца, они короче
     let toggles: [(&str, bool, &'static str); 5] = [
@@ -700,4 +701,46 @@ fn icon_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     };
     opt_btn(ui, R::new(b.x, y, b.w, 26), "значки панелей и всего остального", istyle, Act::SCycle("icon_style"));
     y + 38
+}
+
+/// module designs of the bar: a tile per design (a sample module on it, in rest and hover), the density, and a design for one module
+fn module_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
+    let t = ui.t;
+    let s = &st.set;
+    y = title(ui, b.x, y, b.w, "плашки модулей бара");
+    let cols = 4;
+    let gap = 8;
+    let tw = (b.w - (cols - 1) * gap) / cols;
+    let th = 58;
+    for (i, id) in crate::modchip::IDS.iter().enumerate() {
+        let r = R::new(b.x + (i as i32 % cols) * (tw + gap), y + (i as i32 / cols) * (th + gap), tw, th);
+        let on = (s.bar_module_style.is_empty() && *id == "none") || s.bar_module_style == *id;
+        let hov = ui.hover(r);
+        ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+        // the sample module: the sound glyph and a value, on the design (the tile's hover shows the hover state)
+        let w = ui.w(PX, "63%") + 14 + 6 + 8;
+        let chip = R::new(r.x + neri_px::vicon::centre(r.w, w), r.y + 7, w, 24);
+        crate::modchip::draw(ui, st, id, chip, hov, false, (6500 + i as i32, r.x));
+        crate::iconmotion::draw(ui, "speaker", R::new(chip.x + 4, chip.y + 5, 14, 14), if on || hov { t.text_hi } else { t.text }, neri_px::vicon::St { level: 0.66, swing: 0.0 });
+        ui.text_in(PX, R::new(chip.x + 4 + 14 + 6, chip.y, w, chip.h), "63%", t.text);
+        ui.text_center(PX, R::new(r.x + 2, r.y + 34, r.w - 4, 20), crate::modchip::label(id), if on { t.text_hi } else { t.text_dim });
+        ui.zone(r, Act::SCycle(crate::modchip::key("bar_mod:", id)), Cur::Pointer);
+    }
+    y += (crate::modchip::IDS.len() as i32).div_ceil(cols) * (th + gap) + 4;
+    opt_btn(ui, R::new(b.x, y, b.w, 26), "расстояние между модулями", crate::modchip::density_label(&s.bar_density), Act::SCycle("bar_density"));
+    y += 34;
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "своя плашка у отдельного модуля (клик — следующая):", t.text_dim);
+    y += 24;
+    let mut mods: Vec<&str> = crate::barmods::ids().filter(|m| !matches!(*m, "sep" | "tasks")).collect();
+    crate::barmods::sort_by_name(&mut mods);
+    let hw = (b.w - 12) / 2;
+    for (i, m) in mods.iter().enumerate() {
+        let r = R::new(b.x + (i as i32 % 2) * (hw + 12), y + (i as i32 / 2) * 32, hw, 26);
+        let val = match s.bar_module_styles.get(*m) {
+            Some(id) => crate::modchip::label(id),
+            None => "как у бара",
+        };
+        opt_btn(ui, r, crate::barmods::name(m), val, Act::SCycle(crate::modchip::key("bar_mod_of:", m)));
+    }
+    y + (mods.len() as i32).div_ceil(2) * 32 + 10
 }

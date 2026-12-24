@@ -569,6 +569,11 @@ pub struct Settings {
     pub bar_icon_style: String,
     /// a design for one module (module id -> design id); a module without an entry uses `bar_icon_style`
     pub bar_icon_styles: std::collections::BTreeMap<String, String>,
+    /// what stands behind each bar module: "" or "none", or one of modchip::IDS; `bar_module_styles` has single modules' own
+    pub bar_module_style: String,
+    pub bar_module_styles: std::collections::BTreeMap<String, String>,
+    /// the space between modules: "compact", "" (normal) or "roomy"
+    pub bar_density: String,
     /// keep every zone of the bar in alphabetical order (by the shown name) after each drop
     pub bar_sort_alpha: bool,
     pub bar_free: bool,
@@ -1296,6 +1301,9 @@ impl Default for Settings {
             bar_notch_pad: 10,
             bar_notch_open: "hover".into(),
             bar_free: false,
+            bar_module_style: String::new(),
+            bar_module_styles: Default::default(),
+            bar_density: String::new(),
             bar_icon_style: String::new(),
             bar_icon_styles: Default::default(),
             bar_sort_alpha: false,
@@ -1753,6 +1761,13 @@ impl Settings {
         }
         if !self.bar_icon_style.is_empty() && !crate::baricons::valid(&self.bar_icon_style) {
             self.bar_icon_style.clear();
+        }
+        if !self.bar_module_style.is_empty() && !crate::modchip::valid(&self.bar_module_style) {
+            self.bar_module_style.clear();
+        }
+        self.bar_module_styles.retain(|k, v| !k.is_empty() && crate::modchip::valid(v));
+        if !crate::modchip::valid_density(&self.bar_density) {
+            self.bar_density.clear();
         }
         self.bar_icon_styles.retain(|k, v| !k.is_empty() && crate::baricons::valid(v));
         for p in [&mut self.profile_battery, &mut self.profile_ac] {
