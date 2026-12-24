@@ -230,6 +230,18 @@ pub fn ring(ui: &mut Ui, st: &State, x: i32, cy: i32, c: crate::gfx::C, on: bool
     crate::widgetpanel::round_ring(ui, r, r.w / 2, 1, c);
 }
 
+/// press feedback for a bare bar icon: a round wash behind it that fades in under the pointer (140 ms) and deepens while the button is down.
+/// Every clickable bar item without a ring of its own uses this one helper
+pub fn touch(ui: &mut Ui, st: &State, r: R, key: i32, c: crate::gfx::C) {
+    let hov = ui.hover(r);
+    let k = tween(ui, st, (key, r.x), if hov { if ui.down { 1.6 } else { 1.0 } } else { 0.0 }, 140.0);
+    if k > 0.02 {
+        let d = r.h.min(r.w.max(24));
+        let w = R::new(r.x + (r.w - d) / 2, r.y + (r.h - d) / 2, d, d);
+        crate::widgetpanel::round_fill(ui, w, d / 2, c.alpha((0.10 * k).min(0.3)));
+    }
+}
+
 /// width of a ring button
 pub const RING: i32 = 24;
 

@@ -1800,7 +1800,14 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let r = R::new(x - 2, 0, w + 4, bar_h() - 1);
                 let hov = ui.hover(r);
                 let c = if hov { t.text_hi } else if st.caffeine.on { t.warn } else { t.text_faint };
-                ui.cv.icon("coffee", x, cy - 7, 2, c);
+                if crate::orbitkit::on(st) {
+                    crate::panel_look::touch(ui, st, R::new(x - 6, cy - 12, w + 12, 24), 7101, c);
+                }
+                if crate::orbitkit::on(st) {
+                    crate::popkit::icon_in(ui, "coffee", R::new(x, crate::panel_look::icon_y(cy), 14, 14), 14, c);
+                } else {
+                    ui.cv.icon("coffee", x, cy - 7, 2, c);
+                }
                 if let Some(s) = &left {
                     ui.text_in(PX, R::new(x + 18, 0, tw, bar_h() - 1), s, t.warn);
                 }
