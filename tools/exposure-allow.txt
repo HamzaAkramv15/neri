@@ -108,9 +108,36 @@ keysanim.rs ROW_IN_S allow animation duration, inside the 120-200 ms rule, the s
 keysanim.rs CHIP_S allow animation duration, inside the 120-200 ms rule
 keysanim.rs ROW_GONE_S allow animation duration, inside the 120-200 ms rule
 keysanim.rs BREATH_S allow period of the recording border breath
+search/rank.rs EXACT allow ranking tier, a measurement scale not a look
+search/rank.rs PREFIX allow ranking tier, a measurement scale not a look
+search/rank.rs WORD_START allow ranking tier, a measurement scale not a look
+search/rank.rs INITIALS allow ranking tier, a measurement scale not a look
+search/rank.rs SUBSTRING allow ranking tier, a measurement scale not a look
+search/rank.rs TYPO allow ranking tier, a measurement scale not a look
+search/rank.rs FUZZY allow ranking tier, a measurement scale not a look
+search/rank.rs MAX_BOOST allow ranking limit, must stay below the gap between tiers
+search/usage.rs KEEP allow limit on remembered keys
+search/usage.rs MAX_KEY allow limit on key length
+search/mod.rs MAX_TOTAL allow limit on result rows
+search/clip.rs LOOK_BACK allow limit on clipboard entries searched
+search/files.rs TTL allow cache lifetime of the file list, a measurement not a look
+search/files.rs BUDGET allow time limit of the file walk
+search/files.rs MAX_ENTRIES allow limit on file walk size
+search/files.rs MAX_DEPTH allow limit on file walk depth
 render.rs HANDOFF_SKIP allow animation: how much of its reveal a window that takes over from another has already done (no dip between two windows)
 clipui.rs TILE allow size of the kind tile in a row, a measurement of the layout
 clipui.rs SWATCH_MAX allow how many rows get a number badge (the keys 1-9)
 clipui.rs MAX_THUMBS allow a limit: how many thumbnails are decoded per opening
 clipui.rs PREVIEW_PX allow a limit: the biggest side of a previewed image kept in memory
 clipwatch.rs BIG_KEEP allow a limit: how many big clipboard images are kept (the 5 newest)
+search/mod.rs PER_GROUP allow default of a setting (searchPerGroup), the number is exposed as the setting
+launcher.rs LABEL_W allow width of the group-name column: fits the longest name in every language (checked by shot --fit)
+search/geom.rs WIDTH allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs ROW allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs ROWS_MAX allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs TOP_PCT allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs PAD allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs FIELD_H allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs GAP allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs PAD_BOTTOM allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)
+search/geom.rs FRAME allow default of the KRunner-matched launcher geometry (measured from the reference, exposed as searchWidth, searchRows, searchRowH, searchTop or fixed padding)

@@ -439,6 +439,24 @@ installer writes them to `~/.local/state/neri/packages-needed`; `neri update nee
 | `updateCheck`, `updateEvery` | `true`, `6` | check by itself at login and every N hours (only a check and a card: installing is your click) |
 | `updateChannel` | `"release"` | `release` (tags) or `main` (every commit) |
 | `updateVerify` | `"auto"` | `auto`: once the installed version has keys in `keys/allowed_signers`, only tags signed by them install; `require`: never unsigned; `off`: no check |
+| `searchFiles` | `false` | the launcher also looks for files by name in Documents, Downloads and Desktop (on top of `searchFolders`); never over the network |
+| `searchLabels` | `true` | the group names (Apps, Windows, Files...) in a column at the left of the launcher results |
+| `searchLearn` | `true` | what you pick often and lately comes higher in the launcher; the counts stay in the state folder of this computer |
+| `searchPerGroup` | `5` | rows each result group shows (1 to 10) |
+| `searchTotal` | `20` | rows in all groups together (4 to 30) |
+| `searchIcon` | `16` | size of program icons in the launcher results, px (12 to 32) |
+| `searchWidth` | `732` | width of the search window, px (480 to 1104; 732 is KRunner's) |
+| `searchRows` | `10` | rows shown before the list scrolls (4 to 16); the window grows with the results up to this |
+| `searchRowH` | `36` | height of a result row, px (24 to 48) |
+| `searchTop` | `33` | where the top of the window stands, % of the screen height (5 to 60; a third, like KRunner) |
+| `searchLeft` | `50` | horizontal position of the search window, % of the screen width (0 to 100; 50 is the centre) |
+| `launcherRadius`, `launcherBorder` | `-1` | corner radius (0 to 24) and border (0 to 6) of the search window, px; `-1` follows the theme and the global `radius` |
+| `launcherShadow` | `-1` | shadow strength of the search window, % (`0` none; `-1` follows the theme) |
+| `launcherAlpha` | `0` | opacity of the search window, % (`0` follows `windowAlpha`; otherwise 20 to 100, and never below the readable minimum) |
+| `launcherBlur` | `true` | the compositor's blur behind the search window (its strength is global, `blurStrength`) |
+| `overrideMode` | `"surface"` | who is in charge when a surface (launcher, clipboard, drop-downs...) has its own corner radius, opacity, blur or shadow next to the global one: `surface` (its own value wins; not set means follow the global) or `global` (the global value is forced on every surface; the own values are kept but ignored) |
+| `overrideRadius`, `overrideOpacity`, `overrideBlur`, `overrideShadow` | `""` | the same choice for one group of settings; empty follows `overrideMode` |
+| `searchFolders` | `[]` | folders inside your home where the launcher may look for files by name (at most 8, for example `["~/Documents","~/Downloads"]`); empty: file search is off. The folders are walked on demand with a time limit, never over the network, and no indexer runs in the background |
 | `updateRepo` | `""` | another repository URL; empty: where the install came from |
 
 ### Keys

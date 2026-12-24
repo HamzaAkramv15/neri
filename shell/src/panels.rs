@@ -16,7 +16,7 @@ impl App {
     /// лаунчер с уже набранным запросом (`msg launcher ТЕКСТ`: `?тема`, `/отчёт`, `>htop`); открытый
     /// не закрывается, запрос в нём заменяется
     pub fn launcher_with(&mut self, q: &str) {
-        if self.st.modal != Some(Modal::Launcher) || self.st.launcher.clip {
+        if self.st.modal != Some(Modal::Launcher) {
             self.toggle_modal(Modal::Launcher, false);
         }
         if self.st.modal != Some(Modal::Launcher) {
@@ -27,20 +27,13 @@ impl App {
         self.dirty(&SKind::Modal);
     }
 
+    /// `clip`: the clipboard flavour of the launcher button (right click, old shortcut): it opens the clipboard window
     pub fn toggle_modal(&mut self, m: Modal, clip: bool) {
         if self.st.locked {
             return;
         }
-        let same = self.st.modal == Some(m) && (m != Modal::Launcher || self.st.launcher.clip == clip);
-        if self.st.modal.is_some() && !same && m == Modal::Launcher && self.st.modal == Some(Modal::Launcher) {
-            // переключение программы ↔ буфер без закрытия
-            self.st.launcher.set_mode(clip, &self.st.apps, &self.st.niri.wins);
-            if clip {
-                launcher::load_clip(self.tx.clone());
-            }
-            self.dirty(&SKind::Modal);
-            return;
-        }
+        let m = if m == Modal::Launcher && clip { Modal::Clipboard } else { m };
+        let same = self.st.modal == Some(m);
         // та же клавиша при открытом мастере: спросить, а не закрыть молча
         if same && m == Modal::Settings && self.st.welcome.is_some() {
             self.welcome_ask();
@@ -54,7 +47,7 @@ impl App {
         let ptr = if m == Modal::Clipboard { crate::clipui::pointer_now(&self.st.set) } else { None };
         let out = ptr.as_ref().map(|p| p.0.clone()).filter(|n| self.output_names().contains(n)).unwrap_or_else(|| self.focus_out());
         let (w, h) = match m {
-            Modal::Launcher => launcher::SIZE,
+            Modal::Launcher => launcher::size(&self.st.set, false),
             Modal::Clipboard => crate::clipui::size(&self.st.set),
             Modal::Power => crate::power::SIZE,
             Modal::Displays => crate::displaymode::SIZE,
@@ -75,10 +68,8 @@ impl App {
                     self.st.apps_stamp = stamp;
                 }
                 self.st.launcher.why = crate::why::reasons(&self.st);
-                self.st.launcher.open(clip, &self.st.apps, &self.st.niri.wins);
-                if clip {
-                    launcher::load_clip(self.tx.clone());
-                }
+                self.st.launcher.opts = launcher::SearchOpts::of(&self.st.set);
+                self.st.launcher.open(&self.st.apps, &self.st.niri.wins);
             }
             Modal::Clipboard => self.clip_open(),
             Modal::Power => self.st.power_cur = 0,
@@ -100,7 +91,11 @@ impl App {
         if !deck && !(self.keep_dim && !self.find(&SKind::Dim).is_empty()) {
             self.mk(SKind::Dim, &out, Layer::Overlay, "neri-dim", Anchor::all(), (0, 0), (0, 0, 0, 0), -1, KeyboardInteractivity::None);
         }
-        let (anchor, size) = if deck { (Anchor::all(), (0, 0)) } else { (Anchor::empty(), (w, h + 12)) };
+        // поиск стоит у верха (на трети высоты экрана, как KRunner) и растёт вниз; остальные окна — по центру
+        let top_anchored = m == Modal::Launcher;
+        let left_pct = self.st.set.search_left;
+        let (anchor, size) = if deck { (Anchor::all(), (0, 0)) } else if top_anchored { (if left_pct == 50 { Anchor::TOP } else { Anchor::TOP | Anchor::LEFT }, (w, h + 12)) } else { (Anchor::empty(), (w, h + 12)) };
+        let margin = if top_anchored { (crate::search::geom::Geo::of(&self.st.set).top_margin(self.output_size(&out).1, h + 12), 0, 0, if left_pct == 50 { 0 } else { ((self.output_size(&out).0 - w).max(0) * left_pct / 100).max(0) }) } else { (0, 0, 0, 0) };
         self.mk(SKind::Modal, &out, Layer::Overlay, match m {
             Modal::Launcher => "neri-launcher",
             Modal::Clipboard => "neri-clipboard",
@@ -111,7 +106,7 @@ impl App {
             Modal::Walls => "neri-walls",
             Modal::Cheat => "neri-cheat",
             Modal::Gallery => "neri-gallery",
-        }, anchor, size, (0, 0, 0, 0), -1, KeyboardInteractivity::Exclusive);
+        }, anchor, size, margin, -1, KeyboardInteractivity::Exclusive);
         // the clipboard window opens where place_at_pointer says (None: the usual centred place)
         if m == Modal::Clipboard {
             let out_size = self.output_size(&out);
@@ -192,9 +187,6 @@ impl App {
             // открытая страница выбора шрифта не переживает окно
             self.st.font_pick = None;
         }
-        if self.st.modal == Some(Modal::Launcher) {
-            self.st.launcher.thumbs_free();
-        }
         if self.st.modal == Some(Modal::Clipboard) {
             self.clip_free();
         }
@@ -262,6 +254,22 @@ impl App {
             ((at.0 - w / 2).clamp(6, (ow - w - 6).max(6)), bt + 6)
         };
         (x, (y - 12).max(0))
+    }
+
+    /// выбор программы для сочетания открывается поверх уже открытого поиска: окно становится окном выбора (по центру, своего размера)
+    pub fn launcher_resize(&mut self, pick: bool) {
+        let (w, h) = launcher::size(&self.st.set, pick);
+        for s in self.surfs.values_mut() {
+            if s.kind == SKind::Modal && !s.closing {
+                if pick {
+                    s.layer.set_anchor(Anchor::empty());
+                    s.layer.set_margin(0, 0, 0, 0);
+                }
+                s.layer.set_size(w as u32, (h + 12) as u32);
+                s.layer.commit();
+                s.dirty = true;
+            }
+        }
     }
 
     pub fn resize_popup(&mut self) {

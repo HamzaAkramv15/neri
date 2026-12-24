@@ -16,7 +16,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BASE="$ROOT/tools/exposure-baseline"
 cd "$ROOT/shell/src" || exit 1
 list() { grep -nE 'C::hex\(0x[0-9a-fA-F]{6,8}\)|[^A-Za-z_]C\(0x[0-9a-fA-F]{6,8}\)' --include='*.rs' -r . | grep -vE '^\./(shot|theme|palettes?|i18n[a-z_]*)\.rs:'; }
-consts() { grep -nE '^(pub )?(pub\(crate\) )?const [A-Z_0-9]+: (i32|f32|u32|u64|usize) = [-0-9.]+;' --include='*.rs' -r . | grep -vE '^\./(i18n[a-z_]*|shot|gallery)\.rs:' | sed -E 's/^\.\/([a-z_0-9]+\.rs):[0-9]+:(pub(\(crate\))? )?const ([A-Z_0-9]+): [a-z0-9]+ = ([-0-9.]+);.*/\1 \4 \5/'; }
+consts() { grep -nE '^(pub )?(pub\(crate\) )?const [A-Z_0-9]+: (i32|f32|u32|u64|usize) = [-0-9.]+;' --include='*.rs' -r . | grep -vE '^\./(i18n[a-z_]*|shot|gallery)\.rs:' | sed -E 's/^\.\/([a-z_0-9/]+\.rs):[0-9]+:(pub(\(crate\))? )?const ([A-Z_0-9]+): [a-z0-9]+ = ([-0-9.]+);.*/\1 \4 \5/'; }
 ALLOW="$ROOT/tools/exposure-allow.txt"
 NB="$ROOT/tools/exposure-baseline-numbers"
 n="$(list | wc -l)"

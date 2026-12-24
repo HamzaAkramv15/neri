@@ -27,7 +27,7 @@ BASELINE = os.path.join(ROOT, "tools", "readability-baseline.json")
 TEXT_MIN = 4.5
 # surfaces that carry text (the drawn ones; the settings pages are one window class and are sampled by a few)
 TARGETS = [
-    "notif", "notif:actions", "notif:island", "launcher", "launcher:calc", "cheat", "power", "reply", "clipboard", "osd", "lock",
+    "notif", "notif:actions", "notif:island", "launcher", "launcher:calc", "cheat", "power", "reply", "clip", "osd", "lock",
     "popup:cal", "popup:control", "popup:media", "popup:net", "popup:sound", "popup:sys", "popup:weather", "tip:battery", "menu:widget",
     "bar", "bar:float", "bar:split", "bar:pills", "bar:hug", "bar:notch", "dock",
     "widget:clock", "widget:cal", "widget:media", "widget:weather", "widget:vitals", "widget:note", "widget:quote",

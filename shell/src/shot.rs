@@ -99,7 +99,7 @@ const TARGETS: &[&str] = &[
     "settings:widgets-gallery",
     "settings:widgets-gallery-end",
     "settings:startup",
-    "settings:search",
+    "settings:launcher",
     "settings:search-long",
     "settings:comfort",
     "settings:power",
@@ -133,12 +133,15 @@ const TARGETS: &[&str] = &[
     "launcher:emoji",
     "launcher:setting",
     "launcher:find",
+    "launcher:groups",
+    "launcher:r0",
+    "launcher:r1",
+    "launcher:r5",
+    "launcher:r10",
     "launcher:win",
     "launcher:cmd",
     "launcher:all",
     "reply",
-    "clipboard",
-    "clipboard:search",
     "clip",
     "clip:search",
     "clip:select",
@@ -330,6 +333,7 @@ const TARGETS: &[&str] = &[
     "settings:shots-scroll",
     "settings:windows",
     "settings:dock",
+    "settings:launcher",
     "settings:screens",
     "settings:bar-drag",
     "settings:keys",
@@ -1243,20 +1247,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             crate::clipui::mock(st, arg);
             crate::clipui::size(&st.set)
         }
-        "launcher" | "clipboard" => {
+        "launcher" => {
             st.modal = Some(Modal::Launcher);
             st.keys.pick_app = false;
             st.launcher.pick = false;
             st.launcher.actions_of = None;
-            st.launcher.open(kind == "clipboard", &st.apps, &st.niri.wins);
-            if kind == "clipboard" {
-                // свой буфер, не владельца: текст, картинка с миниатюрой и картинка, что ещё декодируется
-                st.launcher.pins = vec![];
-                st.launcher.clip_lines = ["13\t/home/user/Projects/neri/README.md", "12\thttps://github.com/Trendorin/yami", "11\t[[ binary data 812 KiB png 1920x1080 ]]", "10\tcargo build --release", "9\t[[ binary data 40 KiB jpeg 640x480 ]]", "8\tniri msg focused-window"].map(String::from).to_vec();
-                let px = (0..48 * 24).map(|i| { let (x, y) = (i % 48, i / 48); 0xff000000 | ((x * 5) as u32) << 16 | ((y * 8) as u32) << 8 | 0x60 }).collect();
-                st.launcher.thumbs.insert("11".into(), Some(crate::gfx::Img { w: 48, h: 24, px }));
-                st.launcher.refresh(&st.apps, &st.niri.wins);
-            }
+            st.launcher.open(&st.apps, &st.niri.wins);
             if let Some(step) = arg.strip_prefix("pick") {
                 // "add an application" in the shortcuts page: the list of applications, its second step and an empty search
                 st.keys.pick_app = true;
@@ -1284,6 +1280,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 "setting" => "?caffeine",
                 "all" => "firefox",
                 "search" => "cargo rel",
+                "groups" => "fi",
+                "r0" => "",
+                "r1" | "r5" | "r10" => "fi",
                 _ => "",
             };
             if !q.is_empty() {
@@ -1292,8 +1291,13 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     st.launcher.field.select_all();
                 }
                 st.launcher.refresh(&st.apps, &st.niri.wins);
+                // картинки «сколько результатов — такое окно»: первые N строк того же ответа
+                if let Some(n) = arg.strip_prefix('r').and_then(|n| n.parse::<usize>().ok()) {
+                    st.launcher.items.truncate(n);
+                    st.launcher.heads.retain(|h| h.0 < n);
+                }
             }
-            crate::launcher::SIZE
+            crate::launcher::size(&st.set, st.launcher.pick)
         }
         "reply" => {
             st.modal = Some(Modal::Reply);
@@ -1806,7 +1810,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         {
             use crate::bar::PlateClass::{Glass, Panel, Window};
             let class = match kind {
-                "launcher" | "clipboard" | "clip" | "power" | "power-armed" | "cheat" => Some(Window),
+                "launcher" | "clip" | "power" | "power-armed" | "cheat" => Some(Window),
                 "popup" | "tip" | "menu" | "notif" | "osd" => Some(Panel),
                 "settings" | "welcome" | "reply" | "displays" => Some(Glass),
                 _ => None,
@@ -1850,7 +1854,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 ui.cv.oy = 0;
             }
             "settings" | "welcome" => crate::settings::draw(&mut ui, st, w, h),
-            "launcher" | "clipboard" => crate::launcher::draw(&mut ui, st, w, h),
+            "launcher" => crate::launcher::draw(&mut ui, st, w, h),
             "clip" => crate::clipui::draw(&mut ui, st, w, h),
             "reply" => crate::reply::draw(&mut ui, st, w, h),
             "power" | "power-armed" => crate::power::draw(&mut ui, st, w, h),

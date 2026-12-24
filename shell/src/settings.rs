@@ -81,6 +81,7 @@ pub const GROUPS: &[(&str, &[Tab])] = &[
         "программы",
         &[
             tab("shots", "захват экрана", "camera", "скриншоты снимок лупа запись экрана видео звук микрофон screenshot loupe recording screen record video audio microphone captura capturas tela imagem lupa gravação", tab_shots), // i18n-ok
+            tab("launcher", "поиск", "gear", "поиск лаунчер результаты группы файлы значки search launcher results groups files icons busca iniciador resultados grupos arquivos ícones", crate::searchtab::tab), // i18n-ok
             tab("games", "игры", "play", "игры steam proton разрывы gamemode ntsync tearing games shader jogos jogo cortes shader", crate::games::tab), // i18n-ok
             tab("clipboard", "буфер", "copy", "буфер обмена история копирования вставка закрепить пароли clipboard history copy paste pin passwords área de transferência histórico copiar colar fixar senhas", crate::clipset::tab), // i18n-ok
             tab("startup", "автозапуск", "play", "автозапуск запуск при входе программы сеанс startup autostart login apps session inicialização iniciar programas sessão", crate::startup::tab), // i18n-ok

@@ -23,11 +23,7 @@ pub enum Act {
     Popup(&'static str),
     // лаунчер
     LRun(usize),
-    LTab(bool),
     LBack,
-    LPin(usize),
-    LDel(usize),
-    LWipe,
     /// the clipboard window: an operation (clipui.rs OP_*) and a row
     Clip(u8, usize),
     // питание

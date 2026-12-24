@@ -64,3 +64,8 @@ panic = "unwind"
 # dependencies for size: they are not the hot loop of the renderer (neri-px and the shell stay at opt-level 3)
 [profile.release.package."*"]
 opt-level = "s"
+
+# the shell crate is layout and event logic: the pixel loops are in neri-px (opt-level 3). Built for size it is 440 KB smaller, which keeps the
+# binary inside its budget (docs/adr/0001-binary-size-budget.md) without moving the limit
+[profile.release.package.neri-shell]
+opt-level = "s"

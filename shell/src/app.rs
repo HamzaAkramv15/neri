@@ -200,13 +200,10 @@ pub enum Msg {
     CastPicked(String),
     Pam(crate::pam::Verdict),
     Prof(crate::profile::Prof),
-    Clip(Vec<String>),
     /// the clipboard window: the history list, a thumbnail or a preview image (full = true), a preview text (clipui.rs)
     CList(Vec<String>),
     CImg(String, Option<crate::gfx::Img>, bool),
     CText(String, String),
-    /// миниатюра картинки из буфера (launcher.rs thumbs_start)
-    ClipThumb(String, Option<crate::gfx::Img>),
     /// строка модуля-скрипта бара (plugins.rs)
     Plugin(String, crate::plugins::Plug),
     /// файлы для «/» в лаунчере: запрос и найденное

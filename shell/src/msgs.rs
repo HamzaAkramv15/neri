@@ -240,25 +240,9 @@ impl App {
                 self.st.sys_upd.at = neri_px::time::unix_now();
                 self.dirty(&SKind::Modal);
             }
-            Msg::Clip(lines) => {
-                self.st.launcher.clip_lines = lines;
-                self.st.launcher.refresh(&self.st.apps, &self.st.niri.wins);
-                if self.st.modal == Some(Modal::Launcher) {
-                    self.st.launcher.thumbs_start(self.tx.clone());
-                }
-                self.dirty(&SKind::Modal);
-            }
             Msg::CList(lines) => self.clip_list(lines),
             Msg::CImg(k, img, full) => self.clip_img(k, img, full),
             Msg::CText(k, t) => self.clip_text(k, t),
-            Msg::ClipThumb(k, img) => {
-                if self.st.modal == Some(Modal::Launcher) {
-                    self.st.launcher.thumbs.insert(k, img);
-                    if self.st.launcher.clip {
-                        self.dirty(&SKind::Modal);
-                    }
-                }
-            }
             Msg::Plugin(id, p) => {
                 if self.st.plugins.shown.get(&id) != Some(&p) {
                     // виджеты «скрипт» читают тот же ответ («x:имя»): перерисовать и их, а не только бар (WB1)

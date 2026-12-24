@@ -163,18 +163,8 @@ impl App {
                 _ => self.open_popup(k, &out, (ax, ay - zone.h / 2)),
             },
             // ── лаунчер и питание ───────────────────────────────────────────
-            Act::LRun(i) => {
-                if button == RMB {
-                    self.launcher_pin(i);
-                } else {
-                    self.launcher_run(i);
-                }
-            }
-            Act::LTab(clip) => self.toggle_modal(Modal::Launcher, clip),
+            Act::LRun(i) => self.launcher_run(i),
             Act::LBack => self.launcher_back(),
-            Act::LPin(i) => self.launcher_pin(i),
-            Act::LDel(i) => self.launcher_del(i),
-            Act::LWipe => self.launcher_wipe(),
             Act::Clip(op, i) => self.clip_click(op, i, button),
             Act::PowerDo(i) => self.power_do(i),
             // ── меню ────────────────────────────────────────────────────────

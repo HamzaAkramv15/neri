@@ -358,6 +358,11 @@ pub fn paint_opts(ui: &mut Ui, st: &State, style: &str, alpha: f32, o: Opts, r: 
     paint_with(ui, st, style, alpha, o, r, true)
 }
 
+/// то же, но размытие под плашкой можно не просить (окно поиска: launcherBlur)
+pub fn paint_opts_blur(ui: &mut Ui, st: &State, style: &str, alpha: f32, o: Opts, r: R, blur: bool) {
+    paint_with(ui, st, style, alpha, o, r, blur)
+}
+
 fn paint_with(ui: &mut Ui, st: &State, style: &str, alpha: f32, o: Opts, r: R, blur: bool) {
     let blur = blur && !PREVIEW.with(|p| p.get());
     let rc = recipe(ui, st, style, alpha, o);

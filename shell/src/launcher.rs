@@ -9,7 +9,7 @@
 use crate::app::{App, Modal, Msg, SKind, State};
 use crate::config;
 use crate::font::PX;
-use crate::gfx::{BoxStyle, Img, R};
+use crate::gfx::{BoxStyle, R};
 use crate::icons::{exec_argv, App as DApp};
 use crate::niri::Win;
 use crate::ui::{Act, Cur, Field, Tone, Ui};
@@ -21,20 +21,24 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
-pub const SIZE: (i32, i32) = (648, 478);
-const ROW: i32 = 30;
-pub const ROWS: usize = 11;
-/// миниатюра картинки из буфера в строке списка
-const TW: i32 = 48;
-const TH: i32 = 24;
-/// больше картинок за одно открытие не декодируем
-const MAX_THUMBS: usize = 60;
+/// окно выбора программы для сочетания и старый список буфера: свой размер
+pub const SIZE: (i32, i32) = (720, 478);
 
+/// размер поверхности лаунчера: окно поиска (растёт вниз до `searchRows` строк) или, при выборе программы для сочетания, `SIZE`
+pub fn size(set: &config::Settings, pick: bool) -> (i32, i32) {
+    if pick {
+        SIZE
+    } else {
+        crate::search::geom::Geo::of(set).surface()
+    }
+}
+const ROW: i32 = 30;
+/// ширина колонки с названием группы слева от значков (поиск v2)
+const LABEL_W: i32 = 128;
+pub const ROWS: usize = 11;
 #[derive(Clone, Debug)]
 pub enum Kind {
     App(usize),
-    Clip(String),
-    Pin(String),
     Sys(&'static str),
     /// ответ калькулятора (текст, который копируется)
     Calc(String),
@@ -53,6 +57,8 @@ pub enum Kind {
     DAct(usize, usize),
     /// «почему?» (why.rs): куда вести — «popup X» или вкладка настроек
     Why(&'static str),
+    /// команда шелла как в `neri-shell msg …` (ночной свет, скриншот): строка поиска v2 из группы «действия»
+    Msg(&'static str),
 }
 
 #[derive(Clone, Debug)]
@@ -63,14 +69,28 @@ pub struct Item {
     pub icon: String,
 }
 
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
-pub struct Pin {
-    pub id: String,
-    pub file: String,
-    pub mime: String,
-    pub image: bool,
-    pub name: String,
-    pub ts: i64,
+/// настройки поиска v2, которые нужны, когда State недоступен (refresh)
+#[derive(Clone, Copy)]
+pub struct SearchOpts {
+    pub per_group: usize,
+    pub total: usize,
+    pub learn: bool,
+    pub labels: bool,
+    pub icon: i32,
+    /// строк видно до прокрутки
+    pub rows: usize,
+}
+
+impl Default for SearchOpts {
+    fn default() -> Self {
+        SearchOpts { per_group: crate::search::PER_GROUP, total: crate::search::MAX_TOTAL, learn: true, labels: true, icon: 16, rows: crate::search::geom::ROWS_MAX as usize }
+    }
+}
+
+impl SearchOpts {
+    pub fn of(s: &config::Settings) -> SearchOpts {
+        SearchOpts { per_group: s.search_per_group.max(1) as usize, total: s.search_total.max(1) as usize, learn: s.search_learn, labels: s.search_labels, icon: s.search_icon, rows: s.search_rows.max(1) as usize }
+    }
 }
 
 #[derive(Default)]
@@ -80,10 +100,6 @@ pub struct LState {
     pub field: Field,
     pub cur: usize,
     pub scroll: usize,
-    pub clip: bool,
-    pub clip_lines: Vec<String>,
-    pub pins: Vec<Pin>,
-    pub confirm_wipe: Option<Instant>,
     pub items: Vec<Item>,
     pub counts: HashMap<String, u32>,
     /// когда приложение запускали в последний раз (секунды Unix): недавнее выше давнего при равном числе запусков
@@ -92,11 +108,6 @@ pub struct LState {
     pub files: (String, Vec<PathBuf>),
     /// номер поиска файлов: старые нити видят, что их запрос устарел, и бросают обход
     pub fgen: Arc<AtomicU64>,
-    /// миниатюры картинок буфера (ключ — thumb_key; None — не картинка или не декодируется).
-    /// Только в памяти и только пока лаунчер открыт: на диске картинка пережила бы `cliphist wipe`
-    pub thumbs: HashMap<String, Option<Img>>,
-    /// номер нити миниатюр: закрыли лаунчер — старая нить бросает работу
-    pub tgen: Arc<AtomicU64>,
     /// действия из манифестов интеграций; читаются при открытии лаунчера
     pub acts: Vec<crate::integrations::Action>,
     /// Alt+Enter показал действия этой строки (её название): Esc возвращает к обычному списку, набор текста — тоже
@@ -105,35 +116,14 @@ pub struct LState {
     pub pick: bool,
     /// рабочие столы niri (id, номер) на момент набора: для «workspace 2»
     pub ws_idx: Vec<(u64, u32)>,
-}
-
-/// откуда взять картинку для миниатюры
-enum Src {
-    Line(String),
-    File(PathBuf),
-}
-
-/// у картинки из cliphist в списке вместо текста «[[ binary data 23 KiB png 1920x1080 ]]»
-fn is_binary(name: &str) -> bool {
-    name.starts_with("[[ binary")
-}
-
-/// «[[ binary data 23 KiB png 1920x1080 ]]» → «png 1920x1080 · 23 KiB»
-fn binary_label(name: &str) -> Option<String> {
-    let inner = name.trim().strip_prefix("[[ binary data")?.strip_suffix("]]")?.trim();
-    let mut it = inner.split_whitespace();
-    let size = format!("{} {}", it.next()?, it.next()?);
-    let rest = it.collect::<Vec<_>>().join(" ");
-    Some(if rest.is_empty() { size } else { format!("{rest} · {size}") })
-}
-
-/// ключ миниатюры строки списка: у записи cliphist — её номер, у закреплённой — «p:» и id
-pub fn thumb_key(l: &LState, k: &Kind) -> Option<String> {
-    match k {
-        Kind::Clip(line) if is_binary(line.split_once('\t').map(|x| x.1).unwrap_or(line)) => Some(line.split('\t').next().unwrap_or("").to_string()),
-        Kind::Pin(id) if l.pins.iter().any(|p| p.id == *id && p.image) => Some(format!("p:{id}")),
-        _ => None,
-    }
+    /// поиск v2: перед какой строкой стоит название группы (номер строки, название); пусто — обычный плоский список
+    pub heads: Vec<(usize, String)>,
+    /// настройки поиска (searchPerGroup, searchTotal, searchLearn, searchLabels, searchIcon), копия на момент набора
+    pub opts: SearchOpts,
+    /// высота окна, которую показываем сейчас, и когда её считали: плавно догоняет нужную (draw_new)
+    pub h_anim: std::cell::Cell<(f32, Option<Instant>)>,
+    /// поиск файлов по папкам из настроек (searchFolders); None — выключен. Папки и обход — search/files.rs
+    pub files2: Option<(Vec<String>, Arc<crate::search::files::Files>)>,
 }
 
 const SYS: &[(&str, &str, &str)] = &[
@@ -160,20 +150,6 @@ pub(crate) fn ws_query(q: &str) -> Option<u32> {
         return None;
     }
     b.parse().ok()
-}
-
-fn clip_dir() -> std::path::PathBuf {
-    config::data_dir().join("neri-clip")
-}
-
-/// папка закреплённого: только своя (0700) — там бывают пароли и ключи; старая папка с правами
-/// по умолчанию закрывается при первой записи
-fn clip_dir_private() -> std::path::PathBuf {
-    use std::os::unix::fs::DirBuilderExt;
-    let d = clip_dir();
-    let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&d);
-    crate::config::chmod(&d, 0o700);
-    d
 }
 
 /// совпадение с прощением (Y1): сначала как набрано; если ничего — буквы без значков, потом запрос в другой раскладке
@@ -237,24 +213,16 @@ fn score_exact(hay: &str, q: &str) -> i32 {
 }
 
 impl LState {
-    pub fn open(&mut self, clip: bool, apps: &[DApp], wins: &[Win]) {
+    pub fn open(&mut self, apps: &[DApp], wins: &[Win]) {
         self.field.clear();
         self.cur = 0;
         self.scroll = 0;
-        self.clip = clip;
-        self.confirm_wipe = None;
         self.pick = false;
+        self.h_anim.set((0.0, None));
         self.counts = std::fs::read_to_string(config::state_dir().join("launch.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         self.last = std::fs::read_to_string(config::state_dir().join("launch-last.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        self.load_pins();
         self.files = (String::new(), vec![]);
         self.acts = crate::integrations::load().actions;
-        self.refresh(apps, wins);
-    }
-    pub fn set_mode(&mut self, clip: bool, apps: &[DApp], wins: &[Win]) {
-        self.clip = clip;
-        self.cur = 0;
-        self.scroll = 0;
         self.refresh(apps, wins);
     }
     /// выбранная строка всегда в видимой части списка
@@ -262,58 +230,11 @@ impl LState {
         if self.cur < self.scroll {
             self.scroll = self.cur;
         }
-        if self.cur >= self.scroll + ROWS {
-            self.scroll = self.cur + 1 - ROWS;
+        let rows = if self.pick { ROWS } else { self.opts.rows };
+        if self.cur >= self.scroll + rows {
+            self.scroll = self.cur + 1 - rows;
         }
     }
-    /// миниатюры картинок, которых ещё нет: одна нить по очереди, сначала закреплённые
-    pub fn thumbs_start(&mut self, tx: Sender<Msg>) {
-        let pins = self.pins.iter().filter(|p| p.image).map(|p| (format!("p:{}", p.id), Src::File(clip_dir().join(&p.file))));
-        let lines = self.clip_lines.iter().filter_map(|l| thumb_key(self, &Kind::Clip(l.clone())).map(|k| (k, Src::Line(l.clone()))));
-        let jobs: Vec<(String, Src)> = pins.chain(lines).filter(|(k, _)| !self.thumbs.contains_key(k)).take(MAX_THUMBS).collect();
-        if jobs.is_empty() {
-            return;
-        }
-        let my = self.tgen.fetch_add(1, Ordering::Relaxed) + 1;
-        let gen = self.tgen.clone();
-        let _ = std::thread::Builder::new().name("clip-thumbs".into()).spawn(move || {
-            for (k, src) in jobs {
-                if gen.load(Ordering::Relaxed) != my {
-                    break;
-                }
-                let data = match &src {
-                    Src::Line(l) => cliphist(&["decode"], l),
-                    Src::File(p) => neri_px::paths::read_capped(p, crate::icons::MAX_FILE).unwrap_or_default(),
-                };
-                let img = mime_of(&data).0.starts_with("image/").then(|| crate::icons::decode(&data, crate::icons::MAX_DECODE)).flatten().map(|d| {
-                    // «как обложка»: середина картинки в пропорциях клетки
-                    let (x, y, cw, ch) = crate::wall::cover_rect(d.width(), d.height(), TW as u32, TH as u32);
-                    crate::icons::from_rgba(&d.crop_imm(x, y, cw, ch).thumbnail_exact(TW as u32, TH as u32).to_rgba8())
-                });
-                drop(data);
-                if tx.send(Msg::ClipThumb(k, img)).is_err() {
-                    break;
-                }
-            }
-            neri_px::trim_heap();
-        });
-    }
-    /// лаунчер закрыт: миниатюры — из памяти, нить — бросить
-    pub fn thumbs_free(&mut self) {
-        self.tgen.fetch_add(1, Ordering::Relaxed);
-        self.thumbs = HashMap::new();
-    }
-
-    pub fn load_pins(&mut self) {
-        use std::os::unix::fs::PermissionsExt;
-        let d = clip_dir();
-        // папка от старых версий (права по умолчанию) закрывается и без новой записи
-        if std::fs::metadata(&d).is_ok_and(|m| m.permissions().mode() & 0o077 != 0) {
-            crate::config::chmod(&d, 0o700);
-        }
-        self.pins = std::fs::read_to_string(d.join("index.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    }
-
     /// вес выбора строки (WH7): как у программ — сколько раз и как недавно
     fn picked(&self, k: &Kind) -> f32 {
         pick_key(k, &self.acts).map(|key| frecency(*self.counts.get(&key).unwrap_or(&0), self.last.get(&key).copied(), now_secs())).unwrap_or(0.0)
@@ -341,36 +262,14 @@ impl LState {
     pub fn refresh(&mut self, apps: &[DApp], wins: &[Win]) {
         let q = self.field.text.trim().to_lowercase();
         let mut out: Vec<Item> = vec![];
-        if self.pick {
-            self.clip = false;
-        }
-        if !self.clip && !self.pick {
+        self.heads.clear();
+        if !self.pick {
             if let Some(items) = self.prefixed(&q) {
                 self.items = items;
                 self.cur = self.cur.min(self.items.len().saturating_sub(1));
                 return;
             }
         }
-        if self.clip {
-            for p in &self.pins {
-                if all_words(&p.name, &q) {
-                    out.push(Item { kind: Kind::Pin(p.id.clone()), name: p.name.clone(), sub: if p.image { "картинка".into() } else { String::new() }, icon: "pin".into() });
-                }
-            }
-            let same = |n: &str| self.pins.iter().any(|p| p.name == n || (n.chars().count() > 40 && p.name.starts_with(&n.chars().take(40).collect::<String>())));
-            for l in &self.clip_lines {
-                let name = l.split_once('\t').map(|x| x.1).unwrap_or(l).split_whitespace().collect::<Vec<_>>().join(" ");
-                if !all_words(&name, &q) || same(&name) {
-                    continue;
-                }
-                let img = is_binary(&name);
-                let sub = if img { "картинка".to_string() } else { clip_tag(&name) };
-                out.push(Item { kind: Kind::Clip(l.clone()), name, sub, icon: String::new() });
-                if out.len() > 120 {
-                    break;
-                }
-            }
-        } else {
             let mut scored: Vec<(f32, usize)> = vec![];
             for (i, a) in apps.iter().enumerate() {
                 let s = (score(&a.name, &q) as f32)
@@ -404,8 +303,24 @@ impl LState {
                     out.push(Item { kind: Kind::Why(w.go), name: w.what.clone(), sub: format!("{} · {}", w.why, w.fix), icon: w.icon.into() });
                 }
             }
+            if q.is_empty() && !self.pick {
+                // как в KRunner: пока ничего не набрано — только строка поиска
+                self.items = vec![];
+                self.cur = 0;
+                return;
+            }
             if HELP_WORDS.contains(&q.as_str()) {
                 out.push(Item { kind: Kind::Sys("keys"), name: "все сочетания клавиш".into(), sub: "система".into(), icon: "keys".into() });
+            }
+            // поиск v2: группы, как в KRunner; пока набрано хоть что-то и это не выбор программы для сочетания
+            if !q.is_empty() && !self.pick {
+                let (items, heads) = self.grouped(&q, apps, wins);
+                let base = out.len();
+                self.heads = heads.into_iter().map(|(i, t)| (i + base, t)).collect();
+                out.extend(items);
+                self.items = out;
+                self.cur = self.cur.min(self.items.len().saturating_sub(1));
+                return;
             }
             if !q.is_empty() {
                 if crate::calc::looks_like(&q) || crate::units::convert(&q).is_some() {
@@ -464,7 +379,6 @@ impl LState {
                     }
                 }
             }
-        }
         if self.pick {
             out.retain(|it| matches!(it.kind, Kind::App(_) | Kind::DAct(..)));
         }
@@ -474,6 +388,100 @@ impl LState {
 }
 
 impl LState {
+    /// поиск v2 (search/): строки по группам и номера строк, перед которыми пишется название группы
+    fn grouped(&self, q: &str, apps: &[DApp], wins: &[Win]) -> (Vec<Item>, Vec<(usize, String)>) {
+        use crate::search::{self, Act as SAct, Group};
+        let recs = apps.iter().map(|a| search::apps::AppRec { id: a.id.clone(), name: a.name.clone(), generic: a.generic.clone(), keywords: a.keywords.clone(), comment: a.comment.clone(), icon: a.icon.clone() }).collect();
+        let winrecs = wins.iter().map(|w| search::windows::WinRec { id: w.id, title: w.title.clone(), app_id: w.app_id.clone() }).collect();
+        let mut providers: Vec<Box<dyn search::SearchProvider>> = vec![
+            Box::new(search::calc::Calc),
+            Box::new(search::apps::Apps { apps: recs }),
+            Box::new(search::windows::Windows { wins: winrecs }),
+            Box::new(search::actions::Actions::standard()),
+            Box::new(search::settings::Settings::from_shell()),
+        ];
+        if let Some((_, f)) = &self.files2 {
+            providers.push(Box::new(f.clone()));
+        }
+        // память выбора уже есть (launch.json): ключи программ без приставки, остальные — «sys:», «set:», «act:»
+        let counts = if self.opts.learn { self.counts.clone() } else { HashMap::new() };
+        let usage = search::Usage::from_counts(counts.iter().map(|(k, n)| {
+            let key = if k.contains(':') { k.clone() } else { format!("app:{k}") };
+            (key, *n, self.last.get(k).copied().unwrap_or(0))
+        }));
+        let res = search::Engine::new(providers).limits(self.opts.per_group, self.opts.total).search(q, &usage, now_secs());
+        let mut items: Vec<Item> = vec![];
+        let mut heads: Vec<(usize, String)> = vec![];
+        let mut extras = Some(self.extra_actions(apps, q));
+        let push_group = |items: &mut Vec<Item>, heads: &mut Vec<(usize, String)>, g: Group, mut v: Vec<Item>| {
+            if v.is_empty() {
+                return;
+            }
+            heads.push((items.len(), g.title()));
+            items.append(&mut v);
+        };
+        for (g, hits) in &res.groups {
+            let mut v: Vec<Item> = vec![];
+            for h in hits {
+                let kind = match &h.act {
+                    SAct::App(id) => match apps.iter().position(|a| &a.id == id) {
+                        Some(i) => Kind::App(i),
+                        None => continue,
+                    },
+                    SAct::Focus(id) => Kind::Win(*id),
+                    SAct::Sys(s) => Kind::Sys(s),
+                    SAct::Msg("lock") => Kind::Sys("lock"),
+                    SAct::Msg(m) => Kind::Msg(m),
+                    SAct::Setting(t) => Kind::Setting(t),
+                    SAct::File(p) => Kind::File(p.clone()),
+                    SAct::Copy(s) => Kind::Calc(s.clone()),
+                    #[cfg(test)]
+                    SAct::Clip(_) => continue, // the clipboard has its own window (clipui.rs)
+                    SAct::Close(_) => continue,
+                };
+                let icon = match &kind {
+                    Kind::File(p) => file_icon(p).to_string(),
+                    _ => h.icon.clone(),
+                };
+                v.push(Item { kind, name: h.title.clone(), sub: h.sub.clone(), icon });
+            }
+            if *g == Group::Actions {
+                v.extend(extras.take().unwrap_or_default());
+            }
+            push_group(&mut items, &mut heads, *g, v);
+        }
+        if let Some(e) = extras.take() {
+            push_group(&mut items, &mut heads, Group::Actions, e);
+        }
+        (items, heads)
+    }
+
+    /// действия интеграций и действия из .desktop программ (как раньше: от двух букв, не больше шести)
+    fn extra_actions(&self, apps: &[DApp], q: &str) -> Vec<Item> {
+        if q.chars().count() < 2 {
+            return vec![];
+        }
+        let mut acts: Vec<(i32, Item)> = vec![];
+        for (i, a) in self.acts.iter().enumerate() {
+            let shown = if a.builtin { crate::i18n::tr(&a.title).to_string() } else { a.title.clone() };
+            let s = score(&shown, q).max(score(&a.title, q)).max((score(&a.keywords, q) as f32 * 0.85) as i32);
+            if s >= 60 {
+                acts.push((s, Item { kind: Kind::Act(i), name: shown, sub: crate::tf!("действие · {}", "action · {}", "ação · {}", a.from), icon: a.icon.clone() }));
+            }
+        }
+        for (i, app) in apps.iter().enumerate() {
+            for (j, (name, _)) in app.actions.iter().enumerate() {
+                let full = format!("{}: {}", app.name, name);
+                let s = score(&full, q).max(score(name, q));
+                if s >= 60 {
+                    acts.push((s - 5, Item { kind: Kind::DAct(i, j), name: full, sub: crate::tf!("действие программы", "app action", "ação do app"), icon: app.icon.clone() }));
+                }
+            }
+        }
+        acts.sort_by(|a, b| (b.0 as f32 + self.picked(&b.1.kind) * 2.0).total_cmp(&(a.0 as f32 + self.picked(&a.1.kind) * 2.0)).then(a.1.name.cmp(&b.1.name)));
+        acts.into_iter().take(6).map(|x| x.1).collect()
+    }
+
     /// строки для запроса с префиксом (= > / ?); None — префикса нет, обычный поиск
     fn prefixed(&self, q: &str) -> Option<Vec<Item>> {
         let mut c = q.chars();
@@ -668,41 +676,6 @@ pub fn in_term(argv: Vec<String>) -> Vec<String> {
     pre
 }
 
-pub fn load_clip(tx: Sender<Msg>) {
-    std::thread::spawn(move || {
-        let o = std::process::Command::new("cliphist").arg("list").output();
-        let lines = o.map(|o| String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.is_empty()).map(String::from).collect()).unwrap_or_default();
-        let _ = tx.send(Msg::Clip(lines));
-    });
-}
-
-fn mime_of(d: &[u8]) -> (&'static str, &'static str) {
-    if d.starts_with(b"\x89PNG") {
-        ("image/png", "png")
-    } else if d.starts_with(&[0xff, 0xd8, 0xff]) {
-        ("image/jpeg", "jpg")
-    } else if d.starts_with(b"GIF8") {
-        ("image/gif", "gif")
-    } else if d.len() > 12 && &d[..4] == b"RIFF" && &d[8..12] == b"WEBP" {
-        ("image/webp", "webp")
-    } else {
-        ("text/plain;charset=utf-8", "txt")
-    }
-}
-
-fn cliphist(args: &[&str], input: &str) -> Vec<u8> {
-    use std::io::Write;
-    let Ok(mut c) = std::process::Command::new("cliphist").args(args).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn() else { return vec![] };
-    if let Some(mut i) = c.stdin.take() {
-        let _ = i.write_all(input.as_bytes());
-    }
-    c.wait_with_output().map(|o| o.stdout).unwrap_or_default()
-}
-
-fn save_pins(p: &[Pin]) {
-    let _ = config::write_state(&clip_dir_private().join("index.json"), &serde_json::to_string_pretty(p).unwrap_or_default(), "the clipboard index");
-}
-
 fn wl_copy(data: Vec<u8>, mime: &str) {
     use std::io::Write;
     if let Ok(mut c) = std::process::Command::new("setsid").args(["-f", "wl-copy", "--type", mime]).stdin(std::process::Stdio::piped()).spawn() {
@@ -714,11 +687,6 @@ fn wl_copy(data: Vec<u8>, mime: &str) {
 }
 
 impl App {
-    fn lrefresh(&mut self) {
-        self.st.launcher.refresh(&self.st.apps, &self.st.niri.wins);
-        self.dirty(&SKind::Modal);
-    }
-
     /// `msg launch ID [ACTION]` (what an application shortcut runs): the same launch as a click in the launcher, found by desktop id; the action is
     /// the name of one of the entry's own desktop actions. An entry that is gone says so in a card instead of failing silently
     pub fn launch_by_id(&mut self, id: &str, action: Option<&str>) {
@@ -812,24 +780,6 @@ impl App {
                     App::spawn(&argv);
                 }
             }
-            Kind::Clip(line) => {
-                std::thread::spawn(move || {
-                    let data = cliphist(&["decode"], &line);
-                    let (mime, _) = mime_of(&data);
-                    wl_copy(data, mime);
-                });
-            }
-            Kind::Pin(id) => {
-                if let Some(p) = self.st.launcher.pins.iter().find(|p| p.id == id) {
-                    let path = clip_dir().join(&p.file);
-                    let mime = p.mime.clone();
-                    std::thread::spawn(move || {
-                        if let Ok(d) = std::fs::read(path) {
-                            wl_copy(d, &mime);
-                        }
-                    });
-                }
-            }
             Kind::Sys(a) => {
                 // взведено, а не сделано (выключение и т.п.): лаунчер остаётся открытым для второго Enter
                 if crate::power::confirm_needed(a) && !crate::power::armed(&self.st, a) {
@@ -844,6 +794,11 @@ impl App {
                 std::thread::spawn(move || wl_copy(s.into_bytes(), "text/plain;charset=utf-8"));
             }
             Kind::Win(id) => self.st.niri.act(serde_json::json!({"FocusWindow": {"id": id}})),
+            Kind::Msg(cmd) => {
+                self.close_modal();
+                self.ipc(cmd);
+                return;
+            }
             Kind::Setting(tab) => {
                 self.close_modal();
                 self.toggle_modal(Modal::Settings, false);
@@ -916,107 +871,13 @@ impl App {
             "reboot" => App::spawn(&["systemctl".into(), "reboot".into()]),
             "poweroff" => App::spawn(&["systemctl".into(), "poweroff".into()]),
             "settings" => self.toggle_modal(Modal::Settings, false),
-            "clipboard" => self.toggle_modal(Modal::Launcher, true),
+            "clipboard" => self.toggle_modal(Modal::Clipboard, false),
             "stacking" => self.ipc("stacking"),
             "edit" => self.set_editing(true),
             "keys" => self.toggle_modal(Modal::Cheat, false),
             _ => {}
         }
         true
-    }
-
-    /// clipboard: put the row's text on the clipboard as plain text (trimmed, no rich formats); images and pins of images copy as they are
-    pub fn launcher_run_plain(&mut self, i: usize) {
-        let Some(it) = self.st.launcher.items.get(i).cloned() else { return };
-        let path = match &it.kind {
-            Kind::Pin(id) => self.st.launcher.pins.iter().find(|p| p.id == *id).map(|p| clip_dir().join(&p.file)),
-            Kind::Clip(_) => None,
-            _ => return,
-        };
-        let line = if let Kind::Clip(l) = it.kind { Some(l) } else { None };
-        std::thread::spawn(move || {
-            let data = match (&line, &path) {
-                (Some(l), _) => cliphist(&["decode"], l),
-                (_, Some(p)) => std::fs::read(p).unwrap_or_default(),
-                _ => vec![],
-            };
-            let (mime, _) = mime_of(&data);
-            if mime.starts_with("image/") {
-                wl_copy(data, mime);
-            } else {
-                wl_copy(crate::clipui::plain_text(&data).into_bytes(), "text/plain;charset=utf-8");
-            }
-        });
-        self.close_modal();
-    }
-
-    pub fn launcher_pin(&mut self, i: usize) {
-        let Some(it) = self.st.launcher.items.get(i).cloned() else { return };
-        match it.kind {
-            Kind::Pin(id) => {
-                let mut pins = self.st.launcher.pins.clone();
-                if let Some(p) = pins.iter().find(|p| p.id == id) {
-                    crate::config::rm_file(clip_dir().join(&p.file));
-                }
-                pins.retain(|p| p.id != id);
-                save_pins(&pins);
-            }
-            Kind::Clip(line) => {
-                let data = cliphist(&["decode"], &line);
-                if data.is_empty() {
-                    return;
-                }
-                let id = format!("{:016x}", neri_px::fnv(neri_px::FNV0, &data));
-                let mut pins = self.st.launcher.pins.clone();
-                if pins.iter().any(|p| p.id == id) {
-                    return;
-                }
-                let (mime, ext) = mime_of(&data);
-                let file = format!("{id}.{ext}");
-                crate::config::put_bytes(clip_dir_private().join(&file), &data, "a clipboard entry");
-                let name = if ext == "txt" {
-                    String::from_utf8_lossy(&data).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect()
-                } else {
-                    line.split_once('\t').map(|x| x.1.trim().to_string()).unwrap_or_default()
-                };
-                // SAFETY: time(NULL) writes nothing and cannot fail with a null pointer.
-                let ts = unsafe { libc::time(std::ptr::null_mut()) };
-                pins.insert(0, Pin { id, file, mime: mime.into(), image: ext != "txt", name, ts });
-                save_pins(&pins);
-            }
-            _ => return,
-        }
-        self.st.launcher.load_pins();
-        self.st.launcher.thumbs_start(self.tx.clone());
-        self.lrefresh();
-    }
-
-    pub fn launcher_del(&mut self, i: usize) {
-        let Some(it) = self.st.launcher.items.get(i).cloned() else { return };
-        match it.kind {
-            Kind::Pin(_) => self.launcher_pin(i),
-            Kind::Clip(line) => {
-                cliphist(&["delete"], &line);
-                self.st.launcher.clip_lines.retain(|l| *l != line);
-                self.lrefresh();
-            }
-            _ => {}
-        }
-    }
-
-    pub fn launcher_wipe(&mut self) {
-        match self.st.launcher.confirm_wipe {
-            Some(t) if t.elapsed().as_secs() < 3 => {
-                self.st.launcher.confirm_wipe = None;
-                cliphist(&["wipe"], "");
-                self.st.launcher.clip_lines.clear();
-                self.lrefresh();
-            }
-            _ => {
-                self.st.launcher.confirm_wipe = Some(Instant::now());
-                self.dirty(&SKind::Modal);
-            }
-        }
     }
 
     pub fn launcher_key(&mut self, e: &KeyEvent) {
@@ -1026,18 +887,9 @@ impl App {
             Keysym::Escape if l.actions_of.is_some() => self.launcher_back(),
             Keysym::Escape => self.modal_back(),
             // Alt+Enter: действия выбранной строки вместо запуска (Y1)
-            Keysym::Return | Keysym::KP_Enter if self.mods.alt && !l.clip && !l.pick && l.actions_of.is_none() => {
+            Keysym::Return | Keysym::KP_Enter if self.mods.alt && !l.pick && l.actions_of.is_none() => {
                 let c = l.cur;
                 l.show_actions(c, &self.st.apps);
-            }
-            // clipboard: Alt+1..9 copies the Nth row, Shift+Enter copies the selected row as plain text (clipui.rs)
-            _ if l.clip && self.mods.alt && crate::clipui::digit_row(e.keysym.raw()).is_some_and(|d| d < n) => {
-                let d = crate::clipui::digit_row(e.keysym.raw()).unwrap_or(0);
-                self.launcher_run(d);
-            }
-            Keysym::Return | Keysym::KP_Enter if l.clip && self.mods.shift => {
-                let c = l.cur;
-                self.launcher_run_plain(c);
             }
             Keysym::Return | Keysym::KP_Enter => {
                 let c = l.cur;
@@ -1051,26 +903,17 @@ impl App {
                 }
                 self.launcher_run(c);
             }
+            // Alt+1..9: строка сгруппированного поиска по номеру
+            _ if self.mods.alt && !l.pick && !l.heads.is_empty() && (0x31..=0x39).contains(&e.keysym.raw()) && ((e.keysym.raw() - 0x31) as usize) < n => {
+                let c = (e.keysym.raw() - 0x31) as usize;
+                l.cur = c;
+                self.launcher_run(c);
+                return;
+            }
             Keysym::Down => l.cur = (l.cur + 1).min(n.saturating_sub(1)),
             Keysym::Up => l.cur = l.cur.saturating_sub(1),
             Keysym::Page_Down => l.cur = (l.cur + 10).min(n.saturating_sub(1)),
             Keysym::Page_Up => l.cur = l.cur.saturating_sub(10),
-            Keysym::Tab | Keysym::ISO_Left_Tab if !l.pick => {
-                let c = !l.clip;
-                l.set_mode(c, &self.st.apps, &self.st.niri.wins);
-                if c {
-                    load_clip(self.tx.clone());
-                }
-            }
-            Keysym::Delete if l.clip && l.field.cur == l.field.text.chars().count() => {
-                let c = l.cur;
-                self.launcher_del(c);
-            }
-            // Ctrl+P и Ctrl+C — в любой раскладке (keys::latin_letter)
-            _ if self.mods.ctrl && l.clip && crate::keys::latin_letter(e) == Some('P') => {
-                let c = l.cur;
-                self.launcher_pin(c);
-            }
             // Ctrl+C: выделенный поиск или ответ калькулятора
             _ if self.mods.ctrl && crate::keys::latin_letter(e) == Some('C') => {
                 let text = l.field.selected().map(String::from).or_else(|| match l.items.get(l.cur).map(|i| &i.kind) {
@@ -1094,22 +937,36 @@ impl App {
 
     /// запрос поменялся (набрали или пришёл `msg launcher ТЕКСТ`): список с начала, `/` ищет файлы
     pub fn launcher_typed(&mut self) {
+        self.st.launcher.opts = SearchOpts::of(&self.st.set);
         self.st.launcher.ws_idx = self.st.niri.ws.iter().map(|w| (w.id, w.idx)).collect();
         let l = &mut self.st.launcher;
         l.actions_of = None;
         l.cur = 0;
         l.scroll = 0;
         let q = l.field.text.trim();
-        if !l.clip && q.starts_with('/') {
-            let rest = q[1..].trim().to_lowercase();
+        if let Some(r) = q.strip_prefix('/') {
+            let rest = r.trim().to_lowercase();
             if rest != l.files.0 {
                 find_files(self.tx.clone(), l.fgen.clone(), rest);
             }
         }
-        if !l.clip && !q.starts_with(['/', '=', '>', '?', ':']) && q.chars().count() >= 2 {
-            let ql = q.to_lowercase();
-            if ql != l.files.0 {
-                find_files(self.tx.clone(), l.fgen.clone(), ql);
+        // файлы по имени в обычном поиске — только из папок, которые выбрал человек (searchFolders), и не по сети
+        let mut folders = self.st.set.search_folders.clone();
+        if self.st.set.search_files {
+            folders.extend(["~/Documents", "~/Downloads", "~/Desktop"].map(String::from));
+        }
+        if folders.is_empty() {
+            l.files2 = None;
+        } else {
+            if l.files2.as_ref().is_none_or(|(f, _)| *f != folders) {
+                let roots = crate::search::files::sanitize_roots(&folders, &crate::search::files::home_dir());
+                l.files2 = Some((folders, Arc::new(crate::search::files::Files::new(roots))));
+            }
+            if let Some((_, f)) = &l.files2 {
+                if f.stale(Instant::now()) {
+                    let f = f.clone();
+                    std::thread::spawn(move || f.rescan_if_stale());
+                }
             }
         }
         l.refresh(&self.st.apps, &self.st.niri.wins);
@@ -1126,17 +983,79 @@ pub fn term() -> String {
 }
 
 
+/// скругление окна поиска: своё, если задано, иначе -1 — стиль плашки берёт общее `radius` темы
+pub fn launcher_radius(s: &config::Settings) -> i32 {
+    use crate::overrides::{effective, mode_of, Group};
+    effective(s.launcher_radius, s.radius, mode_of(s, Group::Radius))
+}
+
+/// плашка окна поиска. Всё, что про вид окна (скругление, рамка, тень, непрозрачность, размытие), — здесь, в одном месте:
+/// общий «материал» подключается сюда. false — своих настроек нет, рисует общая плашка окон
+fn launcher_plate(ui: &mut Ui, st: &State, fr: R) -> bool {
+    let s = &st.set;
+    use crate::overrides::{effective, effective_bool, effective_pct, mode_of, Group};
+    let global_alpha = (s.window_alpha * 100.0).round() as i32;
+    let pct = effective_pct(s.launcher_alpha, global_alpha, mode_of(s, Group::Opacity));
+    let blur = effective_bool(s.launcher_blur, s.blur_shell, mode_of(s, Group::Blur));
+    let shadow = effective(s.launcher_shadow, -1, mode_of(s, Group::Shadow));
+    let own = launcher_radius(s) >= 0 || s.launcher_border >= 0 || shadow >= 0 || pct > 0 || !blur;
+    if !own {
+        return crate::bar::window_plate(ui, st, fr);
+    }
+    let floor = if s.readability_guard { 0.9 } else { 0.6 };
+    let alpha = if pct > 0 { (pct as f32 / 100.0).max(floor) } else { ui.t.glass };
+    let style = if crate::widgetpanel::valid_style(&s.bar_panel) { s.bar_panel.clone() } else { "glass".to_string() };
+    let o = crate::widgetpanel::Opts { radius: launcher_radius(s), border: s.launcher_border, shadow, spread_cap: 0 };
+    crate::widgetpanel::paint_opts_blur(ui, st, &style, alpha, o, fr, blur);
+    true
+}
+
+/// высота окна на этом кадре: плавно догоняет нужную (без анимаций — сразу); пока не догнала, просит следующий кадр
+fn window_h(ui: &mut Ui, l: &LState, set: &config::Settings, target: i32) -> i32 {
+    let (cur, at) = l.h_anim.get();
+    let now = Instant::now();
+    let t = target as f32;
+    if !set.anim() || at.is_none() && cur == 0.0 {
+        l.h_anim.set((t, Some(now)));
+        return target;
+    }
+    let dt = at.map(|a| now.duration_since(a).as_secs_f32()).unwrap_or(0.0).min(0.1);
+    // экспонента с постоянной времени ~60 мс: за ~150 мс почти на месте
+    let next = cur + (t - cur) * (1.0 - (-dt / 0.06).exp());
+    let next = if (next - t).abs() < 1.0 { t } else { next };
+    l.h_anim.set((next, Some(now)));
+    if next != t {
+        ui.anim = true;
+    }
+    next.round() as i32
+}
+
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
+    draw_new(ui, st, w, h);
+}
+
+fn draw_new(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
     let l = &st.launcher;
-    let fr = R::new(0, 0, w - 8, h - 8);
-    if crate::bar::window_plate(ui, st, fr) {
+    // окно поиска (не выбор программы для сочетания): без шапки и подсказок, высота по числу результатов, как у KRunner
+    let compact = !l.pick;
+    let g = crate::search::geom::Geo::of(&st.set);
+    let (rowh, rows_max) = if compact { (g.row, g.rows_max as usize) } else { (ROW, 0) };
+    let want_rows = if !compact {
+        0
+    } else if l.items.is_empty() {
+        usize::from(!l.field.text.trim().is_empty())
+    } else {
+        l.items.len()
+    };
+    let fr = if compact { R::new(0, 0, w - 8, window_h(ui, l, &st.set, g.box_h(want_rows)).min(h - 8)) } else { R::new(0, 0, w - 8, h - 8) };
+    if launcher_plate(ui, st, fr) {
         ui.zone(fr, Act::Block, Cur::Default);
     } else {
         ui.frame(fr, true);
     }
     // шапка
-    let head = R::new(1, 1, fr.w - 2, 30);
+    let head = if compact { R::new(1, 1, fr.w - 2, 0) } else { R::new(1, 1, fr.w - 2, 30) };
     let pick_title = if !l.pick {
         String::new()
     } else if let Some(n) = &l.actions_of {
@@ -1147,8 +1066,6 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let count = l.items.len().to_string();
     if l.pick {
         ui.header(head, "", &pick_title, &count);
-    } else {
-        ui.header(head, "", if l.clip { "буфер обмена" } else { "программы" }, &count);
     }
     let mut bx = head.right() - 6;
     let mut btn = |ui: &mut Ui, label: &str, icon: &str, tone: Tone, sel: bool, act: Act| {
@@ -1157,39 +1074,39 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         ui.button(R::new(bx, head.y + 5, bw, 20), label, icon, tone, sel, true, act);
         bx -= 6;
     };
-    btn(ui, "", "close", Tone::Danger, false, Act::CloseModal);
     if l.pick {
+        btn(ui, "", "close", Tone::Danger, false, Act::CloseModal);
         // the way back is a button, not a hidden key: from the actions to the list, from the list to the shortcuts page
         btn(ui, "назад", "", Tone::Plain, false, Act::LBack);
-    } else {
-        btn(ui, "БУФЕР", "", Tone::Plain, l.clip, Act::LTab(true));
-        btn(ui, "ПРОГРАММЫ", "", Tone::Plain, !l.clip, Act::LTab(false));
-    }
-    if l.clip {
-        let wiping = l.confirm_wipe.map(|t| t.elapsed().as_secs() < 3).unwrap_or(false);
-        btn(ui, if wiping { "точно? ещё раз" } else { "очистить" }, "trash", Tone::Danger, false, Act::LWipe);
     }
 
     // поиск
-    let fx = 14;
-    let field = R::new(fx, head.bottom() + 13, fr.w - 28, 32);
-    ui.field(field, &l.field, if l.pick { "название программы… Enter — выбрать" } else if l.clip { "ищи в буфере… Enter — скопировать" } else { "напиши… Enter — запустить" }, true, false, Act::Block);
+    let fx = if compact { crate::search::geom::PAD } else { 14 };
+    let field = if compact { R::new(fx, crate::search::geom::PAD, fr.w - 2 * fx, crate::search::geom::FIELD_H) } else { R::new(fx, head.bottom() + 13, fr.w - 28, 32) };
+    ui.field(field, &l.field, if l.pick { "название программы… Enter — выбрать" } else { "напиши… Enter — запустить" }, true, false, Act::Block);
 
     // what to mark in the rows: the typed words without the mode letter; none for = and > (a sum or a command is not searched in the list)
     let typed = l.field.text.trim();
     let mark_q = match typed.chars().next() {
         Some('=') | Some('>') => String::new(),
-        Some('?') | Some('/') | Some(':') if !l.clip => typed[1..].trim().to_string(),
+        Some('?') | Some('/') | Some(':') => typed[1..].trim().to_string(),
         _ => typed.to_string(),
     };
 
     // список
-    let list = R::new(fx, field.bottom() + 8, fr.w - 28, fr.h - field.bottom() - 8 - 34);
-    let rows = (list.h / ROW).max(1) as usize;
+    let list = if compact {
+        R::new(fx, field.bottom() + crate::search::geom::GAP, fr.w - 2 * fx, (fr.h - field.bottom() - crate::search::geom::GAP - crate::search::geom::PAD_BOTTOM).max(0))
+    } else {
+        R::new(fx, field.bottom() + 8, fr.w - 28, fr.h - field.bottom() - 8 - 34)
+    };
+    let rows = if compact { rows_max } else { (list.h / ROW).max(1) as usize };
+    let row_h = rowh;
     let scroll = l.scroll.min(l.items.len().saturating_sub(rows));
+    let labw = if l.heads.is_empty() || !l.opts.labels { 0 } else { LABEL_W };
+    let isz = l.opts.icon;
     ui.cv.push_clip(list);
     for (vi, it) in l.items.iter().enumerate().skip(scroll).take(rows + 1) {
-        let r = R::new(list.x, list.y + (vi - scroll) as i32 * ROW, list.w, ROW);
+        let r = R::new(list.x, list.y + (vi - scroll) as i32 * row_h, list.w, row_h);
         let cur = vi == l.cur;
         let hov = ui.hover(r);
         if cur || hov {
@@ -1199,40 +1116,29 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
             ui.cv.fill(R::new(r.x, r.y + 2, 2, r.h - 6), t.ember);
         }
         ui.zone(r, Act::LRun(vi), Cur::Pointer);
-        let mut x = r.x + 10;
+        // поиск v2: название группы слева у первой её строки, как в KRunner; у остальных строк группы место пустое
+        if let Some((_, title)) = l.heads.iter().find(|h| h.0 == vi).filter(|_| labw > 0) {
+            let tw = ui.w(PX, title).min(LABEL_W - 16);
+            ui.text_in(PX, R::new(r.x + LABEL_W - 12 - tw, r.y, tw + 2, r.h - 2), title, t.text);
+        }
+        let mut x = r.x + 10 + labw;
         let cy = r.y + (r.h - 2) / 2;
         match &it.kind {
-            Kind::Pin(_) => {
-                ui.cv.icon("pin", x, cy - 7, 2, t.red);
-                x += 24;
-            }
-            Kind::Sys(_) | Kind::Calc(_) | Kind::Emoji(_) | Kind::Setting(_) | Kind::Cmd(_) | Kind::File(_) | Kind::Act(_) | Kind::Why(_) => {
+            Kind::Sys(_) | Kind::Calc(_) | Kind::Emoji(_) | Kind::Setting(_) | Kind::Cmd(_) | Kind::File(_) | Kind::Act(_) | Kind::Why(_) | Kind::Msg(_) => {
                 ui.cv.icon(&it.icon, x, cy - 7, 2, t.red);
                 x += 26;
             }
             Kind::App(_) | Kind::Win(_) | Kind::DAct(..) => {
-                ui.app_icon(&it.icon, x, cy - 8, 16, 1.0);
-                x += 26;
+                ui.app_icon(&it.icon, x, cy - isz / 2, isz, 1.0);
+                x += isz + 10;
             }
-            Kind::Clip(_) => {}
         }
-        // картинка из буфера: миниатюра (пока не готова или не декодируется — значок)
-        let thumb = l.clip.then(|| thumb_key(l, &it.kind)).flatten();
-        if let Some(k) = &thumb {
-            let b = R::new(x, cy - TH / 2 - 1, TW + 2, TH + 2);
-            ui.cv.fill(b, t.border);
-            match l.thumbs.get(k) {
-                Some(Some(img)) => ui.cv.blit(img, b.x + 1, b.y + 1),
-                _ => {
-                    ui.cv.fill(R::new(b.x + 1, b.y + 1, TW, TH), t.surface);
-                    ui.cv.icon("image", b.x + (b.w - 14) / 2, b.y + (b.h - 14) / 2, 2, t.text_faint);
-                }
-            }
-            x += TW + 10;
-        }
-        let label = thumb.as_ref().and_then(|_| binary_label(&it.name));
-        let name = label.as_deref().unwrap_or(&it.name);
-        let maxw = if l.clip { list.w - (x - r.x) - 70 } else { list.w - 230 };
+        let name = &it.name;
+        let maxw = {
+            // место делится с подписью: имени не меньше трети, остальное — тому, что осталось после подписи
+            let rest = list.w - (x - r.x) - if l.heads.is_empty() { 16 } else { 44 };
+            (rest - ui.w(PX, &it.sub) - 12).max(rest / 3)
+        };
         // имена программ, окон, файлов и команды — как есть, без перевода интерфейса
         let raw = !matches!(it.kind, Kind::Sys(_)) && !matches!(&it.kind, Kind::Act(i) if l.acts.get(*i).is_some_and(|a| a.builtin));
         let nw = if raw { ui.f.width(PX, name) } else { ui.w(PX, name) }.min(maxw);
@@ -1253,7 +1159,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         }
         if !it.sub.is_empty() {
             let sx = x + nw + 10;
-            let sr = R::new(sx, r.y, r.right() - sx - 16, r.h - 2);
+            let sr = R::new(sx, r.y, r.right() - sx - 16 - if l.heads.is_empty() { 0 } else { 26 }, r.h - 2);
             let sc = if cur { t.text } else { t.text_faint };
             if matches!(it.kind, Kind::App(_) | Kind::File(_)) {
                 ui.cv.text_in(ui.f, PX, sr, &it.sub, sc);
@@ -1261,24 +1167,20 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
                 ui.text_in(PX, sr, &it.sub, sc);
             }
         }
-        // в буфере: закрепить и удалить на выбранной строке
-        if l.clip && (cur || hov) {
-            let pinned = matches!(it.kind, Kind::Pin(_));
-            ui.button(R::new(r.right() - 54, r.y + 3, 24, 22), "", "pin", Tone::Ghost, pinned, true, Act::LPin(vi));
-            ui.button(R::new(r.right() - 28, r.y + 3, 24, 22), "", "trash", Tone::Ghost, false, true, Act::LDel(vi));
+        // Alt+1..9: номер у первых девяти строк сгруппированного поиска
+        if !l.heads.is_empty() && vi < 9 {
+            let nr = R::new(r.right() - 22, r.y + 5, 16, r.h - 12);
+            ui.cv.pxbox(nr, &BoxStyle::new(t.surface, t.border));
+            ui.text_in(PX, R::new(nr.x + 4, r.y, 12, r.h - 2), &(vi + 1).to_string(), t.text_hi);
         }
     }
     ui.cv.pop_clip();
-    if l.items.is_empty() {
+    if l.items.is_empty() && (!compact || want_rows > 0) {
         let q = l.field.text.trim();
         let msg = if l.pick && l.actions_of.is_none() && !q.is_empty() {
             "такой программы нет"
         } else if l.actions_of.is_some() {
             "у этого нет своих действий"
-        } else if l.clip && !q.is_empty() {
-            "в буфере такого нет"
-        } else if l.clip {
-            "буфер пуст"
         } else if q.starts_with('/') && q.len() > 1 && l.files.0 != q[1..].trim().to_lowercase() {
             "ищу файлы…"
         } else if q == "/" {
@@ -1288,11 +1190,17 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         } else {
             "ничего не нашлось"
         };
-        // the shared empty state: one line, and one more that says what to do
-        let help = if l.clip && q.is_empty() { Some("скопируй что-нибудь — оно появится здесь; Ctrl+P закрепляет") } else if l.clip { Some("попробуй другое слово или Esc, чтобы стереть запрос") } else { None };
-        neri_px::states::empty_lines(ui, list, msg, help);
+        let help: Option<&str> = None;
+        if compact {
+            ui.text_in(PX, R::new(list.x + 10, list.y, list.w - 20, g.row), crate::i18n::tr(msg), t.text_faint);
+        } else {
+            neri_px::states::empty_lines(ui, list, msg, help);
+        }
     }
 
+    if compact {
+        return;
+    }
     // строка подсказок внизу
     let hint = if l.pick && l.actions_of.is_some() {
         "Enter — выбрать · Esc — назад к программам"
@@ -1300,7 +1208,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         "Enter — выбрать · стрелки — выбор · Esc — назад к сочетаниям"
     } else if l.actions_of.is_some() {
         "Enter — выполнить · Esc — назад"
-    } else if l.clip { "Enter — скопировать · Ctrl+P — закрепить · Del — удалить · Tab — программы" } else { "Enter — запуск · Alt+Enter — действия · = > / ? : — режимы · Tab — буфер" };
+    } else {
+        "Enter — запуск · Alt+Enter — действия · Alt+1..9 — строка · = > / ? : — режимы"
+    };
     ui.text_in(PX, R::new(fx, fr.h - 30, fr.w - 28, 20), hint, t.text_faint);
 }
 
@@ -1322,23 +1232,6 @@ fn action_items(it: &Item, apps: &[DApp]) -> Vec<Item> {
             v
         }
         _ => vec![],
-    }
-}
-
-/// every word of the query is somewhere in the text (any order, any case); an empty query matches all
-pub(crate) fn all_words(text: &str, q: &str) -> bool {
-    let t = text.to_lowercase();
-    q.split_whitespace().all(|w| t.contains(&w.to_lowercase()))
-}
-
-/// what a clipboard text is, in one word, and how long when it is long (the Russian text is the translation key)
-pub(crate) fn clip_tag(text: &str) -> String {
-    use crate::clipkind::{classify, ClipKind};
-    let n = text.trim().chars().count();
-    match (classify(text), n > 90) {
-        (ClipKind::Text, true) => crate::tf!("{} знаков", "{} chars", "{} caracteres", n),
-        (ClipKind::Text, false) => String::new(),
-        (k, _) => k.label(),
     }
 }
 
@@ -1516,10 +1409,6 @@ mod file_search_tests {
         l.field.set("calc");
         l.refresh(&apps, &[]);
         assert_eq!(l.items.first().map(|i| i.name.as_str()), Some("Calculator"));
-        // the clipboard side is not reachable while picking
-        l.clip = true;
-        l.refresh(&apps, &[]);
-        assert!(!l.clip);
         // and the normal launcher still lists the rest
         let mut n = LState::default();
         n.field.set("сон");

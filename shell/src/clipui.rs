@@ -537,6 +537,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     for (vi, &ei) in c.shown.iter().enumerate().skip(scroll).take(rows + 1) {
         let Some(e) = c.entries.get(ei) else { continue };
         let r = R::new(lay.list.x, lay.list.y + (vi - scroll) as i32 * rh, lay.list.w, rh);
+        // a row that starts below the list is clipped away completely: do not draw (or hit-test) it
+        if r.y >= lay.list.bottom() {
+            break;
+        }
         let cur = vi == c.cur;
         let hov = ui.hover(r);
         let picked = c.sel.contains(&e.key);
@@ -591,7 +595,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
         }
         ui.cv.text_in(ui.f, PX, line1, &first, nc);
         if two {
-            ui.cv.text_in(ui.f, PX, R::new(x, r.y + 4 + 20, maxw, 16), &sub, if cur { t.text } else { t.text_faint });
+            ui.cv.text_in(ui.f, PX, R::new(x, r.y + 4 + 20, maxw, 16), &sub, if cur { t.text } else { t.text_dim });
         }
         // the right edge: badge, pin mark, check
         let mut rx = r.right() - 8;
