@@ -143,7 +143,8 @@ fn next_day((y, m, d): (i32, u32, u32)) -> (i32, u32, u32) {
     }
 }
 
-pub(crate) fn agenda(ui: &mut Ui, _st: &State, w: &Widget, r: R, c: C) {
+pub(crate) fn agenda(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
+    crate::widgets::card(ui, st, w, r, c);
     let t = ui.t;
     let tm = local_now();
     let (today, tomorrow) = ((tm.year, tm.mon, tm.day), next_day((tm.year, tm.mon, tm.day)));
@@ -196,6 +197,7 @@ fn os_name() -> String {
 }
 
 pub(crate) fn fetch(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
+    crate::widgets::card(ui, st, w, r, c);
     let t = ui.t;
     let p = pad(w);
     let mono = if w.font.is_empty() { "Neri Mono" } else { &w.font };
@@ -320,6 +322,7 @@ fn level(n: u32, max: u32) -> usize {
 }
 
 pub(crate) fn heatmap(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
+    crate::widgets::card(ui, st, w, r, c);
     let t = ui.t;
     let p = pad(w);
     let today = day_number(neri_px::time::unix_now() as i64);
@@ -403,7 +406,8 @@ fn zone_time(z: &str, here: &neri_px::time::Tm) -> Option<(u32, u32, i32)> {
     Some((h, m, off))
 }
 
-pub(crate) fn world(ui: &mut Ui, _st: &State, w: &Widget, r: R, c: C) {
+pub(crate) fn world(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
+    crate::widgets::card(ui, st, w, r, c);
     let t = ui.t;
     let here = local_now();
     let p = pad(w);
@@ -479,7 +483,8 @@ pub fn parse_todo(text: &str) -> Vec<(bool, String)> {
         .collect()
 }
 
-pub(crate) fn todo(ui: &mut Ui, _st: &State, w: &Widget, r: R, c: C) {
+pub(crate) fn todo(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
+    crate::widgets::card(ui, st, w, r, c);
     let t = ui.t;
     let p = pad(w);
     let items = if sample(w) { parse_todo("[x] Reply to Sam\n[ ] Finish the widgets\n[ ] Buy coffee\n[x] Pay the rent\n[ ] Call the dentist\n[ ] Water the plants") } else { parse_todo(&std::fs::read_to_string(config_file("todo.txt")).unwrap_or_default()) };
@@ -524,6 +529,7 @@ pub(crate) fn todo(ui: &mut Ui, _st: &State, w: &Widget, r: R, c: C) {
 // ── lyrics ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 pub(crate) fn lyrics(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
+    crate::widgets::card(ui, st, w, r, c);
     let t = ui.t;
     let p = pad(w);
     let m = &st.media;
@@ -586,7 +592,8 @@ pub(crate) fn lyrics(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
 
 // ── uptime ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-pub(crate) fn uptime(ui: &mut Ui, _st: &State, w: &Widget, r: R, c: C) {
+pub(crate) fn uptime(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
+    crate::widgets::card(ui, st, w, r, c);
     let t = ui.t;
     let p = pad(w);
     let up = neri_px::time::uptime_secs();

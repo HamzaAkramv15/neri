@@ -447,7 +447,7 @@ pub(crate) fn panel(ui: &mut Ui, st: &State, w: &Widget, r: R) {
 }
 
 /// карточка своих виджетов (небо, состояние, неделя): та же подложка и отделка, что у всех; метку в углу даёт отделка «метка»
-fn card(ui: &mut Ui, st: &State, w: &Widget, r: R, _c: C) {
+pub(crate) fn card(ui: &mut Ui, st: &State, w: &Widget, r: R, _c: C) {
     panel(ui, st, w, r);
 }
 
