@@ -174,6 +174,7 @@ fn record(pick: &str, cursor: u32) -> Option<Started> {
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.ScreenCast")]
 impl ScreenCast {
+    #[allow(clippy::too_many_arguments)]
     async fn create_session(&self, _handle: ObjectPath<'_>, session_handle: ObjectPath<'_>, _app_id: &str, _options: HashMap<String, OwnedValue>, #[zbus(header)] hdr: zbus::message::Header<'_>, #[zbus(connection)] conn: &zbus::Connection, #[zbus(object_server)] server: &zbus::ObjectServer) -> (u32, HashMap<String, OwnedValue>) {
         if !from_portal(&hdr, conn).await {
             return (2, HashMap::new());
