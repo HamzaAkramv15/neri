@@ -496,7 +496,7 @@ fn plate_for(ui: &mut Ui, st: &State, r: R, window: bool) -> bool {
 
 /// the bar's own tiles (power, settings, control, layout, mode) keep their classic framed look only while nothing is chosen for the module:
 /// a container shape, a fill, a plate or an icon design of its own turns the frame off, so the choice shows
-fn legacy_frame(st: &State, m: &str) -> bool {
+pub(crate) fn legacy_frame(st: &State, m: &str) -> bool {
     let s = &st.set;
     crate::baricons::shape_of(s, m) == "none"
         && crate::baricons::fill_of(s, m) == "none"
@@ -537,7 +537,7 @@ fn bar_button(ui: &mut Ui, st: &State, m: &str, r: R, label: &str, icon: &str, t
 }
 
 /// modules that are text (no glyph of their own to put in a container): the container goes round the whole module
-fn text_module(m: &str) -> bool {
+pub(crate) fn text_module(m: &str) -> bool {
     matches!(m, "kb" | "cpu" | "ram" | "temp" | "gpu" | "disk" | "netspeed" | "mode")
 }
 
@@ -2981,9 +2981,9 @@ mod ink_tests {
     #[test]
     fn a_chosen_look_turns_the_classic_frame_off_for_every_framed_module() {
         let base = crate::config::Settings::default();
-        let st0 = State::new(base.clone(), crate::niri::Niri::default());
+        let st0 = crate::app::State::new(base.clone(), crate::niri::Niri::default());
         for m in ["power", "settings", "control", "kb", "mode"] {
-            assert!(legacy_frame(&st0, m), "{m}: nothing chosen keeps the tile");
+            assert!(crate::bar::legacy_frame(&st0, m), "{m}: nothing chosen keeps the tile");
             for edit in [
                 (|s: &mut crate::config::Settings, m: &str| { s.bar_icon_shape = "circle".into(); let _ = m; }) as fn(&mut crate::config::Settings, &str),
                 |s, _| s.bar_icon_fill = "soft".into(),
@@ -2995,14 +2995,14 @@ mod ink_tests {
             ] {
                 let mut s = base.clone();
                 edit(&mut s, m);
-                let st = State::new(s, crate::niri::Niri::default());
-                assert!(!legacy_frame(&st, m), "{m}: a choice must switch the tile off");
+                let st = crate::app::State::new(s, crate::niri::Niri::default());
+                assert!(!crate::bar::legacy_frame(&st, m), "{m}: a choice must switch the tile off");
             }
         }
         // text modules put the container round the whole module
         for m in ["kb", "cpu", "ram", "temp", "gpu", "disk", "netspeed", "mode"] {
-            assert!(text_module(m), "{m}");
+            assert!(crate::bar::text_module(m), "{m}");
         }
-        assert!(!text_module("power") && !text_module("vol"));
+        assert!(!crate::bar::text_module("power") && !crate::bar::text_module("vol"));
     }
 }
