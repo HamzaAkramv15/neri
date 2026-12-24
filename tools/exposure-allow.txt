@@ -217,3 +217,4 @@ notif.rs PILL_GRACE_MS allow a flicker guard of 400 ms, a motion constant (moves
 tick.rs IDLE_SHED_SECS allow internal memory housekeeping interval, not a look or behaviour choice
 bar.rs DROP_JOIN allow rows of the bar's bottom edge handed to the open card's drop: geometry of the join, not a taste
 bar.rs DROP_FILLET allow radius of the concave corners of the drop: geometry of the join, follows the bar radius family
+island.rs PILL_MAX allow the widest arriving pill, a layout cap (a quarter of the bar at most), not a taste
