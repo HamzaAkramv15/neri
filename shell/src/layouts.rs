@@ -103,7 +103,7 @@ pub fn build(l: &Layout, ow: i32, oh: i32, first_id: u32) -> Vec<Widget> {
         .enumerate()
         .map(|(i, spec)| {
             let kind = spec.get("kind").and_then(|k| k.as_str()).unwrap_or("clock");
-            let mut w = Widget::new(first_id + i as u32, kind);
+            let mut w = Widget::fresh(first_id + i as u32, kind);
             let s = |k: &str| spec.get(k).and_then(|x| x.as_str()).map(str::to_string);
             let b = |k: &str| spec.get(k).and_then(|x| x.as_bool());
             let f = |k: &str| spec.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0).clamp(0.0, 1.0);

@@ -559,6 +559,8 @@ impl App {
                         self.apply_hex();
                     } else if f == "bar_name" {
                         self.settings_click(&Act::SBarSave);
+                    } else if f == "wcat_q" {
+                        self.st.field_focus = None;
                     } else if f == "float_apps" {
                         self.settings_click(&Act::SCycle("float_apply"));
                     } else if f == "notif_muted" {
@@ -597,6 +599,7 @@ impl App {
                         "shot_dir" => &mut self.st.shot_field,
                         "rec_dir" => &mut self.st.rec_field,
                         "float_apps" => &mut self.st.float_field,
+                        "wcat_q" => &mut self.st.wcat_field,
                         "bar_name" => &mut self.st.bar_name,
                         "notif_muted" => &mut self.st.muted_field,
                         "cast_hide" => &mut self.st.cast_field,

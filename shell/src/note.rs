@@ -64,7 +64,8 @@ pub(crate) fn draw(ui: &mut Ui, st: &crate::app::State, w: &Widget, r: R, c: C) 
     crate::widgets::panel(ui, st, w, r);
     let t = ui.t;
     let pad = if w.frame { 14 } else { 6 };
-    if w.design == "sticky" {
+    // the paper is a plate: it exists only when the widget has its plate on
+    if w.design == "sticky" && w.frame {
         // бумажка: подкраска акцентом по всей карточке и загнутый правый нижний угол
         ui.cv.fill(R::new(4, 4, r.w - 8, r.h - 8), c.alpha(0.16));
         let f = 14;

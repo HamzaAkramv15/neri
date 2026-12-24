@@ -158,6 +158,8 @@ pub enum Act {
     /// the next value of one setting (its key) of the open game
     GameSet(&'static str),
     SWidgetOpt(u32, &'static str),
+    /// move a widget by (dx, dy) px from the settings page
+    SWidgetNudge(u32, i32, i32),
     SWidgetSel(u32),
     SEdit,
     SResetPos,

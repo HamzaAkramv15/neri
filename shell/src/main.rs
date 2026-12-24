@@ -119,6 +119,7 @@ mod diagtab;
 mod widgetkind;
 mod widgetlib;
 mod layouts;
+mod overrides;
 mod widgetpanel;
 mod kbdcap;
 mod kbdcolor;
