@@ -27,6 +27,7 @@ const TARGETS: &[&str] = &[
     "bar:notch",
     "bar:notch-wide",
     "bar:notch-music",
+    "bar:notch-music-long",
     "bar:notch-event",
     "bar:notch-note",
     "bar:emb-float-note",
@@ -757,6 +758,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.media.artist = "M83".into();
                 st.media.status = "Playing".into();
                 st.viz = vec![0.3, 0.6, 0.4, 0.8, 0.5, 0.9, 0.35, 0.7, 0.45, 0.6, 0.3, 0.5, 0.8, 0.4, 0.6];
+                // a 120-character title: it must end with an ellipsis, not push the notch or the modules
+                if arg.contains("long") {
+                    st.media.title = "Doja Cat - Woman (Official Video) with a very long extra part that nobody needs to read in a one line bar title".into();
+                }
             }
             if arg.contains("event") {
                 st.set.island = true;
