@@ -587,6 +587,8 @@ Four things you can write yourself, next to `shell.json`. None of them is ever o
 | `~/.config/neri/quotes.txt` | your quotes for the quote widget, one per line as `text — author`; lines starting with `#` are ignored; while the file has any, they replace the built-in ones |
 | `~/.config/neri/note.txt` | the text of the note widget; edit it in any editor, the widget follows the file |
 | `~/.config/neri/countdown.txt` | dates for the countdown widget, one per line as `YYYY-MM-DD label`; past dates are skipped; with none, it counts down to the next New Year |
+| `~/.config/neri/agenda.ics`, `~/.config/neri/agenda/*.ics` | calendar files for the agenda widget (start time and title of every event; times in UTC are shown in local time; recurrence rules are not expanded) |
+| `~/.config/neri/todo.txt` | the to-do widget: one task per line, `[x] text` or `x text` is done, anything else is open |
 
 Bar designs you save (settings → bar → designs → «save this bar as a new design») are files in `~/.config/neri/bar-designs/*.json`; the built-in designs are never written to, «copy» makes an editable copy of any of them, and «update» writes the bar as it is now into one of yours.
 
