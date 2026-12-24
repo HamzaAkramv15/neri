@@ -816,6 +816,7 @@ mod tests {
     use neri_px::gfx::Img;
     #[test]
     fn the_transition_steps_follow_the_old_smooth_threshold() {
+        use crate::wall::{step, STEPS, TRANSITION};
         use std::time::Duration;
         assert_eq!(step(Duration::ZERO), 0);
         assert_eq!(step(TRANSITION), STEPS);

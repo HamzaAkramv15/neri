@@ -1332,7 +1332,12 @@ impl<'a> Canvas<'a> {
                     if (p00 | p10 | p01 | p11) >> 24 == 0 {
                         continue;
                     }
+                    // a channel that is zero in all four neighbours is zero in the blend (a silhouette such as a card's shadow has no colour)
+                    let any = p00 | p10 | p01 | p11;
                     let mix = |shift: u32| {
+                        if (any >> shift) & 255 == 0 {
+                            return 0;
+                        }
                         let c = |q: u32| ((q >> shift) & 255) as f32;
                         let top = c(p00) + (c(p10) - c(p00)) * tx;
                         let bot = c(p01) + (c(p11) - c(p01)) * tx;
