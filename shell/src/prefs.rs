@@ -29,6 +29,11 @@ pub fn write_style(s: &Settings) {
 impl App {
     // ── настройки ───────────────────────────────────────────────────────────
     pub fn settings_changed(&mut self) {
+        crate::i18n::set(&self.st.set.lang);
+        // "modules alphabetically": the zones are sorted again after every change, so a drop anywhere ends in order
+        if self.st.set.bar_sort_alpha {
+            crate::barmods::sort_bar(&mut self.st.set);
+        }
         let s = &self.st.set;
         crate::i18n::set(&s.lang);
         neri_px::time::set_hour12(s.clock12);

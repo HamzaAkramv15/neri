@@ -14,6 +14,57 @@ pub fn set_vector_icons(on: bool) {
     VECTOR_ICONS.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// the design the line icons are drawn in right now (the bar sets it for each module; everything else draws `Line`)
+static ICON_DESIGN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn set_icon_design(d: crate::vicon::Design) {
+    let i = crate::vicon::DESIGNS.iter().position(|x| *x == d).unwrap_or(0);
+    ICON_DESIGN.store(i as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// the container drawn behind each line icon: shape (vicon::SHAPES index, 0 none), fill (0 none, 1 soft, 2 accent, 3 glass) and the accent
+static ICON_BOX: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static ICON_ACCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0xff8b7bff);
+
+pub fn set_icon_container(shape: usize, fill: usize, accent: C) {
+    ICON_BOX.store((shape as u32) | ((fill as u32) << 8), std::sync::atomic::Ordering::Relaxed);
+    ICON_ACCENT.store(accent.0, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn icon_container() -> (usize, usize) {
+    let v = ICON_BOX.load(std::sync::atomic::Ordering::Relaxed);
+    ((v & 0xff) as usize, ((v >> 8) & 0xff) as usize)
+}
+
+/// true on a light theme: the tinted design keeps the ink there (its colours are made for dark plates)
+static ICON_LIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_icon_light(on: bool) {
+    ICON_LIGHT.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// the colour of a glyph kind in the tinted design (RGB), or none when the glyph keeps the ink
+pub fn icon_tint(name: &str) -> Option<u32> {
+    Some(match name {
+        "wifi" | "wifi-off" | "lan" => 0x5ab0ff,
+        "bt" | "bluetooth" => 0x7a8cff,
+        "speaker" | "volume-high" | "volume-mid" | "volume-low" | "mute" | "volume-mute" => 0x4dd0c8,
+        "battery" | "battery-charging" | "bolt" | "zap" | "run" => 0x6ddb7c,
+        "bell" | "bell-off" | "bellx" | "dnd" => 0xffc24d,
+        "clock" | "gauge" => 0xb8a4ff,
+        "moon" | "sleep" => 0xb39dff,
+        "coffee" => 0xffa24d,
+        "sun" => 0xffd24d,
+        "cloud" | "cloudsun" | "rain" | "snow" | "storm" | "fog" => 0x9ad0ff,
+        "music" => 0xff7eb6,
+        _ => return None,
+    })
+}
+
+pub fn icon_design() -> crate::vicon::Design {
+    crate::vicon::DESIGNS.get(ICON_DESIGN.load(std::sync::atomic::Ordering::Relaxed) as usize).copied().unwrap_or(crate::vicon::Design::Line)
+}
+
 pub fn vector_icons() -> bool {
     VECTOR_ICONS.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -972,7 +1023,16 @@ impl<'a> Canvas<'a> {
     }
     /// обычный (линейный) значок в квадрате size×size; false — такого нет, рисуй пиксельный
     fn icon_vector(&mut self, name: &str, x: i32, y: i32, size: i32, c: C, st: St) -> bool {
-        let key = if st == St::FULL { format!("v:{name}") } else { format!("v:{name}:{}:{}", st.key().0, st.key().1) };
+        let design = icon_design();
+        // a ring or disc around the glyph is a pixel larger than the cell on every side
+        let (x, y, size) = if design.grows() { (x - 1, y - 1, size + 2) } else { (x, y, size) };
+        let tag = if design == crate::vicon::Design::Line { String::new() } else { format!("{}:", design.id()) };
+        let key = if st == St::FULL { format!("v:{tag}{name}") } else { format!("v:{tag}{name}:{}:{}", st.key().0, st.key().1) };
+        let c = match icon_tint(name) {
+            Some(rgb) if design == crate::vicon::Design::Tinted && !ICON_LIGHT.load(std::sync::atomic::Ordering::Relaxed) => C((c.0 & 0xff00_0000) | rgb),
+            _ => c,
+        };
+        let c = self.icon_container_behind(x, y, size, c);
         let src = self.eff(c);
         if self.s > 1.0 {
             // на крупном буфере значок рисуется контурами в его пикселях, а не растягивается блоками
@@ -981,7 +1041,7 @@ impl<'a> Canvas<'a> {
             let cl = self.dclip();
             return ICONS.with(|m| {
                 let mut m = m.borrow_mut();
-                let cov = m.entry((key.clone(), dsize)).or_insert_with(|| crate::vicon::coverage_st(name, dsize, st).unwrap_or_default());
+                let cov = m.entry((key.clone(), dsize)).or_insert_with(|| crate::vicon::coverage_design(name, dsize, st, design).unwrap_or_default());
                 if cov.len() != (dsize * dsize) as usize {
                     return false;
                 }
@@ -998,7 +1058,7 @@ impl<'a> Canvas<'a> {
         }
         ICONS.with(|m| {
             let mut m = m.borrow_mut();
-            let cov = m.entry((key.clone(), size)).or_insert_with(|| crate::vicon::coverage_st(name, size, st).unwrap_or_default());
+            let cov = m.entry((key.clone(), size)).or_insert_with(|| crate::vicon::coverage_design(name, size, st, design).unwrap_or_default());
             if cov.len() != (size * size) as usize {
                 return false;
             }
@@ -1012,6 +1072,58 @@ impl<'a> Canvas<'a> {
             }
             true
         })
+    }
+    /// the container of the icon at (x, y) of `size` px (shape and fill from `set_icon_container`), drawn centred on the glyph; returns the colour
+    /// the glyph is drawn in (on a solid accent it is the dark or the light ink, whichever reads)
+    fn icon_container_behind(&mut self, x: i32, y: i32, size: i32, c: C) -> C {
+        let (shape, fill) = icon_container();
+        if shape == 0 || shape >= crate::vicon::SHAPES.len() || icon_design().grows() {
+            return c;
+        }
+        let (bw, bh) = crate::vicon::container_box(shape, size);
+        let (bx, by) = (x - (bw - size) / 2, y - (bh - size) / 2);
+        let accent = C(ICON_ACCENT.load(std::sync::atomic::Ordering::Relaxed));
+        let white = C(0xffff_ffff);
+        // (colour of the body, colour of the line) for the fill; none draws the line only
+        let (body, line, glyph): (Option<C>, Option<C>, C) = match fill {
+            1 => (Some(c.alpha(0.18)), None, c),
+            2 => {
+                let lum = (accent.0 >> 16 & 0xff) as f32 * 0.2126 + (accent.0 >> 8 & 0xff) as f32 * 0.7152 + (accent.0 & 0xff) as f32 * 0.0722;
+                (Some(accent), None, if lum > 150.0 { C(0xff10_1014) } else { white })
+            }
+            3 => (Some(white.alpha(0.14)), Some(white.alpha(0.34)), c),
+            _ => (None, Some(c.alpha(0.6)), c),
+        };
+        let (fm, em) = crate::vicon::container_masks(shape, bw, bh);
+        let (fm, em, dw, dh, x0, y0) = if self.s > 1.0 {
+            let (x0, y0) = (self.dx(bx + self.ox), self.dx(by + self.oy));
+            let (dw, dh) = ((self.dx(bx + self.ox + bw) - x0).max(1), (self.dx(by + self.oy + bh) - y0).max(1));
+            let (f, e) = crate::vicon::container_masks(shape, dw, dh);
+            (f, e, dw, dh, x0, y0)
+        } else {
+            (fm, em, bw, bh, bx, by)
+        };
+        let cl = self.dclip();
+        for j in 0..dh {
+            for i in 0..dw {
+                let idx = (j * dw + i) as usize;
+                for (mask, col) in [(&fm, body), (&em, line)] {
+                    let Some(col) = col else { continue };
+                    let v = mask[idx];
+                    if v == 0 {
+                        continue;
+                    }
+                    let col = self.eff(col);
+                    let px = if v == 255 { col } else { scale_premul(col, v as f32 / 255.0) };
+                    if self.s > 1.0 {
+                        self.put_dev(x0 + i, y0 + j, px, cl);
+                    } else {
+                        self.put(x0 + i, y0 + j, px);
+                    }
+                }
+            }
+        }
+        glyph
     }
     fn icon_smooth(&mut self, name: &str, x: i32, y: i32, cell: i32, c: C) {
         let src = self.eff(c);
@@ -1088,7 +1200,13 @@ impl<'a> Canvas<'a> {
             (x, y)
         };
         let cl = self.dclip();
-        let s = (c * 0.8).max(1.3);
+        use crate::vicon::Design as D;
+        let design = icon_design();
+        let s = match design {
+            D::Bold => (c * 1.1).max(1.9),
+            D::Filled => (c * 0.9).max(1.5),
+            _ => (c * 0.8).max(1.3),
+        };
         let (body, fill, empty) = (self.eff(body), self.eff(fill), self.eff(empty));
         let lit = frac.clamp(0.0, 1.0);
         let lit_w = if frac <= 0.0 { 0.0 } else { (6.0 * c * lit).max(c) };
@@ -1107,7 +1225,12 @@ impl<'a> Canvas<'a> {
                 let (fx, fy) = (i as f32 + 0.5, j as f32 + 0.5);
                 let ring = crate::vicon::rect_cov(crate::vicon::RRect { x: s / 2.0, y: s / 2.0, w: 10.0 * c - s, h: 7.0 * c - s, r: c * 1.2, stroke: s }, fx, fy);
                 let nub = crate::vicon::rect_cov(crate::vicon::RRect { x: 10.0 * c - 0.2, y: 2.0 * c, w: c + 0.2, h: 3.0 * c, r: c * 0.5, stroke: 0.0 }, fx, fy);
-                paint(i, j, body, ring.max(nub));
+                // duotone: a soft body; filled: a solid body with the charge in a dark well
+                let tint = match design {
+                    D::Filled => crate::vicon::rect_cov(crate::vicon::RRect { x: 0.0, y: 0.0, w: 10.0 * c, h: 7.0 * c, r: c * 1.2, stroke: 0.0 }, fx, fy),
+                    _ => 0.0,
+                };
+                paint(i, j, body, ring.max(nub).max(tint));
                 let inner = crate::vicon::rect_cov(crate::vicon::RRect { x: 2.0 * c, y: 2.0 * c, w: 6.0 * c, h: 3.0 * c, r: c * 0.5, stroke: 0.0 }, fx, fy);
                 let on = crate::vicon::rect_cov(crate::vicon::RRect { x: 2.0 * c, y: 2.0 * c, w: lit_w, h: 3.0 * c, r: c * 0.5, stroke: 0.0 }, fx, fy);
                 paint(i, j, empty, (inner - on).max(0.0));

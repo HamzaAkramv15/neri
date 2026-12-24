@@ -565,6 +565,21 @@ pub struct Settings {
     pub bar_notch_pad: i32,
     /// как открывается: «hover» — при наведении, «click» — по щелчку
     pub bar_notch_open: String,
+    /// icon design of the bar's modules: "" follows `iconStyle`, else one of baricons::IDS (line, bold, filled, capsule, badge, tile, pixel)
+    pub bar_icon_style: String,
+    /// a design for one module (module id -> design id); a module without an entry uses `bar_icon_style`
+    pub bar_icon_styles: std::collections::BTreeMap<String, String>,
+    /// the container behind each bar icon: a shape (baricons::SHAPES, "" none) for the bar, per icon, and a fill ("" none, soft, accent, glass)
+    pub bar_icon_shape: String,
+    pub bar_icon_shapes: std::collections::BTreeMap<String, String>,
+    pub bar_icon_fill: String,
+    /// what stands behind each bar module: "" or "none", or one of modchip::IDS; `bar_module_styles` has single modules' own
+    pub bar_module_style: String,
+    pub bar_module_styles: std::collections::BTreeMap<String, String>,
+    /// the space between modules: "compact", "" (normal) or "roomy"
+    pub bar_density: String,
+    /// keep every zone of the bar in alphabetical order (by the shown name) after each drop
+    pub bar_sort_alpha: bool,
     pub bar_free: bool,
     pub bar_dx: std::collections::BTreeMap<String, i32>,
     pub bar_dy: std::collections::BTreeMap<String, i32>,
@@ -1298,6 +1313,15 @@ impl Default for Settings {
             bar_notch_pad: 10,
             bar_notch_open: "hover".into(),
             bar_free: false,
+            bar_icon_shape: String::new(),
+            bar_icon_shapes: Default::default(),
+            bar_icon_fill: String::new(),
+            bar_module_style: String::new(),
+            bar_module_styles: Default::default(),
+            bar_density: String::new(),
+            bar_icon_style: String::new(),
+            bar_icon_styles: Default::default(),
+            bar_sort_alpha: false,
             bar_dx: Default::default(),
             bar_dy: Default::default(),
             bar_font: String::new(),
@@ -1761,6 +1785,24 @@ impl Settings {
         if !["", "line", "pixel"].contains(&self.icon_style.as_str()) {
             self.icon_style.clear();
         }
+        if !self.bar_icon_style.is_empty() && !crate::baricons::valid(&self.bar_icon_style) {
+            self.bar_icon_style.clear();
+        }
+        if !crate::baricons::SHAPES.contains(&self.bar_icon_shape.as_str()) {
+            self.bar_icon_shape.clear();
+        }
+        self.bar_icon_shapes.retain(|k, v| !k.is_empty() && crate::baricons::SHAPES.contains(&v.as_str()));
+        if !self.bar_icon_fill.is_empty() && !crate::baricons::FILLS.contains(&self.bar_icon_fill.as_str()) {
+            self.bar_icon_fill.clear();
+        }
+        if !self.bar_module_style.is_empty() && !crate::modchip::valid(&self.bar_module_style) {
+            self.bar_module_style.clear();
+        }
+        self.bar_module_styles.retain(|k, v| !k.is_empty() && crate::modchip::valid(v));
+        if !crate::modchip::valid_density(&self.bar_density) {
+            self.bar_density.clear();
+        }
+        self.bar_icon_styles.retain(|k, v| !k.is_empty() && crate::baricons::valid(v));
         for p in [&mut self.profile_battery, &mut self.profile_ac] {
             if !["", "power-saver", "balanced", "performance"].contains(&p.as_str()) {
                 p.clear();
