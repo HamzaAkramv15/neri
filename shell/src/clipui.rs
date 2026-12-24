@@ -75,6 +75,43 @@ pub struct Pin {
     pub image: bool,
     pub name: String,
     pub ts: i64,
+    /// an image too big for cliphist (it drops anything over 5 MB): kept by us as a plain recent entry, not pinned
+    #[serde(default)]
+    pub big: bool,
+}
+
+/// save an image that cliphist cannot take (see clipwatch::CLIPHIST_MAX) as a recent entry of our own
+pub fn keep_big_image(data: &[u8]) {
+    let (mime, ext) = mime_of(data);
+    if !mime.starts_with("image/") {
+        return;
+    }
+    let id = format!("{:016x}", neri_px::fnv(neri_px::FNV0, data));
+    let mut pins = load_pins();
+    if pins.iter().any(|p| p.id == id) {
+        return;
+    }
+    let file = format!("{id}.{ext}");
+    config::put_bytes(clip_dir_private().join(&file), data, "a clipboard image");
+    // SAFETY: time(NULL) writes nothing and cannot fail with a null pointer.
+    let ts = unsafe { libc::time(std::ptr::null_mut()) } as i64;
+    let name = crate::tf!("картинка {} МБ", "image {} MB", "imagem {} MB", data.len() / 1_000_000);
+    pins.insert(0, Pin { id, file, mime: mime.into(), image: true, name, ts, big: true });
+    let mut seen = 0;
+    let mut drop_ids = vec![];
+    for p in pins.iter().filter(|p| p.big) {
+        seen += 1;
+        if seen > crate::clipwatch::BIG_KEEP {
+            drop_ids.push(p.id.clone());
+        }
+    }
+    for id in &drop_ids {
+        if let Some(p) = pins.iter().find(|p| p.id == *id) {
+            config::rm_file(clip_dir().join(&p.file));
+        }
+    }
+    pins.retain(|p| !drop_ids.contains(&p.id));
+    save_pins(&pins);
 }
 
 fn load_pins() -> Vec<Pin> {
@@ -266,8 +303,10 @@ pub fn build_entries(lines: &[String], pins: &[Pin], meta: &HashMap<String, (i64
     let mut out = vec![];
     for p in pins {
         let kind = if p.image { ClipKind::Image } else { classify(&p.name) };
-        out.push(Entry { key: format!("p:{}", p.id), line: None, pinned: true, text: p.name.clone(), kind, ts: p.ts, app: String::new() });
+        out.push(Entry { key: format!("p:{}", p.id), line: None, pinned: !p.big, text: p.name.clone(), kind, ts: p.ts, app: String::new() });
     }
+    // big images are recent entries, not pins: they go right after the real pins, newest first
+    out.sort_by_key(|e| (!e.pinned, if e.pinned { 0 } else { -e.ts }));
     let same = |n: &str| pins.iter().any(|p| p.name == n || (n.chars().count() > 40 && p.name.starts_with(&n.chars().take(40).collect::<String>())));
     for l in lines {
         let (id, prev) = l.split_once('\t').unwrap_or(("", l));
@@ -872,10 +911,14 @@ impl App {
         let Some(e) = self.st.clip.shown.get(vi).and_then(|&i| self.st.clip.entries.get(i)).cloned() else { return };
         let mut pins = load_pins();
         if let Some(id) = e.key.strip_prefix("p:") {
-            if let Some(p) = pins.iter().find(|p| p.id == id) {
-                config::rm_file(clip_dir().join(&p.file));
+            if let Some(p) = pins.iter_mut().find(|p| p.id == id && p.big) {
+                p.big = false; // pinning a big recent image keeps it for good
+            } else {
+                if let Some(p) = pins.iter().find(|p| p.id == id) {
+                    config::rm_file(clip_dir().join(&p.file));
+                }
+                pins.retain(|p| p.id != id);
             }
-            pins.retain(|p| p.id != id);
         } else {
             let data = App::clip_data(&e);
             if data.is_empty() {
@@ -891,7 +934,7 @@ impl App {
             let name = if ext == "txt" { String::from_utf8_lossy(&data).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect() } else { e.text.clone() };
             // SAFETY: time(NULL) writes nothing and cannot fail with a null pointer.
             let ts = unsafe { libc::time(std::ptr::null_mut()) } as i64;
-            pins.insert(0, Pin { id, file, mime: mime.into(), image: ext != "txt", name, ts });
+            pins.insert(0, Pin { id, file, mime: mime.into(), image: ext != "txt", name, ts, big: false });
         }
         save_pins(&pins);
         self.clip_reload();
@@ -1243,7 +1286,7 @@ pub fn mock(st: &mut State, arg: &str) {
     for (id, secs, app) in [("20", 20, "slack"), ("19", 180, "firefox"), ("18", 480, "kitty"), ("17", 840, "grim"), ("16", 1260, "figma"), ("15", 2100, "nautilus"), ("14", 2880, "nautilus"), ("13", 3600, "zed"), ("12", 90000, "thunderbird"), ("11", 200000, "")] {
         meta.insert(id.to_string(), (now - secs, app.to_string()));
     }
-    let pins = vec![Pin { id: "pp".into(), file: "pp.txt".into(), mime: "text/plain".into(), image: false, name: "sudo dnf upgrade --refresh".into(), ts: now - 5 * 86400 }];
+    let pins = vec![Pin { id: "pp".into(), file: "pp.txt".into(), mime: "text/plain".into(), image: false, name: "sudo dnf upgrade --refresh".into(), ts: now - 5 * 86400, big: false }];
     let c = &mut st.clip;
     *c = ClipState::default();
     c.loaded = true;
@@ -1326,8 +1369,20 @@ mod tests {
     }
 
     #[test]
+    fn big_images_are_recent_entries_after_the_real_pins() {
+        let mk = |id: &str, big: bool, ts: i64| Pin { id: id.into(), file: format!("{id}.png"), mime: "image/png".into(), image: true, name: "image 6 MB".into(), ts, big };
+        let pins = vec![mk("old", true, 10), mk("pin", false, 5), mk("new", true, 20)];
+        let lines = vec!["7\thello".to_string()];
+        let e = build_entries(&lines, &pins, &HashMap::new());
+        let keys: Vec<&str> = e.iter().map(|e| e.key.as_str()).collect();
+        assert_eq!(keys, vec!["p:pin", "p:new", "p:old", "c:7"]);
+        assert!(e[0].pinned && !e[1].pinned && !e[2].pinned);
+        assert!(e[1].kind == ClipKind::Image);
+    }
+
+    #[test]
     fn entries_get_kinds_notes_and_pins_come_first() {
-        let pin = Pin { id: "aa".into(), file: "aa.txt".into(), mime: "text/plain".into(), image: false, name: "#ff00aa".into(), ts: 50 };
+        let pin = Pin { id: "aa".into(), file: "aa.txt".into(), mime: "text/plain".into(), image: false, name: "#ff00aa".into(), ts: 50, big: false };
         let mut meta = HashMap::new();
         meta.insert("7".to_string(), (1000, "firefox".to_string()));
         let e = build_entries(&lines(), &[pin], &meta);
@@ -1341,7 +1396,7 @@ mod tests {
 
     #[test]
     fn a_pinned_copy_hides_its_twin_in_the_history() {
-        let pin = Pin { id: "aa".into(), file: "aa.txt".into(), mime: "text/plain".into(), image: false, name: "plain words here".into(), ts: 1 };
+        let pin = Pin { id: "aa".into(), file: "aa.txt".into(), mime: "text/plain".into(), image: false, name: "plain words here".into(), ts: 1, big: false };
         let e = build_entries(&lines(), &[pin], &HashMap::new());
         assert_eq!(e.iter().filter(|x| x.text == "plain words here").count(), 1);
     }
