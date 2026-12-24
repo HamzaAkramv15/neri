@@ -118,15 +118,17 @@ pub fn draw(ui: &mut Ui, st: &State, id: &str, r: R, hov: bool, down: bool, twee
             }
             crate::widgetpanel::round_ring(ui, r, 6, 1, ink.alpha((0.30 + 0.30 * k).min(0.8)));
         }
-        "square" => ui.cv.fill(r, ink.alpha((0.09 + 0.08 * k).min(0.3))),
+        "square" => ui.cv.fill(r, ink.alpha((0.15 + 0.10 * k).min(0.4))),
         "accent" => {
-            crate::widgetpanel::round_fill(ui, r, 7, acc.alpha((0.20 + 0.14 * k).min(0.5)));
-            crate::widgetpanel::round_ring(ui, r, 7, 1, acc.alpha((0.55 + 0.3 * k).min(1.0)));
+            crate::widgetpanel::round_fill(ui, r, 7, acc.alpha((0.30 + 0.16 * k).min(0.6)));
+            crate::widgetpanel::round_ring(ui, r, 7, 2, acc.alpha((0.75 + 0.25 * k).min(1.0)));
         }
         "glass" => {
-            crate::widgetpanel::round_fill(ui, r, 9, C(0xffff_ffff).alpha((0.10 + 0.07 * k).min(0.3)));
-            crate::widgetpanel::round_ring(ui, r, 9, 1, C(0xffff_ffff).alpha(0.14));
-            ui.cv.fill(R::new(r.x + 9, r.y + 1, (r.w - 18).max(2), 1), C(0xffff_ffff).alpha(0.38));
+            crate::widgetpanel::round_fill(ui, r, 5, C(0xffff_ffff).alpha((0.07 + 0.05 * k).min(0.2)));
+            // the lit upper half and the bright edge on top: a pane of glass
+            ui.cv.fill(R::new(r.x + 2, r.y + 2, (r.w - 4).max(2), (r.h / 2 - 2).max(1)), C(0xffff_ffff).alpha(0.10));
+            ui.cv.fill(R::new(r.x + 4, r.y + 1, (r.w - 8).max(2), 1), C(0xffff_ffff).alpha(0.55));
+            crate::widgetpanel::round_ring(ui, r, 5, 1, C(0xffff_ffff).alpha(0.22));
         }
         "underline" => {
             let w = r.w - 8;

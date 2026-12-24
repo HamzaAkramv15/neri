@@ -1131,7 +1131,6 @@ impl<'a> Canvas<'a> {
                 let nub = crate::vicon::rect_cov(crate::vicon::RRect { x: 10.0 * c - 0.2, y: 2.0 * c, w: c + 0.2, h: 3.0 * c, r: c * 0.5, stroke: 0.0 }, fx, fy);
                 // duotone: a soft body; filled: a solid body with the charge in a dark well
                 let tint = match design {
-                    D::Duotone => 0.3 * crate::vicon::rect_cov(crate::vicon::RRect { x: s / 2.0, y: s / 2.0, w: 10.0 * c - s, h: 7.0 * c - s, r: c * 1.2, stroke: 0.0 }, fx, fy),
                     D::Filled => crate::vicon::rect_cov(crate::vicon::RRect { x: 0.0, y: 0.0, w: 10.0 * c, h: 7.0 * c, r: c * 1.2, stroke: 0.0 }, fx, fy),
                     _ => 0.0,
                 };

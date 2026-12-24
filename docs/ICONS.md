@@ -10,7 +10,7 @@ The line icon set is Neri's own: about 160 glyphs drawn for this project as comp
 
 ## Designs of the bar
 
-The bar's modules can draw the same glyphs in eight designs (`barIconStyle` for the whole bar, `barIconStyles` for one module; settings → bar → look shows each design with the bar's own Wi-Fi, sound, Bluetooth and bell glyphs): `line` (1.5 px stroke), `bold` (2 px), `duotone` (line plus a half-strength fill of closed shapes), `filled` (solid shapes, open strokes cut through them), `capsule` (a small line glyph inside a ring), `badge` (the glyph cut out of a solid disc), `tile` (cut out of a rounded square) and `pixel` (the 7x7 bitmaps). Levels (Wi-Fi bars, sound waves, battery charge) show in every design. Every design draws in the ink the module chose, so the 3:1 floor of icons holds unchanged. `iconStyle` keeps its meaning for the panels and is what the bar follows when no design is chosen.
+The bar's modules can draw the same glyphs in seven designs (`barIconStyle` for the whole bar, `barIconStyles` for one module; settings → bar → look shows each design with the bar's own Wi-Fi, sound, Bluetooth and bell glyphs): `line` (1.5 px stroke), `bold` (2 px), `filled` (solid shapes, open strokes cut through them), `capsule` (a small line glyph inside a ring), `badge` (the glyph cut out of a solid disc), `tile` (cut out of a rounded square) and `pixel` (the 7x7 bitmaps). Levels (Wi-Fi bars, sound waves, battery charge) show in every design. Every design draws in the ink the module chose, so the 3:1 floor of icons holds unchanged. `iconStyle` keeps its meaning for the panels and is what the bar follows when no design is chosen.
 
 ## How a glyph is drawn
 

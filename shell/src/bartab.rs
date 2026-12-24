@@ -726,7 +726,7 @@ fn module_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         ui.text_center(PX, R::new(r.x + 2, r.y + 34, r.w - 4, 20), crate::modchip::label(id), if on { t.text_hi } else { t.text_dim });
         ui.zone(r, Act::SCycle(crate::modchip::key("bar_mod:", id)), Cur::Pointer);
     }
-    y += (crate::modchip::IDS.len() as i32).div_ceil(cols) * (th + gap) + 4;
+    y += ((crate::modchip::IDS.len() as i32 + cols - 1) / cols) * (th + gap) + 4;
     opt_btn(ui, R::new(b.x, y, b.w, 26), "расстояние между модулями", crate::modchip::density_label(&s.bar_density), Act::SCycle("bar_density"));
     y += 34;
     ui.text_in(PX, R::new(b.x, y, b.w, 20), "своя плашка у отдельного модуля (клик — следующая):", t.text_dim);
@@ -742,5 +742,5 @@ fn module_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         };
         opt_btn(ui, r, crate::barmods::name(m), val, Act::SCycle(crate::modchip::key("bar_mod_of:", m)));
     }
-    y + (mods.len() as i32).div_ceil(2) * 32 + 10
+    y + ((mods.len() as i32 + 1) / 2) * 32 + 10
 }

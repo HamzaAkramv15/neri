@@ -565,7 +565,7 @@ pub struct Settings {
     pub bar_notch_pad: i32,
     /// как открывается: «hover» — при наведении, «click» — по щелчку
     pub bar_notch_open: String,
-    /// icon design of the bar's modules: "" follows `iconStyle`, else one of baricons::IDS (line, bold, minimal, duotone, filled, capsule, badge, pixel)
+    /// icon design of the bar's modules: "" follows `iconStyle`, else one of baricons::IDS (line, bold, filled, capsule, badge, tile, pixel)
     pub bar_icon_style: String,
     /// a design for one module (module id -> design id); a module without an entry uses `bar_icon_style`
     pub bar_icon_styles: std::collections::BTreeMap<String, String>,

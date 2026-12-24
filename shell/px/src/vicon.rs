@@ -169,8 +169,6 @@ pub enum Design {
     Line,
     /// a 2 px stroke
     Bold,
-    /// the line glyph over a soft fill of its closed shapes
-    Duotone,
     /// solid shapes, open strokes cut through them
     Filled,
     /// a small line glyph inside a ring
@@ -182,7 +180,7 @@ pub enum Design {
 }
 
 /// every design in the order the picker shows them
-pub const DESIGNS: [Design; 7] = [Design::Line, Design::Bold, Design::Duotone, Design::Filled, Design::Capsule, Design::Badge, Design::Tile];
+pub const DESIGNS: [Design; 6] = [Design::Line, Design::Bold, Design::Filled, Design::Capsule, Design::Badge, Design::Tile];
 
 impl Design {
     /// the id in shell.json
@@ -190,7 +188,6 @@ impl Design {
         match self {
             Design::Line => "line",
             Design::Bold => "bold",
-            Design::Duotone => "duotone",
             Design::Filled => "filled",
             Design::Capsule => "capsule",
             Design::Badge => "badge",
@@ -214,7 +211,6 @@ pub fn coverage_design(name: &str, size: i32, st: St, d: Design) -> Option<Vec<u
     let sty = match d {
         Design::Line => return coverage_st(name, size, st),
         Design::Bold => Sty { stroke: 2.0, min_px: 2.0, ..Sty::LINE },
-        Design::Duotone => Sty { fill: 0.5, ..Sty::LINE },
         Design::Filled => Sty { stroke: 1.75, min_px: 1.5, fill: 1.0, knock: true },
         Design::Capsule | Design::Badge | Design::Tile => Sty::LINE,
     };
@@ -251,21 +247,6 @@ pub fn coverage_design(name: &str, size: i32, st: St, d: Design) -> Option<Vec<u
         }
         _ => glyph(name, size, st, sty),
     }
-}
-
-/// a square of `from` px in the middle of one of `to` px
-fn place(g: &[u8], from: i32, to: i32) -> Vec<u8> {
-    let mut out = vec![0u8; (to * to) as usize];
-    let off = centre(to, from);
-    for j in 0..from {
-        for i in 0..from {
-            let (x, y) = (i + off, j + off);
-            if x >= 0 && y >= 0 && x < to && y < to {
-                out[(y * to + x) as usize] = g[(j * from + i) as usize];
-            }
-        }
-    }
-    out
 }
 
 /// a point is inside a closed outline (even-odd)
@@ -546,8 +527,7 @@ mod tests {
             }
         }
         assert!(ink(Design::Bold) > ink(Design::Line), "bold is heavier than line");
-        assert!(ink(Design::Duotone) > ink(Design::Line), "duotone adds a fill");
-        assert!(ink(Design::Filled) > ink(Design::Duotone), "filled is the most solid");
+        assert!(ink(Design::Filled) > ink(Design::Bold), "filled is the most solid");
         // filled keeps the hands of the clock: the strokes cut through the solid face
         let c = coverage_design("clock", 16, St::FULL, Design::Filled).unwrap();
         let (face, hand) = (c[3 * 16 + 5], c[8 * 16 + 8]);
