@@ -48,6 +48,19 @@ pub struct Note {
     pub progress: Option<u8>,
 }
 
+/// how long a snooze lasts for the button that was pressed: left 10 minutes, right 1 hour, middle until 9:00 tomorrow (`hour`, `min`, `sec`
+/// are the local time now); the text of the toast that confirms it follows the same choice
+pub fn snooze_secs(button: u32, hour: u32, min: u32, sec: u32) -> u64 {
+    match button {
+        0x111 => 3600,
+        0x112 => {
+            let since_midnight = (hour * 3600 + min * 60 + sec) as u64;
+            86_400 - since_midnight + 9 * 3600
+        }
+        _ => 600,
+    }
+}
+
 /// a snoozed card and when it comes back
 pub type Snoozed = (Instant, Note);
 
@@ -1144,6 +1157,15 @@ mod snooze_tests {
 
     fn note(id: u32) -> Note {
         Note { id, app: "mail".into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None }
+    }
+
+    #[test]
+    fn the_snooze_button_picks_the_time() {
+        assert_eq!(snooze_secs(0x110, 12, 0, 0), 600, "left: ten minutes");
+        assert_eq!(snooze_secs(0x111, 12, 0, 0), 3600, "right: an hour");
+        // middle: 9:00 tomorrow; at 22:30 that is 10 h 30 min away
+        assert_eq!(snooze_secs(0x112, 22, 30, 0), 10 * 3600 + 30 * 60);
+        assert_eq!(snooze_secs(0x112, 0, 0, 0), 33 * 3600);
     }
 
     #[test]

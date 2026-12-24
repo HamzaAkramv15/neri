@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Notifications:** the clock button on a card snoozes for 10 minutes (left click), 1 hour (right click) or until 9:00 tomorrow (middle click); the Orbit card joins the bar without a seam.
 - **Orbit notch:** one body, flat on the screen edge with round lower corners (standalone and inside the bar), a pill tab row, a dashboard page and a system page on the shared kits; an event inside the bar notch widens the notch itself instead of floating a second plate on it; the `tint` slider greys the Orbit neutrals.
 - **Orbit look popups, round 2:** Bluetooth and Wi-Fi get an Orbits view (switch Orbits | List), tooltips and tray/widget menus use the popup language, cards, rows and tiles glide on hover and press, accent text stays readable on see-through plates.
 - Widgets: seven new kinds (agenda from .ics files, system information, commit heatmap, world clocks, to-do, synced lyrics, uptime) and the riveted "wasteland" clock plate; the six designs that only resembled their pictures now match them, using bundled open-licence fonts (Outfit, Bebas Neue, Instrument Serif, Space Mono, JetBrains Mono, subset; licences in fonts/LICENCES.md), a text turned a quarter turn and vector sun, moon and cloud glyphs. Rings settle with the shared spring and cards rise two pixels under the pointer; each widget still picks its own font in Settings.
