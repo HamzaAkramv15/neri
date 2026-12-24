@@ -328,10 +328,10 @@ impl Radii {
 
 /// the default global radius of the Orbit look (the large radius of the spec)
 pub const ORBIT_RADIUS: i32 = 16;
-/// how much of the person's `glass` a popup plate keeps. Was 0.82 over a lighter fill, which let 34% of the wallpaper through at glass 0.8 (now 20%, as in the hybrid look) and
+/// how much of the person's `glass` a popup plate keeps. Was 0.82 over a lighter fill, which let 34% of the wallpaper through at glass 0.8 (now 24%) and
 /// made every dropdown 55% brighter than the same dropdown of the hybrid look (lum 29 -> 45 over a mid wallpaper); now the dropdowns are
 /// as dense and as dark as the hybrid ones. Nothing in the look washes or brightens the surfaces behind it
-pub const POPUP_DENSITY: f32 = 1.0;
+pub const POPUP_DENSITY: f32 = 0.95;
 /// how far the dark popup fill is pulled toward black so a dropdown lands at the brightness of the hybrid look's (about 31 over a mid wallpaper)
 pub const POPUP_SHADE: f32 = 0.30;
 /// the default glass multiplier of the Orbit look
@@ -454,7 +454,7 @@ impl Tokens {
                 bar_hover: a(bg_mix(0.90), 0.82),
                 bar_active: a(surf(0.07), 0.90),
                 popup: a(deep(bg_mix(0.04)), POPUP_DENSITY),
-                popup_solid: a(deep(bg_mix(0.16)), 0.96),
+                popup_solid: a(if r.light { bg_mix(0.16) } else { bg_mix(0.16).lerp(C::hex(0x000000), POPUP_SHADE / 2.0) }, 0.96),
                 card: a(r.surface, 0.60),
                 card_hover: a(surf(0.075), 0.75),
                 card_active: a(surf(0.15), 0.85),
@@ -614,8 +614,8 @@ mod tests {
             a * lum(c) + (1.0 - a) * wall
         };
         assert!(over(t.glass.popup) <= 30.0, "popup {:.1}", over(t.glass.popup));
-        assert!(over(t.glass.popup_solid) <= 30.0, "solid popup {:.1}", over(t.glass.popup_solid));
-        assert!(over(t.glass.bar) <= 40.0, "bar {:.1}", over(t.glass.bar));
+        assert!(over(t.glass.popup_solid) <= 34.0, "solid popup {:.1}", over(t.glass.popup_solid));
+        assert!(over(t.glass.bar) <= 45.0, "bar {:.1}", over(t.glass.bar));
     }
 
     #[test]

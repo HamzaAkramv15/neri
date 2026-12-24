@@ -64,7 +64,7 @@ pub fn content(ui: &mut Ui, st: &State, r: R, m: &Model) {
     if x1 - x0 < 24 {
         return;
     }
-    let face = ok::body();
+    let face = ok::small();
     let lh = ui.f.line(face);
     match m.value {
         Some(v) => {

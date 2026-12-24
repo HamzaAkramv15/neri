@@ -121,7 +121,7 @@ pub fn head(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str) -
 pub fn caption(ui: &mut Ui, st: &State, x: i32, y: i32, w: i32, text: &str) -> i32 {
     let t = tokens(ui, &st.set);
     let up = crate::i18n::tr(text).to_uppercase();
-    ui.text_in(font::px(14), R::new(x, y, w, 20), &up, t.roles.text_sub);
+    ui.text_in(font::px(14), R::new(x, y, w, 20), &up, safe(ui, st, t.roles.text_sub));
     y + 24
 }
 

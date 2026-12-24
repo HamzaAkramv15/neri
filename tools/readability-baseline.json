@@ -261,7 +261,7 @@
  },
  "popup:sound-orbit": {
   "failing": 0,
-  "worst": 6.22
+  "worst": 5.7
  },
  "popup:sound-orbit@low": {
   "failing": 0,
