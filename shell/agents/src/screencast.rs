@@ -23,6 +23,8 @@ const CURSORS: u32 = 1 | 2 | 4;
 
 #[derive(Clone, Default)]
 struct Sess {
+    /// who made this entry: a stale object of an earlier session with the same key must not close a newer one
+    id: Arc<()>,
     types: u32,
     cursor: u32,
     /// сеанс у niri (после Start)
@@ -56,14 +58,25 @@ pub fn serve(tx: Sender<Msg>) {
 struct Session {
     sessions: Sessions,
     key: String,
+    id: Arc<()>,
     /// пока сеанс открыт, портал не перезапускается на новый бинарь
     _busy: crate::reload::Busy,
 }
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.Session")]
 impl Session {
-    async fn close(&self, #[zbus(object_server)] server: &zbus::ObjectServer) {
-        let s = self.sessions.lock().unwrap().remove(&self.key);
+    async fn close(&self, #[zbus(header)] hdr: zbus::message::Header<'_>, #[zbus(connection)] conn: &zbus::Connection, #[zbus(object_server)] server: &zbus::ObjectServer) {
+        // only xdg-desktop-portal may close a session: another program on the bus must not stop someone else's screen share
+        if !from_portal(&hdr, conn).await {
+            return;
+        }
+        let s = {
+            let mut all = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+            if all.get(&self.key).is_none_or(|s| !Arc::ptr_eq(&s.id, &self.id)) {
+                return;
+            }
+            all.remove(&self.key)
+        };
         if let Some(m) = s.and_then(|s| s.mutter) {
             blocking::unblock(move || stop(&m)).await;
         }
@@ -74,6 +87,14 @@ impl Session {
     fn version(&self) -> u32 {
         1
     }
+}
+
+/// the call came from the owner of org.freedesktop.portal.Desktop (the portal frontend), not from any other program on the session bus
+async fn from_portal(hdr: &zbus::message::Header<'_>, conn: &zbus::Connection) -> bool {
+    let Some(sender) = hdr.sender() else { return false };
+    let Ok(dbus) = zbus::fdo::DBusProxy::new(conn).await else { return false };
+    let Ok(name) = zbus::names::BusName::try_from("org.freedesktop.portal.Desktop") else { return false };
+    dbus.get_name_owner(name).await.map(|o| o.as_str() == sender.as_str()).unwrap_or(false)
 }
 
 fn stop(m: &OwnedObjectPath) {
@@ -153,10 +174,15 @@ fn record(pick: &str, cursor: u32) -> Option<Started> {
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.ScreenCast")]
 impl ScreenCast {
-    async fn create_session(&self, _handle: ObjectPath<'_>, session_handle: ObjectPath<'_>, _app_id: &str, _options: HashMap<String, OwnedValue>, #[zbus(object_server)] server: &zbus::ObjectServer) -> (u32, HashMap<String, OwnedValue>) {
+    async fn create_session(&self, _handle: ObjectPath<'_>, session_handle: ObjectPath<'_>, _app_id: &str, _options: HashMap<String, OwnedValue>, #[zbus(header)] hdr: zbus::message::Header<'_>, #[zbus(connection)] conn: &zbus::Connection, #[zbus(object_server)] server: &zbus::ObjectServer) -> (u32, HashMap<String, OwnedValue>) {
+        if !from_portal(&hdr, conn).await {
+            return (2, HashMap::new());
+        }
         let key = session_handle.to_string();
-        self.sessions.lock().unwrap().insert(key.clone(), Sess { types: 1, cursor: 2, mutter: None });
-        if server.at(key.as_str(), Session { sessions: self.sessions.clone(), key: key.clone(), _busy: crate::reload::Busy::take() }).await.is_err() {
+        let id = Arc::new(());
+        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone(), Sess { id: id.clone(), types: 1, cursor: 2, mutter: None });
+        if server.at(key.as_str(), Session { sessions: self.sessions.clone(), key: key.clone(), id, _busy: crate::reload::Busy::take() }).await.is_err() {
+            self.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
             return (2, HashMap::new());
         }
         let mut r = HashMap::new();
@@ -166,19 +192,26 @@ impl ScreenCast {
         (0, r)
     }
 
-    async fn select_sources(&self, _handle: ObjectPath<'_>, session_handle: ObjectPath<'_>, _app_id: &str, options: HashMap<String, OwnedValue>) -> (u32, HashMap<String, OwnedValue>) {
-        let mut all = self.sessions.lock().unwrap();
+    async fn select_sources(&self, _handle: ObjectPath<'_>, session_handle: ObjectPath<'_>, _app_id: &str, options: HashMap<String, OwnedValue>, #[zbus(header)] hdr: zbus::message::Header<'_>, #[zbus(connection)] conn: &zbus::Connection) -> (u32, HashMap<String, OwnedValue>) {
+        if !from_portal(&hdr, conn).await {
+            return (2, HashMap::new());
+        }
+        let mut all = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
         let Some(s) = all.get_mut(session_handle.as_str()) else { return (2, HashMap::new()) };
         s.types = opt_u32(&options, "types").map(|t| t & SOURCES).filter(|t| *t != 0).unwrap_or(1);
         s.cursor = opt_u32(&options, "cursor_mode").filter(|c| CURSORS & c != 0).unwrap_or(2);
         (0, HashMap::new())
     }
 
-    async fn start(&self, _handle: ObjectPath<'_>, session_handle: ObjectPath<'_>, _app_id: &str, _parent_window: &str, _options: HashMap<String, OwnedValue>) -> (u32, HashMap<String, OwnedValue>) {
+    async fn start(&self, _handle: ObjectPath<'_>, session_handle: ObjectPath<'_>, _app_id: &str, _parent_window: &str, _options: HashMap<String, OwnedValue>, #[zbus(header)] hdr: zbus::message::Header<'_>, #[zbus(connection)] conn: &zbus::Connection) -> (u32, HashMap<String, OwnedValue>) {
+        if !from_portal(&hdr, conn).await {
+            return (2, HashMap::new());
+        }
         let key = session_handle.to_string();
-        let Some(s) = self.sessions.lock().unwrap().get(&key).cloned() else { return (2, HashMap::new()) };
+        let Some(s) = self.sessions.lock().unwrap_or_else(|e| e.into_inner()).get(&key).cloned() else { return (2, HashMap::new()) };
+        let sid = s.id.clone();
         let (ptx, prx) = std::sync::mpsc::channel();
-        if self.tx.lock().unwrap().send(Msg::PickScreen(s.types, ptx)).is_err() {
+        if self.tx.lock().unwrap_or_else(|e| e.into_inner()).send(Msg::PickScreen(s.types, ptx)).is_err() {
             return (2, HashMap::new());
         }
         let res = blocking::unblock(move || {
@@ -191,8 +224,21 @@ impl ScreenCast {
             Some(None) => return (2, HashMap::new()),
             Some(Some(st)) => st,
         };
-        if let Some(s) = self.sessions.lock().unwrap().get_mut(&key) {
-            s.mutter = Some(started.mutter.clone());
+        // the session may have been closed (or replaced) while the picker was open: then this new stream belongs to nobody and must not keep running
+        let alive = {
+            let mut all = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+            match all.get_mut(&key) {
+                Some(s) if Arc::ptr_eq(&s.id, &sid) => {
+                    s.mutter = Some(started.mutter.clone());
+                    true
+                }
+                _ => false,
+            }
+        };
+        if !alive {
+            let m = started.mutter.clone();
+            blocking::unblock(move || stop(&m)).await;
+            return (2, HashMap::new());
         }
         let mut props: HashMap<String, OwnedValue> = HashMap::new();
         let mut put = |k: &str, v: Value| {

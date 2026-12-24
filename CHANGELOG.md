@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Security (from the upstream Yami review):** the screen-share portal backend only obeys xdg-desktop-portal (another program on the bus can no longer create, change, start or close a share), a share that was closed while the picker was open is stopped instead of left running, and a stale session object cannot close a newer one.
 - **Security (from the upstream Yami review):** the auto-mount service only mounts real block devices in /dev and the removable schemes of phones, cameras and audio CDs (a planted file:// or smb:// address is refused), and its event drain is bounded.
 - **Security (from the upstream Yami review):** cancelling an authentication prompt (polkit) now also stops a check that is waiting for the helper, not only one waiting for a password: the helper is stopped at once and the password copy is wiped.
 - **CRT effect, much more adjustable:** line strength, line thickness, an RGB colour mask, darker edges, vertical lines, and where it applies (bar, windows and menus), plus the automatic weaker lines on a light theme. The defaults are exactly the old look.
