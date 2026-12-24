@@ -49,11 +49,15 @@ pub fn previewing() -> bool {
 fn preview_body(ui: &mut Ui, st: &State, r: R) {
     let s = &st.set;
     let t = ui.t;
-    ui.cv.fill(r, t.surface_hi);
-    let half = r.w * 55 / 100;
-    ui.cv.fill(R::new(r.x + half, r.y, r.w - half, r.h), t.red.lerp(t.bg, 0.55));
-    for j in 0..r.h {
-        ui.cv.fill(R::new(r.x + half - 3 + (j % 6), r.y + j, 1, 1), t.text_faint.alpha(0.25));
+    // one backdrop for every design: a smooth wash from the theme's neutral to its accent (a stand-in for a wallpaper, no seam to cut through the bar),
+    // drawn in 4 px columns
+    let (left, right) = (t.surface_hi, t.red.lerp(t.bg, 0.55));
+    let step = 4;
+    let mut x = 0;
+    while x < r.w {
+        let k = (x as f32 + step as f32 / 2.0) / r.w as f32;
+        ui.cv.fill(R::new(r.x + x, r.y, step.min(r.w - x), r.h), left.lerp(right, k));
+        x += step;
     }
     // the notch shape is a surface of its own (its card opens downwards over the desktop): the pictures show it
     if crate::bar::shape(s) == "notch" {
@@ -293,6 +297,7 @@ pub fn gap_of(s: &Settings, pad_in: i32) -> i32 {
     let g = s.num("bar_gap");
     let d = crate::modchip::density_gap(s);
     let g = if d == 0 { g } else { (g + d).max(2) };
+    let g = if crate::modchip::reaches_out(s) { g.max(crate::modchip::plate_gap(crate::bar::bar_h())) } else { g };
     if each(s) { g.max(2 * pad_in + s.bar_split_gap) } else { g }
 }
 

@@ -2104,6 +2104,26 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 // a single frame shows the finished state: no glide or page fade left over from the previous target
                 st.side_fx.set((0, 0, None));
                 st.page_fx.set(None);
+                // NERI_SHOT_BENCH=N: the page is drawn N times while it scrolls from the top to the end and back (what a wheel does) and
+                // the p50/p95 of one draw is printed: the smoothness figure of NERI_PROFILE without a compositor. The first 3 draws (cold caches) are not counted
+                if let Some(n) = std::env::var("NERI_SHOT_BENCH").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| *n > 0 && kind == "settings") {
+                    crate::settings::draw(&mut ui, st, w, h);
+                    let mut ms = vec![];
+                    for k in 0..n + 3 {
+                        let max = (st.sscroll_h.get() - (h - 120)).max(0);
+                        let ph = (k % 60) as i32;
+                        let at = if ph < 30 { max * ph / 30 } else { max * (60 - ph) / 30 };
+                        crate::settings::BENCH_SCROLL.store(at, std::sync::atomic::Ordering::Relaxed);
+                        let t0 = Instant::now();
+                        crate::settings::draw(&mut ui, st, w, h);
+                        if k >= 3 {
+                            ms.push(t0.elapsed().as_secs_f32() * 1000.0);
+                        }
+                    }
+                    ms.sort_by(|a, b| a.total_cmp(b));
+                    eprintln!("bench {arg}: {} draws, p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms", ms.len(), crate::prof::pct(&ms, 0.5), crate::prof::pct(&ms, 0.95), ms.last().copied().unwrap_or(0.0));
+                    crate::settings::BENCH_SCROLL.store(-1, std::sync::atomic::Ordering::Relaxed);
+                }
                 crate::settings::draw(&mut ui, st, w, h)
             }
             "launcher" => crate::launcher::draw(&mut ui, st, w, h),

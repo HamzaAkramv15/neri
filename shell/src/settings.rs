@@ -192,7 +192,14 @@ fn side_w(ui: &mut Ui, st: &State) -> i32 {
 }
 
 /// прокрутка открытой вкладки (сдвиг запомнен для неё; другая вкладка начинается сверху)
+/// the scroll the shot bench (NERI_SHOT_BENCH) forces; -1 = the page's own
+pub static BENCH_SCROLL: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
 pub fn scroll_of(st: &State) -> i32 {
+    let b = BENCH_SCROLL.load(std::sync::atomic::Ordering::Relaxed);
+    if b >= 0 {
+        return b;
+    }
     if st.sscroll.1 == st.stab {
         st.sscroll.0
     } else {

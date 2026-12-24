@@ -337,6 +337,12 @@ pub fn pills(s: &Settings) -> bool {
 /// отступ модулей от края плашки раздельного бара
 const PAD_IN: i32 = 8;
 
+/// room a module plate needs between the bar's rounded end and the first module: the plate stands 4 px outside its module and the bar's corner curves
+/// in, so with a plate that reaches out the end padding is at least 12 px (the same on both ends)
+pub(crate) fn plate_edge(set: &Settings, key: &str) -> i32 {
+    if crate::modchip::reaches_out(set) { (12 - set.num(key)).max(0) } else { 0 }
+}
+
 /// место разделителя в ряду: черта; у таблеток — просвет между плашками (и их поля), без черты
 fn sep_room(st: &State) -> i32 {
     let (gap, sw) = (crate::panel_look::gap_of(&st.set, PAD_IN), st.set.num("bar_sep_w"));
@@ -626,7 +632,7 @@ pub(crate) fn natural_len(ui: &mut Ui, st: &State, out: &str) -> i32 {
         g[i] = row(ui, st, out, &mut l.iter(), Flow { from: 0, dir: 1, draw: false, room });
     }
     let mids = mid * ((g[0] > 0 && (g[1] > 0 || g[2] > 0)) as i32 + (g[1] > 0 && g[2] > 0) as i32);
-    g.iter().sum::<i32>() + mids + set.num("bar_pad_l") + set.num("bar_pad_r") + 2 * ins + shade(set)
+    g.iter().sum::<i32>() + mids + set.num("bar_pad_l") + set.num("bar_pad_r") + 2 * ins + plate_edge(set, "bar_pad_l") + plate_edge(set, "bar_pad_r") + shade(set)
 }
 
 /// свои цвета и шрифт бара (настройки → бар → вид): на всё, что бар рисует
@@ -1513,7 +1519,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let mid = if split(set) { set.num("bar_mid").max(2 * PAD_IN + set.bar_split_gap) } else { set.num("bar_mid") };
     // «обнимающий» бар: модули не лезут в изгиб углов — отступ от края экрана больше на половину уха
     let ins = if shape(set) == "hug" { EAR / 2 } else { 0 };
-    let (pad_l, pad_r) = (set.num("bar_pad_l") + ins, set.num("bar_pad_r") + ins);
+    let (pad_l, pad_r) = (set.num("bar_pad_l") + ins + plate_edge(set, "bar_pad_l"), set.num("bar_pad_r") + ins + plate_edge(set, "bar_pad_r"));
     // окна стола (#28) — модуль как все, в любой группе: своя ширина по числу окон, а когда места
     // не хватает, сжимается он один (кнопки уже, заголовки короче). Достаётся первой группе с ним
     let has = |l: &[String]| l.iter().any(|m| m == "tasks");
