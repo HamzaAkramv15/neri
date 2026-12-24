@@ -10,7 +10,7 @@ use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 pub const SIZE: (i32, i32) = (306, 272);
 
 /// the Orbit window: a row of five cards (the spec's 620 wide) with the room the shadow needs around it
-const ORBIT_PLATE: (i32, i32) = (620, 164);
+const ORBIT_PLATE: (i32, i32) = (740, 164);
 const ORBIT_ROOM: i32 = 12;
 
 /// the size of the window for the look in use
@@ -108,7 +108,7 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let label = if arm { "нажми ещё раз" } else { text };
         ui.note(neri_px::a11y::Role::Button, label, "", r, false, st.power_cur == i, true, 0.0);
         let lr = R::new(r.x + 6, holder.bottom() + 8, r.w - 12, 16);
-        ui.text_center(ok::body(), lr, label, if arm { t.err } else { t.text_hi });
+        ui.text_center(ok::small(), lr, label, if arm { t.err } else { t.text_hi });
         // the key: a small caption under the label, the number of the card is a second way to it
         ui.text_center(ok::micro(), R::new(r.x + 6, lr.bottom() + 2, r.w - 12, 12), &format!("{key} · {}", i + 1), tk.roles.text_sub);
         ui.zone(r, Act::PowerDo(i), crate::ui::Cur::Pointer);

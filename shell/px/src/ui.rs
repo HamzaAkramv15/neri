@@ -520,12 +520,18 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         let face = font::PX;
         let tw = if text.is_empty() { 0 } else { self.w(face, text) };
         // длинная надпись (другой язык) важнее значка: значок уступает ей место
-        let iw = if icon.is_empty() || (tw > 0 && tw + 21 + 8 > r.w) { 0 } else { 14 };
+        // the flat looks draw a 16 px line glyph (the floor of the dropdown icons); the pixel looks keep the 7 px grid at 2x
+        let isz = if self.flat() { crate::tokens::size::GLYPH } else { 14 };
+        let iw = if icon.is_empty() || (tw > 0 && tw + isz + 15 > r.w) { 0 } else { isz };
         let gap = if tw > 0 && iw > 0 { 7 } else { 0 };
         let total = tw + iw + gap;
         let mut x = (r.x + (r.w - total) / 2).max(r.x + 4) + d;
         if iw > 0 {
-            self.cv.icon(icon, x, r.y + (r.h - 14) / 2 + d, 2, fg);
+            if isz == 14 {
+                self.cv.icon(icon, x, r.y + (r.h - 14) / 2 + d, 2, fg);
+            } else {
+                self.cv.icon_px(icon, x, r.y + (r.h - isz) / 2 + d, isz, fg);
+            }
             x += iw + gap;
         }
         if tw > 0 {

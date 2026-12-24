@@ -1660,7 +1660,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         "menu" => {
             let w = Widget::new(900, "graph");
             st.menu = Some(crate::menu::MenuState::new("", 0, 0, &crate::tf!("виджет: {}", "widget: {}", "widget: {}", crate::i18n::tr("график")), crate::widgets::widget_menu(&w)));
-            crate::menu::size(st.menu.as_ref().unwrap(), &mut res.fonts)
+            crate::menu::size(st.menu.as_ref().unwrap(), &mut res.fonts, crate::popkit::on(st))
         }
         "widget" => {
             st.set.widgets.retain(|w| w.id != 900);

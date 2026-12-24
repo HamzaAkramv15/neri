@@ -513,7 +513,8 @@ impl App {
     }
 
     fn open_sysmon(&self) {
-        if !App::open_tool(&[], &["btop", "htop"]) {
+        // Neri Monitor when it is installed, else btop / htop in a terminal, else the KDE monitor
+        if !App::open_tool(&["neri-monitor"], &["btop", "htop"]) {
             App::spawn(&["plasma-systemmonitor".into()]);
         }
     }
