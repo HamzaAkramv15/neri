@@ -41,11 +41,6 @@ pub fn title() -> Face {
     font::px(ty::TITLE as u16)
 }
 
-/// the height of a text row of this face: its line plus 2
-pub fn row_h(f: &mut font::Fonts, face: Face) -> i32 {
-    f.line(face) + 2
-}
-
 // ---------------------------------------------------------------- centring
 
 /// where a `w` x `h` thing starts inside `outer`: the one centring of the family (an odd leftover pixel goes right and down, as icons do)
@@ -92,10 +87,6 @@ pub struct Own {
     pub blur: bool,
     /// the room the surface leaves around the plate for the shadow (0: no limit)
     pub room: i32,
-}
-
-impl Own {
-    pub const TOKENS: Own = Own { radius: -1, alpha: 0.0, border: -1, shadow: -1, blur: true, room: 0 };
 }
 
 /// the glass plate of the look: blur under the shape, soft shadow, fill, 1 px glass border and the 1 px highlight along the top.

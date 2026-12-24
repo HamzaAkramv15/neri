@@ -367,6 +367,22 @@ const TARGETS: &[&str] = &[
     "notif:island-mix",
     "notif:actions",
     "notif:progress",
+    "notif:orbit",
+    "notif:orbit-actions",
+    "notif:orbit-progress",
+    "notif:orbit-island-mix",
+    "notif:orbit-shot",
+    "osd:orbit",
+    "osd:orbit-bright",
+    "osd:orbit-curtain",
+    "power:orbit",
+    "power:orbit-armed",
+    "lock:orbit",
+    "lock:orbit-all",
+    "lock:orbit-broken",
+    "popup:orbit-cal-groups",
+    "bar:orbit-island-vol",
+    "bar:orbit-island-note",
     "grid",
     "osd",
     "lock",
@@ -596,6 +612,18 @@ pub fn run(args: &[String]) -> i32 {
 /// --fit: надписи, которым не хватило места (длинные языки): обрезаны многоточием или по
 /// строкам, вылезли за свою обрезку, легли на другую надпись того же холста
 fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
+    // `KIND:orbit` / `KIND:orbit-ARG`: the same picture in the Orbit look, whatever the settings are (the pictures of the notification family)
+    if let Some((k, a)) = target.split_once(':') {
+        if let Some(rest) = a.strip_prefix("orbit") {
+            let saved = (st.set.clone(), st.t);
+            st.set.set_look("orbit");
+            st.t = neri_px::look::Look::from_json(&st.set.style_value(), Some(st.set.light)).theme;
+            let inner = if rest.is_empty() { k.to_string() } else { format!("{k}:{}", rest.trim_start_matches('-')) };
+            shoot(st, res, &inner, path);
+            (st.set, st.t) = saved;
+            return;
+        }
+    }
     // кадр движения знака Neri для проверки петли: NERI_SHOT_JELLY=0..15
     crate::bar::reset_event_widen();
     st.jelly = std::env::var("NERI_SHOT_JELLY").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
