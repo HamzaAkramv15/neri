@@ -783,7 +783,17 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
             ui.anim = true;
         }
     }
-    let pw = if embedded { want_w.max(set.num("bar_notch_width")) } else { want_w.clamp(160, w - 2 * ear) };
+    // inside a bar the notch never grows into its neighbours: at most the room between the left and the right group (and their gaps)
+    let free_w = if embedded {
+        let mut side = |l: &[String]| row(ui, st, out, &mut l.iter(), Flow { from: 0, dir: 1, draw: false, room: 0 });
+        let (lw, rw) = (side(&set.bar_left), side(&set.bar_right));
+        let mid = set.num("bar_mid");
+        let gaps = mid * ((lw > 0) as i32 + (rw > 0) as i32);
+        (w - set.num("bar_pad_l") - set.num("bar_pad_r") - lw - rw - gaps).max(160)
+    } else {
+        i32::MAX
+    };
+    let pw = if embedded { want_w.max(set.num("bar_notch_width")).min(free_w) } else { want_w.clamp(160, w - 2 * ear) };
     if measure {
         return pw;
     }
@@ -1805,23 +1815,24 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             if me.title.is_empty() {
                 return 0;
             }
-            let w = 200;
+            // hugs the title up to 200 px (artist — title, one line, an ellipsis beyond that)
+            let label = if me.artist.is_empty() { me.title.clone() } else { format!("{} — {}", me.artist, me.title) };
+            let label = ui.f.elide(PX, &label, 200 - 26);
+            let w = (26 + ui.w(PX, &label)).clamp(60, 200);
             if !measure {
                 let r = R::new(x, 0, w, bar_h() - 1);
                 let hov = ui.hover(r);
                 // маленький эквалайзер: 5 столбиков (mediaViz = off — без него, #13)
                 let eq = st.set.media_viz != "off";
                 if eq {
+                    // five bars, 3 px wide and 1 px apart, resting on one line: centred on the text's own line, 14 px tall at most
                     for (i, hh) in eq_heights(&st.viz, me.playing()).into_iter().enumerate() {
-                        ui.cv.fill(R::new(x + i as i32 * 3, cy + 7 - hh, 2, hh), t.red);
+                        ui.cv.fill(R::new(x + i as i32 * 4, cy + 7 - hh, 3, hh), t.red);
                     }
                 } else {
                     ui.cv.icon("music", x, cy - 6, 2, if me.playing() { t.red } else { t.text_faint });
                 }
-                let label = if me.artist.is_empty() { me.title.clone() } else { format!("{} — {}", me.artist, me.title) };
-                // one line of the module's width, an ellipsis on a character boundary (the whole title is in the card)
-                let label = ui.f.elide(PX, &label, w - 20);
-                ui.text_in(PX, R::new(x + 20, 0, w - 20, bar_h() - 1), &label, if hov { t.text_hi } else { t.text_dim });
+                ui.text_in(PX, R::new(x + 26, 0, w - 26, bar_h() - 1), &label, if hov { t.text_hi } else { t.text_dim });
                 ui.zone(r, Act::Popup("media"), Cur::Pointer);
             }
             w
@@ -1838,9 +1849,11 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let time = crate::clock::clock_text(&local_now(), false);
                 let tw = ui.w(PX, &time);
                 if !measure {
-                    ui.text_in(PX, R::new(x + wm + 10, 0, tw, bar_h() - 1), &time, t.text_hi);
+                    // a hairline between the player and the clock, the same room on both sides of it
+                    ui.cv.fill(R::new(x + wm + 10, cy - 6, 1, 12), t.text_faint.alpha(0.5));
+                    ui.text_in(PX, R::new(x + wm + 21, 0, tw, bar_h() - 1), &time, t.text_hi);
                 }
-                return wm + 10 + tw;
+                return wm + 21 + tw;
             }
             if show == "music" {
                 return 0;

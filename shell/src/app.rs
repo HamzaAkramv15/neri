@@ -137,6 +137,10 @@ pub struct Surf {
     /// отпечаток последнего отданного кадра (0 — не было): тот же кадр второй раз не отдаётся —
     /// бар перерисовывается раз в секунду, а меняется обычно раз в минуту
     pub drawn: u64,
+    /// the pixels the compositor has from the last commit of a bar (and their size), to tell it which part changed: a whole-surface damage makes
+    /// it redo the blur behind the whole wide bar for every frame of an equaliser
+    pub prev_px: Vec<u32>,
+    pub prev_dims: (i32, i32),
 }
 
 pub struct LockSurf {
@@ -1177,6 +1181,8 @@ impl App {
                 scale: 1.0,
                 frac,
                 drawn: 0,
+                prev_px: Vec::new(),
+                prev_dims: (0, 0),
             },
         );
         if over_curtain {
