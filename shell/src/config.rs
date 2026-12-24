@@ -326,8 +326,8 @@ pub struct Settings {
     /// xray (по умолчанию у niri): размывается только обои, окна за панелью видны резко; выкл —
     /// размывается всё под панелью, и вид не зависит от того, есть ли за ней окно. Дороже для видеокарты
     pub blur_xray: bool,
-    /// значки шелла: "" — по стилю (пиксельные у neri, обычные у нейтрального), pixel, normal —
-    /// векторные со сглаживанием (px::vicon; значка нет в таблице — рисуется пиксельный)
+    /// значки шелла: "" — по виду (линейные у Orbit и нейтрального, пиксельные у остальных), line — линейные
+    /// (px::vicon, ~130 значков, штрих 1,5 px на 16), pixel — битмапы 7×7; "normal" — прежнее имя line
     pub icon_style: String,
     /// kitty запускает fish, если он стоит: подсказки по истории и подсветка из коробки (kitty.conf:
     /// только терминал, оболочка входа не меняется). Выкл — kitty берёт обычную оболочку
@@ -1196,7 +1196,7 @@ impl Default for Settings {
             blur_term: true,
             blur_strength: 3,
             blur_xray: true,
-            icon_style: "normal".into(),
+            icon_style: String::new(),
             terminal_fish: true,
             animations: true,
             anim_speed: 1.0,
@@ -1735,7 +1735,11 @@ impl Settings {
         if !["distro", "pixel", "image", "blocks"].contains(&self.fetch_logo.as_str()) {
             self.fetch_logo = "distro".into();
         }
-        if !["", "pixel", "normal"].contains(&self.icon_style.as_str()) {
+        if self.icon_style == "normal" {
+            // the old name of the smooth vector icons: they are the line set now
+            self.icon_style = "line".into();
+        }
+        if !["", "line", "pixel"].contains(&self.icon_style.as_str()) {
             self.icon_style.clear();
         }
         for p in [&mut self.profile_battery, &mut self.profile_ac] {
@@ -2046,6 +2050,10 @@ impl Settings {
         let keep = if self.preset == "plain" { "plain" } else { "hybrid" };
         if custom {
             self.look = keep.into();
+            // the old default drew smooth vector icons (`iconStyle` "normal"): a file that never chose keeps seeing line icons
+            if !o.contains_key("iconStyle") {
+                self.icon_style = "line".into();
+            }
         } else {
             self.set_look(target);
         }
@@ -2330,7 +2338,7 @@ impl Settings {
     /// рисовать обычные (векторные) значки: выбрано прямо или стиль нейтральный
     pub fn vector_icons(&self) -> bool {
         match self.icon_style.as_str() {
-            "normal" => true,
+            "line" | "normal" => true,
             "pixel" => false,
             _ => self.preset == "plain",
         }
@@ -2632,6 +2640,25 @@ mod look_tests {
         assert_eq!((plain.look.as_str(), plain.preset.as_str()), ("plain", "plain"), "the neutral look stays neutral");
         // the owner's own colour is untouched
         assert_eq!(load(r##"{"accent":"#6184ce","glass":0.7}"##, "orbit").glass, 0.7);
+    }
+
+    /// the icon style follows the look (Orbit: line, the others: pixel); an old file keeps the smooth icons it had, "normal" is "line"
+    #[test]
+    fn the_icon_style_follows_the_look_and_old_files_keep_theirs() {
+        assert!(load("{}", "orbit").vector_icons(), "orbit draws line icons");
+        assert!(!load(r#"{"look":"hybrid"}"#, "orbit").vector_icons(), "hybrid keeps the pixel icons");
+        assert!(load(r#"{"look":"plain","preset":"plain"}"#, "orbit").vector_icons());
+        let kept = load(r##"{"accent":"#d9577c"}"##, "orbit");
+        assert_eq!((kept.look.as_str(), kept.icon_style.as_str()), ("hybrid", "line"), "the person saw smooth icons and still does");
+        assert!(kept.vector_icons());
+        let chose = load(r#"{"look":"orbit","iconStyle":"pixel"}"#, "orbit");
+        assert!(!chose.vector_icons(), "an explicit choice wins");
+        let mut old = load(r#"{"look":"hybrid","iconStyle":"normal"}"#, "orbit");
+        old.sanitize();
+        assert_eq!(old.icon_style, "line");
+        let mut bad = load(r#"{"look":"hybrid","iconStyle":"fancy"}"#, "orbit");
+        bad.sanitize();
+        assert_eq!(bad.icon_style, "");
     }
 
     #[test]

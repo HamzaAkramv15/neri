@@ -759,7 +759,7 @@ mod tests {
         // тема, что идёт с программой, настроек читается как есть: каждое значение принимает Settings
         let mut s = crate::config::Settings::lenient(&b["settings"].to_string());
         s.sanitize();
-        assert_eq!((s.corners.as_str(), s.icon_style.as_str(), s.cursor.as_str()), ("notch", "normal", "neri"));
+        assert_eq!((s.corners.as_str(), s.icon_style.as_str(), s.cursor.as_str()), ("notch", "line", "neri"));
     }
 
     #[test]

@@ -478,7 +478,7 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     ui.toggle(R::new(b.x + half + 20, y, half, 40), "лёгкий режим", "без размытия и анимаций", s.lite, Act::SBool("lite"));
     y += 48;
     let istyle = match s.icon_style.as_str() {
-        "normal" => "обычные",
+        "line" | "normal" => "линейные",
         "pixel" => "пиксельные",
         _ => "по стилю",
     };

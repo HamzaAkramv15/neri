@@ -209,6 +209,22 @@ impl Roles {
         }
     }
 
+    /// the ink of a line icon: `c` lifted (in lightness steps) until it has `ICON_MIN` (3:1) on both grounds; a colour that has it is kept
+    pub fn icon_ink(&self, c: C) -> C {
+        if self.on_grounds(c) >= ICON_MIN {
+            return c;
+        }
+        ensure_contrast(c, &[self.background, self.surface], ICON_MIN, self.light)
+    }
+    /// quiet icons (the bar, the control panel's tiles that are off): the secondary text role
+    pub fn icon(&self) -> C {
+        self.icon_ink(self.text_sub)
+    }
+    /// icons that are on or selected: the accent
+    pub fn icon_active(&self) -> C {
+        self.icon_ink(self.accent)
+    }
+
     /// the smallest ratio of `c` against the two grounds the roles are drawn on
     pub fn on_grounds(&self, c: C) -> f32 {
         [self.background, self.surface].iter().map(|g| contrast(c.alpha(1.0), *g)).fold(f32::MAX, f32::min)
@@ -464,6 +480,21 @@ mod tests {
             let got = worst(c);
             assert!(got >= need - 0.02, "{who}: {name} has {got:.2}:1 on the worst ground, needs {need}");
             assert!(got >= ICON_MIN, "{who}: {name} as an icon");
+        }
+    }
+
+    /// line icons read at 3:1 on both grounds whatever the hue, in both modes, and whatever colour a caller asks for
+    #[test]
+    fn icon_inks_reach_three_to_one() {
+        for light in [false, true] {
+            for h in (0..360).step_by(15) {
+                for s in [0.0f32, 0.4, 1.0] {
+                    let r = Roles::from_seed(Seed { hue: h as f32, sat: s }, None, light);
+                    for c in [r.icon(), r.icon_active(), r.icon_ink(C::hex(0x808080)), r.icon_ink(r.background), r.icon_ink(r.surface), r.icon_ink(C::hex(0xffff00)), r.icon_ink(C::hex(0x101010))] {
+                        assert!(r.on_grounds(c) >= ICON_MIN - 0.02, "hue {h} sat {s} light {light}: {:.2}:1", r.on_grounds(c));
+                    }
+                }
+            }
         }
     }
 

@@ -613,7 +613,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("кофе выключен: срок вышел", "caffeine is off: time is up"),
     ("готовые скрипты: добавить все", "ready scripts: add them all"),
     ("готовые скрипты уже в папке: источник виджета «скрипт»", "the ready scripts are in your folder: a source for the «script» widget"),
-    ("обычные", "normal"),
+    ("линейные", "linear"),
     ("по стилю", "by style"),
     ("значки бара и панелей", "bar and panel icons"),
     ("размытие и того, что за панелью: окна тоже", "blur the windows behind a panel too"),

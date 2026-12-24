@@ -160,7 +160,7 @@ bar and widget scripts left out, the file untouched.
 | `inner` | `1.0` | opacity of cards, graphs and fields inside panels |
 | `dim` | `0.5` | dim behind menus and settings |
 | `blurShell`, `blurTerm` | `true` | niri blur under the shell's panels / terminals |
-| `iconStyle` | `"normal"` | the icons of the shell's panels, bar and control panel: `""` follows the style (pixel for the pixel look, normal for the neutral one), `pixel` the 7×7 bitmaps, `normal` smooth vector icons (about forty are drawn; the rest stay pixel). Settings → look |
+| `iconStyle` | `""` | the icons of the shell's panels, bar and control panel: `""` follows the look (line icons for Orbit and plain, pixel for the others), `line` the line set (about 130 drawn glyphs, 1.5 px stroke at 16 px; `normal` is its old name and is read as `line`), `pixel` the 7×7 bitmaps. See [ICONS.md](ICONS.md). Settings → look |
 | `blurXray` | `true` | niri's default: blur only the wallpaper behind a panel, so an app window behind it stays sharp (cheap). `false` blurs everything behind panels and terminals, windows too, so a panel looks the same with or without an app behind it (heavier for the GPU). Settings → look |
 | `blurStrength` | `3` | how strong that blur is, 1–8 (niri `passes` and `offset`: 1 is a light haze, 8 is frosted glass and costs the GPU more); 3 is what it was before this setting. Settings → look |
 | `animations` | `true` | Bayer dissolve, panel motion; off everywhere when false |

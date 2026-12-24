@@ -5,6 +5,7 @@
 use crate::font::{Fonts, Face};
 use crate::style::{Corners, Shadow, Style};
 use crate::theme::Theme;
+use crate::vicon::St;
 
 /// обычные (векторные) значки вместо пиксельных: выбирает шелл по настройке `iconStyle`
 static VECTOR_ICONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -906,14 +907,14 @@ impl<'a> Canvas<'a> {
         }
     }
 
-    /// иконка 7×7 из битмапа клетками cell (в сглаженных стилях — со скруглением; обычные значки —
+    /// иконка 7×7 из битмапа клетками cell (в сглаженных стилях — со скруглением; линейные значки —
     /// векторные, если они есть в vicon, иначе то же самое)
     pub fn icon(&mut self, name: &str, x: i32, y: i32, cell: i32, c: C) {
         if self.mirror && (vector_icons() || self.style.smooth) {
             // гладкие и векторные значки не отражаем: только место
             return self.unmirrored(x, 7 * cell, |cv, px| cv.icon(name, px - cv.ox, y, cell, c));
         }
-        if vector_icons() && self.icon_vector(name, x, y, cell, c) {
+        if vector_icons() && self.icon_vector(name, x, y, 7 * cell, c, St::FULL) {
             return;
         }
         if self.style.smooth {
@@ -929,9 +930,34 @@ impl<'a> Canvas<'a> {
             }
         }
     }
-    /// обычный (векторный) значок в квадрате 7×cell; false — такого нет, рисуй пиксельный
-    fn icon_vector(&mut self, name: &str, x: i32, y: i32, cell: i32, c: C) -> bool {
-        let size = 7 * cell;
+    /// a line icon in a size x size square (12, 14, 16, 22 px or any other) when the line style is on and the glyph exists; otherwise the
+    /// pixel glyph in the nearest whole cells, centred in the square
+    pub fn icon_px(&mut self, name: &str, x: i32, y: i32, size: i32, c: C) {
+        if self.mirror && vector_icons() {
+            return self.unmirrored(x, size, |cv, px| cv.icon_px(name, px - cv.ox, y, size, c));
+        }
+        if vector_icons() && self.icon_vector(name, x, y, size, c, St::FULL) {
+            return;
+        }
+        let cell = (size / 7).max(1);
+        let o = (size - 7 * cell) / 2;
+        self.icon(name, x + o, y + o, cell, c)
+    }
+    /// a line icon of `size` px centred in `cell` (one shared centring: `vicon::centre`), in a state (waves, bars, fill, swing); false when
+    /// the glyph is not in the line set
+    pub fn icon_st(&mut self, name: &str, cell: R, size: i32, c: C, st: St) -> bool {
+        let (x, y) = (cell.x + crate::vicon::centre(cell.w, size), cell.y + crate::vicon::centre(cell.h, size));
+        if self.mirror {
+            self.unmirrored(x, size, |cv, px| {
+                cv.icon_vector(name, px - cv.ox, y, size, c, st);
+            });
+            return true;
+        }
+        self.icon_vector(name, x, y, size, c, st)
+    }
+    /// обычный (линейный) значок в квадрате size×size; false — такого нет, рисуй пиксельный
+    fn icon_vector(&mut self, name: &str, x: i32, y: i32, size: i32, c: C, st: St) -> bool {
+        let key = if st == St::FULL { format!("v:{name}") } else { format!("v:{name}:{}:{}", st.key().0, st.key().1) };
         let src = self.eff(c);
         if self.s > 1.0 {
             // на крупном буфере значок рисуется контурами в его пикселях, а не растягивается блоками
@@ -940,7 +966,7 @@ impl<'a> Canvas<'a> {
             let cl = self.dclip();
             return ICONS.with(|m| {
                 let mut m = m.borrow_mut();
-                let cov = m.entry((format!("v:{name}"), dsize)).or_insert_with(|| crate::vicon::coverage(name, dsize).unwrap_or_default());
+                let cov = m.entry((key.clone(), dsize)).or_insert_with(|| crate::vicon::coverage_st(name, dsize, st).unwrap_or_default());
                 if cov.len() != (dsize * dsize) as usize {
                     return false;
                 }
@@ -957,7 +983,7 @@ impl<'a> Canvas<'a> {
         }
         ICONS.with(|m| {
             let mut m = m.borrow_mut();
-            let cov = m.entry((format!("v:{name}"), cell)).or_insert_with(|| crate::vicon::coverage(name, size).unwrap_or_default());
+            let cov = m.entry((key.clone(), size)).or_insert_with(|| crate::vicon::coverage_st(name, size, st).unwrap_or_default());
             if cov.len() != (size * size) as usize {
                 return false;
             }
@@ -1077,7 +1103,7 @@ impl<'a> Canvas<'a> {
     /// иконка по центру прямоугольника
     pub fn icon_in(&mut self, name: &str, r: R, cell: i32, c: C) {
         let s = 7 * cell;
-        self.icon(name, r.x + (r.w - s) / 2, r.y + (r.h - s) / 2, cell, c);
+        self.icon(name, r.x + crate::vicon::centre(r.w, s), r.y + crate::vicon::centre(r.h, s), cell, c);
     }
 
     pub fn image(&mut self, img: &Img, x: i32, y: i32, k: f32) {
