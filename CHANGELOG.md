@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Security (from the upstream Yami review):** the auto-mount service only mounts real block devices in /dev and the removable schemes of phones, cameras and audio CDs (a planted file:// or smb:// address is refused), and its event drain is bounded.
 - **Security (from the upstream Yami review):** cancelling an authentication prompt (polkit) now also stops a check that is waiting for the helper, not only one waiting for a password: the helper is stopped at once and the password copy is wiped.
 - **CRT effect, much more adjustable:** line strength, line thickness, an RGB colour mask, darker edges, vertical lines, and where it applies (bar, windows and menus), plus the automatic weaker lines on a light theme. The defaults are exactly the old look.
 - **Clipboard history in the Orbit look:** a calm, rounded window: clipboard glyph and count chip in the header, round icon buttons, a soft tab strip with a raised pill, quiet group caption, rows with vector kind icons (text, link, code, colour, image, folder, mail), small key caps for 1-9 and in the hint line, the chosen row outlined in the accent. The hybrid look is unchanged.

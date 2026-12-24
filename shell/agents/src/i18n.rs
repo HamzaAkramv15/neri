@@ -110,6 +110,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("enter — подтвердить", "enter — confirm"),
     ("enter — показать · esc — отмена", "enter — share · esc — cancel"),
     ("нажми, чтобы ввести пароль", "click to enter the password"),
+    ("не блочное устройство", "not a block device"),
+    ("адрес тома не поддерживается", "this volume address is not supported"),
     ("нет gio (пакет glib2)", "no gio (the glib2 package)"),
     ("нет udisksctl (пакет udisks2)", "no udisksctl (the udisks2 package)"),
     ("нужен пароль", "password required"),
