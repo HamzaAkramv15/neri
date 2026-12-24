@@ -386,8 +386,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             if app_len > 0 {
                 let (a, b) = shown.split_at(app_len);
                 let aw = ui.w(PX, a);
-                ui.text_in(PX, R::new(x + icon_w, py, aw + 4, ph), a, t.text_dim);
-                ui.text_in(PX, R::new(x + icon_w + aw, py, full, ph), b, t.text);
+                ui.text_in(PX, R::new(x + icon_w, py, aw + 4, ph), a, t.text);
+                ui.text_in(PX, R::new(x + icon_w + aw, py, full, ph), b, t.text_hi);
             } else {
                 ui.text_in(PX, R::new(x + icon_w, py, full, ph), &shown, t.text);
             }
