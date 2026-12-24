@@ -1957,7 +1957,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
         }
         "kb" => {
             let s = st.niri.kb_short();
-            let s = if s.is_empty() { "??".to_string() } else { s };
+            let s = if s.is_empty() { "—".to_string() } else { s };
             let w = ui.w(PX, &s) + 12;
             if !measure {
                 bar_button(ui, st, m, R::new(x, cy - 11, w, 22), &s, "", Tone::Plain, false, Act::Kb);
@@ -2217,16 +2217,17 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             w
         }
         "weather" => {
-            // погода (weather.rs): значок и температура; города нет или ответа ещё нет — «?»
+            // погода (weather.rs): значок и температура; города нет или ответа ещё нет — тусклое тире
             let wt = crate::weather::ready(st);
-            let txt = wt.map(|w| crate::weather::deg(w.temp)).unwrap_or_else(|| "?".into());
-            let w = 16 + ui.w(PX, &txt);
+            // no city or no answer yet: a dim dash, like a muted volume (never a "?" or a made-up 0); a fixed slot so the answer arriving does not move the bar
+            let txt = wt.map(|w| crate::weather::deg(w.temp)).unwrap_or_else(|| "—".into());
+            let w = 14 + 5 + ui.w(PX, &txt).max(ui.w(PX, "00°"));
             if !measure {
                 let r = R::new(x - 2, 0, w + 4, bar_h() - 1);
                 let hov = ui.hover(r);
                 let c = if hov { t.text_hi } else if wt.is_some() { t.text } else { t.text_faint };
-                ui.cv.icon(wt.map(|w| crate::weather::icon(w.code, w.day)).unwrap_or("cloud"), x, cy - 7, 2, c);
-                ui.cv.text_in(ui.f, PX, R::new(x + 16, 0, w - 14, bar_h() - 1), &txt, c);
+                crate::iconmotion::draw(ui, wt.map(|w| crate::weather::icon(w.code, w.day)).unwrap_or("cloud"), R::new(x, crate::panel_look::icon_y(cy), 14, 14), c, neri_px::vicon::St { level: 1.0, swing: 0.0 });
+                ui.cv.text_in(ui.f, PX, R::new(x + 19, 0, w - 19, bar_h() - 1), &txt, c);
                 ui.zone(r, Act::Popup("weather"), Cur::Pointer);
             }
             w
@@ -2623,7 +2624,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
         "kb" => {
             if !measure {
                 let s = st.niri.kb_short();
-                let s = if s.is_empty() { "??".to_string() } else { s };
+                let s = if s.is_empty() { "—".to_string() } else { s };
                 let bw = (ui.w(PX, &s) + 8).min(bar_w() - 2);
                 bar_button(ui, st, m, R::new(cx - bw / 2, y, bw, 22), &s, "", Tone::Plain, false, Act::Kb);
                 ui.tip(R::new(cx - bw / 2, y, bw, 22), "kb");
@@ -2786,7 +2787,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
         }
         "weather" => {
             let wt = crate::weather::ready(st);
-            let txt = wt.map(|w| crate::weather::deg(w.temp)).unwrap_or_else(|| "?".into());
+            let txt = wt.map(|w| crate::weather::deg(w.temp)).unwrap_or_else(|| "—".into());
             let hov = !measure && ui.hover(R::new(x0, y - 2, bar_w(), 34));
             let c = if hov { t.text_hi } else if wt.is_some() { t.text } else { t.text_faint };
             vstack(ui, st, y, (wt.map(|w| crate::weather::icon(w.code, w.day)).unwrap_or("cloud"), c), (&txt, c), Act::Popup("weather"), measure)
