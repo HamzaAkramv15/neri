@@ -102,3 +102,67 @@ pub fn theme_tile(ui: &mut Ui, r: R, accent: u32, light: bool, name: &str, sel: 
     ui.cv.pxbox(R::new(w.right() - 8 - 26, w.bottom() - 13, 26, 6), &BoxStyle { notch: 32, ..BoxStyle::new(ac, crate::theme::CLEAR) });
     ui.cv.text_center(ui.f, PX, R::new(r.x + 8, r.bottom() - 30, r.w - 16, 24), name, if sel { t.text_hi } else { t.text_dim });
 }
+
+/// height of a metric card
+pub const STAT_H: i32 = 104;
+
+/// a metric card of the reference (System > Graphics): a coloured tick, a caption, the value large and bold, a helper line and a thin bar.
+/// `value` is None when the reading is not available: it then says so instead of showing 0
+pub fn stat(ui: &mut Ui, r: R, tick: C, caption: &str, value: Option<&str>, sub: &str, frac: Option<f32>) {
+    let t = ui.t;
+    ui.cv.pxbox(r, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface.alpha(0.6), t.border.alpha(0.45)).shadow(1) });
+    ui.cv.pxbox(R::new(r.x + PAD, r.y + PAD, 3, 16), &BoxStyle { notch: 32, ..BoxStyle::new(tick, crate::theme::CLEAR) });
+    ui.cv.text_in(ui.f, PX, R::new(r.x + PAD + 10, r.y + PAD - 2, r.w - 2 * PAD - 10, 20), caption, t.text);
+    let na = crate::tf!("Нет данных", "Not available", "Indisponível");
+    match value {
+        Some(v) => ui.cv.text(ui.f, neri_px::font::bold(28), r.x + PAD, r.y + 36, v, t.text_hi),
+        None => ui.cv.text(ui.f, neri_px::font::bold(22), r.x + PAD, r.y + 40, &na, t.text_faint),
+    };
+    ui.cv.text_in(ui.f, PX, R::new(r.x + PAD, r.y + 72, r.w - 2 * PAD, 18), sub, t.text_faint);
+    if let Some(f) = frac {
+        let tr = R::new(r.x + PAD, r.bottom() - 12, r.w - 2 * PAD, 4);
+        ui.cv.pxbox(tr, &BoxStyle { notch: 32, ..BoxStyle::new(t.surface_hi, crate::theme::CLEAR) });
+        let w = ((tr.w as f32 * f.clamp(0.0, 1.0)).round() as i32).max(if f > 0.0 { 4 } else { 0 });
+        if w > 0 {
+            ui.cv.pxbox(R::new(tr.x, tr.y, w, tr.h), &BoxStyle { notch: 32, ..BoxStyle::new(tick, crate::theme::CLEAR) });
+        }
+    }
+}
+
+/// height of one row of a radio list
+pub const RADIO_H: i32 = 36;
+
+/// a "one of" list as radio cards (output devices, ports, inputs): a muted 14 px title, then one card per choice with a round radio mark, the
+/// chosen card tinted with the accent and its label bold. Returns the y under the list. Lists of fewer than two rows draw nothing.
+pub fn radio_list(ui: &mut Ui, at: (i32, i32, i32), title: &str, rows: &[(String, String)], cur: &str, act: impl Fn(String) -> Act) -> i32 {
+    let (x, mut y, w) = at;
+    if rows.len() < 2 {
+        return y;
+    }
+    let t = ui.t;
+    ui.cv.text_in(ui.f, PX, R::new(x, y, w, 20), (ui.tr)(title), t.text_dim);
+    y += 26;
+    for (name, label) in rows.iter().take(8) {
+        let on = name == cur;
+        let r = R::new(x, y, w, RADIO_H - 4);
+        let hov = ui.hover(r);
+        let (hk, run) = neri_px::motion::follow((r.x, r.y + 3_000_000), if hov { 1.0 } else { 0.0 });
+        ui.anim |= run;
+        let fill = if on { t.red.alpha(0.14) } else { t.surface_hi.alpha(0.18 + 0.3 * hk) };
+        let line = if on { t.red.alpha(0.6) } else { t.border.alpha(0.35 + 0.3 * hk) };
+        ui.cv.pxbox(r, &BoxStyle { notch: 2, ..BoxStyle::new(fill, line) });
+        // the radio mark: a ring, with a filled dot inside when chosen
+        let m = R::new(r.x + 12, r.cy() - 8, 16, 16);
+        ui.cv.pxbox(m, &BoxStyle { notch: 32, stroke: 2, ..BoxStyle::new(crate::theme::CLEAR, if on { t.red } else { t.text_faint }) });
+        if on {
+            ui.cv.pxbox(R::new(m.x + 4, m.y + 4, 8, 8), &BoxStyle { notch: 32, ..BoxStyle::new(t.red, crate::theme::CLEAR) });
+        }
+        let f = if on { neri_px::font::PXB } else { PX };
+        let label = ui.f.elide(f, label, r.w - 52);
+        ui.cv.text_in(ui.f, f, R::new(r.x + 40, r.y, r.w - 52, r.h), &label, if on { t.text_hi } else { t.text });
+        ui.note(neri_px::a11y::Role::Button, &label, "", r, on, on, true, 0.0);
+        ui.zone(r, act(name.clone()), Cur::Pointer);
+        y += RADIO_H;
+    }
+    y + 6
+}

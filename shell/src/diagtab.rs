@@ -70,7 +70,26 @@ pub(crate) fn tab_diag(ui: &mut Ui, st: &State, b: R) {
         return;
     };
     let half = (b.w - 12) / 2;
-    let mut y = title(ui, b.x, b.y, b.w, "здоровье");
+    let mut y = b.y;
+    if crate::settings::flat() {
+        // the live numbers as metric cards (the reference's System page)
+        let s = &st.sys;
+        let live = s.at.is_some();
+        let cw = (b.w - 3 * 12) / 4;
+        let gib = |v: f64| format!("{v:.1} GiB");
+        let cards = [
+            (t.red, crate::tf!("Процессор", "Processor", "Processador"), live.then(|| format!("{:.0}%", s.cpu * 100.0)), String::new(), live.then_some(s.cpu)),
+            (t.ok, crate::tf!("Память", "Memory", "Memória"), (s.mem_total > 0.0).then(|| format!("{:.0}%", s.mem * 100.0)), if s.mem_total > 0.0 { format!("{} / {}", gib(s.mem_used), gib(s.mem_total)) } else { String::new() }, (s.mem_total > 0.0).then_some(s.mem)),
+            (t.warn, crate::tf!("Температура", "Temperature", "Temperatura"), (live && s.temp > 0.0).then(|| format!("{:.0}°C", s.temp)), crate::tf!("датчик процессора", "processor sensor", "sensor do processador"), (live && s.temp > 0.0).then_some(s.temp / 100.0)),
+            (t.ember, crate::tf!("Диск", "Disk", "Disco"), (live && s.disk > 0.0).then(|| format!("{:.0}%", s.disk * 100.0)), crate::tf!("занято на /", "used on /", "usado em /"), (live && s.disk > 0.0).then_some(s.disk)),
+        ];
+        for (i, (tick, cap, val, sub, frac)) in cards.iter().enumerate() {
+            let r = R::new(b.x + i as i32 * (cw + 12), y, cw, crate::setcard::STAT_H);
+            crate::setcard::stat(ui, r, *tick, cap, val.as_deref(), sub, *frac);
+        }
+        y += crate::setcard::STAT_H + 14;
+    }
+    y = title(ui, b.x, y, b.w, "здоровье");
     if d.findings.is_empty() {
         ui.text_in(PX, R::new(b.x, y, b.w, 22), "замечаний нет: всё в порядке", t.ok);
         y += 26;

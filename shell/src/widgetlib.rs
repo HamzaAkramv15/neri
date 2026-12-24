@@ -139,7 +139,7 @@ pub fn import_in(dir: &Path, text: &str, source: &str) -> Result<Design, String>
     if d.widget.kind == "script" {
         return Err("designs of script widgets are not imported: a script is code".into());
     }
-    if !d.widget.design.is_empty() && !k.designs.iter().any(|x| x.0 == d.widget.design) {
+    if !d.widget.design.is_empty() && !crate::widgetchrome::designs_of(k).iter().any(|x| x.0 == d.widget.design) {
         return Err(format!("the widget kind «{}» has no design «{}» in this neri", k.id, d.widget.design));
     }
     if !d.widget.panel.is_empty() && !crate::widgetpanel::valid_style(&d.widget.panel) {

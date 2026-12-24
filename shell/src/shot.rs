@@ -1744,7 +1744,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 }
             }
             // any design of the kind by its id in the suffix: widget:vitals-rings-l, widget:clock-hud-s
-            if let Some(d) = crate::widgetkind::get(k).and_then(|kd| var.split('-').find(|p| !p.is_empty() && kd.designs.iter().any(|x| x.0 == *p))) {
+            if let Some(d) = crate::widgetkind::get(k).and_then(|kd| var.split('-').find(|p| !p.is_empty() && crate::widgetchrome::designs_of(kd).iter().any(|x| x.0 == *p))) {
                 w.design = d.into();
                 if let Some(z) = var.split('-').find(|p| matches!(*p, "s" | "m" | "l")) {
                     w.size = z.into();

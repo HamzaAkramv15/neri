@@ -277,16 +277,16 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
             if (st.wcat != 0 && crate::widgetkind::category(k.id) != st.wcat) || (!q.is_empty() && !neri_px::matchx::all_words_in(&crate::i18n::tr(k.name).to_lowercase(), &q)) {
                 continue;
             }
-            let designs: Vec<(&'static str, &'static str)> = if k.designs.len() > 1 { k.designs.to_vec() } else { vec![("", "")] };
+            let designs: Vec<(&'static str, &'static str)> = crate::widgetchrome::designs_of(k);
             for (did, dname) in designs {
                 // a new widget is bare unless its kind is a card: the preview shows what the add button will put on the desktop
                 let mut wv = crate::config::Widget::fresh(0, k.id);
                 wv.size = "s".into();
                 wv.panel = s.widget_panel.clone();
                 wv.design = did.to_string();
-                let label = if dname.is_empty() { crate::i18n::tr(k.name).to_string() } else { format!("{} · {}", crate::i18n::tr(k.name), crate::i18n::tr(dname)) };
+                let label = if did.is_empty() { crate::i18n::tr(k.name).to_string() } else { format!("{} · {}", crate::i18n::tr(k.name), crate::i18n::tr(dname)) };
                 // у вида с одним дизайном — прежнее «добавить» (у сети, музыки и скрипта есть свои значения по умолчанию)
-                let add = if k.designs.len() > 1 { Act::SWidgetAddD(k.id, did) } else { Act::SWidgetAdd(k.id) };
+                let add = if !did.is_empty() { Act::SWidgetAddD(k.id, did) } else { Act::SWidgetAdd(k.id) };
                 y += gallery_tile(ui, st, (px, pw), y, &wv, &label, (add, None));
             }
         }
