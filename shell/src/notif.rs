@@ -73,6 +73,11 @@ pub struct Notifs {
 pub const UNDO_S: u64 = 90;
 
 impl Notifs {
+    /// when the clock of the visible cards last ticked (the remaining-time line of a card is drawn from it)
+    pub fn last_tick(&self) -> Option<Instant> {
+        self.last
+    }
+
     /// убрать из истории и запомнить для отмены; ничего не убрали — прежняя отмена остаётся
     pub fn take_for_undo(&mut self, pick: impl Fn(&Note) -> bool) -> usize {
         let (gone, keep): (Vec<Note>, Vec<Note>) = std::mem::take(&mut self.history).into_iter().partition(|n| pick(n));
@@ -274,6 +279,9 @@ fn card_h(ui_f: &mut font::Fonts, n: &Note) -> i32 {
 }
 
 pub fn size(st: &State, f: &mut font::Fonts) -> (i32, i32) {
+    if crate::orbitkit::on(st) {
+        return crate::toast::size(st, f);
+    }
     let mut h = 0;
     let island = crate::island::on(st);
     for id in &st.notifs.popups {
@@ -289,6 +297,9 @@ pub fn size(st: &State, f: &mut font::Fonts) -> (i32, i32) {
 }
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
+    if crate::orbitkit::on(st) {
+        return crate::toast::draw(ui, st, w);
+    }
     let t = ui.t;
     let mut y = 0;
     let island = crate::island::on(st);

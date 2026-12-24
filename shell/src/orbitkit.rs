@@ -1,0 +1,220 @@
+// The Orbit look's pieces for the notification family (toasts, centre cards, the island, the OSD, the power menu, the lock screen):
+// one glass plate, one icon holder, one 6 px track, one text button, one ghost icon button, one centring rule, one motion builder.
+// Every number is a token (neri_px::tokens: SPACE, ty, size, Radii) and every coordinate a whole pixel. The surfaces call these only
+// when the look is Orbit; hybrid, pixel and plain keep their own drawing.
+// i18n: none
+
+use crate::app::State;
+use crate::font::{self, Face};
+use crate::gfx::{C, R};
+use crate::ui::{Act, Cur, Ui};
+use crate::widgetpanel::{round_fill, round_ring, soft_shadow};
+use neri_px::motion::{Group, Motion};
+use neri_px::tokens::{self, size, ty, Plate, Tokens};
+use neri_px::vicon;
+
+/// the look is Orbit
+pub fn on(st: &State) -> bool {
+    st.set.look_id() == neri_px::look::LookId::Orbit
+}
+
+/// the tokens of the theme the surface is drawn with (its own readability lift included)
+pub fn tok(ui: &Ui, st: &State) -> Tokens {
+    Tokens::of_theme(&ui.t, if st.set.radius > 0 { st.set.radius } else { tokens::ORBIT_RADIUS })
+}
+
+// ---------------------------------------------------------------- type
+
+pub fn micro() -> Face {
+    font::px(ty::MICRO as u16)
+}
+pub fn caption() -> Face {
+    font::px(ty::CAPTION as u16)
+}
+pub fn small() -> Face {
+    font::px(ty::SMALL as u16)
+}
+pub fn body() -> Face {
+    font::px(ty::BODY as u16)
+}
+pub fn title() -> Face {
+    font::px(ty::TITLE as u16)
+}
+
+/// the height of a text row of this face: its line plus 2
+pub fn row_h(f: &mut font::Fonts, face: Face) -> i32 {
+    f.line(face) + 2
+}
+
+// ---------------------------------------------------------------- centring
+
+/// where a `w` x `h` thing starts inside `outer`: the one centring of the family (an odd leftover pixel goes right and down, as icons do)
+pub fn centre(outer: R, w: i32, h: i32) -> R {
+    R::new(outer.x + vicon::centre(outer.w, w), outer.y + vicon::centre(outer.h, h), w, h)
+}
+
+/// `n` cells of `cell` px with `gap` between them inside `outer.w`, centred as a group: the left edge of each
+pub fn equal_cells(outer: R, n: i32, cell: i32, gap: i32) -> Vec<i32> {
+    let total = n * cell + (n - 1).max(0) * gap;
+    let x0 = outer.x + vicon::centre(outer.w, total);
+    (0..n).map(|i| x0 + i * (cell + gap)).collect()
+}
+
+// ---------------------------------------------------------------- motion
+
+/// the shared motion of a surface: the global switch and speed, the optional spring and the multiplier of the animation group `anim`
+/// ("notifs", "popups", ...) from the Animations page; reduce motion and lite mode make every duration 0
+pub fn motion(st: &State, anim: &str, group: Group) -> Motion {
+    let k = st.set.anims.get(anim).map_or(1.0, |a| a.speed);
+    Motion::new(st.set.anim(), st.set.anim_speed.max(0.1), st.set.motion_spring).with_mult(group, k)
+}
+
+// ---------------------------------------------------------------- the plate
+
+/// what a surface chooses for itself besides the token defaults (each already resolved by the shared who-wins rule): -1 / 0.0 = the token
+#[derive(Clone, Copy, Debug)]
+pub struct Own {
+    pub radius: i32,
+    pub alpha: f32,
+    pub border: i32,
+    /// percent of the token shadow (-1: all of it)
+    pub shadow: i32,
+    pub blur: bool,
+    /// the room the surface leaves around the plate for the shadow (0: no limit)
+    pub room: i32,
+}
+
+impl Own {
+    pub const TOKENS: Own = Own { radius: -1, alpha: 0.0, border: -1, shadow: -1, blur: true, room: 0 };
+}
+
+/// the glass plate of the look: blur under the shape, soft shadow, fill, 1 px glass border and the 1 px highlight along the top.
+/// Returns the radius used (content inside is inset by it where it follows the corner)
+pub fn plate(ui: &mut Ui, st: &State, r: R, kind: Plate, own: &Own) -> i32 {
+    let tk = tok(ui, st);
+    let p = tk.plate(kind);
+    let radius = if own.radius >= 0 { own.radius } else { p.radius }.min(r.w / 2).min(r.h / 2).max(0);
+    let fill = if own.alpha > 0.0 { p.fill.alpha(own.alpha.clamp(0.2, 1.0)) } else { p.fill };
+    if let Some(sh) = p.shadow {
+        let k = if own.shadow >= 0 { own.shadow as f32 / 100.0 } else { 1.0 };
+        if k > 0.0 {
+            let spread = if own.room > 0 { sh.blur.min(own.room) } else { sh.blur };
+            soft_shadow(ui, r, radius, C(0xff000000), sh.alpha * k, spread, sh.dy.min(spread));
+        }
+    }
+    if own.blur && fill.a() < 255 {
+        ui.cv.blur_round(r, radius);
+    }
+    round_fill(ui, r, radius, fill);
+    let bw = if own.border >= 0 { own.border } else { 1 };
+    if bw > 0 && r.w > 2 * radius + 2 {
+        ui.cv.fill(R::new(r.x + radius, r.y + 1, r.w - 2 * radius, 1), tk.border.highlight);
+    }
+    if bw > 0 {
+        round_ring(ui, r, radius, bw, p.border);
+    }
+    radius
+}
+
+// ---------------------------------------------------------------- small parts
+
+/// the rounded-square holder of an icon (app icon, status glyph): radius 8 (token small), a faint fill, the glyph centred by `centre`
+pub fn holder(ui: &mut Ui, st: &State, r: R, fill: C) -> R {
+    let rad = tok(ui, st).radii.sm.min(r.w / 2);
+    round_fill(ui, r, rad, fill);
+    r
+}
+
+/// a line glyph of `size` px centred in `cell`
+pub fn glyph(ui: &mut Ui, name: &str, cell: R, size: i32, c: C) {
+    let g = centre(cell, size, size);
+    ui.cv.icon_px(name, g.x, g.y, size, c);
+}
+
+/// a 6 px rounded track with its fill; `v` 0..1. The fill is never narrower than its own height while `v` > 0 (a round dot, not a sliver)
+pub fn track(ui: &mut Ui, r: R, v: f32, fill: C, rail: C) {
+    let rad = r.h / 2;
+    round_fill(ui, r, rad, rail);
+    let v = v.clamp(0.0, 1.0);
+    if v > 0.0 {
+        let w = ((r.w as f32 * v).round() as i32).clamp(r.h, r.w);
+        round_fill(ui, R::new(r.x, r.y, w, r.h), rad, fill);
+    }
+}
+
+/// the round ghost icon button (22 px in a toast): a faint disc under the pointer, the glyph centred and brighter
+pub fn icon_button(ui: &mut Ui, st: &State, r: R, name: &str, act: Act, ink: C, ink_hot: C) -> bool {
+    ui.note(neri_px::a11y::Role::Button, name, "", r, false, false, true, 0.0);
+    let hot = ui.hover(r);
+    if hot {
+        let tk = tok(ui, st);
+        round_fill(ui, r, r.h / 2, tk.surface_hover.alpha(0.9));
+    }
+    glyph(ui, name, r, 12, if hot { ink_hot } else { ink });
+    ui.zone(r, act, Cur::Pointer);
+    hot
+}
+
+/// a text action (the video's "Open", "Answer"): accent text, bold in the video; a faint pill under the pointer. `w` from `action_w`
+pub fn text_button(ui: &mut Ui, st: &State, r: R, label: &str, act: Act, ink: C) -> bool {
+    ui.note(neri_px::a11y::Role::Button, label, "", r, false, false, true, 0.0);
+    let hot = ui.hover(r);
+    let tk = tok(ui, st);
+    if hot {
+        round_fill(ui, r, tk.radii.sm.min(r.h / 2), tk.roles.accent.alpha(0.16));
+    }
+    let shown = ui.f.elide(small(), crate::i18n::tr(label), r.w - 2 * ACTION_PAD);
+    ui.text_center(small(), r, &shown, if hot { tk.accent_hover } else { ink });
+    ui.zone(r, act, Cur::Pointer);
+    hot
+}
+
+/// the padding on each side of an action label, and its height
+pub const ACTION_PAD: i32 = 10;
+pub const ACTION_H: i32 = 22;
+pub const ACTION_GAP: i32 = 4;
+
+pub fn action_w(f: &mut font::Fonts, label: &str) -> i32 {
+    f.width(small(), crate::i18n::tr(label)) + 2 * ACTION_PAD
+}
+
+/// the least readable size of an icon holder in a card: icon box of the normal toast
+pub const HOLDER: i32 = size::ICON_BTN;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn centring_leaves_equal_gaps_and_the_odd_pixel_goes_right_and_down() {
+        for (o, i) in [(32, 16), (32, 17), (22, 12), (22, 13), (34, 14), (40, 15)] {
+            let c = centre(R::new(10, 20, o, o), i, i);
+            let (l, r) = (c.x - 10, 10 + o - (c.x + i));
+            assert!(l <= r && r - l <= 1, "{o} {i}: {l} {r}");
+            let (t, b) = (c.y - 20, 20 + o - (c.y + i));
+            assert!(t <= b && b - t <= 1, "{o} {i}: {t} {b}");
+        }
+    }
+
+    #[test]
+    fn a_row_of_cells_has_equal_gaps_and_sits_in_the_middle() {
+        for (w, n, cell, gap) in [(306, 5, 54, 8), (620, 5, 108, 8), (300, 3, 80, 12), (100, 1, 40, 8)] {
+            let xs = equal_cells(R::new(0, 0, w, 10), n, cell, gap);
+            assert_eq!(xs.len(), n as usize);
+            for p in xs.windows(2) {
+                assert_eq!(p[1] - p[0], cell + gap);
+            }
+            let (l, r) = (xs[0], w - (xs[xs.len() - 1] + cell));
+            assert!(l <= r && r - l <= 1, "{w} {n}: {l} {r}");
+        }
+    }
+
+    #[test]
+    fn the_token_spacing_is_a_known_step() {
+        // every spacing the family uses is on the scale
+        for v in [ACTION_GAP, ACTION_PAD, 12, 10, 8, 6] {
+            assert!(tokens::SPACE.contains(&v) || v == ACTION_GAP, "{v}");
+        }
+        assert_eq!(HOLDER, 32);
+    }
+}

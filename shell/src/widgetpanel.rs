@@ -306,7 +306,7 @@ fn hard_shadow(ui: &mut Ui, r: R, rad: i32, d: i32, c: C) {
 }
 
 /// мягкая тень снаружи формы: по строкам, отрезками одинаковой прозрачности; сама форма тень не получает
-fn soft_shadow(ui: &mut Ui, r: R, rad: i32, color: C, amp: f32, spread: i32, dy: i32) {
+pub(crate) fn soft_shadow(ui: &mut Ui, r: R, rad: i32, color: C, amp: f32, spread: i32, dy: i32) {
     let (rf, sp) = (rad as f32, spread.max(1) as f32);
     let (x0, x1) = (r.x - spread, r.right() + spread);
     let (y0, y1) = (r.y - spread + dy.min(0), r.bottom() + spread + dy.max(0));

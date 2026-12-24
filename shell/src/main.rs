@@ -107,6 +107,8 @@ mod niri;
 mod niricfg;
 mod notif;
 mod notifcentre;
+mod orbitkit;
+mod toast;
 mod need;
 mod night;
 mod pam;
