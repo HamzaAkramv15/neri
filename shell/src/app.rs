@@ -286,6 +286,8 @@ pub struct State {
     /// высота содержимого открытой вкладки и списка вкладок с прошлого кадра
     pub sscroll_h: std::cell::Cell<i32>,
     pub stab_scroll: i32,
+    /// the settings page that is showing and when it came: the page switch fades and rises in (settings.rs)
+    pub page_fx: std::cell::Cell<Option<(&'static str, std::time::Instant)>>,
     pub stab_h: std::cell::Cell<i32>,
     pub hex: Field,
     pub field_focus: Option<&'static str>,
@@ -656,6 +658,7 @@ impl State {
             sscroll: (0, ""),
             sscroll_h: Default::default(),
             stab_scroll: 0,
+            page_fx: std::cell::Cell::new(None),
             stab_h: Default::default(),
             hex: Field::default(),
             field_focus: None,

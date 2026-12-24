@@ -11,6 +11,7 @@ use crate::gfx::{BoxStyle, R};
 use crate::ui::{Act, Cur, Tone, Ui};
 pub use crate::bartab::{BDrag, BarEd};
 use crate::settabs::{tab_about, tab_color, tab_comfort, tab_region, tab_dock, tab_look, tab_notif, tab_shots, tab_system, tab_widgets, tab_windows};
+use std::time::{Duration, Instant};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 
 pub const SIZE: (i32, i32) = (800, 600);
@@ -299,7 +300,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         if hov {
             ui.cv.pxbox(hr, &BoxStyle::new(t.surface_hi.alpha(0.4), crate::theme::CLEAR));
         }
-        ui.cv.icon(if open { "down" } else { "right" }, side.x + 10, y + 5, 1, if open { t.red } else { t.text_faint });
+        ui.cv.icon(if open { "down" } else { "right" }, side.x + 10, y + if flat { 7 } else { 5 }, 1, if open { t.red } else { t.text_faint });
         ui.text_in(PX, R::new(side.x + 26, y, side.w - 36, HEAD_H), gname, if open { t.text } else { t.text_dim });
         if !open {
             ui.zone(hr, Act::STab(first.id), Cur::Pointer);
@@ -358,6 +359,29 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
     ui.cv.push_clip(R::new(body.x - 4, body.y - 4, body.w + 8, body.h + 8));
     ui.cv.reach = i32::MIN;
+    // page switch (Orbit): the page fades in from 0.55 and rises 4 px (motion.rs, 140 ms); the first draw and the single frames of `shot` show the finished page
+    let (fx_alpha, fx_dy) = if flat {
+        let was = st.page_fx.get();
+        let at = match was {
+            Some((id, at)) if id == st.stab => at,
+            Some(_) => Instant::now(),
+            None => Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now),
+        };
+        st.page_fx.set(Some((tb.id, at)));
+        let m = neri_px::motion::Motion::new(st.set.anim(), st.set.anim_speed, false);
+        let dur = m.fast(neri_px::motion::Group::Tab);
+        let el = at.elapsed().as_secs_f32() * 1000.0;
+        if dur > 0.0 && el < dur {
+            ui.anim = true;
+        }
+        let f = m.page(el, dur);
+        (f.alpha, f.dy.round() as i32)
+    } else {
+        (1.0, 0)
+    };
+    let was_opacity = ui.cv.opacity;
+    ui.cv.opacity = was_opacity * fx_alpha;
+    let off = off - fx_dy;
     let z0 = ui.zones.len();
     if st.search_field.text.trim().is_empty() {
         (tb.draw)(ui, st, R::new(body.x, body.y - off, body.w, body.h));
@@ -379,6 +403,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         ui.cv.outline(r.inset(2), t.bg, 1);
         st.a11y_ring.set(Some(n.rect));
     }
+    ui.cv.opacity = was_opacity;
+    let off = off + fx_dy;
     let full = if own { body.h } else { ui.cv.reach.saturating_add(off + 12 - body.y).max(body.h) };
     st.sscroll_h.set(full);
     ui.cv.pop_clip();
