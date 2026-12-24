@@ -1470,7 +1470,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             }
             // `launcher:orbit-grow`: typed "fi" a moment ago, the window on its way from the bar alone to the ten results (NERI_SHOT_REVEAL=open:MS)
             if arg == "grow" {
-                let ms = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| v.split_once(':').and_then(|x| x.1.parse::<u64>().ok())).unwrap_or(0);
+                let ms = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| v.split_once(':').and_then(|x| x.1.parse::<u64>().ok())).unwrap_or(100);
                 let g = crate::search::geom::Geo::of(&st.set);
                 st.launcher.h_tw.set((g.box_h(0) as f32, g.box_h(st.launcher.items.len()) as f32, Some(Instant::now() - std::time::Duration::from_millis(ms))));
             }

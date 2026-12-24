@@ -597,7 +597,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     if orb {
         let s = &st.set;
         let own = crate::overrides::plate_own(s, s.popup_radius, 0, -1, s.popup_shadow, s.popup_blur, 0.6, -1, 0);
-        crate::orbitkit::plate(ui, st, R::new(12, 8, w - 24, 110), neri_px::tokens::Plate::Popup, &own);
+        crate::orbitkit::plate(ui, st, R::new(12, 8, w - 24, 106), neri_px::tokens::Plate::Popup, &own);
     } else {
         // шапка читается на любых обоях: полупрозрачная полоса сверху
         ui.cv.fill(R::new(0, 0, w, 96), t.bg.alpha(0.72));
