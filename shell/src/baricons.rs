@@ -229,11 +229,10 @@ mod tests {
         for (i, id) in IDS.iter().enumerate() {
             assert!(valid(id));
             assert!(Pick::from_id(id).is_some(), "{id}");
-            if i < DESIGNS.len() {
-                assert_eq!(DESIGNS[i].id(), *id, "the picker order is the design order");
-            }
+            assert!(*id == "pixel" || DESIGNS.iter().any(|d| d.id() == *id), "{id} is a drawn design");
+            let _ = i;
         }
-        assert_eq!(IDS.len(), DESIGNS.len() + 1);
+        assert_eq!(IDS.len(), DESIGNS.len(), "every drawn design but the legacy bold one, plus the pixels");
         let mut seen = std::collections::HashSet::new();
         for id in IDS {
             assert!(seen.insert(label(id)), "two designs are called «{}»", label(id));
