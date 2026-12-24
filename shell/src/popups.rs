@@ -350,13 +350,13 @@ fn group_head_orbit(ui: &mut Ui, st: &State, r: R, key: &str, latest: &crate::no
     ui.zone(r, Act::NotifGroup(key.to_string()), Cur::Pointer);
     centre_icon(ui, st, r, &latest.icon, urgent);
     let tx = r.x + 10 + 26 + 8;
-    let aw = ui.text_in(ok::caption(), R::new(tx, r.y + 8, r.w / 2, 14), key, if urgent { ui.t.err } else { tk.roles.accent });
+    let aw = ui.text_in(ok::caption(), R::new(tx, r.y + 8, r.w / 2, 14), key, if urgent { crate::popkit::safe(ui, st, ui.t.err) } else { crate::popkit::safe(ui, st, tk.roles.accent) });
     let chip = format!("×{n}");
     let cw = ui.w(ok::micro(), &chip);
-    ui.text_in(ok::micro(), R::new(tx + aw + 8, r.y + 8, cw + 4, 14), &chip, tk.roles.text_sub);
+    ui.text_in(ok::micro(), R::new(tx + aw + 8, r.y + 8, cw + 4, 14), &chip, crate::popkit::safe_to(ui, st, tk.roles.text_sub, 10.0));
     ok::glyph(ui, if open { "down" } else { "right" }, R::new(r.right() - 22 - 4 - 22, r.y + 6, 22, 22), 12, tk.roles.text_sub);
     ok::icon_button(ui, st, R::new(r.right() - 26, r.y + 6, 22, 22), "close", Act::NotifGroupDel(key.to_string()), tk.roles.text_sub, ui.t.text_hi);
-    ui.text_in(ok::body(), R::new(tx, r.y + 26, r.right() - 14 - tx, 18), &latest.summary, tk.roles.text_sub);
+    ui.text_in(ok::body(), R::new(tx, r.y + 26, r.right() - 14 - tx, 18), &latest.summary, crate::popkit::safe(ui, st, tk.roles.text_sub));
     58
 }
 
@@ -381,11 +381,11 @@ fn note_card_orbit(ui: &mut Ui, st: &State, note: &crate::notif::Note, at: R) ->
         bx -= 22;
     }
     let app = if note.app.is_empty() { crate::i18n::tr("система").to_string() } else { note.app.clone() };
-    let aw = ui.text_in(ok::caption(), R::new(tx, r.y + 8, (left_of_buttons - tx - 40).max(0), 14), &app, if note.critical { ui.t.err } else { tk.roles.accent });
-    ui.text_in(ok::micro(), R::new(tx + aw + 8, r.y + 8, 60, 14), &note.time, tk.roles.text_sub);
+    let aw = ui.text_in(ok::caption(), R::new(tx, r.y + 8, (left_of_buttons - tx - 40).max(0), 14), &app, if note.critical { crate::popkit::safe(ui, st, ui.t.err) } else { crate::popkit::safe(ui, st, tk.roles.accent) });
+    ui.text_in(ok::micro(), R::new(tx + aw + 8, r.y + 8, 60, 14), &note.time, crate::popkit::safe_to(ui, st, tk.roles.text_sub, 10.0));
     ui.text_in(ok::title(), R::new(tx, r.y + 24, r.right() - 14 - tx, 16), &note.summary, ui.t.text_hi);
     if !note.body.is_empty() {
-        ui.text_in(ok::small(), R::new(tx, r.y + 44, r.right() - 14 - tx, 16), &note.body.replace('\n', " "), tk.roles.text_sub);
+        ui.text_in(ok::small(), R::new(tx, r.y + 44, r.right() - 14 - tx, 16), &note.body.replace('\n', " "), crate::popkit::safe(ui, st, tk.roles.text_sub));
     }
     ch + 6
 }

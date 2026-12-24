@@ -73,11 +73,16 @@ pub fn card_fill(t: &Tokens, base: C, (k, down): (f32, bool)) -> C {
 /// a colour used for small text on a see-through plate: lifted until it reaches the guard's contrast against the worst backdrop that can show
 /// through (the same rule that lifts the text roles; off with the readability guard)
 pub fn safe(ui: &Ui, st: &State, c: C) -> C {
+    safe_to(ui, st, c, 7.5)
+}
+
+/// `safe` with its own target: tiny faces (the 10 px micro text) lose more contrast to antialiasing
+pub fn safe_to(ui: &Ui, st: &State, c: C, min: f32) -> C {
     if !st.set.readability_guard {
         return c;
     }
     let bg = C(0xff00_0000 | (ui.t.bg.0 & 0x00ff_ffff)).lerp(crate::bar::worst_backdrop(&ui.t), 1.0 - crate::theme::SCRIM_FLOOR);
-    crate::widgets::readable(c, bg, 7.5)
+    crate::widgets::readable(c, bg, min)
 }
 
 /// a rounded fill (any radius, whole pixels)
