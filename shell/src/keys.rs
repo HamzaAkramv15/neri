@@ -363,6 +363,11 @@ pub fn key_matches(b: &Bind, key: &str, q: &str) -> bool {
     q.split_whitespace().all(|w| hay.contains(&crate::searchfold::fold(w)))
 }
 
+/// a key combination as people read it: niri's `Mod` token is the Super key (the config keeps `Mod`)
+pub fn show(key: &str) -> String {
+    key.split('+').map(|p| if p.eq_ignore_ascii_case("mod") { "Super" } else { p }).collect::<Vec<_>>().join("+")
+}
+
 pub fn title_of(b: &Bind) -> &'static str {
     crate::i18n::select(b.ru, b.en)
 }
@@ -1202,6 +1207,13 @@ mod tests {
     }
 
     /// раскладки системы: оба формата, с вариантами; мусор отбрасывается
+    #[test]
+    fn the_modifier_reads_as_super() {
+        assert_eq!(crate::keys::show("Mod+T"), "Super+T");
+        assert_eq!(crate::keys::show("mod+shift+h"), "Super+shift+h");
+        assert_eq!(crate::keys::show("Alt+F4"), "Alt+F4");
+    }
+
     #[test]
     fn the_system_keyboard_is_read() {
         let vconsole = "KEYMAP=ara\nFONT=eurlatgr\nXKBLAYOUT=us,ara\nXKBVARIANT=,\n";

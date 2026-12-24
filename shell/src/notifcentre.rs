@@ -49,7 +49,7 @@ pub fn effective_alpha(surface: f32, global: f32, mode: Mode) -> f32 {
 pub fn plate(s: &Settings) -> (f32, Opts) {
     let m = mode(s);
     let alpha = effective_alpha(s.notif_alpha, s.popup_alpha, m);
-    let o = Opts { radius: effective(s.notif_radius, s.radius, m), border: effective(s.notif_border, -1, m), shadow: effective(s.notif_shadow, -1, m), spread_cap: 0 };
+    let o = Opts { radius: effective(s.notif_radius, s.radius, m), border: effective(s.notif_border, -1, m), shadow: effective(s.notif_shadow, -1, m), spread_cap: 0, dy: -1, highlight: true, blur: true };
     (alpha, o)
 }
 

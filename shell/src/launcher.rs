@@ -1007,7 +1007,7 @@ fn launcher_plate(ui: &mut Ui, st: &State, fr: R) -> bool {
     let floor = if s.readability_guard { 0.9 } else { 0.6 };
     let alpha = if pct > 0 { (pct as f32 / 100.0).max(floor) } else { ui.t.glass };
     let style = if crate::widgetpanel::valid_style(&s.bar_panel) { s.bar_panel.clone() } else { "glass".to_string() };
-    let o = crate::widgetpanel::Opts { radius: launcher_radius(s), border: s.launcher_border, shadow, spread_cap: 0 };
+    let o = crate::widgetpanel::Opts { radius: launcher_radius(s), border: s.launcher_border, shadow, spread_cap: 0, dy: -1, highlight: true, blur: true };
     crate::widgetpanel::paint_opts_blur(ui, st, &style, alpha, o, fr, blur);
     true
 }

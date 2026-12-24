@@ -59,6 +59,37 @@ const TARGETS: &[&str] = &[
     "bar:emb-pills-dark-open1",
     "bar:emb-hug-a60-open0",
     "bar:styled",
+    "bar:d-flat-strip",
+    "bar:d-island-plate",
+    "bar:d-capsules",
+    "bar:d-glass-strip",
+    "bar:d-three-islands",
+    "bar:d-thin-strip",
+    "bar:d-bottom-bar",
+    "bar:d-skin-cosmos",
+    "bar:d-skin-zen",
+    "bar:d-skin-xianxia",
+    "bar:d-skin-wabisabi",
+    "bar:d-skin-wasteland",
+    "bar:d-skin-terminal",
+    "bar:d-skin-hud",
+    "bar:d-ml4w",
+    "bar:d-macos-like",
+    "bar:d-windows-like",
+    "bar:d-default",
+    "bar:d-classic",
+    "bar:d-halcyon-pills",
+    "bar:d-ricing-pastel",
+    "bar:d-dock-bar",
+    "bar:d-quickshell-hud",
+    "bar:d-halo-strip",
+    "bar:d-vertical-rail",
+    "bar:d-ornate-pills",
+    "bar:d-tri-capsule",
+    "bar:d-bare-text",
+    "bar:d-tags-bar",
+    "bar:d-city-chips",
+    "bar:d-task-tabs",
     "bar:compact",
     "bar:updates",
     "bar:sys",
@@ -574,7 +605,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         let (set, media, wins) = (st.set.clone(), st.media.title.clone(), st.niri.wins.clone());
         let v = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         // NERI_SHOT_SET with a bar option keeps the owner's float/split/pills choice (matrix pictures of one style)
-        let keep = std::env::var("NERI_SHOT_SET").is_ok_and(|t| t.contains("barSplit") || t.contains("barFloat") || t.contains("barPills"));
+        let design = arg.strip_prefix("d-");
+        let keep = design.is_some() || std::env::var("NERI_SHOT_SET").is_ok_and(|t| t.contains("barSplit") || t.contains("barFloat") || t.contains("barPills"));
+        // a built-in bar design (panel_designs.rs and the older ones) applied to the settings, as the designs list does
+        if let Some(d) = design.and_then(|id| crate::barlib::builtin().into_iter().find(|d| d.id == id)) {
+            crate::barlib::apply(&mut st.set, &d);
+            st.media.title = "Midnight City".into();
+            mock_weather(st, true);
+        }
         if !keep {
             st.set.bar_float = true;
             st.set.bar_split = arg == "split" || arg == "pills";
@@ -824,7 +862,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             for i in 0..40 {
                 sy.h_gpu_load.push(((i * 5 % 13) as f32 / 13.0) * 0.9);
             }
-        } else {
+        } else if design.is_none() {
             st.set.bar_width_pc = 100;
         }
         shoot(st, res, "bar", path);
@@ -1242,7 +1280,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     if k == "app" {
                         st.keys.capture = Some("custom:1".into());
                     } else {
-                        st.keys.note = crate::tf!("{} теперь запускает: {}", "{} now opens: {}", "{} agora abre: {}", "Mod+E", "Dolphin");
+                        st.keys.note = crate::tf!("{} теперь запускает: {}", "{} now opens: {}", "{} agora abre: {}", "Super+E", "Dolphin");
                     }
                 } else if k == "rec" {
                     st.keys.capture = Some("launcher".into());
@@ -1869,6 +1907,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 // боковой — столбец уже обоев: под ним просто стол, без кандзи обоев
                 if !crate::bar::vert(&st.set) {
                     crate::wall::draw(&mut ui, st, w, h);
+                    // the wallpaper's own lettering is not part of the bar: the checks should not read it
+                    let _ = neri_px::gfx::take_text();
                 }
                 neri_px::gfx::text_layer();
                 if crate::bar::vert(&st.set) {
