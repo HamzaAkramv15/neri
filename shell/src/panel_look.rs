@@ -119,8 +119,26 @@ thread_local! {
 /// a hash of what a sample looks like: the settings, the colours of the theme, the size and the half minute (clock and battery move slowly)
 fn pic_key(ui: &Ui, s: &Settings, r: R) -> u64 {
     use std::hash::{Hash, Hasher};
+    thread_local! {
+        /// the hash of the last few settings seen: spelling a whole Settings out costs more than comparing it with a copy
+        static SEEN: std::cell::RefCell<Vec<(Settings, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let set_hash = SEEN.with(|m| {
+        let mut m = m.borrow_mut();
+        if let Some(i) = m.iter().position(|(c, _)| c == s) {
+            return m[i].1;
+        }
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        format!("{s:?}").hash(&mut h);
+        let v = h.finish();
+        if m.len() >= 8 {
+            m.remove(0);
+        }
+        m.push((s.clone(), v));
+        v
+    });
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    format!("{s:?}").hash(&mut h);
+    set_hash.hash(&mut h);
     let t = ui.t;
     (t.red.0, t.bg.0, t.surface.0, t.surface_hi.0, t.text.0, t.text_faint.0, t.light, r.w, r.h).hash(&mut h);
     (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 30).unwrap_or(0)).hash(&mut h);

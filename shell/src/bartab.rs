@@ -434,13 +434,13 @@ fn preview_band(ui: &mut Ui, st: &State, b: R, flow_y: i32, vp: i32, ph: i32) {
     let r = R::new(b.x, top, b.w, ph);
     if top > flow_y {
         // scrolled: an opaque strip of the window colour behind and around the band, a hairline below
-        ui.cv.fill(R::new(b.x - 16, top - 12, b.w + 32, ph + 22), t.bg);
+        ui.cv.fill(R::new(b.x - 16, top - 16, b.w + 32, ph + 26), t.bg);
         ui.cv.fill(R::new(b.x - 16, top + ph + 10, b.w + 32, 1), t.border.alpha(0.6));
     }
     ui.cv.pxbox(R::new(r.x - 1, r.y - 1, r.w + 2, r.h + 2), &BoxStyle { notch: 2, ..BoxStyle::new(t.surface, t.border.alpha(0.7)) });
     crate::panel_look::preview(ui, st, r);
     if pinned && top > flow_y {
-        ui.zone(R::new(b.x - 16, top - 12, b.w + 32, ph + 23), Act::Block, Cur::Default);
+        ui.zone(R::new(b.x - 16, top - 16, b.w + 32, ph + 27), Act::Block, Cur::Default);
     }
 }
 
@@ -449,12 +449,19 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     let s = &st.set;
     let flat = crate::settings::flat();
     let top = if flat { b.y + 24 } else { b.y + 24 };
-    let ph = crate::panel_look::preview_height(s).max(if crate::bar::vert(s) { 240 } else { 104 });
+    // the band shows the bar (not the card an embedded notch opens below it): the bar, its margin and some desktop under it
+    let ph = if crate::bar::vert(s) {
+        crate::panel_look::preview_height(s).max(240)
+    } else {
+        let (m, _, _) = crate::bar::geo(s, 600);
+        (m + crate::bar::bar_h() + 30).max(92)
+    };
     let mut y = top + ph + 16;
     let faint = t.text_faint;
     let half = (b.w - 20) / 2;
     let col2 = b.x + half + 20;
 
+    let tp = crate::prof::start();
     // ── shape and size: the screen map and the rows beside it, the three shapes as pictures ──
     y = title(ui, b.x, y, b.w, "форма и размер");
     let gap = 16;
@@ -501,6 +508,9 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     let shapes = [("", "обычная"), ("hug", "обнимающая"), ("notch", "выемка")];
     for (i, (id, name)) in shapes.iter().enumerate() {
         let r = grid_tile(b, y, i, 4, 76, 12);
+        if offscreen(ui, r) {
+            continue;
+        }
         let on = s.bar_shape == *id || (id.is_empty() && !matches!(s.bar_shape.as_str(), "hug" | "notch"));
         let hov = tile_plate(ui, r, on);
         let desk = R::new(r.x + 14, r.y + 9, r.w - 28, 36);
@@ -524,10 +534,14 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     }
     y += 76 + 14;
 
+    crate::prof::record("part:bl-shape", tp, 0);
+    let tp = crate::prof::start();
     // ── icon design: a design for the whole bar, then the container (shape and fill) every icon sits in ──
     y = title(ui, b.x, y, b.w, "дизайн значков");
     y = icon_pickers(ui, st, b, y);
 
+    crate::prof::record("part:bl-icons", tp, 0);
+    let tp = crate::prof::start();
     // ── containers and plates: the plate of the bar, then the plate of every module ──
     y = title(ui, b.x, y, b.w, "контейнеры и плашки");
     y = sub_caption(ui, b, y, "плашка бара");
@@ -562,24 +576,38 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
         }
         y += 48;
     }
+    crate::prof::record("part:bl-barplate", tp, 0);
+    let tp = crate::prof::start();
     y = sub_caption(ui, b, y, "плашки модулей бара");
     y = module_plate_pickers(ui, st, b, y);
 
+    crate::prof::record("part:bl-modplates", tp, 0);
+    let tp = crate::prof::start();
     // ── modules: text, colours and the look of each kind of module ──
     y = title(ui, b.x, y, b.w, "модули");
     let font_name = crate::widgets::name_of(crate::widgetkind::FONT_VALUES, &s.bar_font);
     let ink_name = crate::widgets::name_of(crate::widgetkind::INK_VALUES, &s.bar_ink);
     let acc_name = if s.bar_accent.is_empty() { "как в теме" } else { crate::widgets::name_of(crate::widgets::COLORS, &s.bar_accent) };
     let hw = (b.w - 20) / 2;
-    let mut i = 0;
-    let mut cell = |y: &mut i32| {
-        let r = R::new(b.x + (i % 2) * (hw + 20), *y, hw, 26);
-        i += 1;
-        if i % 2 == 0 {
+    let i = std::cell::Cell::new(0);
+    let cell = |y: &mut i32| {
+        let r = R::new(b.x + (i.get() % 2) * (hw + 20), *y, hw, 26);
+        i.set(i.get() + 1);
+        if i.get() % 2 == 0 {
             *y += 34;
         }
         r
     };
+    // a new group of rows starts on a fresh line under its caption
+    let group = |ui: &mut Ui, y: &mut i32, caption: &str| {
+        if i.get() % 2 == 1 {
+            *y += 34;
+        }
+        i.set(0);
+        *y += 8;
+        *y = sub_caption(ui, b, *y, caption);
+    };
+    y = sub_caption(ui, b, y, "текст и цвет");
     opt_btn(ui, cell(&mut y), "шрифт", font_name, Act::SCycle("bar_font"));
     opt_btn(ui, cell(&mut y), "цвет текста", ink_name, Act::SCycle("bar_ink"));
     opt_btn(ui, cell(&mut y), "цвет акцента", acc_name, Act::SCycle("bar_accent"));
@@ -599,6 +627,7 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
         "number" => "число",
         _ => "шкала",
     };
+    group(ui, &mut y, "отступы и разделители");
     opt_btn(ui, cell(&mut y), "разделитель", style, Act::SCycle("bar_sep"));
     opt_btn(ui, cell(&mut y), "цвет", color, Act::SCycle("bar_sep_color"));
     num_btn(ui, cell(&mut y), "ширина", s.num("bar_sep_w"), "bar_sep_w");
@@ -609,6 +638,7 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     num_btn(ui, cell(&mut y), "до окон", s.num("bar_mid"), "bar_mid");
     num_btn(ui, cell(&mut y), "зазор окон", s.num("bar_task_gap"), "bar_task_gap");
     num_btn(ui, cell(&mut y), "кнопка окна", s.num("task_width"), "task_width");
+    group(ui, &mut y, "вид модулей");
     opt_btn(ui, cell(&mut y), "цп/память", cpu, Act::SCycle("cpu_style"));
     let ws = match s.bar_ws_style.as_str() {
         "dots" => "точки",
@@ -630,10 +660,11 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     let eq = if s.media_viz == "off" { "выкл" } else { crate::widgets::name_of(crate::widgets::STYLES, &s.media_viz) };
     opt_btn(ui, cell(&mut y), "эквалайзер", eq, Act::SCycle("media_viz"));
     opt_btn(ui, cell(&mut y), "всплывашка музыки", crate::widgets::name_of(crate::config::MEDIA_VIEWS, &s.media_view), Act::SCycle("media_view"));
-    if i % 2 == 1 {
+    if i.get() % 2 == 1 {
         y += 34;
     }
-    y += 4;
+    y += 8;
+    y = sub_caption(ui, b, y, "переключатели");
     let toggles: [(&str, bool, &'static str); 5] = [
         ("трей клетками", s.tray_pixel, "tray_pixel"),
         ("прятать полную батарею", s.bat_hide_full, "bat_hide_full"),
@@ -646,6 +677,8 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     }
     y += 3 * 34 + 14;
 
+    crate::prof::record("part:bl-modules", tp, 0);
+    let tp = crate::prof::start();
     // ── panels and the dock: follow the bar or not ──
     y = title(ui, b.x, y, b.w, "всплывающие панели и док");
     ui.toggle(R::new(b.x, y - 7, b.w, 40), "как у бара", "панели и док в стиле бара", s.popup_follow_bar, Act::SCycle("popup_follow_bar"));
@@ -684,6 +717,8 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     ui.text_in(PX, R::new(b.x, y, b.w, 20), &crate::tf!("в ряду до {} плиток", "up to {} tiles in the row", "até {} blocos na fileira", crate::control::MAX), faint);
     y += 34;
 
+    crate::prof::record("part:bl-rest", tp, 0);
+    let tp = crate::prof::start();
     // ── advanced: icon by icon, packs, a plate for one module ──
     y = title(ui, b.x, y, b.w, "дополнительно");
     let adv = adv_open();
@@ -693,9 +728,13 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
         advanced(ui, st, b, y);
     }
 
+    crate::prof::record("part:bl-adv", tp, 0);
+    let tp = crate::prof::start();
     // the band last: it is drawn over whatever scrolled under it
+    let tp = crate::prof::start();
     // the top of what the window shows now: the page origin plus the scroll, minus the 16 px the pills pushed the page down
     preview_band(ui, st, b, top, b.y - if flat { 16 } else { 0 } + crate::settings::scroll_of(st), ph);
+    crate::prof::record("part:bl-band", tp, 0);
 }
 
 /// icon designs (a tile each, with the bar's own glyphs drawn by the real code) and the container of an icon: shape and fill
@@ -706,6 +745,9 @@ fn icon_pickers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     let (cols, tgap, th) = (5, 8, 62);
     for (i, id) in ids.iter().enumerate() {
         let r = grid_tile(b, y, i, cols, th, tgap);
+        if offscreen(ui, r) {
+            continue;
+        }
         let on = s.bar_icon_style == *id;
         let hov = tile_plate(ui, r, on);
         let pick = if id.is_empty() { crate::baricons::follow(s) } else { crate::baricons::Pick::from_id(id).unwrap_or(crate::baricons::Pick::Pixel) };
@@ -730,6 +772,9 @@ fn icon_pickers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     y = sub_caption(ui, b, y, "форма контейнера");
     for (i, id) in crate::baricons::SHAPES.iter().enumerate() {
         let r = grid_tile(b, y, i, crate::baricons::SHAPES.len() as i32, 58, 6);
+        if offscreen(ui, r) {
+            continue;
+        }
         let on = shape_now == *id;
         let hov = tile_plate(ui, r, on);
         container_sample(ui, s, R::new(r.x, r.y + 4, r.w, 28), i, fill_i, "speaker", on || hov);
@@ -740,6 +785,9 @@ fn icon_pickers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     y = sub_caption(ui, b, y, "заливка контейнера");
     for (i, id) in crate::baricons::FILLS.iter().enumerate() {
         let r = grid_tile(b, y, i, crate::baricons::FILLS.len() as i32, 58, 8);
+        if offscreen(ui, r) {
+            continue;
+        }
         let on = fill_now == *id;
         let hov = tile_plate(ui, r, on);
         container_sample(ui, s, R::new(r.x, r.y + 4, r.w, 28), shape_i, i, "speaker", on || hov);
@@ -770,8 +818,13 @@ fn bar_plate_pickers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     let (cols, th) = (ids.len() as i32, 64);
     for (i, (id, name)) in ids.iter().enumerate() {
         let r = grid_tile(b, y, i, cols, th, 6);
+        if offscreen(ui, r) {
+            continue;
+        }
         let on = cur == *id;
         let hov = tile_plate(ui, r, on);
+        // a wash behind the sample (like the preview's), so a clear or thin plate can be told from the tile
+        ui.cv.fill(R::new(r.x + 3, r.y + 3, r.w - 6, 38), t.red.lerp(t.bg, 0.6));
         let sample = R::new(r.x + 10, r.y + 10, r.w - 20, 26);
         if id.is_empty() {
             ui.cv.pxbox(sample, &BoxStyle::new(t.glass_panel(), t.border));
@@ -794,6 +847,9 @@ fn module_plate_pickers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     let (cols, gap, th) = (5, 8, 62);
     for (i, id) in crate::modchip::IDS.iter().enumerate() {
         let r = grid_tile(b, y, i, cols, th, gap);
+        if offscreen(ui, r) {
+            continue;
+        }
         let on = (s.bar_module_style.is_empty() && *id == "none") || s.bar_module_style == *id;
         let hov = tile_plate(ui, r, on);
         // the sample module: the sound glyph and a value, on the design (the tile's hover shows the hover state)

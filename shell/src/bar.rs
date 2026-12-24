@@ -1779,9 +1779,12 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             if !measure {
                 let r = R::new(x, 0, 26, bar_h() - 1);
                 let hov = ui.hover(r) || st.modal == Some(crate::app::Modal::Launcher);
+                // the four squares are as big as the bar's other icons (14 px, 16 px on a bar from 36 px), centred in the 26 px slot
+                let k = crate::baricons::px_for_bar(bar_h());
+                let (cell, tot) = ((k - 2) / 2, k);
                 for i in 0..4 {
                     let c = if i == 0 || hov { t.red } else { t.text_faint };
-                    ui.cv.fill(R::new(x + 6 + (i % 2) * 8, cy - 7 + (i / 2) * 8, 6, 6), c);
+                    ui.cv.fill(R::new(x + (26 - tot) / 2 + (i % 2) * (cell + 2), cy - tot / 2 + (i / 2) * (cell + 2), cell, cell), c);
                 }
                 ui.zone(r, Act::Launcher, Cur::Pointer);
             }
@@ -2495,9 +2498,11 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
             if !measure {
                 let r = R::new(x0, y, bar_w(), 26);
                 let hov = ui.hover(r) || st.modal == Some(crate::app::Modal::Launcher);
+                let k = crate::baricons::px_for_bar(bar_h());
+                let (cell, tot) = ((k - 2) / 2, k);
                 for i in 0..4 {
                     let c = if i == 0 || hov { t.red } else { t.text_faint };
-                    ui.cv.fill(R::new(cx - 7 + (i % 2) * 8, y + 6 + (i / 2) * 8, 6, 6), c);
+                    ui.cv.fill(R::new(cx - tot / 2 + (i % 2) * (cell + 2), y + (26 - tot) / 2 + (i / 2) * (cell + 2), cell, cell), c);
                 }
                 ui.zone(r, Act::Launcher, Cur::Pointer);
             }

@@ -1208,7 +1208,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.clock12 = true;
                 st.set.date_style = "md".into();
                 st.set.week_start = "sun".into();
-                st.sscroll = (480, "bar");
+                st.sscroll = (0, "bar");
                 st.sscroll_h.set(1200);
             }
             if arg == "bar-icons" {
@@ -1220,7 +1220,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.bar_icon_shapes.insert("power".into(), "squircle".into());
                 st.set.bar_icon_shapes.insert("bat".into(), "capsule".into());
                 st.set.bar_icon_styles.insert("vol".into(), "bold".into());
-                st.sscroll = (1380, "bar");
+                st.sscroll = (330, "bar");
                 st.sscroll_h.set(3000);
             }
             if arg == "bar-drag" {
@@ -2104,6 +2104,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 // a single frame shows the finished state: no glide or page fade left over from the previous target
                 st.side_fx.set((0, 0, None));
                 st.page_fx.set(None);
+                crate::setchrome::sect_forget();
                 // NERI_SHOT_BENCH=N: the page is drawn N times while it scrolls from the top to the end and back (what a wheel does) and
                 // the p50/p95 of one draw is printed: the smoothness figure of NERI_PROFILE without a compositor. The first 3 draws (cold caches) are not counted
                 if let Some(n) = std::env::var("NERI_SHOT_BENCH").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| *n > 0 && kind == "settings") {
@@ -2123,6 +2124,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     ms.sort_by(|a, b| a.total_cmp(b));
                     eprintln!("bench {arg}: {} draws, p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms", ms.len(), crate::prof::pct(&ms, 0.5), crate::prof::pct(&ms, 0.95), ms.last().copied().unwrap_or(0.0));
                     crate::settings::BENCH_SCROLL.store(-1, std::sync::atomic::Ordering::Relaxed);
+                }
+                // NERI_SHOT_SCROLL=PX: the page scrolled by that much (pictures of the lower sections of a long page)
+                if let Some(v) = std::env::var("NERI_SHOT_SCROLL").ok().and_then(|v| v.parse::<i32>().ok()) {
+                    crate::settings::BENCH_SCROLL.store(v, std::sync::atomic::Ordering::Relaxed);
                 }
                 crate::settings::draw(&mut ui, st, w, h)
             }

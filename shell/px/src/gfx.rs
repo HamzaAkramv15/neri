@@ -1451,6 +1451,23 @@ impl<'a> Canvas<'a> {
         if sw <= 0 || sh <= 0 || r.empty() || src.len() < (sw as usize) * (sh as usize) {
             return;
         }
+        // the picture is exactly as big as its place (a cached sample at scale 1): no resampling, one pixel in, one pixel out
+        if sw == r.w && sh == r.h && self.s <= 1.0 {
+            let (x0, y0) = (self.dx(r.x + self.ox), self.dx(r.y + self.oy));
+            let cl = self.dclip();
+            let k = self.opacity;
+            for j in 0..sh {
+                for i in 0..sw {
+                    let q = src[(j * sw + i) as usize];
+                    if q >> 24 == 0 {
+                        continue;
+                    }
+                    let q = if k >= 1.0 { q } else { scale_premul(q, k) };
+                    self.put_dev(x0 + i, y0 + j, q, cl);
+                }
+            }
+            return;
+        }
         let k = self.opacity;
         for j in 0..r.h {
             let fy = ((j as f32 + 0.5) * sh as f32 / r.h as f32 - 0.5).clamp(0.0, (sh - 1) as f32);
