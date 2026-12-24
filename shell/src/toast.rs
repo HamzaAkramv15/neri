@@ -197,7 +197,7 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
     let app = ui.f.elide(ok::caption(), &app, (head_w - 40).max(24));
     let aw = ui.text_in(ok::caption(), hr, &app, if n.critical { t.err } else { tk.roles.accent });
     let mut hx = tx + aw + 8;
-    let timew = ui.text_in(ok::micro(), R::new(hx, y0, (tx + head_w - hx).max(0), HEAD_H), &n.time, tk.text_muted);
+    let timew = ui.text_in(ok::micro(), R::new(hx, y0, (tx + head_w - hx).max(0), HEAD_H), &n.time, tk.roles.text_sub);
     hx += timew + 8;
     if n.count > 1 && hx < tx + head_w {
         ui.text_in(ok::micro(), R::new(hx, y0, (tx + head_w - hx).max(0), HEAD_H), &format!("×{}", n.count), tk.roles.accent);
@@ -206,8 +206,8 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
         let by = y0 + ok::centre(R::new(0, 0, 0, HEAD_H), 0, btn).y;
         let b2 = R::new(r.right() - PADX - btn, by, btn, btn);
         let b1 = R::new(b2.x - 2 - btn, by, btn, btn);
-        ok::icon_button(ui, st, b1, "clock", Act::NotifSnooze(n.id), tk.text_muted, t.text_hi);
-        ok::icon_button(ui, st, b2, "close", Act::NotifDel(n.id), tk.text_muted, t.text_hi);
+        ok::icon_button(ui, st, b1, "clock", Act::NotifSnooze(n.id), tk.roles.text_sub, t.text_hi);
+        ok::icon_button(ui, st, b2, "close", Act::NotifDel(n.id), tk.roles.text_sub, t.text_hi);
     }
     let mut y = y0 + HEAD_H;
     y += ui.wrap(ok::title(), R::new(tx, y, tw, 40), &n.summary, t.text_hi, 2);

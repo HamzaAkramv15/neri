@@ -1395,7 +1395,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             // DH13: «выключить» нажато один раз — кнопка просит нажать ещё раз
             st.power_arm = (kind == "power-armed").then(|| ("poweroff".to_string(), Instant::now()));
             st.modal = Some(Modal::Power);
-            crate::power::SIZE
+            crate::power::size(&st.set)
         }
         "displays" => {
             st.modal = Some(Modal::Displays);
