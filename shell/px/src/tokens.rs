@@ -260,11 +260,13 @@ pub const PAD_POPUP: i32 = 16;
 
 /// the type scale, logical px (bar and popup text are small on purpose: dense, quiet type)
 pub mod ty {
-    pub const MICRO: i32 = 8;
-    pub const CAPTION: i32 = 9;
-    pub const SMALL: i32 = 10;
-    pub const BODY: i32 = 11;
-    pub const TITLE: i32 = 12;
+    // The faces are Tiny5-fitted: a sans of size N draws about 0.875 N px tall. Helper text must reach 12 px real, so nothing in the Orbit
+    // family is smaller than 14 here (it was 8..12: 7 to 10 px real, the 'tiny' toasts and menus of the owner's report)
+    pub const MICRO: i32 = 14;
+    pub const CAPTION: i32 = 14;
+    pub const SMALL: i32 = 14;
+    pub const BODY: i32 = 16;
+    pub const TITLE: i32 = 17;
     pub const BAR: i32 = 13;
     pub const HEAD: i32 = 14;
     pub const HEAD_LG: i32 = 16;
@@ -284,6 +286,10 @@ pub mod ty {
 pub mod size {
     pub const ICON_BTN: i32 = 32;
     pub const ICON: i32 = 17;
+    /// the smallest glyph of a dropdown, menu or toast (header tiles, list rows, close and action icons); the hit target around it is 28 or more
+    pub const GLYPH: i32 = 16;
+    /// the height of a choice row (one of a list) and the step to the next
+    pub const CHOICE_H: i32 = 32;
     pub const TILE_H: i32 = 58;
     pub const TRACK_H: i32 = 6;
     pub const THUMB: i32 = 14;
@@ -292,8 +298,8 @@ pub mod size {
     pub const SWITCH_H: i32 = 18;
     pub const FIELD_H: i32 = 30;
     pub const BUTTON_H: i32 = 28;
-    pub const CHIP_H: i32 = 22;
-    pub const ROW_H: i32 = 32;
+    pub const CHIP_H: i32 = 28;
+    pub const ROW_H: i32 = 36;
     pub const BAR_H: i32 = 40;
     pub const BAR_TOP: i32 = 6;
     pub const SIDEBAR_W: i32 = 208;
@@ -322,6 +328,12 @@ impl Radii {
 
 /// the default global radius of the Orbit look (the large radius of the spec)
 pub const ORBIT_RADIUS: i32 = 16;
+/// how much of the person's `glass` a popup plate keeps. Was 0.82 over a lighter fill, which let 34% of the wallpaper through at glass 0.8 (now 20%, as in the hybrid look) and
+/// made every dropdown 55% brighter than the same dropdown of the hybrid look (lum 29 -> 45 over a mid wallpaper); now the dropdowns are
+/// as dense and as dark as the hybrid ones. Nothing in the look washes or brightens the surfaces behind it
+pub const POPUP_DENSITY: f32 = 1.0;
+/// how far the dark popup fill is pulled toward black so a dropdown lands at the brightness of the hybrid look's (about 31 over a mid wallpaper)
+pub const POPUP_SHADE: f32 = 0.30;
 /// the default glass multiplier of the Orbit look
 pub const ORBIT_OPACITY: f32 = 0.8;
 
@@ -423,6 +435,8 @@ impl Tokens {
         let bg_mix = |t: f32| mix(r.background, r.surface, t);
         let surf = |t: f32| mix(r.surface, white, t);
         let hl = if r.light { 0.35 } else { 0.07 };
+        // the dark plates that sit directly on the wallpaper are pulled toward black (never lighter than the hybrid look's)
+        let deep = |c: C| if r.light { c } else { c.lerp(C::hex(0x000000), POPUP_SHADE) };
         Tokens {
             roles,
             opacity: o,
@@ -436,11 +450,11 @@ impl Tokens {
             on_accent: on_accent(r.accent),
             text_muted: if r.light { C::hex(0x6c6f85) } else { C::hex(0x6c7086) },
             glass: Glass {
-                bar: a(bg_mix(0.42), 0.72),
+                bar: a(deep(bg_mix(0.30)), 0.72),
                 bar_hover: a(bg_mix(0.90), 0.82),
                 bar_active: a(surf(0.07), 0.90),
-                popup: a(bg_mix(0.19), 0.82),
-                popup_solid: a(bg_mix(0.35), 0.94),
+                popup: a(deep(bg_mix(0.04)), POPUP_DENSITY),
+                popup_solid: a(deep(bg_mix(0.16)), 0.96),
                 card: a(r.surface, 0.60),
                 card_hover: a(surf(0.075), 0.75),
                 card_active: a(surf(0.15), 0.85),
@@ -587,13 +601,30 @@ mod tests {
         check(&Roles::from_accent(C::hex(0x808080), None, true), "grey light");
     }
 
+    /// the Orbit plates never brighten what is behind them (owner report 2026-12-24): at the owner's glass 0.8 over a mid-grey wallpaper (75) the
+    /// popup and the bar land at the hybrid look's brightness (about 29) or below, in the dark mode
+    #[test]
+    fn plates_do_not_brighten_a_mid_wallpaper() {
+        let r = Roles::from_seed(Seed { hue: 222.0, sat: 0.6 }, None, false);
+        let t = Tokens::derive(r, 0.8, 16);
+        let wall = 75.0;
+        let lum = |c: C| 0.299 * c.rgbf().0 * 255.0 + 0.587 * c.rgbf().1 * 255.0 + 0.114 * c.rgbf().2 * 255.0;
+        let over = |c: C| {
+            let a = c.a() as f32 / 255.0;
+            a * lum(c) + (1.0 - a) * wall
+        };
+        assert!(over(t.glass.popup) <= 30.0, "popup {:.1}", over(t.glass.popup));
+        assert!(over(t.glass.popup_solid) <= 30.0, "solid popup {:.1}", over(t.glass.popup_solid));
+        assert!(over(t.glass.bar) <= 40.0, "bar {:.1}", over(t.glass.bar));
+    }
+
     #[test]
     fn the_glass_tiers_follow_the_spec_and_the_opacity() {
         let r = Roles::from_seed(Seed { hue: 200.0, sat: 0.6 }, None, false);
         let t = Tokens::derive(r, 1.0, 16);
         assert_eq!(t.glass.bar.a(), (0.72f32 * 255.0).round() as u32);
-        assert_eq!(t.glass.popup.a(), (0.82f32 * 255.0).round() as u32);
-        assert_eq!(t.glass.popup_solid.a(), (0.94f32 * 255.0).round() as u32);
+        assert_eq!(t.glass.popup.a(), (POPUP_DENSITY * 255.0).round() as u32);
+        assert_eq!(t.glass.popup_solid.a(), (0.96f32 * 255.0).round() as u32);
         assert_eq!(t.glass.card.a(), (0.60f32 * 255.0).round() as u32);
         let half = Tokens::derive(r, 0.5, 16);
         assert_eq!(half.glass.bar.a(), (0.36f32 * 255.0).round() as u32);

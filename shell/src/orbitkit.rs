@@ -154,7 +154,10 @@ pub fn track_fill(w: i32, h: i32, v: f32) -> Option<i32> {
     Some(((w as f32 * v).round() as i32).clamp(h.min(w), w))
 }
 
-/// the round ghost icon button (22 px in a toast): a faint disc under the pointer, the glyph centred and brighter
+/// the hit target of a round icon button in a card or a toast (never below 28; its glyph is `size::GLYPH`, 16)
+pub const BTN: i32 = 28;
+
+/// the round ghost icon button (28 px; the glyph is 16): a faint disc under the pointer, the glyph centred and brighter
 pub fn icon_button(ui: &mut Ui, st: &State, r: R, name: &str, act: Act, ink: C, ink_hot: C) -> bool {
     ui.note(neri_px::a11y::Role::Button, name, "", r, false, false, true, 0.0);
     let hot = ui.hover(r);
@@ -162,7 +165,7 @@ pub fn icon_button(ui: &mut Ui, st: &State, r: R, name: &str, act: Act, ink: C, 
         let tk = tok(ui, st);
         round_fill(ui, r, r.h / 2, tk.surface_hover.alpha(0.9));
     }
-    glyph(ui, name, r, 12, if hot { ink_hot } else { ink });
+    glyph(ui, name, r, size::GLYPH.min(r.h - 4), if hot { ink_hot } else { ink });
     ui.zone(r, act, Cur::Pointer);
     hot
 }

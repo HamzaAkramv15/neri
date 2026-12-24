@@ -322,7 +322,7 @@ impl App {
     pub fn open_menu(&mut self, m: menu::MenuState) {
         self.close_menu();
         let out = m.output.clone();
-        let (w, h) = menu::size(&m, &mut self.res.fonts);
+        let (w, h) = menu::size(&m, &mut self.res.fonts, crate::popkit::on(&self.st));
         let (ow, oh) = self.output_size(&out);
         // бар не закрываем, у какого бы края он ни был: меню из него встаёт рядом
         let (bt, br, bb, bl) = self.bar_reserve(&out);
