@@ -301,12 +301,10 @@ pub fn write_neri(set: &Settings) {
             t.push('\n');
         }
     }
-    t.push_str("\n// the shell (a second copy exits by itself) and the clipboard history\n");
+    t.push_str("\n// the shell (a second copy exits by itself); it also keeps the clipboard history watchers running\n");
     t.push_str(&shell_start_line(set));
     t.push('\n');
-    // password managers mark what they copy (x-kde-passwordManagerHint): such text never goes into the history
-    t.push_str("spawn-sh-at-startup \"wl-paste --type text --watch sh -c 'wl-paste --list-types | grep -qx x-kde-passwordManagerHint && exit 0; exec cliphist store'\"\n");
-    t.push_str("spawn-sh-at-startup \"wl-paste --type image --watch cliphist store\"\n");
+    // the clipboard watchers are started and kept alive by the shell itself (clipwatch.rs)
     put(&d.join("neri.kdl"), &t);
     // старый niri: include без optional — файл должен быть, хоть и пустой
     if !modern() {

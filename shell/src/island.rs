@@ -25,7 +25,14 @@ pub const MIN_PILL: i32 = 150;
 /// остров включён, есть где его показать и в баре хватает свободного места: когда открыто много окон и
 /// модули занимают весь бар, таблетка не лезет поверх них, уведомления идут карточкой, громкость — обычной плашкой
 pub fn on(st: &State) -> bool {
-    st.set.island && !crate::bar::vert(&st.set) && !st.bar_hidden && fits()
+    st.set.island && !crate::bar::vert(&st.set) && !st.bar_hidden && (notch_hosts(st) || fits())
+}
+
+/// the dynamic notch inside the bar hosts the pill itself: it is narrow while idle and widens when an event comes, so the free span
+/// measured on the last (idle) frame says nothing about room. Without this the shell believed there was no pill, drew a separate volume
+/// pop-up or notification card, and the pill drew the same thing a moment later: two of everything
+fn notch_hosts(st: &State) -> bool {
+    crate::bar::embedded(&st.set) && st.set.bar_notch_dynamic
 }
 
 pub fn fits() -> bool {
