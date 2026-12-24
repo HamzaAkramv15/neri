@@ -79,6 +79,23 @@ pub fn preview(ui: &mut Ui, st: &State, r: R) {
     PREVIEW.with(|p| p.set(false));
 }
 
+/// a few modules of each group for the narrow sample: separators and the window list stay out, the ends of the groups stay (the outermost are the most telling)
+pub fn compact(c: &mut Settings) {
+    let keep = |v: &mut Vec<String>, n: usize, from_end: bool| {
+        v.retain(|m| m != "sep" && m != "tasks");
+        if v.len() > n {
+            if from_end {
+                v.drain(..v.len() - n);
+            } else {
+                v.truncate(n);
+            }
+        }
+    };
+    keep(&mut c.bar_left, 3, false);
+    keep(&mut c.bar_center, 1, false);
+    keep(&mut c.bar_right, 3, true);
+}
+
 /// the height the sample needs for these settings
 pub fn preview_height(s: &Settings) -> i32 {
     let (m, _, th) = crate::bar::geo(s, 600);

@@ -107,6 +107,7 @@
   "barFloat": false,
   "barWidthPc": 100,
   "barMargin": 6,
+  "barHeight": 32,
   "barOutputs": [],
   "barCenterAlign": "center",
   "barPos": "top",

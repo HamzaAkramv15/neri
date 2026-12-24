@@ -1358,6 +1358,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("bar: where and what shape", "barra: onde e qual forma"),
     ("height, %", "altura, %"),
     ("margin from the edges", "margem das bordas"),
+    ("bar thickness, px", "espessura da barra, px"),
     ("below the top ones", "abaixo dos de cima"),
     ("a column the full height", "uma coluna na altura toda"),
     ("at the side: the left modules go on top, the right ones at the bottom", "na lateral: os módulos da esquerda vão em cima, os da direita embaixo"),

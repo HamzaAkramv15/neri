@@ -537,6 +537,8 @@ pub struct Settings {
     pub bar_width_pc: i32,
     /// отступ плавающего бара от краёв экрана, px
     pub bar_margin: i32,
+    /// толщина бара, px (у бара сбоку — ширина столбца)
+    pub bar_height: i32,
     /// экраны с баром (имена niri: DP-2, eDP-1); пусто — все. Нет ни одного из них — тоже все (#8)
     pub bar_outputs: Vec<String>,
     /// модули середины: "center" — по центру бара, "after-left" — сразу за левыми
@@ -979,6 +981,7 @@ pub const NUMS: &[(&str, i32, i32, i32)] = &[
     ("bar_notch_width", 0, 600, 20),
     ("bar_notch_pad", 0, 24, 2),
     ("bar_margin", 0, 32, 2),
+    ("bar_height", 24, 56, 2),
     ("win_radius", 0, 24, 2),
     ("win_border", 0, 8, 1),
     ("reveal_grain", 1, 4, 1),
@@ -1151,6 +1154,7 @@ impl Default for Settings {
             bar_width_pc: 100,
             bar_outputs: vec![],
             bar_margin: 6,
+            bar_height: 32,
             bar_center_align: "center".into(),
             bar_pos: "top".into(),
             greet_users: "list".into(),
@@ -1623,6 +1627,7 @@ impl Settings {
             "bar_notch_width" => self.bar_notch_width,
             "bar_notch_pad" => self.bar_notch_pad,
             "bar_margin" => self.bar_margin,
+            "bar_height" => self.bar_height,
             "win_radius" => self.win_radius,
             "win_border" => self.win_border,
             "notif_offset" => self.notif_offset,
@@ -1662,6 +1667,7 @@ impl Settings {
             "bar_notch_width" => self.bar_notch_width = v,
             "bar_notch_pad" => self.bar_notch_pad = v,
             "bar_margin" => self.bar_margin = v,
+            "bar_height" => self.bar_height = v,
             "win_radius" => self.win_radius = v,
             "win_border" => self.win_border = v,
             "notif_offset" => self.notif_offset = v,

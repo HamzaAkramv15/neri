@@ -1065,7 +1065,7 @@ impl App {
         if let Some(k) = key.as_ref().filter(|k| !k.is_empty() && id != "new") {
             let owners = self.key_owners(k, &id);
             if !owners.is_empty() && self.st.keys.pending.as_ref() != Some(&(k.clone(), id.clone())) {
-                self.st.keys.note = crate::tf!("{} уже занято: {}. Нажми то же сочетание ещё раз, чтобы заменить, или Esc", "{} is already used by: {}. Press the same keys again to replace it, or Esc", "{} já é usado por: {}. Pressione as mesmas teclas de novo para substituir, ou Esc", show(&k), owners.join(", "));
+                self.st.keys.note = crate::tf!("{} уже занято: {}. Нажми то же сочетание ещё раз, чтобы заменить, или Esc", "{} is already used by: {}. Press the same keys again to replace it, or Esc", "{} já é usado por: {}. Pressione as mesmas teclas de novo para substituir, ou Esc", show(k), owners.join(", "));
                 self.st.keys.pending = Some((k.clone(), id));
                 self.dirty(&SKind::Modal);
                 return true;
@@ -1139,7 +1139,7 @@ impl App {
                 freed.push(custom_label(c));
             }
         }
-        self.st.keys.note = if freed.is_empty() { String::new() } else { { let key = show(&key); crate::tf!("{key} снято с: {}", "{key} taken from: {}", "{key} removido de: {}", freed.join(", ")) } };
+        self.st.keys.note = if freed.is_empty() { String::new() } else { { let key = show(key); crate::tf!("{key} снято с: {}", "{key} taken from: {}", "{key} removido de: {}", freed.join(", ")) } };
     }
 
     /// settings_changed перепишет binds.kdl
@@ -1153,9 +1153,9 @@ mod tests {
     /// раскладки системы: оба формата, с вариантами; мусор отбрасывается
     #[test]
     fn the_modifier_reads_as_super() {
-        assert_eq!(show("Mod+T"), "Super+T");
-        assert_eq!(show("mod+shift+h"), "Super+shift+h");
-        assert_eq!(show("Alt+F4"), "Alt+F4");
+        assert_eq!(crate::keys::show("Mod+T"), "Super+T");
+        assert_eq!(crate::keys::show("mod+shift+h"), "Super+shift+h");
+        assert_eq!(crate::keys::show("Alt+F4"), "Alt+F4");
     }
 
     #[test]

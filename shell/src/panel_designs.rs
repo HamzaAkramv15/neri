@@ -40,7 +40,7 @@ pub fn all() -> Vec<BarDesign> {
         ])),
         // screenshots 1, 3, 4: translucent full-width strip, numbered workspaces with a filled active one, thin dividers
         mk("glass-strip", "стеклянная полоса", &[
-            ("barFloat", json!(false)), ("barSplit", json!(false)), ("barAlpha", json!(0.6)), ("barHighlight", json!(false)), ("barShadow", json!(0)), ("barWsStyle", json!("numbers")),
+            ("barFloat", json!(false)), ("barSplit", json!(false)), ("barAlpha", json!(0.7)), ("barHighlight", json!(false)), ("barShadow", json!(0)), ("barWsStyle", json!("numbers")),
             ("barSep", json!("line")), ("barHover", json!("soft")),
             ("barLeft", strs(&["workspaces", "sep", "cpu", "temp", "ram"])), ("barCenter", strs(&["media", "clock", "weather"])), ("barRight", strs(&["tray", "notif", "vol", "bt", "net", "bat"])),
         ]),
@@ -69,7 +69,7 @@ pub fn all() -> Vec<BarDesign> {
         mk("skin-wabisabi", "ваби-саби", &with(capsules("solid", 14), &[("barBorder", json!(0)), ("barHighlight", json!(false)), ("barShadow", json!(120)), ("barShadowSize", json!(6)), ("barWsStyle", json!("circles"))]).into_iter().chain(capsule_mods.clone()).collect::<Vec<_>>()),
         mk("skin-wasteland", "пустошь", &with(capsules("pixel", 0), &[("barBorder", json!(2)), ("barWsStyle", json!("boxes"))]).into_iter().chain(capsule_mods.clone()).collect::<Vec<_>>()),
         mk("skin-terminal", "терминальный бар", &with(capsules("solid", 0), &[("barBorder", json!(1)), ("barShadow", json!(0)), ("barHighlight", json!(false)), ("barWsStyle", json!("numbers"))]).into_iter().chain(capsule_mods.clone()).collect::<Vec<_>>()),
-        mk("skin-hud", "прицельные уголки", &with(capsules("outline", 0), &[("barWsStyle", json!("numbers"))]).into_iter().chain(capsule_mods).collect::<Vec<_>>()),
+        mk("skin-hud", "прицельные уголки", &with(capsules("outline", 0), &[("barWsStyle", json!("numbers")), ("barAlpha", json!(0.7))]).into_iter().chain(capsule_mods).collect::<Vec<_>>()),
         // the ML4W desktop: floating groups, workspaces as a pill in the middle
         mk("ml4w", "как ML4W", &[
             ("barFloat", json!(true)), ("barSplit", json!(true)), ("barPills", json!(false)), ("barPanel", json!("solid")), ("barRadius", json!(12)), ("barWsStyle", json!("numbers")),
@@ -78,7 +78,7 @@ pub fn all() -> Vec<BarDesign> {
         ]),
         // a macOS-like menu bar: thin translucent strip, status icons and the clock right, no frame
         mk("macos-like", "как в macOS", &[
-            ("barFloat", json!(false)), ("barSplit", json!(false)), ("barAlpha", json!(0.5)), ("barHighlight", json!(false)), ("barShadow", json!(0)), ("barSep", json!("gap")), ("barHover", json!("soft")),
+            ("barFloat", json!(false)), ("barSplit", json!(false)), ("barAlpha", json!(0.7)), ("barHighlight", json!(false)), ("barShadow", json!(0)), ("barSep", json!("gap")), ("barHover", json!("soft")),
             ("barLeft", strs(&["launcher", "tasks"])), ("barCenter", strs(&[])), ("barRight", strs(&["tray", "bt", "net", "vol", "bat", "clock", "control"])),
         ]),
         // a Windows-like taskbar: along the bottom, the launcher and the windows in the middle, the tray and the clock right

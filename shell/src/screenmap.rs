@@ -31,7 +31,7 @@ fn bar_on(s: &crate::config::Settings, scr: R) -> R {
     let sc = |x: i32| (x as f32 * k).round() as i32;
     let (m, side, _) = crate::bar::geo(s, if v { 1080 } else { 1920 });
     // толщина — заметнее масштаба: на схеме в 300 px настоящие 32 px были бы ниткой
-    let th = (sc(crate::app::BAR_H) * 2).clamp(7, 14);
+    let th = (sc(s.num("bar_height")) * 2).clamp(7, 14);
     let (m, side) = (sc(m) * 2, sc(side));
     match s.bar_pos.as_str() {
         "bottom" => R::new(scr.x + side, scr.bottom() - m - th, scr.w - 2 * side, th),

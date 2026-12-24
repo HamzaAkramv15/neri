@@ -436,7 +436,8 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     if !s.bar_shape.is_empty() && s.bar_pos != "top" {
         ui.text_in(PX, R::new(b.x + half + 20, y, half, 20), "формы работают у бара сверху", ui.t.text_faint);
     }
-    y += 40;
+    num_btn(ui, R::new(b.x, y + 32, half, 26), "толщина бара, px", s.num("bar_height"), "bar_height");
+    y += 72;
     y = title(ui, b.x, y, b.w, "плашка бара");
     let style_name = if crate::widgetpanel::valid_style(&s.bar_panel) { crate::widgets::name_of(crate::widgetpanel::STYLES, &s.bar_panel) } else { "классическая" };
     opt_btn(ui, R::new(b.x, y, half, 26), "стиль плашки", style_name, Act::SCycle("bar_panel"));

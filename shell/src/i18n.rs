@@ -1178,6 +1178,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("где бар и какой", "bar: where and what shape"),
     ("высота, %", "height, %"),
     ("отступ от краёв", "margin from the edges"),
+    ("толщина бара, px", "bar thickness, px"),
     ("под верхними", "below the top ones"),
     ("столбец во всю высоту", "a column the full height"),
     ("сбоку: левые модули сверху, правые снизу", "at the side: the left modules go on top, the right ones at the bottom"),

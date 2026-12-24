@@ -9,7 +9,6 @@ audio.rs BANDS allow a limit, a protocol or a measurement constant, not a look
 audio.rs N allow a limit, a protocol or a measurement constant, not a look
 audio.rs RATE allow a limit, a protocol or a measurement constant, not a look
 bar.rs MIN_TASK allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
-bar.rs SHADE expose the size of the bar's hard shadow (a panel-shape token)
 bar.rs VTASK allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
 bright.rs NETLINK_KOBJECT_UEVENT allow a limit, a protocol or a measurement constant, not a look
 bright.rs SO_ATTACH_FILTER allow a limit, a protocol or a measurement constant, not a look
@@ -109,3 +108,8 @@ keysanim.rs CHIP_S allow animation duration, inside the 120-200 ms rule
 keysanim.rs ROW_GONE_S allow animation duration, inside the 120-200 ms rule
 keysanim.rs BREATH_S allow period of the recording border breath
 render.rs HANDOFF_SKIP allow animation: how much of its reveal a window that takes over from another has already done (no dip between two windows)
+panel_look.rs DOT allow height of a workspace dot (the pixel rhythm of one module); moves with the density token when CU4 lands
+panel_look.rs DOT_LONG allow width of the active workspace dot (the pixel rhythm of one module); moves with the density token when CU4 lands
+panel_look.rs DOT_GAP allow space between workspace dots (the pixel rhythm of one module); moves with the density token when CU4 lands
+panel_look.rs CELL allow side of a workspace number or circle (the pixel rhythm of one module); moves with the density token when CU4 lands
+panel_look.rs CELL_GAP allow space between workspace numbers or circles (the pixel rhythm of one module); moves with the density token when CU4 lands
