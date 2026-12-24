@@ -104,9 +104,12 @@ fn preview_body(ui: &mut Ui, st: &State, r: R) {
     PREVIEW.with(|p| p.set(false));
 }
 
+/// a finished sample: key, width, height, pixels
+type Pic = (u64, i32, i32, Vec<u32>);
+
 thread_local! {
     /// the pictures of finished samples: (key, width, height, pixels); a handful, dropped whole when more are wanted
-    static PICS: std::cell::RefCell<Vec<(u64, i32, i32, Vec<u32>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static PICS: std::cell::RefCell<Vec<Pic>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// a hash of what a sample looks like: the settings, the colours of the theme, the size and the half minute (clock and battery move slowly)
@@ -139,9 +142,10 @@ fn cached(ui: &mut Ui, key_set: &Settings, extra: usize, r: R, draw: &mut dyn Fn
             small.shade = ui.cv.shade;
             small.text_shade = ui.cv.text_shade;
             let saved = std::mem::replace(&mut ui.cv, small);
-            let n = ui.zones.len();
+            let (n, laid) = (ui.zones.len(), neri_px::gfx::laid_len());
             draw(ui, R::new(0, 0, r.w, r.h));
             ui.zones.truncate(n);
+            neri_px::gfx::laid_truncate(laid);
             drop(std::mem::replace(&mut ui.cv, saved));
         }
         PICS.with(|p| {

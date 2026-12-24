@@ -507,6 +507,7 @@ fn legacy_frame(st: &State, m: &str) -> bool {
 
 /// a button of the bar: the classic framed tile, or (once the module has a look of its own) its glyph or text alone, drawn in the module's
 /// container and plate
+#[allow(clippy::too_many_arguments)]
 fn bar_button(ui: &mut Ui, st: &State, m: &str, r: R, label: &str, icon: &str, tone: Tone, active: bool, act: Act) {
     if legacy_frame(st, m) {
         ui.button(r, label, icon, tone, active, true, act);

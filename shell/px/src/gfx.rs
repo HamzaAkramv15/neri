@@ -277,6 +277,15 @@ pub fn watch_text(on: bool) {
         l.clear();
     }
 }
+/// how many texts are recorded so far, and drop those after `n` (a sample drawn into a picture of its own is a picture, not text on the page)
+pub fn laid_len() -> usize {
+    LAID.lock().map(|l| l.len()).unwrap_or(0)
+}
+pub fn laid_truncate(n: usize) {
+    if let Ok(mut l) = LAID.lock() {
+        l.truncate(n);
+    }
+}
 pub fn take_text() -> Vec<Laid> {
     LAID.lock().map(|mut l| std::mem::take(&mut *l)).unwrap_or_default()
 }
@@ -1109,6 +1118,7 @@ impl<'a> Canvas<'a> {
         self.draw_container(r.x, r.y, r.w, r.h, shape, fill, c);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn draw_container(&mut self, bx: i32, by: i32, bw: i32, bh: i32, shape: usize, fill: usize, c: C) -> C {
         let accent = C(ICON_ACCENT.load(std::sync::atomic::Ordering::Relaxed));
         let white = C(0xffff_ffff);
