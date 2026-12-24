@@ -89,7 +89,7 @@ pub fn preview(ui: &mut Ui, st: &State, r: R) {
         small.shade = ui.cv.shade;
         small.text_shade = ui.cv.text_shade;
         let saved = std::mem::replace(&mut ui.cv, small);
-        let oy = if !vertical && crate::bar::low(s) { 0 } else if vertical { 0 } else { m };
+        let oy = if vertical || crate::bar::low(s) { 0 } else { m };
         ui.cv.oy += oy;
         crate::bar::draw_preview(ui, st, &out, if vertical { bw } else { nat }, if vertical { nat } else { th });
         drop(std::mem::replace(&mut ui.cv, saved));
@@ -177,7 +177,8 @@ pub fn each(s: &Settings) -> bool {
 /// the space between two modules: the capsules of neighbours must not touch, so with a capsule per module it is at least two paddings and a gap
 pub fn gap_of(s: &Settings, pad_in: i32) -> i32 {
     let g = s.num("bar_gap");
-    let g = (g + crate::modchip::density_gap(s)).max(2);
+    let d = crate::modchip::density_gap(s);
+    let g = if d == 0 { g } else { (g + d).max(2) };
     if each(s) { g.max(2 * pad_in + s.bar_split_gap) } else { g }
 }
 
