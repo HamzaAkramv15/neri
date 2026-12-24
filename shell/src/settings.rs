@@ -166,8 +166,10 @@ pub(crate) fn flat() -> bool {
     !s.bevel && s.corners == neri_px::style::Corners::Round
 }
 
-/// height of the version line at the foot of the flat sidebar
-const FOOT_H: i32 = 22;
+/// the visible part of the page: the strip of pages makes the flat looks start lower
+pub(crate) fn body_of(st: &State, w: i32, h: i32) -> R {
+    if flat() { crate::setchrome::body_of(st, w, h) } else { body_rect(w, h, SIDE_W) }
+}
 
 /// где рисовать содержимое (видимая часть) — общее для рисования и колеса
 pub(crate) fn body_rect(w: i32, h: i32, sw: i32) -> R {
@@ -241,118 +243,103 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let sub = crate::tf!("Neri {} · {:.0} МБ", "Neri {} · {:.0} MB", "Neri {} · {:.0} MB", neri_px::brand::VERSION, st.rss);
     let flat = flat();
     if flat {
-        // Orbit: no strip; the gear and the name over the sidebar, the page name (big) over the content
-        let sw = side_w(ui, st);
-        ui.cv.icon("gear", 18, 9, 2, t.red);
-        ui.text_in(PX, R::new(40, 1, sw - 40, 30), "настройки", t.text_hi);
-        let page = if st.search_field.text.trim().is_empty() { find(st.stab).map_or("", |x| x.name) } else { "поиск" };
-        ui.text_in(neri_px::font::PX24, R::new(body_rect(w, h, sw).x, 1, fr.w - body_rect(w, h, sw).x - 300, 30), page, t.text_hi);
+        // Orbit: the sidebar card and the big header are drawn by setchrome.rs
+        crate::setchrome::side(ui, st, h, &sub);
+        let searching = !st.search_field.text.trim().is_empty();
+        let tb = find(st.stab).unwrap_or(&GROUPS[0].1[0]);
+        crate::setchrome::head(ui, if searching { "поиск" } else { tb.name }, if searching { "" } else { desc(tb.id) }, w);
+        crate::setchrome::strip(ui, st, w);
     } else {
         ui.header(R::new(1, 1, fr.w - 2, 30), "gear", "настройки", &sub);
     }
     // за заголовок окно двигается (крестик зарегистрирован позже — он сверху)
-    ui.zone(R::new(1, 1, fr.w - 2, 30), Act::MDrag, Cur::Default);
-    ui.ghost(R::new(fr.right() - 28, 5, 24, 22), "close", Act::CloseModal);
+    let bar_y = if flat { 16 } else { 5 };
+    let bar_h = if flat { 28 } else { 22 };
+    ui.zone(R::new(1, 1, fr.w - 2, if flat { 74 } else { 30 }), Act::MDrag, Cur::Default);
+    ui.ghost(R::new(fr.right() - 36, if flat { 14 } else { 5 }, if flat { 28 } else { 24 }, if flat { 28 } else { 22 }), "close", Act::CloseModal);
     // «отменить»: последнее изменение настроек (снимки в памяти, Ctrl+Z); слева от «сбросить страницу»
     let undo_w = if st.set_history.is_empty() { 0 } else { ui.w(PX, "отменить") + 40 };
     if undo_w > 0 {
         let page = if crate::config::page_keys(st.stab).is_empty() || !st.search_field.text.trim().is_empty() { 0 } else { 190 };
-        ui.button(R::new(fr.right() - 34 - undo_w - page - 8, 5, undo_w, 22), "отменить", "reboot", Tone::Ghost, false, true, Act::SettingsUndo);
+        ui.button(R::new(fr.right() - 42 - undo_w - page - 8, bar_y, undo_w, bar_h), "отменить", "reboot", Tone::Ghost, false, true, Act::SettingsUndo);
     }
     // «сбросить страницу»: у страниц с ключами настроек; первый щелчок спрашивает, второй (пять секунд) сбрасывает
     if !crate::config::page_keys(st.stab).is_empty() && st.search_field.text.trim().is_empty() {
         let armed = st.reset_armed.is_some_and(|(tab, at)| tab == st.stab && at.elapsed().as_secs() < 5);
         let label = if armed { "нажми ещё раз: сбросить" } else { "сбросить страницу" };
         let bw = (ui.w(PX, label) + 40).min(fr.w - 330);
-        ui.button(R::new(fr.right() - 34 - bw, 5, bw, 22), label, "reboot", if armed { Tone::Primary } else { Tone::Ghost }, armed, true, Act::SCycle("reset_page"));
+        ui.button(R::new(fr.right() - 42 - bw, bar_y, bw, bar_h), label, "reboot", if armed { Tone::Primary } else { Tone::Ghost }, armed, true, Act::SCycle("reset_page"));
     }
-    // вкладки группами; список длиннее окна — листается колесом
-    let sw = side_w(ui, st);
+    // вкладки группами; список длиннее окна — листается колесом (flat looks: setchrome.rs)
+    let sw = if flat { 0 } else { side_w(ui, st) };
     let side = side_rect(h, sw);
-    if flat {
-        let card = R::new(side.x + 6, side.y - 2, side.w - 6, side.h - 2);
-        ui.cv.pxbox(card, &BoxStyle::new(t.surface.alpha(0.6 * t.glass.max(0.5)), t.border.alpha(0.55)));
-        ui.text_in(PX, R::new(card.x + 12, card.bottom() - FOOT_H, card.w - 24, FOOT_H - 4), &sub, t.text_faint);
-    } else {
+    if !flat {
         ui.cv.fill(side, t.panel.alpha(0.5));
         ui.cv.fill(R::new(side.right(), side.y, 1, side.h), t.border);
-    }
-    ui.zone(side, Act::SSideScroll, Cur::Default);
-    // поиск по вкладкам над списком: пишешь «ночь», «часы», «blur» — остаются подходящие вкладки
-    let query = st.search_field.text.clone();
-    let focused = st.field_focus == Some("set_search");
-    ui.field(R::new(side.x + 8, side.y + 6, side.w - 16, 24), &st.search_field, "поиск", focused, false, Act::SField("set_search"));
-    if !query.trim().is_empty() {
-        // крестик в поле: очистить запрос одним щелчком
-        ui.ghost(R::new(side.right() - 30, side.y + 8, 20, 20), "close", Act::SCycle("search_clear"));
-    }
-    let foot = if flat { FOOT_H } else { 0 };
-    ui.cv.push_clip(R::new(side.x, side.y + SEARCH_H, side.w, side.h - SEARCH_H - foot));
-    let mut y = side.y + SEARCH_H + 8 - st.stab_scroll;
-    // раскрыта группа открытой вкладки (щелчок по другой группе открывает её первую вкладку); при поиске — все, где есть совпадения.
-    // Так список всегда умещается в окно: пять заголовков и вкладки одной группы, а не тридцать строк с прокруткой
-    let searching = !query.trim().is_empty();
-    for (gname, tabs) in GROUPS {
-        let Some(first) = tabs.iter().find(|tb| listed(st, tb, &query)) else { continue };
-        let open = searching || tabs.iter().any(|tb| tb.id == st.stab);
-        let hr = R::new(side.x + 6, y, side.w - 12, HEAD_H + 2);
-        let hov = ui.hover(hr);
-        if hov {
-            ui.cv.pxbox(hr, &BoxStyle::new(t.surface_hi.alpha(0.4), crate::theme::CLEAR));
+        ui.zone(side, Act::SSideScroll, Cur::Default);
+        // поиск по вкладкам над списком: пишешь «ночь», «часы», «blur» — остаются подходящие вкладки
+        let query = st.search_field.text.clone();
+        let focused = st.field_focus == Some("set_search");
+        ui.field(R::new(side.x + 8, side.y + 6, side.w - 16, 24), &st.search_field, "поиск", focused, false, Act::SField("set_search"));
+        if !query.trim().is_empty() {
+            // крестик в поле: очистить запрос одним щелчком
+            ui.ghost(R::new(side.right() - 30, side.y + 8, 20, 20), "close", Act::SCycle("search_clear"));
         }
-        ui.cv.icon(if open { "down" } else { "right" }, side.x + 10, y + if flat { 7 } else { 5 }, 1, if open { t.red } else { t.text_faint });
-        ui.text_in(PX, R::new(side.x + 26, y, side.w - 36, HEAD_H), gname, if open { t.text } else { t.text_dim });
-        if !open {
-            ui.zone(hr, Act::STab(first.id), Cur::Pointer);
-        }
-        y += HEAD_H + 2;
-        if !open {
-            y += 2;
-            continue;
-        }
-        // вкладки модулей, которых нет (скриншоты без neri-shot, экран входа без neri-greet), прячутся
-        for tb in tabs.iter().filter(|tb| listed(st, tb, &query)) {
-            let r = R::new(side.x + 8, y, side.w - 16, ROW_H - 2);
-            // подложка и нажатие — от кнопки; значок и имя — от левого края, чтобы значки стояли одним столбцом
-            let on = st.stab == tb.id;
-            if flat {
-                // selected: a soft accent tint with a 3 px bar on the left edge; hover: a faint plate
-                let hov = ui.hover(r);
-                if on {
-                    ui.cv.pxbox(r, &BoxStyle { notch: 5, ..BoxStyle::new(t.red.alpha(0.16), crate::theme::CLEAR) });
-                    ui.cv.pxbox(R::new(r.x + 1, r.y + 6, 3, r.h - 12), &BoxStyle { notch: 32, ..BoxStyle::new(t.red, crate::theme::CLEAR) });
-                } else if hov {
-                    ui.cv.pxbox(r, &BoxStyle { notch: 5, ..BoxStyle::new(t.surface_hi.alpha(0.5), crate::theme::CLEAR) });
-                }
-                ui.note(neri_px::a11y::Role::Button, tb.name, "", r, false, on, true, 0.0);
-                ui.zone(r, Act::STab(tb.id), Cur::Pointer);
-            } else {
+            ui.cv.push_clip(R::new(side.x, side.y + SEARCH_H, side.w, side.h - SEARCH_H));
+        let mut y = side.y + SEARCH_H + 8 - st.stab_scroll;
+        // раскрыта группа открытой вкладки (щелчок по другой группе открывает её первую вкладку); при поиске — все, где есть совпадения.
+        // Так список всегда умещается в окно: пять заголовков и вкладки одной группы, а не тридцать строк с прокруткой
+        let searching = !query.trim().is_empty();
+        for (gname, tabs) in GROUPS {
+            let Some(first) = tabs.iter().find(|tb| listed(st, tb, &query)) else { continue };
+            let open = searching || tabs.iter().any(|tb| tb.id == st.stab);
+            let hr = R::new(side.x + 6, y, side.w - 12, HEAD_H + 2);
+            let hov = ui.hover(hr);
+            if hov {
+                ui.cv.pxbox(hr, &BoxStyle::new(t.surface_hi.alpha(0.4), crate::theme::CLEAR));
+            }
+            ui.cv.icon(if open { "down" } else { "right" }, side.x + 10, y + 5, 1, if open { t.red } else { t.text_faint });
+            ui.text_in(PX, R::new(side.x + 26, y, side.w - 36, HEAD_H), gname, if open { t.text } else { t.text_dim });
+            if !open {
+                ui.zone(hr, Act::STab(first.id), Cur::Pointer);
+            }
+            y += HEAD_H + 2;
+            if !open {
+                y += 2;
+                continue;
+            }
+            // вкладки модулей, которых нет (скриншоты без neri-shot, экран входа без neri-greet), прячутся
+            for tb in tabs.iter().filter(|tb| listed(st, tb, &query)) {
+                let r = R::new(side.x + 8, y, side.w - 16, ROW_H - 2);
+                // подложка и нажатие — от кнопки; значок и имя — от левого края, чтобы значки стояли одним столбцом
+                let on = st.stab == tb.id;
                 ui.button(r, "", "", Tone::Ghost, on, true, Act::STab(tb.id));
+                let c = if on { t.text_hi } else { t.text };
+                ui.cv.icon(tb.icon, r.x + 8, r.y + (r.h - 14) / 2, 2, if on { t.text_hi } else { t.text_dim });
+                ui.text_in(PX, R::new(r.x + 31, r.y, r.w - 35, r.h), tb.name, c);
+                if st.stab == tb.id {
+                    ui.cv.fill(R::new(r.x - 8, r.y, 3, r.h), t.red);
+                }
+                y += ROW_H;
             }
-            let c = if on { if flat { t.red } else { t.text_hi } } else { t.text };
-            ui.cv.icon(tb.icon, r.x + 8, r.y + (r.h - 14) / 2, 2, if on { if flat { t.red } else { t.text_hi } } else { t.text_dim });
-            ui.text_in(PX, R::new(r.x + 31, r.y, r.w - 35, r.h), tb.name, c);
-            if st.stab == tb.id && !flat {
-                ui.cv.fill(R::new(r.x - 8, r.y, 3, r.h), t.red);
-            }
-            y += ROW_H;
+            y += 8;
         }
-        y += 8;
+        let side_full = y + st.stab_scroll - side.y;
+        st.stab_h.set(side_full);
+        ui.cv.pop_clip();
+        scrollbar(ui, R::new(side.right() - 5, side.y + 2, 4, side.h - 4), side.h, side_full, st.stab_scroll);
     }
-    let side_full = y + st.stab_scroll - side.y;
-    st.stab_h.set(side_full);
-    ui.cv.pop_clip();
-    scrollbar(ui, R::new(side.right() - 5, side.y + 2, 4, side.h - 4), side.h, side_full, st.stab_scroll);
     // содержимое: фон-зона для колеса, вкладка со сдвигом, полоса прокрутки справа
-    let body = body_rect(w, h, sw);
+    let body = body_of(st, w, h);
     let tb = find(st.stab).unwrap_or(&GROUPS[0].1[0]);
     // the search results scroll on their own: the page behind them keeps its place, and a page scrolled by hand never moves the results
     let searching = !st.search_field.text.trim().is_empty();
     let own = tb.own_scroll && !searching;
     let off = if own { 0 } else if searching { st.search_scroll } else { scroll_of(st) };
-    ui.zone(R::new(side.right() + 1, 31, fr.right() - side.right() - 2, fr.h - 32), Act::SScroll, Cur::Default);
+    let wx = if flat { crate::setchrome::BODY_X - 10 } else { side.right() + 1 };
+    ui.zone(R::new(wx, 31, fr.right() - wx - 2, fr.h - 32), Act::SScroll, Cur::Default);
     // что на этой вкладке и зачем: одна строка под заголовком окна
-    if st.search_field.text.trim().is_empty() {
+    if !flat && st.search_field.text.trim().is_empty() {
         let d = (ui.tr)(desc(tb.id)).to_string();
         let d = ui.f.elide(PX, &d, body.w);
         ui.text_in(PX, R::new(body.x, 32, body.w, 16), &d, t.text_faint);
@@ -408,7 +395,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let full = if own { body.h } else { ui.cv.reach.saturating_add(off + 12 - body.y).max(body.h) };
     st.sscroll_h.set(full);
     ui.cv.pop_clip();
-    scrollbar(ui, R::new(body.right() + 18, body.y, 4, body.h), body.h, full, off);
+    scrollbar(ui, R::new(body.right() + if flat { 14 } else { 18 }, body.y, 4, body.h), body.h, full, off);
 }
 
 impl App {
@@ -417,7 +404,7 @@ impl App {
         let (w, h) = SIZE;
         let (view, own) = match &self.st.welcome {
             Some(wz) => (crate::welcome::body_rect(wz, w, h).h, wz.own_scroll()),
-            None => (body_rect(w, h, SIDE_W).h, find(self.st.stab).is_some_and(|t| t.own_scroll) && self.st.search_field.text.trim().is_empty()),
+            None => (body_of(&self.st, w, h).h, find(self.st.stab).is_some_and(|t| t.own_scroll) && self.st.search_field.text.trim().is_empty()),
         };
         let max = (self.st.sscroll_h.get() - view).max(0);
         if max == 0 || own {
@@ -436,7 +423,7 @@ impl App {
     /// колесо над списком вкладок
     pub fn settings_side_scroll(&mut self, d: i32) {
         let h = SIZE.1;
-        let max = (self.st.stab_h.get() - side_rect(h, SIDE_W).h + if flat() { FOOT_H } else { 0 }).max(0);
+        let max = (self.st.stab_h.get() - side_rect(h, SIDE_W).h).max(0);
         self.st.stab_scroll = (self.st.stab_scroll + d * WHEEL).clamp(0, max);
         self.dirty(&SKind::Modal);
     }
@@ -604,7 +591,7 @@ impl App {
                         let next = neri_px::list::step(cur, n, e.keysym == Keysym::Down);
                         self.st.search_sel = (q, next);
                         // the list follows the selection down and up
-                        let view = body_rect(SIZE.0, SIZE.1, SIDE_W).h;
+                        let view = body_of(&self.st, SIZE.0, SIZE.1).h;
                         let max = (self.st.sscroll_h.get() - view).max(0);
                         self.st.search_scroll = crate::setindex::scroll_to_show(next, self.st.search_scroll, view).clamp(0, max);
                         self.dirty(&SKind::Modal);
@@ -749,7 +736,7 @@ impl App {
             }
             // листать вкладку: страница, начало, конец
             Keysym::Page_Down | Keysym::Page_Up => {
-                let page = (body_rect(SIZE.0, SIZE.1, SIDE_W).h - 40) / WHEEL;
+                let page = (body_of(&self.st, SIZE.0, SIZE.1).h - 40) / WHEEL;
                 self.settings_scroll(if e.keysym == Keysym::Page_Down { page } else { -page });
             }
             Keysym::Home => {

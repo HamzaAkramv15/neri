@@ -66,8 +66,7 @@ impl App {
     fn a11y_reveal(&mut self) {
         let Some(n) = self.st.a11y_focus.and_then(|i| self.st.a11y_nodes.borrow().get(i).cloned()) else { return };
         let (w, h) = crate::settings::SIZE;
-        let sw = crate::settings::SIDE_W;
-        let body = crate::settings::body_rect(w, h, sw);
+        let body = crate::settings::body_of(&self.st, w, h);
         // боковой список прокручивается своим колесом; в зеркальной раскладке он справа, и слева направо рамка считается отражённой
         let lx = if neri_px::i18n::rtl() { w - n.rect.right() } else { n.rect.x };
         if lx < body.x - 8 {

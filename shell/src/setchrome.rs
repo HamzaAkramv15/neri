@@ -1,0 +1,203 @@
+// The chrome of the Settings window in the flat looks (Orbit, neutral): a card sidebar of 15 sections with icon tiles, the big page header
+// (title, subtitle, controls beside it) and the strip of pages inside a section. The 35 pages of `settings::GROUPS` stay as they are; a
+// section only decides which pages sit together (the pages of a section show as pills under the header). Reference: SPEC.md C8.
+
+use crate::app::State;
+use crate::gfx::{BoxStyle, R};
+use crate::settings::{find, tab_matches, Tab};
+use crate::ui::{Act, Cur, Ui};
+use neri_px::font::{bold, PX, PXB};
+
+pub struct Section {
+    pub name: &'static str,
+    pub icon: &'static str,
+    pub tabs: &'static [&'static str],
+}
+
+const fn sec(name: &'static str, icon: &'static str, tabs: &'static [&'static str]) -> Section {
+    Section { name, icon, tabs }
+}
+
+/// every page of `settings::GROUPS` is in exactly one section (a unit test keeps it so)
+pub const SECTIONS: &[Section] = &[
+    sec("сводка", "home", &["diag", "changed", "history", "privacy"]),
+    sec("система", "pulse", &["system", "power", "updates", "startup", "agents"]),
+    sec("внешний вид", "palette", &["color", "fonts", "look", "windows", "login"]),
+    sec("панель", "panel", &["bar", "dock", "launcher", "clipboard"]),
+    sec("медиаплеер", "music", &["sound", "shots", "games"]),
+    sec("сеть", "net", &["network", "bt", "phone"]),
+    sec("уведомления", "bell", &["notif"]),
+    sec("клавиатура", "keys", &["keys", "access"]),
+    sec("указатель", "cursor", &["mouse"]),
+    sec("экраны", "screen", &["screens", "comfort"]),
+    sec("обои", "image", &["wall"]),
+    sec("виджеты", "grid", &["widgets"]),
+    sec("анимации", "slides", &["anim"]),
+    sec("язык и время", "globe", &["region"]),
+    sec("о шелле", "about", &["about"]),
+];
+
+pub const FRAME_PAD: i32 = 12;
+pub const SIDE_W: i32 = 208;
+pub const BODY_X: i32 = FRAME_PAD + SIDE_W + 20;
+const ITEM_H: i32 = 32;
+const ITEM_STRIDE: i32 = 34;
+const TILE: i32 = 24;
+const PILL_H: i32 = 28;
+/// where the page content starts (below the header) and where the strip sits
+const HEAD_BOTTOM: i32 = 76;
+const STRIP_Y: i32 = 78;
+
+pub fn section_of(tab: &str) -> usize {
+    SECTIONS.iter().position(|s| s.tabs.contains(&tab)).unwrap_or(0)
+}
+
+/// the pages of the open section that are shown (module present); empty while searching
+pub fn strip_tabs(st: &State) -> Vec<&'static Tab> {
+    if !st.search_field.text.trim().is_empty() {
+        return vec![];
+    }
+    let v: Vec<&Tab> = SECTIONS[section_of(st.stab)].tabs.iter().filter_map(|id| find(id)).filter(|t| st.mods_here.shows(t.id)).collect();
+    if v.len() > 1 { v } else { vec![] }
+}
+
+/// the visible part of the page content
+pub fn body_of(st: &State, w: i32, h: i32) -> R {
+    let top = if strip_tabs(st).is_empty() { HEAD_BOTTOM + 8 } else { STRIP_Y + PILL_H + 12 };
+    let fr = R::new(0, 0, w - 6, h - 6);
+    R::new(BODY_X, top, fr.right() - BODY_X - 30, fr.h - top - 14)
+}
+
+fn listed(st: &State, tb: &Tab, q: &str) -> bool {
+    st.mods_here.shows(tb.id) && tab_matches(tb, q)
+}
+
+/// first listed page of a section: the open one if it is inside, else the first
+fn target(st: &State, i: usize, q: &str) -> Option<&'static str> {
+    let ids = SECTIONS[i].tabs;
+    if ids.contains(&st.stab) && find(st.stab).is_some_and(|t| listed(st, t, q)) {
+        return Some(find(st.stab)?.id);
+    }
+    ids.iter().filter_map(|id| find(id)).find(|t| listed(st, t, q)).map(|t| t.id)
+}
+
+/// the first letter in capitals (the page names are lower case in the source: the flat looks title-case them)
+pub fn cap(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+/// icon centred in a square of side `side` (the one helper for every icon tile)
+pub fn icon_tile(ui: &mut Ui, r: R, icon: &str, fill: crate::gfx::C, ink: crate::gfx::C) {
+    ui.cv.pxbox(r, &BoxStyle { notch: 10, ..BoxStyle::new(fill, crate::theme::CLEAR) });
+    let cell = if r.w >= 32 { 3 } else { 2 };
+    ui.cv.icon_in(icon, r, cell, ink);
+}
+
+/// sidebar card, logo row, search field, the sections, the version line
+pub fn side(ui: &mut Ui, st: &State, h: i32, foot: &str) {
+    let t = ui.t;
+    let card = R::new(FRAME_PAD, FRAME_PAD, SIDE_W, h - 6 - 2 * FRAME_PAD);
+    ui.cv.pxbox(card, &BoxStyle::new(t.surface.alpha(0.6 * t.glass.max(0.5)), t.border.alpha(0.55)));
+    // logo row
+    ui.cv.icon_in("gear", R::new(card.x + 14, card.y + 12, 24, 24), 3, t.red);
+    ui.cv.text_in(ui.f, bold(18), R::new(card.x + 46, card.y + 12, card.w - 56, 24), &cap((ui.tr)("настройки")), t.text_hi);
+    // search over the sections
+    let query = st.search_field.text.clone();
+    let focused = st.field_focus == Some("set_search");
+    ui.field(R::new(card.x + 10, card.y + 46, card.w - 20, 28), &st.search_field, "поиск", focused, false, Act::SField("set_search"));
+    if !query.trim().is_empty() {
+        ui.ghost(R::new(card.right() - 34, card.y + 48, 24, 24), "close", Act::SCycle("search_clear"));
+    }
+    ui.zone(card, Act::SSideScroll, Cur::Default);
+    let open = section_of(st.stab);
+    let mut y = card.y + 86;
+    for (i, s) in SECTIONS.iter().enumerate() {
+        let Some(go) = target(st, i, &query) else { continue };
+        let r = R::new(card.x + 8, y, card.w - 16, ITEM_H);
+        let on = i == open;
+        let hov = ui.hover(r);
+        if on {
+            ui.cv.pxbox(r, &BoxStyle { notch: 10, ..BoxStyle::new(t.red.alpha(0.16), crate::theme::CLEAR) });
+            ui.cv.pxbox(R::new(r.x, r.y + 7, 3, r.h - 14), &BoxStyle { notch: 32, ..BoxStyle::new(t.red, crate::theme::CLEAR) });
+        } else if hov {
+            ui.cv.pxbox(r, &BoxStyle { notch: 10, ..BoxStyle::new(t.surface_hi.alpha(0.5), crate::theme::CLEAR) });
+        }
+        let tile = R::new(r.x + 8, r.y + (r.h - TILE) / 2, TILE, TILE);
+        icon_tile(ui, tile, s.icon, if on { t.red.alpha(0.18) } else { t.surface_hi.alpha(if hov { 0.7 } else { 0.4 }) }, if on { t.red } else { t.text_dim });
+        let name = cap((ui.tr)(s.name));
+        let name = ui.f.elide(if on { PXB } else { PX }, &name, r.w - 48);
+        ui.cv.text_in(ui.f, if on { PXB } else { PX }, R::new(r.x + 40, r.y, r.w - 44, r.h), &name, if on { t.text_hi } else { t.text });
+        ui.note(neri_px::a11y::Role::Button, s.name, "", r, false, on, true, 0.0);
+        ui.zone(r, Act::STab(go), Cur::Pointer);
+        y += ITEM_STRIDE;
+    }
+    ui.text_in(PX, R::new(card.x + 14, card.bottom() - 28, card.w - 28, 22), foot, t.text_faint);
+}
+
+/// big bold title, one-line subtitle; the controls are drawn by the caller on the right of the same rows
+pub fn head(ui: &mut Ui, title: &str, sub: &str, w: i32) {
+    let t = ui.t;
+    ui.cv.text_in(ui.f, bold(26), R::new(BODY_X, 14, w - BODY_X - 330, 34), &cap((ui.tr)(title)), t.text_hi);
+    if !sub.is_empty() {
+        let s = cap((ui.tr)(sub));
+        let s = ui.f.elide(PX, &s, w - BODY_X - 60);
+        ui.cv.text_in(ui.f, PX, R::new(BODY_X, 50, w - BODY_X - 60, 20), &s, t.text_faint);
+    }
+}
+
+/// the pages of the open section as pills; the open one is a tinted pill with accent text
+pub fn strip(ui: &mut Ui, st: &State, w: i32) {
+    let tabs = strip_tabs(st);
+    if tabs.is_empty() {
+        return;
+    }
+    let t = ui.t;
+    let room = w - 6 - BODY_X - 30;
+    let mut want: Vec<i32> = tabs.iter().map(|tb| ui.w(PX, tb.name) + 28).collect();
+    let total: i32 = want.iter().sum::<i32>() + 6 * (want.len() as i32 - 1);
+    if total > room {
+        let k = (room - 6 * (want.len() as i32 - 1)) as f32 / (total - 6 * (want.len() as i32 - 1)) as f32;
+        want.iter_mut().for_each(|x| *x = (*x as f32 * k) as i32);
+    }
+    let mut x = BODY_X;
+    for (tb, pw) in tabs.iter().zip(want) {
+        let r = R::new(x, STRIP_Y, pw, PILL_H);
+        let on = tb.id == st.stab;
+        let hov = ui.hover(r);
+        let (fill, line) = if on { (t.red.alpha(0.18), t.red.alpha(0.55)) } else { (t.surface.alpha(if hov { 0.8 } else { 0.5 }), t.border.alpha(if hov { 0.9 } else { 0.5 })) };
+        ui.cv.pxbox(r, &BoxStyle { notch: 32, ..BoxStyle::new(fill, line) });
+        let name = cap((ui.tr)(tb.name));
+        let name = ui.f.elide(PX, &name, pw - 12);
+        let c = if on { t.red } else { t.text_dim };
+        ui.cv.text_center(ui.f, if on { PXB } else { PX }, r, &name, c);
+        ui.note(neri_px::a11y::Role::Button, tb.name, "", r, false, on, true, 0.0);
+        ui.zone(r, Act::STab(tb.id), Cur::Pointer);
+        x += pw + 6;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_page_is_in_exactly_one_section() {
+        for tb in crate::settings::tabs() {
+            let n = SECTIONS.iter().filter(|s| s.tabs.contains(&tb.id)).count();
+            assert_eq!(n, 1, "page {} is in {} sections", tb.id, n);
+        }
+        for s in SECTIONS {
+            for id in s.tabs {
+                assert!(find(id).is_some(), "section {} lists the unknown page {}", s.name, id);
+            }
+        }
+    }
+
+    #[test]
+    fn the_sidebar_fits_the_window() {
+        // card: logo 12..36, search 46..74, items from 86, version line 28 from the bottom
+        let last = 86 + ITEM_STRIDE * SECTIONS.len() as i32;
+        assert!(last + 28 <= crate::settings::SIZE.1 - 6 - 2 * FRAME_PAD, "sidebar needs {last}");
+    }
+}

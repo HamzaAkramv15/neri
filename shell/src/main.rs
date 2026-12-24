@@ -167,6 +167,7 @@ mod setclick;
 mod settabs;
 mod skwd;
 mod screenmap;
+mod setchrome;
 mod settings;
 mod shot;
 mod shotcfg;

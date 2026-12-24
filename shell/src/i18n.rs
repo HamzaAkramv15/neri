@@ -1937,6 +1937,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("плашка по ширине модулей; выкл — шириной из «ширина, %»", "plate as wide as the modules; off: the width from «width, %»"),
     ("формы работают у бара сверху", "shapes work with a bar at the top"),
     ("сводка", "overview"),
+    ("медиаплеер", "media player"),
     ("название дизайна", "design name"),
     ("переименовать", "rename"),
     ("имя", "name"),
