@@ -1390,6 +1390,13 @@ pub fn tray_icon(ui: &mut Ui, it: &crate::dbus::TrayItem, x: i32, y: i32, pixel:
 fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) -> i32 {
     let t = ui.t;
     let cy = (bar_h() - 1) / 2;
+    // every clickable item answers the pointer: one wash under it, hover and press through the shared motion (Orbit; the ring style has its own)
+    if !measure && crate::orbitkit::on(st) && !st.set.bar_ring && !matches!(m, "sep" | "spacer" | "workspaces" | "tasks" | "notch" | "notchdyn") {
+        let w = module(ui, st, out, m, x, true);
+        if w > 0 {
+            crate::panel_look::touch(ui, st, R::new(x - 6, cy - 13, w + 12, 26), t.text);
+        }
+    }
     match m {
         "launcher" => {
             if !measure {
@@ -1801,9 +1808,6 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let r = R::new(x - 2, 0, w + 4, bar_h() - 1);
                 let hov = ui.hover(r);
                 let c = if hov { t.text_hi } else if st.caffeine.on { t.warn } else { t.text_faint };
-                if crate::orbitkit::on(st) {
-                    crate::panel_look::touch(ui, st, R::new(x - 6, cy - 12, w + 12, 24), 7101, c);
-                }
                 if crate::orbitkit::on(st) {
                     crate::popkit::icon_in(ui, "coffee", R::new(x, crate::panel_look::icon_y(cy), 14, 14), 14, c);
                 } else {
