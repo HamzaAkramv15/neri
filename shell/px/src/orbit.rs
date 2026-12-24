@@ -170,6 +170,53 @@ pub fn icon_btn<A: Action>(ui: &mut Ui<'_, '_, A>, r: R, icon: &str, sel: bool, 
     hov
 }
 
+/// the look of a text button in the Orbit look
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    /// glass card tier with a soft border
+    Plain,
+    /// the accent fill, text on accent
+    Primary,
+    /// the error tint (tile anatomy: fill 0.15, border 0.5)
+    Danger,
+}
+
+/// a text button (and a text pill that can be selected): `radius` of 0 means a pill. A selected plain button is the "on" tile (accent tint,
+/// accent border, accent text); hover brightens the fill; the press shrinks it 2 px through the shared follow motion
+#[allow(clippy::too_many_arguments)]
+pub fn button<A: Action>(ui: &mut Ui<'_, '_, A>, r: R, text: &str, face: crate::font::Face, kind: Kind, sel: bool, enabled: bool, radius: i32, act: A) -> bool {
+    let k = tok(ui);
+    let t = ui.t;
+    ui.note(crate::a11y::Role::Button, text, "", r, false, sel, enabled, 0.0);
+    let hov = enabled && ui.hover(r);
+    let down = hov && ui.down;
+    let (p, run) = crate::motion::follow((r.x, r.y + 1_000_000), if down { 1.0 } else { 0.0 });
+    ui.anim |= run;
+    let pr = r.inset((p * 2.0).round() as i32);
+    let rad = if radius <= 0 { tokens::pill(pr.h) } else { radius.min(pr.h / 2) };
+    let (fill, line, fg) = match kind {
+        Kind::Primary => (if hov { k.roles.accent.lerp(crate::theme::WHITE, 0.18) } else { k.roles.accent }, C(0), k.on_accent),
+        Kind::Danger => (k.roles.error.alpha(if hov { 0.28 } else { 0.15 }), k.roles.error.alpha(0.5), k.roles.error),
+        Kind::Plain if sel => (k.tile_on_fill, k.tile_on_border, k.roles.accent),
+        Kind::Plain => (if hov { k.glass.card_hover } else { k.glass.card }, if hov { k.border.glass_hover } else { k.border.soft }, k.roles.text),
+    };
+    let (fill, fg) = if enabled { (fill, fg) } else { (fill.alpha(0.5), k.text_muted) };
+    ui.cv.rounded(pr, rad, fill);
+    if line.a() > 0 {
+        ui.cv.round_outline(pr, rad, line);
+    }
+    let mut face = face;
+    while face.px > 11 && ui.f.width(face, (ui.tr)(text)) > pr.w - 8 {
+        face = crate::font::px(face.px - 1);
+    }
+    ui.cv.text_center(ui.f, face, pr, (ui.tr)(text), fg);
+    if enabled {
+        ui.zone(r, act, Cur::Pointer);
+    }
+    let _ = t;
+    hov
+}
+
 /// the frame of a reveal through the shared motion module (the same kinds the shell uses: dropdown/popup = Pop, window = Window, toast = Side);
 /// the second value is true while it still runs. With animations off or reduced motion the duration is 0 and it is over at once
 pub fn frame(m: &crate::motion::Motion, kind: Reveal, group: Group, born: std::time::Instant, opening: bool) -> (Frame, bool) {
