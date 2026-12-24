@@ -266,7 +266,10 @@ impl App {
             Msg::WallFailed(path, why) => {
                 if self.st.wall_failed.as_deref() != Some(path.as_str()) {
                     self.st.wall_failed = Some(path);
-                    self.toast_alert("обои не открылись: показаны обычные", &why);
+                    // the short reason in the card, the path and the system code only in the log
+                    let short = why.split(" (").next().unwrap_or(&why).to_string();
+                    eprintln!("wallpaper did not open: {why}");
+                    self.toast_alert("обои не открылись: показаны обычные", &short);
                 }
             }
             Msg::WallsListed(gen, dir, files, more, skipped) => self.walls_listed(gen, dir, files, more, skipped),

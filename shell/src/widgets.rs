@@ -1002,10 +1002,10 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
     // японские дизайны: иероглифы гладким Noto Sans CJK, а не пиксельным шрифтом (у часов своя пара шрифтов)
     let fam: &str = if !w.font.is_empty() {
         &w.font
-    } else if w.design == "washi" && w.kind != "clock" {
+    } else if w.design == "washi" && w.kind != "clock" && crate::widgetchrome::native(&w.kind, "washi") {
         "Noto Sans CJK JP"
     } else {
-        ""
+        crate::widgetchrome::family(&w.kind, &w.design)
     };
     let mut own_fonts = if fam.is_empty() { None } else { Some(widget_fonts(fam)) };
     let saved_f: Option<*mut neri_px::font::Fonts> = own_fonts.as_mut().map(|f| {
@@ -1033,6 +1033,8 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
         }
     }
 
+    // the universal designs: the chrome over the finished drawing (kinds that draw their design themselves are left alone)
+    crate::widgetchrome::decorate(ui, w, r, c);
     ui.cv.oy += lift;
     if let Some(old) = saved_f {
         // SAFETY: `old` is the pointer taken from `ui.f` before the swap; its owner outlives this function.
@@ -1520,7 +1522,7 @@ impl App {
     pub fn save_widget_design(&mut self, id: u32) {
         let Some(w) = self.st.set.widgets.iter().find(|w| w.id == id).cloned() else { return };
         let kind = crate::i18n::tr(crate::widgetkind::name(&w.kind)).to_string();
-        let design = crate::widgetkind::get(&w.kind).and_then(|k| k.designs.iter().find(|d| d.0 == w.design)).map(|d| crate::i18n::tr(d.1).to_string()).unwrap_or_default();
+        let design = crate::widgetkind::get(&w.kind).and_then(|k| crate::widgetchrome::designs_of(k).into_iter().find(|d| d.0 == w.design)).map(|d| crate::i18n::tr(d.1).to_string()).unwrap_or_default();
         let base = if design.is_empty() { kind } else { format!("{kind} · {design}") };
         let name = format!("{base} — {}", crate::i18n::tr("моя версия"));
         match crate::widgetlib::save_new(&w, &name) {

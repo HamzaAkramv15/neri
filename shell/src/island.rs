@@ -127,6 +127,10 @@ fn paint_plate(ui: &mut Ui, st: &State, r: R, bar_plate: bool, inset: bool, edge
 /// shared rule (`overrideMode`); inside the notch the pill sits on the notch's plate and gets no border of its own
 fn orbit_plate(ui: &mut Ui, st: &State, r: R, inset: bool, edge: crate::gfx::C) {
     let s = &st.set;
+    // inside the notch the body itself widens for the event: it is one continuous shape, so the event gets no second plate (no sticker on a plate)
+    if inset {
+        return;
+    }
     let tk = crate::orbitkit::tok(ui, st);
     let rad = crate::overrides::effective(s.island_radius, -1, crate::overrides::mode_of(s, crate::overrides::Group::Radius));
     let rad = if rad >= 0 { rad } else { r.h / 2 }.min(r.h / 2);
@@ -334,7 +338,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
                 ui.cv.opacity = prev_opacity * (1.0 - gone * gone);
             }
             let r = R::new(cx - cur / 2, py, cur, ph);
-            let edge = if n.critical { t.ember } else { t.red };
+            // the plate keeps the bar's own border; only an urgent message gets a bright one (and the icon keeps the accent)
+            let accent = if n.critical { t.ember } else { t.red };
+            let edge = if n.critical { t.ember } else { t.border };
             paint_plate(ui, st, r, plated && !n.critical, inset, edge);
             let buttons = st.set.island_hover && gone == 0.0 && cur >= full - 4 && ui.hover(r);
             // содержимое — в полном размере, раскрывается из середины
@@ -343,7 +349,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             ui.cv.push_clip(r);
             let x = cx - full / 2 + 18;
             if n.icon.is_empty() {
-                ui.cv.icon("bell", x, py + (ph - 14) / 2, 2, edge);
+                ui.cv.icon("bell", x, py + (ph - 14) / 2, 2, accent);
             } else {
                 let icon = n.icon.clone();
                 ui.app_icon(&icon, x, py + (ph - 16) / 2, 16, 1.0);
@@ -362,7 +368,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             if let Some(p) = n.progress {
                 let tw = (cur - 28).max(0);
                 ui.cv.fill(R::new(cx - cur / 2 + 14, py + ph - 4, tw, 2), t.border);
-                ui.cv.fill(R::new(cx - cur / 2 + 14, py + ph - 4, tw * p.min(100) as i32 / 100, 2), edge);
+                ui.cv.fill(R::new(cx - cur / 2 + 14, py + ph - 4, tw * p.min(100) as i32 / 100, 2), accent);
             }
             let mut cxr = cx + full / 2 - 18;
             for (chip, col) in [(&extra, t.text_faint), (&count, t.red)] {

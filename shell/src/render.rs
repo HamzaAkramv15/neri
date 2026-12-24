@@ -137,6 +137,7 @@ impl App {
             let rise = match s.kind {
                 // колода обоев — во весь экран, край в край: без всплытия (иначе сверху оставалась полоса в 12 точек)
                 SKind::Modal if st.modal == Some(crate::app::Modal::Walls) => 0,
+                SKind::Modal if clip_light(st, &s) => 0,
                 SKind::Modal | SKind::Popup => 12,
                 SKind::Widget(_) => crate::widgets::RISE,
                 SKind::Osd | SKind::EditBar | SKind::Dock | SKind::CurtainBadge => 8,
@@ -249,7 +250,7 @@ impl App {
                 if moves {
                     ui.cv.zoom_about(w as f32 / 2.0, 0.0, f.scale);
                 }
-            } else if k < 1.0 && !matches!(s.kind, SKind::Dim | SKind::Catcher) {
+            } else if k < 1.0 && !matches!(s.kind, SKind::Dim | SKind::Catcher) && !clip_light(st, &s) {
                 ui.cv.dissolve_as(k, 2, style, st.set.reveal_grain);
             }
             // размытие — с первой трети проявления (#18: раньше ждало конца анимации и появлялось
@@ -414,11 +415,22 @@ pub fn orbit_reveal(st: &State, s: &Surf, group: &str) -> Option<(neri_px::motio
 /// the part of the reveal a window that takes over from another one has already done when it first shows
 pub const HANDOFF_SKIP: f32 = 0.6;
 
+/// the clipboard history is opened many times a day and must feel light: it appears exactly where it is (no 12 px rise, no pixel dissolve),
+/// at once
+/// this surface is the clipboard history window
+pub fn clip_light(st: &State, s: &Surf) -> bool {
+    matches!(s.kind, SKind::Modal) && st.modal == Some(crate::app::Modal::Clipboard)
+}
+
 pub fn reveal_of(st: &State, s: &Surf, group: &str) -> (f32, bool) {
     if !st.set.anim() || st.set.reveal_for(group, s.closing) == "none" {
         return (if s.closing { 0.0 } else { 1.0 }, true);
     }
     // закрытие быстрее открытия
+    if clip_light(st, s) {
+        // the clipboard history is on screen the very frame it is asked for, and gone the very frame it is dismissed
+        return (if s.closing { 0.0 } else { 1.0 }, true);
+    }
     let dur = st.set.anim_ms(group) * if s.closing { 0.7 } else { 1.0 };
     let t = (s.born.elapsed().as_secs_f32() * 1000.0 / dur).min(1.0);
     // открытие: быстро и мягко садится (ease-out cubic); закрытие: разгоняется (ease-in)

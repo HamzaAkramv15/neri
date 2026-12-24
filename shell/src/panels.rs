@@ -27,6 +27,24 @@ impl App {
         self.dirty(&SKind::Modal);
     }
 
+    /// Super+V: closed -> opens at the pointer. Already open and the pointer is OUTSIDE the window -> it comes to the pointer again at once
+    /// (it is never "killed" by the second press); the pointer inside the window -> the press closes it, as a toggle should
+    pub fn clip_summon(&mut self) {
+        if self.st.modal == Some(Modal::Clipboard) && !self.st.locked {
+            if let (Some(p), Some((_, (x, y)))) = (crate::clipui::pointer_now(&self.st.set), self.modal_at) {
+                let (w, h) = crate::clipui::size(&self.st.set);
+                let inside = p.1 >= x as f64 && p.1 < (x + w) as f64 && p.2 >= y as f64 && p.2 < (y + h) as f64;
+                if !inside {
+                    self.close_all();
+                    self.st.modal = None;
+                    self.toggle_modal(Modal::Clipboard, false);
+                    return;
+                }
+            }
+        }
+        self.toggle_modal(Modal::Clipboard, false);
+    }
+
     /// `clip`: the clipboard flavour of the launcher button (right click, old shortcut): it opens the clipboard window
     pub fn toggle_modal(&mut self, m: Modal, clip: bool) {
         if self.st.locked {
@@ -94,8 +112,14 @@ impl App {
         // поиск стоит у верха (на трети высоты экрана, как KRunner) и растёт вниз; остальные окна — по центру
         let top_anchored = m == Modal::Launcher;
         let left_pct = self.st.set.search_left;
+        // the clipboard window is born where the pointer is: anchor and margin go into the very first commit, so it never shows centred and jumps
+        let clip_at = if m == Modal::Clipboard { ptr.as_ref().and_then(|p| crate::clipui::place_at_pointer(p, &out, self.output_size(&out), (w, h))) } else { None };
         let (anchor, size) = if deck { (Anchor::all(), (0, 0)) } else if top_anchored { (if left_pct == 50 { Anchor::TOP } else { Anchor::TOP | Anchor::LEFT }, (w, h + 12)) } else { (Anchor::empty(), (w, h + 12)) };
         let margin = if top_anchored { (crate::search::geom::Geo::of(&self.st.set).top_margin(self.output_size(&out).1, h + 12), 0, 0, if left_pct == 50 { 0 } else { ((self.output_size(&out).0 - w).max(0) * left_pct / 100).max(0) }) } else { (0, 0, 0, 0) };
+        let (anchor, margin) = match clip_at {
+            Some((x, y)) => (Anchor::TOP | Anchor::LEFT, (y, 0, 0, x)),
+            None => (anchor, margin),
+        };
         self.mk(SKind::Modal, &out, Layer::Overlay, match m {
             Modal::Launcher => "neri-launcher",
             Modal::Clipboard => "neri-clipboard",
@@ -110,13 +134,13 @@ impl App {
         // the clipboard window opens where place_at_pointer says (None: the usual centred place)
         if m == Modal::Clipboard {
             let out_size = self.output_size(&out);
-            if let Some((x, y)) = ptr.as_ref().and_then(|p| crate::clipui::place_at_pointer(p, &out, out_size, (w, h))) {
+            let _ = out_size;
+            if let Some((x, y)) = clip_at {
                 if let Some(sid) = self.find(&SKind::Modal).first().copied() {
-                    if let Some(s) = self.surfs.get(&sid) {
-                        s.layer.set_anchor(Anchor::TOP | Anchor::LEFT);
-                    }
                     self.modal_at = Some((sid, (x, y)));
-                    self.move_surface(sid, x, y);
+                    if let Some(s) = self.surfs.get_mut(&sid) {
+                        s.margin = (x, y);
+                    }
                 }
             }
         }
@@ -322,7 +346,7 @@ impl App {
     pub fn open_menu(&mut self, m: menu::MenuState) {
         self.close_menu();
         let out = m.output.clone();
-        let (w, h) = menu::size(&m, &mut self.res.fonts);
+        let (w, h) = menu::size(&m, &mut self.res.fonts, crate::popkit::on(&self.st));
         let (ow, oh) = self.output_size(&out);
         // бар не закрываем, у какого бы края он ни был: меню из него встаёт рядом
         let (bt, br, bb, bl) = self.bar_reserve(&out);
