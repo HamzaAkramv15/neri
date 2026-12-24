@@ -552,13 +552,16 @@ pub fn run(args: &[String]) -> i32 {
         // свой снимок может поменять настройку (walls-accent включает акцент из обоев): следующие снимки — с прежней
         let accent_before = st.set.wall_accent;
         let (wall_before, kanji_before) = (st.wall.clone(), st.set.wall_kanji);
+        let orbit_pic = t.starts_with("popup:") && t.ends_with("-orbit");
         let (style_before, theme_before) = (neri_px::style::current(), st.t);
         let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel);
         shoot(&mut st, &mut res, t, &path);
-        (st.set.look, st.set.preset, st.set.reveal, st.set.glass, st.set.icon_pixel) = look_before;
-        neri_px::gfx::set_vector_icons(st.set.vector_icons());
-        neri_px::style::set(style_before);
-        st.t = theme_before;
+        if orbit_pic {
+            (st.set.look, st.set.preset, st.set.reveal, st.set.glass, st.set.icon_pixel) = look_before;
+            neri_px::gfx::set_vector_icons(st.set.vector_icons());
+            neri_px::style::set(style_before);
+            st.t = theme_before;
+        }
         st.set.wall_accent = accent_before;
         if t == "wall-transition" {
             st.wall = wall_before;
