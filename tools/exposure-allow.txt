@@ -206,3 +206,4 @@ orbitkit.rs ACTION_GAP allow gap between text actions
 popups.rs ORBIT_H allow height of the orbit field in the Bluetooth and Wi-Fi popups (a layout size like the other popup heights)
 setcard.rs STAT_H allow height of a metric card, a measurement of the card
 setcard.rs RADIO_H allow height of a radio-list row, a measurement
+wall.rs STEPS allow number of dither steps of the wallpaper fade (700 ms); an animation grain, not a look setting
