@@ -999,6 +999,8 @@ const PT_BR: &[(&str, &str)] = &[
     ("hexagon", "hexágono"),
     ("no frame", "sem moldura"),
     ("a frame for each icon (the first cell follows the bar)", "uma moldura para cada ícone (a primeira célula segue a barra)"),
+    ("advanced: icon by icon, packs", "avançado: ícone por ícone, conjuntos"),
+    ("show", "mostrar"),
     ("pixels", "pixels"),
     ("zoomed pixels, ctrl+c: colour", "pixels sob o cursor, ctrl+c: cor"),
     ("player's links; off: disk only", "links do player; off: só o disco"),

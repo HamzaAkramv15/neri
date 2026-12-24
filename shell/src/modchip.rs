@@ -156,13 +156,19 @@ pub fn draw(ui: &mut Ui, st: &State, id: &str, r: R, hov: bool, down: bool, twee
 pub const SHEET_W: i32 = 980;
 const SHEET_ROW: i32 = 64;
 
+/// the height of one row of a sheet: the bar heights need room for the tallest bar
+fn row_h(arg: &str) -> i32 {
+    if arg == "heights" { 88 } else { SHEET_ROW }
+}
+
 pub fn sheet_size(arg: &str) -> (i32, i32) {
     let n = match arg {
         "icons" => crate::baricons::IDS.len(),
         "shapes" => crate::baricons::SHAPES.len(),
+        "heights" => 4,
         _ => IDS.len(),
     };
-    (SHEET_W, n as i32 * SHEET_ROW + 8)
+    (SHEET_W, n as i32 * row_h(arg) + 8)
 }
 
 pub fn sheet(ui: &mut Ui, st: &State, arg: &str) {
@@ -170,6 +176,7 @@ pub fn sheet(ui: &mut Ui, st: &State, arg: &str) {
     let ids: Vec<&str> = match arg {
         "icons" => crate::baricons::IDS.to_vec(),
         "shapes" => crate::baricons::SHAPES.to_vec(),
+        "heights" => vec!["28", "36", "44", "56"],
         _ => IDS.to_vec(),
     };
     for (i, id) in ids.iter().enumerate() {
@@ -177,10 +184,16 @@ pub fn sheet(ui: &mut Ui, st: &State, arg: &str) {
         let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         set.bar_left = s(&["launcher", "sep", "workspaces"]);
         set.bar_center = s(&["clock"]);
-        set.bar_right = if arg == "shapes" { s(&["kb", "cpu", "net", "vol", "bat", "settings", "control", "power"]) } else { s(&["net", "bt", "vol", "bat", "profile", "caffeine", "sep", "power"]) };
+        set.bar_right = if arg == "shapes" || arg == "heights" { s(&["kb", "cpu", "net", "vol", "bat", "settings", "control", "power"]) } else { s(&["net", "bt", "vol", "bat", "profile", "caffeine", "sep", "power"]) };
         set.bar_module_styles.clear();
         set.bar_icon_styles.clear();
-        if arg == "shapes" {
+        if arg == "heights" {
+            set.bar_height = id.parse().unwrap_or(40);
+            set.bar_module_style = "none".into();
+            set.bar_icon_style = "line".into();
+            set.bar_icon_shape = "circle".into();
+            set.bar_icon_fill = "soft".into();
+        } else if arg == "shapes" {
             set.bar_module_style = "none".into();
             set.bar_icon_style = "line".into();
             set.bar_icon_shape = id.to_string();
@@ -194,14 +207,15 @@ pub fn sheet(ui: &mut Ui, st: &State, arg: &str) {
         }
         set.bar_width_pc = 100;
         let st2 = State::new(set, crate::niri::Niri::default());
-        let y = 4 + i as i32 * SHEET_ROW;
+        let y = 4 + i as i32 * row_h(arg);
         let name = match arg {
             "icons" => crate::baricons::label(id),
             "shapes" => crate::baricons::shape_label(id),
+            "heights" => id,
             _ => label(id),
         };
-        ui.text_in(crate::font::PX, R::new(10, y, 130, SHEET_ROW - 6), name, t.text);
-        crate::panel_look::preview(ui, &st2, R::new(140, y, SHEET_W - 150, SHEET_ROW - 6));
+        ui.text_in(crate::font::PX, R::new(10, y, 130, row_h(arg) - 6), name, t.text);
+        crate::panel_look::preview(ui, &st2, R::new(140, y, SHEET_W - 150, row_h(arg) - 6));
     }
 }
 

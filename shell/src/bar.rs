@@ -551,7 +551,7 @@ fn bar_button(ui: &mut Ui, st: &State, m: &str, r: R, label: &str, icon: &str, t
 
 /// modules that are text (no glyph of their own to put in a container): the container goes round the whole module
 pub(crate) fn text_module(m: &str) -> bool {
-    matches!(m, "kb" | "cpu" | "ram" | "temp" | "gpu" | "disk" | "netspeed" | "mode")
+    matches!(m, "kb" | "cpu" | "ram" | "temp" | "gpu" | "disk" | "netspeed" | "mode" | "bat")
 }
 
 /// бар для образца в настройках (panel_look::preview): тот же рисунок, но без следов на настоящем баре (места щелчков, ширина, остров)
@@ -3045,7 +3045,7 @@ mod ink_tests {
             }
         }
         // text modules put the container round the whole module
-        for m in ["kb", "cpu", "ram", "temp", "gpu", "disk", "netspeed", "mode"] {
+        for m in ["kb", "cpu", "ram", "temp", "gpu", "disk", "netspeed", "mode", "bat"] {
             assert!(crate::bar::text_module(m), "{m}");
         }
         assert!(!crate::bar::text_module("power") && !crate::bar::text_module("vol"));

@@ -653,6 +653,40 @@ fn icon_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     let t = ui.t;
     let s = &st.set;
     y = title(ui, b.x, y, b.w, "значки модулей бара");
+    // a tile per design: the bar's own glyphs in it (Wi-Fi, speaker, Bluetooth, bell) on the bar's ink; click to take it for the whole bar
+    let ids: Vec<&str> = std::iter::once("").chain(crate::baricons::IDS).collect();
+    let (cols, tgap, th) = (3, 8, 56);
+    let tw = (b.w - (cols - 1) * tgap) / cols;
+    for (i, id) in ids.iter().enumerate() {
+        let r = R::new(b.x + (i as i32 % cols) * (tw + tgap), y + (i as i32 / cols) * (th + tgap), tw, th);
+        let on = s.bar_icon_style == *id;
+        let hov = ui.hover(r);
+        ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+        let pick = if id.is_empty() { crate::baricons::follow(s) } else { crate::baricons::Pick::from_id(id).unwrap_or(crate::baricons::Pick::Pixel) };
+        {
+            let _g = crate::baricons::enter(pick, s.light);
+            let ink = if on || hov { t.text_hi } else { t.text };
+            let names: [(&str, f32); 4] = [("wifi", 0.66), ("speaker", 0.66), ("bt", 1.0), ("bell", 1.0)];
+            let step = 24;
+            let x0 = r.x + neri_px::vicon::centre(r.w, step * 3 + 16);
+            for (j, (n, lv)) in names.iter().enumerate() {
+                crate::iconmotion::draw(ui, n, R::new(x0 + j as i32 * step, r.y + 8, 14, 14), ink, neri_px::vicon::St { level: *lv, swing: 0.0 });
+            }
+        }
+        let name = if id.is_empty() { "как у панелей" } else { crate::baricons::label(id) };
+        ui.text_center(PX, R::new(r.x + 2, r.y + 32, r.w - 4, 20), name, if on { t.text_hi } else { t.text_dim });
+        ui.zone(r, Act::SCycle(crate::baricons::pick_key(id)), Cur::Pointer);
+    }
+    y += (ids.len() as i32 + cols - 1) / cols * (th + tgap) + 4;
+    let adv = adv_open();
+    y = icon_containers(ui, st, b, y, adv);
+    // the fold: icon by icon, packs and the real-bar gallery
+    let fold = R::new(b.x, y, b.w, 28);
+    opt_btn(ui, fold, "дополнительно: значок за значком, наборы", if adv { "скрыть" } else { "показать" }, Act::SCycle("bar_adv"));
+    y += 36;
+    if !adv {
+        return y + 4;
+    }
     // a row per pack: your own bar drawn whole in that pack (the same code as the real bar); click one to take it for the whole bar
     let ids: Vec<&str> = std::iter::once("").chain(crate::baricons::IDS).collect();
     let rh = 54;
@@ -676,7 +710,7 @@ fn icon_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         y += rh + 6;
     }
     y += 4;
-    y = icon_containers(ui, st, b, y);
+
     // icon by icon: every icon of the bar with a preview of it in every pack; click the one you want (the first cell follows the bar)
     ui.text_in(PX, R::new(b.x, y, b.w, 20), "значок за значком", t.text_dim);
     y += 24;
@@ -763,6 +797,9 @@ fn module_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     y += ((crate::modchip::IDS.len() as i32 + cols - 1) / cols) * (th + gap) + 4;
     opt_btn(ui, R::new(b.x, y, b.w, 26), "расстояние между модулями", crate::modchip::density_label(&s.bar_density), Act::SCycle("bar_density"));
     y += 34;
+    if !adv_open() {
+        return y;
+    }
     ui.text_in(PX, R::new(b.x, y, b.w, 20), "своя плашка у отдельного модуля (клик — следующая):", t.text_dim);
     y += 24;
     let mut mods: Vec<&str> = crate::barmods::ids().filter(|m| !matches!(*m, "sep" | "tasks")).collect();
@@ -780,7 +817,7 @@ fn module_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
 }
 
 /// the container of an icon: shape and fill for the whole bar, and a shape for each icon; every cell draws its icon the way the bar will
-fn icon_containers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
+fn icon_containers(ui: &mut Ui, st: &State, b: R, mut y: i32, adv: bool) -> i32 {
     let t = ui.t;
     let s = &st.set;
     y = title(ui, b.x, y, b.w, "контейнер значка");
@@ -823,6 +860,9 @@ fn icon_containers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         ui.zone(r, Act::SCycle(crate::modchip::key("bar_icon_fill:", id)), Cur::Pointer);
     }
     y += 62;
+    if !adv {
+        return y + 8;
+    }
     ui.text_in(PX, R::new(b.x, y, b.w, 20), "контейнер у каждого значка (первая клетка — как у бара)", t.text_dim);
     y += 24;
     let label_w = 170;
@@ -879,4 +919,15 @@ fn offscreen(ui: &Ui, r: R) -> bool {
     let k = ui.cv.s.max(1.0);
     let (top, bottom) = (((r.y + ui.cv.oy) as f32 * k) as i32, ((r.bottom() + ui.cv.oy) as f32 * k) as i32);
     bottom < c.y - 4 || top > c.bottom() + 4
+}
+
+static ADV: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// the "advanced" fold of the bar look page (icon by icon, packs, a plate for one module): closed on every start
+pub fn adv_open() -> bool {
+    ADV.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn toggle_adv() {
+    ADV.fetch_xor(true, std::sync::atomic::Ordering::Relaxed);
 }
