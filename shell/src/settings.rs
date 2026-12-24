@@ -14,7 +14,7 @@ use crate::settabs::{tab_about, tab_color, tab_comfort, tab_region, tab_dock, ta
 use std::time::{Duration, Instant};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 
-pub const SIZE: (i32, i32) = (800, 600);
+pub const SIZE: (i32, i32) = (1060, 660);
 pub(crate) const SIDE_W: i32 = 168;
 const ROW_H: i32 = 26;
 const HEAD_H: i32 = 22;
@@ -454,6 +454,19 @@ pub fn title(ui: &mut Ui, x: i32, y: i32, w: i32, s: &str) -> i32 {
     ui.text_in(PX, R::new(x + 14, y, w - 14, 20), s, t.text);
     ui.cv.fill(R::new(x, y + 24, w, 1), t.border);
     y + 34
+}
+
+/// card anatomy of the Orbit pages (DESIGN-RULES.md): a glass plate with a 1 px soft border, 16 px padding, the caption (small, dim) on top.
+/// Draw it first, then the rows inside at `y` (returned), x = r.x + CARD_PAD, width = r.w - 2 * CARD_PAD. Flat looks only; the others get the old caption
+pub(crate) const CARD_PAD: i32 = 16;
+pub fn card(ui: &mut Ui, r: R, caption: &str) -> i32 {
+    let t = ui.t;
+    if !flat() {
+        return title(ui, r.x, r.y, r.w, caption);
+    }
+    ui.cv.pxbox(r, &BoxStyle::new(t.surface.alpha(0.55), t.border.alpha(0.45)));
+    ui.text_in(PX, R::new(r.x + CARD_PAD, r.y + 10, r.w - 2 * CARD_PAD, 18), caption, t.text_dim);
+    r.y + 36
 }
 
 /// число в пикселях: ‹ значение › — щелчок по стрелке или колесо меняют на шаг
