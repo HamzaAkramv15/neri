@@ -493,12 +493,17 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         } else {
             on_deep
         };
-        let d = if down { 1 } else { 0 };
+        // the flat looks press by shrinking the plate (shared follow motion); the pixel looks shift by one pixel
+        let flat = self.flat();
+        let (pr, run) = if flat { crate::motion::follow((r.x, r.y + 1_000_000), if down { 1.0 } else { 0.0 }) } else { (0.0, false) };
+        self.anim |= run;
+        let d = if down && !flat { 1 } else { 0 };
+        let inset = (pr * 2.0).round() as i32;
         if tone != Tone::Ghost || selected || hov {
             let solid = tone != Tone::Ghost || selected;
             let outline = if tone == Tone::Plain && !selected { t.border.lerp(t.red, h) } else { CLEAR };
             let st = BoxStyle::new(fill, outline).shadow(if solid { 2 } else { 0 }).bevel(solid).pressed(down);
-            self.cv.pxbox(R::new(r.x + d, r.y + d, r.w, r.h), &st);
+            self.cv.pxbox(if flat { R::new(r.x + inset, r.y + inset, r.w - 2 * inset, r.h - 2 * inset) } else { R::new(r.x + d, r.y + d, r.w, r.h) }, &st);
         }
         // содержимое по центру
         let face = font::PX;

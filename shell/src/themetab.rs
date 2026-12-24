@@ -13,15 +13,28 @@ const CARD_H: i32 = 58;
 pub fn tab(ui: &mut Ui, st: &State, b: R, head_w: i32) {
     let t = ui.t;
     let mut y = crate::settings::title(ui, b.x, b.y, head_w, "свои темы — щелчок применяет");
-    let cw = (b.w - (COLS - 1) * 8) / COLS;
+    let flat = crate::settings::flat();
+    let (gap, card_h) = if flat { (12, crate::setcard::TILE_H) } else { (8, CARD_H) };
+    let cw = (b.w - (COLS - 1) * gap) / COLS;
     // ряды, что помещаются над кнопкой сохранения
-    let rows = ((b.bottom() - 92 - y) / (CARD_H + 8)).max(1);
+    let rows = ((b.bottom() - 92 - y) / (card_h + gap)).max(1);
     let shown = (rows * COLS) as usize;
     if st.themes.is_empty() {
         neri_px::states::empty_state(ui, R::new(b.x, y - 20, b.w, 150), "image", "пока пусто", "сохрани текущий вид кнопкой ниже", None);
     }
     for (i, c) in st.themes.iter().take(shown).enumerate() {
-        let r = R::new(b.x + (i as i32 % COLS) * (cw + 8), y + (i as i32 / COLS) * (CARD_H + 8), cw, CARD_H);
+        let r = R::new(b.x + (i as i32 % COLS) * (cw + gap), y + (i as i32 / COLS) * (card_h + gap), cw, card_h);
+        if crate::settings::flat() {
+            // a preview tile: the theme drawn as a small window in its own colours
+            crate::setcard::theme_tile(ui, r, c.accent, c.light, &c.name, false);
+            ui.zone(r, Act::STheme(i), Cur::Pointer);
+            let x = R::new(r.right() - 26, r.y + 14, 20, 20);
+            let xh = ui.hover(x);
+            ui.cv.pxbox(x, &BoxStyle { notch: 32, ..BoxStyle::new(t.panel.alpha(0.85), crate::theme::CLEAR) });
+            ui.cv.icon_in("close", x, 2, if xh { t.ember } else { t.text_dim });
+            ui.zone(x, Act::SThemeDel(i), Cur::Pointer);
+            continue;
+        }
         let hov = ui.hover(r);
         ui.cv.pxbox(r, &BoxStyle::new(t.surface, if hov { t.red } else { t.border }).bevel(true).shadow(2));
         ui.zone(r, Act::STheme(i), Cur::Pointer);
@@ -43,7 +56,7 @@ pub fn tab(ui: &mut Ui, st: &State, b: R, head_w: i32) {
     }
     if st.themes.len() > shown {
         let more = crate::tf!("ещё {} — neri theme list", "{} more: neri theme list", "mais {}: neri theme list", st.themes.len() - shown);
-        ui.cv.text_in(ui.f, PX, R::new(b.x, y + rows * (CARD_H + 8), b.w, 18), &more, t.text_faint);
+        ui.cv.text_in(ui.f, PX, R::new(b.x, y + rows * (card_h + gap), b.w, 18), &more, t.text_faint);
     }
     y = b.bottom() - 80;
     ui.button(R::new(b.x, y, 220, 28), "сохранить текущий вид", "save", Tone::Primary, false, true, Act::SCycle("theme_save"));

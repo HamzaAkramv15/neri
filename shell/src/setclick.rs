@@ -542,7 +542,12 @@ impl App {
                     s.widget_override_mode = if s.widget_override_mode == "global" { "surface" } else { "global" }.into();
                     self.widgets_changed();
                 }
+                "wcat_open" | "wcat_close" => {
+                    self.st.wcat_open = *k == "wcat_open" && !self.st.wcat_open;
+                    self.dirty(&SKind::Modal);
+                }
                 "wcat_0" | "wcat_1" | "wcat_2" | "wcat_3" | "wcat_4" => {
+                    self.st.wcat_open = false;
                     self.st.wcat = k.trim_start_matches("wcat_").parse().unwrap_or(0);
                     self.dirty(&SKind::Modal);
                 }
