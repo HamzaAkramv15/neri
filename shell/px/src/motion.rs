@@ -44,6 +44,8 @@ pub const SLIDE_SCALE_FROM: f32 = 0.97;
 /// a page switch fades from this opacity and shifts this many px
 pub const PAGE_ALPHA_FROM: f32 = 0.55;
 pub const PAGE_SHIFT: f32 = 4.0;
+/// a toast slides this far along x from the edge it hangs on
+pub const SIDE_FROM: f32 = 24.0;
 
 /// the six groups of the person's animation settings (the old ids map onto them: `Group::of_anim_id`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,13 +179,15 @@ impl Motion {
         }
         match kind {
             Reveal::Fade => Frame { alpha: ease_out_cubic(t), ..Frame::IDENTITY },
-            Reveal::Pop => Frame { alpha: ease_out_cubic(t), scale: POP_FROM + (1.0 - POP_FROM) * self.back(t, OVERSHOOT_POPUP), dy: -POP_RISE * (1.0 - self.ease(t).min(1.0)), clip: false },
-            Reveal::Window => Frame { alpha: ease_out_cubic(t), scale: WINDOW_FROM + (1.0 - WINDOW_FROM) * self.back(t, OVERSHOOT_BUTTON), dy: 0.0, clip: false },
+            Reveal::Pop => Frame { alpha: ease_out_cubic(t), scale: POP_FROM + (1.0 - POP_FROM) * self.back(t, OVERSHOOT_POPUP), dy: -POP_RISE * (1.0 - self.ease(t).min(1.0)), clip: false, ..Frame::IDENTITY },
+            Reveal::Window => Frame { alpha: ease_out_cubic(t), scale: WINDOW_FROM + (1.0 - WINDOW_FROM) * self.back(t, OVERSHOOT_BUTTON), ..Frame::IDENTITY },
+            Reveal::Side => Frame { alpha: ease_out_cubic(t), dx: SIDE_FROM * (1.0 - self.ease(t).min(1.0)), ..Frame::IDENTITY },
             Reveal::Slide => Frame {
                 alpha: SLIDE_ALPHA_FROM + (1.0 - SLIDE_ALPHA_FROM) * ease_out_cubic(t),
                 scale: SLIDE_SCALE_FROM + (1.0 - SLIDE_SCALE_FROM) * self.back(t, OVERSHOOT_PANEL),
                 dy: -extent * (1.0 - ease_out_cubic(t)),
                 clip: true,
+                dx: 0.0,
             },
         }
     }
@@ -191,7 +195,7 @@ impl Motion {
     /// the content of a page that was just switched to: it fades in from 0.55 and rises 4 px
     pub fn page(&self, elapsed: f32, dur: f32) -> Frame {
         let t = ease_out_cubic(progress(elapsed, dur));
-        Frame { alpha: PAGE_ALPHA_FROM + (1.0 - PAGE_ALPHA_FROM) * t, scale: 1.0, dy: PAGE_SHIFT * (1.0 - t), clip: false }
+        Frame { alpha: PAGE_ALPHA_FROM + (1.0 - PAGE_ALPHA_FROM) * t, dy: PAGE_SHIFT * (1.0 - t), ..Frame::IDENTITY }
     }
 
     /// scale of a button at `t` (0..1) of its hover-in (from 1.0 to 1.08) or press-in (to 0.88): out_back
@@ -213,6 +217,8 @@ pub enum Reveal {
     Slide,
     /// fade only
     Fade,
+    /// from the screen edge it hangs on: fade and a slide of `SIDE_FROM` px along x (toasts); a close fades only
+    Side,
     /// scale 0.92 -> 1 and fade: windows (settings, studio)
     Window,
 }
@@ -225,10 +231,12 @@ pub struct Frame {
     pub scale: f32,
     pub dy: f32,
     pub clip: bool,
+    /// px along x (positive = towards the right edge); only `Reveal::Side` moves it
+    pub dx: f32,
 }
 
 impl Frame {
-    pub const IDENTITY: Frame = Frame { alpha: 1.0, scale: 1.0, dy: 0.0, clip: false };
+    pub const IDENTITY: Frame = Frame { alpha: 1.0, scale: 1.0, dy: 0.0, clip: false, dx: 0.0 };
 }
 
 /// 0..1 of `elapsed` over `dur`; a zero (or negative) duration is "already done"
@@ -380,9 +388,9 @@ mod tests {
         for g in GROUPS {
             assert_eq!(m.fast(g) + m.normal(g) + m.slow(g) + m.close(g), 0.0);
         }
-        for kind in [Reveal::Pop, Reveal::Slide, Reveal::Fade, Reveal::Window] {
+        for kind in [Reveal::Pop, Reveal::Slide, Reveal::Fade, Reveal::Window, Reveal::Side] {
             let f = m.reveal(kind, 0.0, m.normal(Group::Popup), true, 300.0);
-            assert_eq!((f.alpha, f.scale, f.dy), (1.0, 1.0, 0.0), "{kind:?}");
+            assert_eq!((f.alpha, f.scale, f.dy, f.dx), (1.0, 1.0, 0.0, 0.0), "{kind:?}");
         }
         assert_eq!(m.page(0.0, m.fast(Group::Tab)).alpha, 1.0);
         let c = m.colour(C::hex(0x000000), C::hex(0xffffff), 0.0, 0.0);
@@ -437,6 +445,24 @@ mod tests {
         assert_eq!((c.scale, c.dy), (1.0, 0.0), "closing does not move");
         assert!(c.alpha < 0.2 && c.alpha > 0.0);
         assert!(m.close(Group::Popup) < m.normal(Group::Popup), "closing is faster");
+    }
+
+    #[test]
+    fn a_side_reveal_slides_in_along_x_and_only_fades_out() {
+        let m = Motion::default();
+        let d = m.normal(Group::Popup);
+        let a = m.reveal(Reveal::Side, 0.0, d, true, 0.0);
+        assert_eq!((a.dx, a.alpha, a.dy, a.scale), (SIDE_FROM, 0.0, 0.0, 1.0));
+        let z = m.reveal(Reveal::Side, d, d, true, 0.0);
+        assert_eq!((z.dx, z.alpha), (0.0, 1.0));
+        let mut last = SIDE_FROM + 1.0;
+        for i in 0..=20 {
+            let f = m.reveal(Reveal::Side, d * i as f32 / 20.0, d, true, 0.0);
+            assert!(f.dx <= last && f.dx >= 0.0, "never leaves the edge side: {}", f.dx);
+            last = f.dx;
+        }
+        let c = m.reveal(Reveal::Side, d * 0.5, d, false, 0.0);
+        assert_eq!((c.dx, c.scale), (0.0, 1.0));
     }
 
     #[test]
