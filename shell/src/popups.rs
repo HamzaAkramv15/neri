@@ -102,15 +102,21 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
 fn draw_popup(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let Some(p) = &st.popup else { return };
     let fr = R::new(0, 0, w - 6, h - 6);
+    let orbit = crate::popkit::on(st);
     // как у бара (стиль, прозрачность, цвета, шрифт), если у бара есть своё; иначе — обычная рамка темы
     if crate::bar::follow_plate(ui, st, fr) {
+        ui.zone(fr, Act::Block, Cur::Default);
+    } else if orbit {
+        crate::popkit::plate(ui, st, fr, matches!(p.kind, "bt" | "net" | "sound"));
         ui.zone(fr, Act::Block, Cur::Default);
     } else {
         ui.frame(fr, true);
     }
     // «язычок» к модулю бара
     let t = ui.t;
-    ui.cv.fill(R::new(2, 0, fr.w - 4, 2), t.red);
+    if !orbit {
+        ui.cv.fill(R::new(2, 0, fr.w - 4, 2), t.red);
+    }
     let body = R::new(16, 12, fr.w - 32, fr.h - 24);
     match p.kind {
         "cal" => cal(ui, st, body),
@@ -128,7 +134,10 @@ fn draw_popup(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
 }
 
-pub(crate) fn head(ui: &mut Ui, r: R, icon: &str, title: &str, sub: &str) -> i32 {
+pub(crate) fn head(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str) -> i32 {
+    if crate::popkit::on(st) {
+        return crate::popkit::head(ui, st, r, icon, title, sub);
+    }
     let t = ui.t;
     ui.cv.icon(icon, r.x, r.y + 3, 2, t.red);
     let w = ui.text_in(PX, R::new(r.x + 22, r.y, r.w - 22, 20), title, t.text);
@@ -142,7 +151,7 @@ pub(crate) fn head(ui: &mut Ui, r: R, icon: &str, title: &str, sub: &str) -> i32
 // ── погода (#6) ─────────────────────────────────────────────────────────────
 fn weather(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
-    let mut y = head(ui, b, "cloud", "погода", "");
+    let mut y = head(ui, st, b, "cloud", "погода", "");
     let Some(w) = crate::weather::ready(st) else {
         if crate::weather::key(&st.set).is_empty() {
             // города ещё нет: не путь по настройкам, а кнопка, которая открывает нужную страницу
@@ -327,34 +336,38 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let a = &st.audio;
     let sink = a.sinks.iter().find(|s| s.name == a.sink).map(|s| crate::audio::label(&st.set, s)).unwrap_or_default();
-    let mut y = head(ui, b, "speaker", "звук", &sink);
+    let mut y = head(ui, st, b, "speaker", "звук", &sink);
     // выход
     ui.button(R::new(b.x, y + 18, 26, 22), "", if a.muted { "mute" } else { "speaker" }, Tone::Ghost, a.muted, true, Act::VolMute);
     let v = if a.muted { "тишина".to_string() } else { format!("{:.0}%", a.volume * 100.0) };
-    ui.slider(R::new(b.x + 34, y, b.w - 34, 40), "громкость", a.volume.min(1.0) as f32, &v, 20, Act::VolSlider);
+    slide(ui, st, R::new(b.x + 34, y, b.w - 34, 40), "громкость", a.volume.min(1.0) as f32, &v, Act::VolSlider);
     y += 50;
     y = devices(ui, st, b, y, "выход", (&a.sinks, &a.sink), Act::Sink);
     // разъём того же выхода: колонки сзади или наушники спереди
     if let Some(s) = sink_ports(st) {
         let rows: Vec<(&str, String)> = s.ports.iter().map(|p| (p.name.as_str(), p.desc.clone())).collect();
-        y = pick(ui, b, y, "разъём", &rows, &s.port, |p| Act::SinkPort(s.name.clone(), p));
+        y = pick(ui, st, b, y, "разъём", &rows, &s.port, |p| Act::SinkPort(s.name.clone(), p));
     }
     // микрофон
     ui.button(R::new(b.x, y + 18, 26, 22), "", if a.mic_muted { "mute" } else { "mic" }, Tone::Ghost, a.mic_muted, true, Act::MicMute);
     let mv = if a.mic_muted { "выкл".to_string() } else { format!("{:.0}%", a.mic * 100.0) };
-    ui.slider(R::new(b.x + 34, y, b.w - 34, 40), "микрофон", a.mic.min(1.0) as f32, &mv, 20, Act::MicSlider);
+    slide(ui, st, R::new(b.x + 34, y, b.w - 34, 40), "микрофон", a.mic.min(1.0) as f32, &mv, Act::MicSlider);
     y += 54;
     y = devices(ui, st, b, y, "вход", (&a.sources, &a.source), Act::Source);
     // программы
     if !a.streams.is_empty() {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), "программы", t.text_dim);
+        if crate::popkit::on(st) {
+            crate::popkit::caption(ui, st, b.x, y, b.w, "программы");
+        } else {
+            ui.text_in(PX, R::new(b.x, y, b.w, 20), "программы", t.text_dim);
+        }
         y += 26;
         for s in a.streams.iter().take(6) {
             let icon = crate::icons::icon_for(&st.apps, &s.icon.to_lowercase());
             ui.app_icon(&icon, b.x + 4, y + 20, 16, if s.muted { 0.4 } else { 1.0 });
             let label = if s.title.is_empty() || s.title == s.app { s.app.clone() } else { format!("{} — {}", s.app, s.title) };
             let v = if s.muted { "тихо".to_string() } else { format!("{:.0}%", s.vol * 100.0) };
-            ui.slider(R::new(b.x + 34, y, b.w - 34 - 30, 40), &label, s.vol.min(1.0) as f32, &v, 20, Act::AppVol(s.idx));
+            slide(ui, st, R::new(b.x + 34, y, b.w - 34 - 30, 40), &label, s.vol.min(1.0) as f32, &v, Act::AppVol(s.idx));
             ui.ghost(R::new(b.right() - 24, y + 18, 24, 22), if s.muted { "mute" } else { "speaker" }, Act::AppMute(s.idx));
             y += 46;
         }
@@ -371,7 +384,7 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
 /// выбор устройства (выход или микрофон), когда их больше одного
 pub(crate) fn devices(ui: &mut Ui, st: &State, b: R, y: i32, title: &str, (list, cur): (&[crate::audio::Dev], &str), act: fn(String) -> Act) -> i32 {
     let rows: Vec<(&str, String)> = list.iter().map(|d| (d.name.as_str(), crate::audio::label(&st.set, d))).collect();
-    pick(ui, b, y, title, &rows, cur, act)
+    pick(ui, st, b, y, title, &rows, cur, act)
 }
 
 /// выход по умолчанию, когда у него есть из чего выбрать разъём
@@ -380,11 +393,19 @@ pub(crate) fn sink_ports(st: &State) -> Option<&crate::audio::Dev> {
 }
 
 /// список «одно из» (имя, подпись), когда строк больше одной: не больше пяти
-pub(crate) fn pick(ui: &mut Ui, b: R, mut y: i32, title: &str, rows: &[(&str, String)], cur: &str, act: impl Fn(String) -> Act) -> i32 {
+pub(crate) fn pick(ui: &mut Ui, st: &State, b: R, mut y: i32, title: &str, rows: &[(&str, String)], cur: &str, act: impl Fn(String) -> Act) -> i32 {
     if rows.len() < 2 {
         return y;
     }
     let t = ui.t;
+    if crate::popkit::on(st) {
+        y = crate::popkit::caption(ui, st, b.x, y, b.w, title) + 2;
+        for (name, label) in rows.iter().take(5) {
+            crate::popkit::choice(ui, st, R::new(b.x, y, b.w, 24), label, *name == cur, act(name.to_string()));
+            y += 26;
+        }
+        return y + 6;
+    }
     ui.text_in(PX, R::new(b.x, y, b.w, 20), title, t.text_dim);
     y += 24;
     for (name, label) in rows.iter().take(5) {
@@ -432,7 +453,7 @@ fn media(ui: &mut Ui, st: &State, b: R) {
     // шапка: справа — какой вид (щелчок — следующий), между — имя плеера
     let name = crate::widgets::name_of(crate::config::MEDIA_VIEWS, &st.set.media_view);
     let bw = ui.w(PX, name) + 20;
-    let mut y = head(ui, b, "music", "музыка", "");
+    let mut y = head(ui, st, b, "music", "музыка", "");
     let tw = ui.w(PX, "музыка");
     let nr = R::new(b.x + 30 + tw, b.y, b.w - bw - 40 - tw, 20);
     let n = st.players.len();
@@ -535,7 +556,7 @@ pub fn tray_items(st: &State) -> impl Iterator<Item = &crate::dbus::TrayItem> {
 fn tray(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let n = tray_items(st).count();
-    let mut y = head(ui, b, "menu", "трей", &n.to_string());
+    let mut y = head(ui, st, b, "menu", "трей", &n.to_string());
     if n == 0 {
         ui.text_in(PX, R::new(b.x, y, b.w, 28), "в трее никого", t.text_faint);
         return;
@@ -561,7 +582,7 @@ fn net(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let s = &st.sys;
     let sub = if s.online { s.ip.clone() } else { "нет сети".to_string() };
-    let mut y = head(ui, b, "net", "сеть", &sub);
+    let mut y = head(ui, st, b, "net", "сеть", &sub);
     if st.net.active.is_empty() {
         ui.text_in(PX, R::new(b.x, y, b.w, 20), if st.net.loaded { "не подключено" } else { "смотрю…" }, t.text_faint);
         y += 22;
@@ -631,7 +652,7 @@ fn bt(ui: &mut Ui, st: &State, b: R) {
     let s = &st.bt;
     let conn = s.devices.iter().filter(|d| d.connected).count();
     let sub = if !s.present { "нет адаптера".to_string() } else if conn > 0 { crate::tf!("подключено {conn}", "{conn} connected", "{conn} conectados") } else { String::new() };
-    let mut y = head(ui, b, "bt", "bluetooth", &sub);
+    let mut y = head(ui, st, b, "bt", "bluetooth", &sub);
     if !s.present {
         ui.text_in(PX, R::new(b.x, y, b.w, 20), "адаптер не найден (bluez не запущен?)", t.text_faint);
         return;
@@ -673,7 +694,7 @@ fn profile(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let p = &st.prof;
     // активный профиль — подсвечен в списке ниже: в шапке он только повторялся бы (и не влезал)
-    let mut y = head(ui, b, p.icon(), "профиль питания", "");
+    let mut y = head(ui, st, b, p.icon(), "профиль питания", "");
     if let Some(bat) = st.sys.bat {
         // заряд, состояние и сколько осталось — то, что ноутбуку важнее профиля
         let col = if bat.charging || bat.plugged { t.ok } else if bat.pct <= 15 { t.ember } else { t.red };
@@ -711,7 +732,7 @@ fn sys(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let s = &st.sys;
     let up = neri_px::time::uptime_secs();
-    let mut y = head(ui, b, "cpu", "система", &crate::tf!("работает {} ч {} мин", "up {} h {} min", "em execução há {} h {} min", up / 3600, up / 60 % 60));
+    let mut y = head(ui, st, b, "cpu", "система", &crate::tf!("работает {} ч {} мин", "up {} h {} min", "em execução há {} h {} min", up / 3600, up / 60 % 60));
     let rows: [(&str, &str, String, &str); 4] = [
         ("cpu", "процессор", format!("{:.0}%", s.cpu * 100.0), "cpu"),
         ("ram", "память", crate::tf!("{:.1} / {:.0} ГБ", "{:.1} / {:.0} GB", "{:.1} / {:.0} GB", s.mem_used, s.mem_total), "ram"),
@@ -809,5 +830,14 @@ impl App {
         self.st.field_focus = None;
         crate::net::wifi_connect(n, pass, self.tx.clone(), self.st.net.clone());
         self.resize_popup();
+    }
+}
+
+/// a labelled slider: the 6 px track of the Orbit look, or the segmented gauge of the others
+pub(crate) fn slide(ui: &mut Ui, st: &State, r: R, label: &str, v: f32, vtext: &str, act: Act) {
+    if crate::popkit::on(st) {
+        crate::popkit::slider(ui, st, r, label, v, vtext, act);
+    } else {
+        ui.slider(r, label, v, vtext, 20, act);
     }
 }

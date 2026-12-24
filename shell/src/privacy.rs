@@ -104,7 +104,7 @@ pub fn popup(ui: &mut Ui, st: &State, b: R) {
     let (m, c, sc) = lit(st);
     let n = m as usize + c as usize + sc as usize;
     let sub = if n == 0 { crate::i18n::tr("никто не слушает и не смотрит").to_string() } else { String::new() };
-    let mut y = crate::popups::head(ui, b, "eye", "приватность", &sub);
+    let mut y = crate::popups::head(ui, st, b, "eye", "приватность", &sub);
     let nobody = crate::i18n::tr("никто");
     if s.privacy_mic {
         let r = R::new(b.x, y, b.w, 40);
