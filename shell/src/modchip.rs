@@ -281,8 +281,12 @@ mod tests {
         assert!(click(&mut s, "bar_density") && s.bar_density == "roomy");
     }
     /// every design, bar heights 28/36/44/56, scales 1.0/1.5/2.0: no two plates touch (3 px clear), and none comes closer than 8 px to an end of the bar
+    /// the bar's icon size is one global: the two drawing tests take turns
+    static DRAWING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn plates_never_touch_each_other_or_the_ends_of_the_bar() {
+        let _one = DRAWING.lock().unwrap_or_else(|e| e.into_inner());
         let strs = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let mut fonts = neri_px::font::Fonts::new();
         let mut icons = neri_px::icons::Icons::new("");
@@ -318,6 +322,7 @@ mod tests {
     /// the same promise for every bar design of the library: whatever the design lays out, plates never overlap and never cross the bar's ends
     #[test]
     fn plates_keep_apart_in_every_design() {
+        let _one = DRAWING.lock().unwrap_or_else(|e| e.into_inner());
         let mut fonts = neri_px::font::Fonts::new();
         let mut icons = neri_px::icons::Icons::new("");
         let mut checked = 0;

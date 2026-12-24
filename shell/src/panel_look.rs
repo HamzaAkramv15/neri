@@ -71,6 +71,8 @@ fn preview_body(ui: &mut Ui, st: &State, r: R) {
     crate::widgetpanel::set_preview(true);
     ui.cv.push_clip(r);
     let n = ui.zones.len();
+    // the sample is a picture: the texts it draws are not part of the page's layout (the fit check would find them overlapping)
+    let laid = neri_px::gfx::laid_len();
     // every module of the real bar is drawn: at its own size when it fits, else the whole bar is scaled down evenly (never a module dropped)
     let nat = crate::bar::natural_len(ui, st, &out);
     let room = if vertical { r.h - 8 } else { r.w - 2 * side.min(8) - 8 };
@@ -105,6 +107,7 @@ fn preview_body(ui: &mut Ui, st: &State, r: R) {
         ui.cv.image_smooth(&tmp, bw, bh, R::new(dx, dy, dw, dh));
     }
     ui.zones.truncate(n);
+    neri_px::gfx::laid_truncate(laid);
     ui.cv.pop_clip();
     crate::widgetpanel::set_preview(false);
     PREVIEW.with(|p| p.set(false));

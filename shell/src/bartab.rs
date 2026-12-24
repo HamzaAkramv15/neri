@@ -365,7 +365,7 @@ thread_local! {
 
 /// a pointer for the pictures: the design `Some(i)` is shown as if the pointer were on its tile
 pub fn shot_hover(i: Option<usize>) {
-    FORCE_HOVER.store(i.map_or(usize::MAX, |i| i), std::sync::atomic::Ordering::Relaxed);
+    FORCE_HOVER.store(i.unwrap_or(usize::MAX), std::sync::atomic::Ordering::Relaxed);
 }
 
 static FORCE_HOVER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(usize::MAX);
@@ -408,7 +408,7 @@ fn blurb(d: &crate::barlib::BarDesign) -> String {
         "панель"
     };
     let n: usize = ["barLeft", "barCenter", "barRight", "barNotchMods"].iter().map(|k| get(k).and_then(|v| v.as_array()).map_or(0, |a| a.iter().filter(|m| m.as_str() != Some("sep")).count())).sum();
-    format!("{} · {} · {}: {n}", crate::i18n::tr(&edge), crate::i18n::tr(style), crate::i18n::tr("модули"))
+    format!("{} · {} · {}: {n}", crate::i18n::tr(edge), crate::i18n::tr(style), crate::i18n::tr("модули"))
 }
 
 /// всё про выемку на своей странице: включить, что показывает и как себя ведёт, закрытый вид, цвета и плашка

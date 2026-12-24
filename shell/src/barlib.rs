@@ -260,8 +260,11 @@ fn touch() {
     GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// the generation, the time and the list kept by `all_kept`
+type Kept = (u64, std::time::Instant, std::rc::Rc<Vec<BarDesign>>);
+
 thread_local! {
-    static KEPT: std::cell::RefCell<Option<(u64, std::time::Instant, std::rc::Rc<Vec<BarDesign>>)>> = const { std::cell::RefCell::new(None) };
+    static KEPT: std::cell::RefCell<Option<Kept>> = const { std::cell::RefCell::new(None) };
 }
 
 /// `all()` for a page drawn every frame: kept while the library is unchanged (and for 3 s at most, for files changed by hand)
