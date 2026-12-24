@@ -297,7 +297,6 @@ pub struct BarPlate {
     pub shadow_color: C,
 }
 
-#[allow(dead_code)]
 pub fn bar_plate(s: &Settings, t: &crate::theme::Theme) -> BarPlate {
     let styled = crate::widgetpanel::valid_style(&s.bar_panel);
     BarPlate {

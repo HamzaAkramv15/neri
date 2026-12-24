@@ -110,6 +110,23 @@ mod tests {
     }
 
     #[test]
+    fn with_no_override_the_notch_plate_is_the_bar_plate_in_every_look() {
+        for look in ["orbit", "hybrid", "pixel", "plain"] {
+            let mut s = crate::config::Settings::default();
+            s.look = look.into();
+            s.bar_float = true;
+            s.bar_notch = true;
+            let t = neri_px::theme::Theme::new(0xa78bfa, 0.5, 0.8, 0.1, 0.1, false);
+            let bp = crate::panel_look::bar_plate(&s, &t);
+            assert_eq!(bp.style, if crate::widgetpanel::valid_style(&s.bar_panel) { s.bar_panel.clone() } else { String::new() }, "{look}");
+            assert_eq!(bp.alpha, s.bar_alpha, "{look}");
+            assert!(super::drop_follows_bar(&s), "{look}: the card is drawn from that plate");
+            s.bar_notch_color = "dark".into();
+            assert!(!super::drop_follows_bar(&s), "{look}: an own colour is the user's choice");
+        }
+    }
+
+    #[test]
     fn the_notch_shows_one_thing_by_priority() {
         // idle, then music starts, a notification arrives, the volume changes, the pointer opens the card, everything closes
         assert_eq!(notch_content(false, false, false, "auto"), Idle);
@@ -731,9 +748,9 @@ pub fn drop_follows_bar(set: &Settings) -> bool {
 /// bar and card are one silhouette with one outline
 fn bar_drop(ui: &mut Ui, st: &State, r: R, bar_bottom: i32, e: f32) {
     let set = &st.set;
-    let o = crate::widgetpanel::Opts::bar(set);
-    let alpha = set.bar_alpha;
-    let Some((brad, fill, border, bw)) = crate::widgetpanel::plate_colours(ui, st, &set.bar_panel, alpha, o) else { return };
+    // THE plate of the bar: the notch takes everything from it
+    let bp = crate::panel_look::bar_plate(set, &ui.t);
+    let Some((brad, fill, border, bw)) = crate::widgetpanel::plate_colours(ui, st, &bp.style, bp.alpha, bp.opts) else { return };
     let rad = if set.bar_notch_radius == 9 { brad } else { set.bar_notch_radius }.clamp(0, 24);
     let top = bar_bottom - DROP_JOIN;
     let body = R::new(r.x, top - rad - 2, r.w, r.bottom() - (top - rad - 2));

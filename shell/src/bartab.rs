@@ -490,6 +490,10 @@ fn tab_bar_notch(ui: &mut Ui, st: &State, b: R) {
     ui.slider(R::new(b.x, y - 7, half, 40), "прозрачность выемки", frac, &alpha, 20, Act::SSlider("bar_notch_alpha", 0.0, 1.0, 20));
     y += 34;
     num_btn(ui, R::new(right, y, half, 26), "скругление выемки", s.num("bar_notch_radius"), "bar_notch_radius");
+    y += 34;
+    // one way back: every override of the notch's own look is dropped and the notch follows the bar again
+    let own = !(s.bar_notch_color.is_empty() && s.bar_notch_panel.is_empty() && s.bar_notch_ink.is_empty() && s.bar_notch_accent.is_empty() && s.bar_notch_alpha == 0.0 && s.num("bar_notch_radius") == 9);
+    ui.button(R::new(b.x, y, half, 26), "сбросить выемку к бару", "reset", Tone::Ghost, false, own, Act::SCycle("bar_notch_reset"));
     y += 44;
     ui.toggle(R::new(b.x, y - 7, half, 40), "размытие под выемкой", "если композитор его даёт", s.bar_notch_blur, Act::SCycle("bar_notch_blur"));
     y += 44;

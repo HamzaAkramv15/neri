@@ -927,6 +927,15 @@ impl App {
                     s.bar_notch_color = all[(i + 1) % all.len()].to_string();
                     self.settings_changed();
                 }
+                "bar_notch_reset" => {
+                    s.bar_notch_color.clear();
+                    s.bar_notch_panel.clear();
+                    s.bar_notch_ink.clear();
+                    s.bar_notch_accent.clear();
+                    s.bar_notch_alpha = 0.0;
+                    s.bar_notch_radius = 9;
+                    self.settings_changed();
+                }
                 "bar_notch_panel" => {
                     let all: Vec<&str> = [""].into_iter().chain(crate::widgetpanel::STYLES.iter().map(|x| x.0)).collect();
                     let i = all.iter().position(|x| *x == s.bar_notch_panel).unwrap_or(0);

@@ -132,8 +132,8 @@
   "worst": 2.93
  },
  "notif:island": {
-  "failing": 1,
-  "worst": 4.29
+  "failing": 0,
+  "worst": null
  },
  "notif:island@low": {
   "failing": 1,

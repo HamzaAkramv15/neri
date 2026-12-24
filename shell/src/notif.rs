@@ -1023,6 +1023,14 @@ pub const OSD_POS: &[(&str, &str)] = &[
     ("bottom-right", "справа снизу"),
 ];
 
+/// when a pill's fade starts: a pill that is already showing the same thing keeps its start (a held key must not restart the fade at every step)
+pub fn osd_start(shown: Option<(&'static str, Instant)>, kind: &str, now: Instant) -> Instant {
+    match shown {
+        Some((k, at)) if k == kind => at,
+        _ => now,
+    }
+}
+
 impl App {
     /// OSD громкости, яркости, раскладки, таймера снимка (osdPos)
     pub fn show_osd(&mut self, kind: &'static str) {
@@ -1030,7 +1038,11 @@ impl App {
             return;
         }
         let fresh = self.st.osd.is_none();
-        self.st.osd = Some((kind, Instant::now()));
+        // the pill's fade starts once: a key held down changes the value many times, and every change used to restart the fade (a dim flash
+        // at each step); the hold timer is separate
+        let start = osd_start(self.st.osd, kind, Instant::now());
+        self.st.osd = Some((kind, start));
+        self.st.osd_last = Instant::now();
         // остров: громкость и яркость — таблетка в баре, отдельной поверхности нет
         if crate::island::on(&self.st) && (kind == "media" || self.st.set.island_osd) {
             self.dirty(&SKind::Bar);
@@ -1283,6 +1295,15 @@ mod snooze_tests {
         assert_eq!(copy_text(&n), "Title");
         n.body = "Body".into();
         assert_eq!(copy_text(&n), "Title\nBody");
+    }
+
+    #[test]
+    fn a_held_volume_key_never_restarts_the_fade() {
+        let t0 = Instant::now();
+        let later = t0 + std::time::Duration::from_millis(300);
+        assert_eq!(osd_start(Some(("volume", t0)), "volume", later), t0, "same pill: the fade stays where it was (no dim frame per step)");
+        assert_eq!(osd_start(Some(("volume", t0)), "bright", later), later, "another pill fades in on its own");
+        assert_eq!(osd_start(None, "volume", later), later);
     }
 
     #[test]

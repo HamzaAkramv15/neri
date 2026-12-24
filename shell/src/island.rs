@@ -359,7 +359,12 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             ui.cv.push_clip(r);
             let x = cx - full / 2 + 18;
             if n.icon.is_empty() {
-                ui.cv.icon("bell", x, py + (ph - 14) / 2, 2, accent);
+                // the kind of message on a small rounded tile (a faint accent tint for an urgent one): mail, chat, download, calendar, bell
+                let side = (ph - 10).clamp(16, 22);
+                let tile = R::new(x - 3, py + (ph - side) / 2, side, side);
+                crate::widgetpanel::round_fill(ui, tile, side / 4 + 2, accent.alpha(if n.critical { 0.22 } else { 0.14 }));
+                let name = if crate::gfx::vector_icons() || neri_px::gfx::icon7(crate::notif::kind_icon(n)).is_some() { crate::notif::kind_icon(n) } else { "bell" };
+                crate::orbitkit::glyph(ui, name, tile, side - 8, accent);
             } else {
                 let icon = n.icon.clone();
                 ui.app_icon(&icon, x, py + (ph - 16) / 2, 16, 1.0);
@@ -376,7 +381,16 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
                 let avail = (full - 36 - icon_w - chips).max(40);
                 ui.f.elide(PX, &text, avail)
             };
-            ui.text_in(PX, R::new(x + icon_w, py, full, ph), &shown, t.text);
+            // two tones: the app in the quiet colour, the title in the loud one
+            let app_len = shown.find(" · ").map(|i| i + " · ".len()).unwrap_or(0);
+            if app_len > 0 {
+                let (a, b) = shown.split_at(app_len);
+                let aw = ui.w(PX, a);
+                ui.text_in(PX, R::new(x + icon_w, py, aw + 4, ph), a, t.text);
+                ui.text_in(PX, R::new(x + icon_w + aw, py, full, ph), b, t.text_hi);
+            } else {
+                ui.text_in(PX, R::new(x + icon_w, py, full, ph), &shown, t.text);
+            }
             // a message with a value (download, copy): a thin bar along the bottom edge of the pill
             if let Some(p) = n.progress {
                 let tw = (cur - 28).max(0);
@@ -450,7 +464,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
         Pick::Osd(kind) if crate::orbitkit::on(st) => {
             // the same capsule as the floating OSD, as wide as it and as high as the pill
             let m = crate::osd::model(st, kind);
-            let (px, full) = placed(inset, crate::osd::W.min(span.1 - span.0).max(MIN_PILL.min(crate::osd::W)), span, w);
+            let (px, full) = placed(inset, crate::osd::width_for(bar_h).min(span.1 - span.0).max(MIN_PILL.min(crate::osd::width_for(bar_h))), span, w);
             let r = R::new(px, py, full, ph);
             paint_plate(ui, st, r, plated, inset, t.border);
             crate::osd::content(ui, st, r, &m);

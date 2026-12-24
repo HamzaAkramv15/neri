@@ -120,14 +120,33 @@ fn open() -> Option<OwnedFd> {
 /// вычерпать сокет: содержимое не нужно — событие лишь повод посмотреть тома
 fn drain(fd: &OwnedFd) {
     let mut b = [0u8; 8192];
-    // SAFETY: читаем в свой буфер его длины
-    while unsafe { libc::recv(fd.as_raw_fd(), b.as_mut_ptr() as *mut libc::c_void, b.len(), libc::MSG_DONTWAIT) } > 0 {}
+    // a bounded number of reads: a flood of events must not keep this loop busy for ever
+    for _ in 0..256 {
+        // SAFETY: читаем в свой буфер его длины
+        if unsafe { libc::recv(fd.as_raw_fd(), b.as_mut_ptr() as *mut libc::c_void, b.len(), libc::MSG_DONTWAIT) } <= 0 {
+            break;
+        }
+    }
+}
+
+/// the path is a real block device in /dev, with no walking through folders
+fn valid_dev(dev: &str) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    dev.starts_with("/dev/") && !dev.contains("..") && !dev.chars().any(char::is_control) && std::fs::metadata(dev).is_ok_and(|m| m.file_type().is_block_device())
+}
+
+/// the activation address of a removable volume: only the schemes of phones, cameras and audio CDs (a planted file:// or smb:// is refused)
+fn valid_root(root: &str) -> bool {
+    !root.chars().any(char::is_control) && ["mtp://", "afc://", "gphoto2://", "cdda://"].iter().any(|p| root.starts_with(p))
 }
 
 /// тип файловой системы раздела из базы udev (без lsblk): «crypto_LUKS», «vfat»…
 fn fs_type(dev: &str) -> String {
-    use std::os::unix::fs::MetadataExt;
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
     let Ok(m) = std::fs::metadata(dev) else { return String::new() };
+    if !m.file_type().is_block_device() {
+        return String::new();
+    }
     let rdev = m.rdev();
     let (maj, min) = (libc::major(rdev), libc::minor(rdev));
     let db = std::fs::read_to_string(format!("/run/udev/data/b{maj}:{min}")).unwrap_or_default();
@@ -135,7 +154,7 @@ fn fs_type(dev: &str) -> String {
 }
 
 fn locked(v: &Vol) -> bool {
-    v.kind() == Kind::Disk && v.dev.starts_with("/dev/") && matches!(fs_type(&v.dev).as_str(), "crypto_LUKS" | "BitLocker")
+    v.kind() == Kind::Disk && valid_dev(&v.dev) && matches!(fs_type(&v.dev).as_str(), "crypto_LUKS" | "BitLocker")
 }
 
 fn gio() -> Command {
@@ -211,8 +230,14 @@ fn mount(v: &Vol) -> Result<Option<String>, String> {
     let mut c = gio();
     c.arg("mount");
     if v.root.is_empty() {
+        if !valid_dev(&v.dev) {
+            return Err(crate::i18n::tr("не блочное устройство").to_string());
+        }
         c.args(["-d", &v.dev]);
     } else {
+        if !valid_root(&v.root) {
+            return Err(crate::i18n::tr("адрес тома не поддерживается").to_string());
+        }
         c.args(["--", &v.root]);
     }
     c.stdout(Stdio::null());
@@ -541,5 +566,17 @@ mod t {
         assert_eq!((v[0].dev.as_str(), v[0].mount.as_str(), v[0].wanted()), ("/dev/nvme0n1p2", "file:///", false));
         assert_eq!((v[1].key().as_str(), v[1].kind(), v[1].wanted()), ("C397-BAE0", Kind::Disk, true));
         assert_eq!((v[2].root.as_str(), v[2].kind(), v[2].wanted()), ("mtp://Google_Pixel_8_3A1/", Kind::Phone, true));
+    }
+}
+
+#[cfg(test)]
+mod valid_tests {
+    use super::{valid_dev, valid_root};
+
+    #[test]
+    fn only_removable_schemes_and_real_block_devices_are_mounted() {
+        assert!(valid_root("mtp://SAMSUNG_Galaxy/") && valid_root("afc://0000/") && valid_root("gphoto2://cam/") && valid_root("cdda://sr0/"));
+        assert!(!valid_root("file:///etc") && !valid_root("smb://host/share") && !valid_root("mtp://x\n") && !valid_root(""));
+        assert!(!valid_dev("/etc/passwd") && !valid_dev("/dev/../etc/passwd") && !valid_dev("/dev/null") && !valid_dev("/dev/does-not-exist") && !valid_dev(""));
     }
 }

@@ -2118,6 +2118,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("свои модули по центру", "own modules in the centre"),
     ("заливка выемки", "notch fill"),
     ("как у бара", "like the bar"),
+    ("сбросить выемку к бару", "reset the notch to the bar"),
     ("медленно", "slow"),
     ("прозрачность выемки", "notch opacity"),
     ("размытие под выемкой", "blur behind the notch"),

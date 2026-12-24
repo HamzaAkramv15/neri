@@ -332,6 +332,8 @@ pub struct State {
     /// образец во вкладке анимаций: группа и когда пошёл (animtab.rs)
     pub anim_demo: Option<(u8, std::time::Instant)>,
     pub osd: Option<(&'static str, Instant)>,
+    /// when the pill last changed: it holds 1.2 s after that and then goes
+    pub osd_last: Instant,
     /// подсказка бара: ждёт или показана
     pub tip: Option<crate::tips::Tip>,
     /// характер (personality.rs): лимиты реплик, последнее известное «от сети», «полная» уже сказана
@@ -703,6 +705,7 @@ impl State {
             notifs: notif::Notifs::default(),
             anim_demo: None,
             osd: None,
+            osd_last: Instant::now(),
             tip: None,
             quip: Default::default(),
             sys_upd: Default::default(),
