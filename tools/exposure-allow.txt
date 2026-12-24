@@ -164,3 +164,4 @@ panel_look.rs ORB_SLOT allow width of one workspace orb slot (the pixel rhythm o
 panel_look.rs ORB allow diameter of an idle workspace orb (the pixel rhythm of one module); moves with the density token when CU4 lands
 panel_look.rs ORB_ACTIVE allow diameter of the active workspace orb (the pixel rhythm of one module); moves with the density token when CU4 lands
 panel_look.rs ICON allow side of the bar icons (7 cells of 2 px: the icon grid of the whole bar); moves with the density token when CU4 lands
+icongallery.rs SC_ROW allow the layout of the icon scales picture (a test picture, not a surface)

@@ -35,7 +35,7 @@ pub fn draw_scales(ui: &mut Ui, st: &State, variant: &str) {
     ui.cv.clear(r.background);
     let was = neri_px::gfx::vector_icons();
     neri_px::gfx::set_vector_icons(true);
-    ui.text_in(PX, R::new(8, 6, 130, 18), "14: x1 1.25 1.5 2   16: x1 1.25 1.5 2", r.text_sub);
+    ui.text_in(PX, R::new(8, 6, SC_W - 16, 18), "14: x1 1.25 1.5 2   16: x1 1.25 1.5 2", r.text_sub);
     for (i, name) in SCALES.iter().enumerate() {
         let y = 28 + i as i32 * SC_ROW;
         ui.cv.text(ui.f, PX, 8, y + 12, name, r.text_sub);
