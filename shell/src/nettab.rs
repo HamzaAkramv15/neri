@@ -140,8 +140,8 @@ fn known_page(ui: &mut Ui, st: &State, b: R) {
             ui.button(R::new(r.right() - 104, r.y + 3, 104, 28), "отмена", "close", Tone::Plain, false, true, Act::NetForgetCancel);
         } else {
             let name = if k.active { tf!("{} · подключена", "{} · connected", "{} · conectada", k.name) } else { k.name.clone() };
-            ui.text_in(PX, R::new(r.x, r.y, r.w - 340, r.h), &name, if k.active { t.text_hi } else { t.text });
-            ui.toggle(R::new(r.right() - 330, r.y + 5, 220, 24), "подключаться сама", "", k.auto, Act::Net(NetOp::Auto(k.uuid.clone(), !k.auto)));
+            ui.text_in(PX, R::new(r.x, r.y, r.w - 370, r.h), &name, if k.active { t.text_hi } else { t.text });
+            ui.toggle(R::new(r.right() - 360, r.y + 5, 250, 24), "подключаться сама", "", k.auto, Act::Net(NetOp::Auto(k.uuid.clone(), !k.auto)));
             ui.button(R::new(r.right() - 100, r.y + 3, 100, 28), "забыть", "trash", Tone::Plain, false, !s.busy, Act::NetForgetAsk(k.uuid.clone()));
         }
         y += 38;

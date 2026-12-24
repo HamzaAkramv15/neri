@@ -327,7 +327,9 @@ fn desktop_tab(ui: &mut Ui, st: &State, b: R) {
         // под заметками — что это значит для человека (8 строк места): уместится меньше — заметок покажется меньше
         let mut facts = facts(st, i);
         // заметки получают не меньше двух строк, «что это значит» — всё остальное; не влезло — теряются нижние строки
-        let lines = ((by - 8 - y - 30) / 18).max(3) as usize;
+        // the Orbit section cards take more room for a title than the old rule (card padding and the gap to the next card)
+        let titles = if crate::settings::flat() { 64 } else { 0 };
+        let lines = ((by - 8 - y - 30 - titles) / 18).max(3) as usize;
         facts.truncate(lines.saturating_sub(2).max(1));
         let room = lines.saturating_sub(facts.len()).max(1);
         for n in i.notes().iter().take(room) {
@@ -346,6 +348,8 @@ fn desktop_tab(ui: &mut Ui, st: &State, b: R) {
     } else if !u.log.is_empty() && by - y > 60 {
         console(ui, R::new(b.x, y + 2, b.w, by - y - 12), &u.log, u.busy.is_some());
     }
+    // the Orbit page scrolls: the buttons follow the content instead of sitting at a fixed bottom edge that the content can pass
+    let by = if crate::settings::flat() { by.max(y + 12) } else { by };
     let bw = (b.w - 12) / 3;
     let busy = u.busy.is_some() || u.checking;
     let can = u.info.as_ref().map(|i| i.available && i.err.is_empty() && i.sig_ok(&s.update_verify)).unwrap_or(false);

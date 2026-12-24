@@ -98,7 +98,8 @@ pub fn draw(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         };
         ui.cv.fill(R::new(b.x, y + 8, 4, 4), dot);
         let bw = if tp.state == "hand" { 150 } else { 0 };
-        let tw = 90;
+        // the Orbit switch takes 50 px of the toggle's width: the word «on» needs room beside it
+        let tw = if crate::settings::flat() { 130 } else { 90 };
         ui.text_in(PX, R::new(b.x + 12, y, b.w - 12 - tw - bw - 16, 20), &tp.file, if on { t.text } else { t.text_dim });
         ui.toggle(R::new(b.right() - bw - tw - (if bw > 0 { 8 } else { 0 }), y - 2, tw, 24), "вкл", "", on, Act::STplToggle(i));
         if bw > 0 {

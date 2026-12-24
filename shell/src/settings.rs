@@ -254,11 +254,17 @@ pub fn matching(st: &State, query: &str) -> Vec<&'static Tab> {
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     sync_mode(&st.set);
-    neri_px::ui::SETTINGS_POLISH.store(flat(), std::sync::atomic::Ordering::Relaxed);
+    // the first-run wizard keeps its own layout and look
+    let wizard = st.welcome.is_some();
+    if wizard {
+        // the wizard keeps the old pages' helpers too
+        MODE.store(2, std::sync::atomic::Ordering::Relaxed);
+    }
+    neri_px::ui::SETTINGS_POLISH.store(flat() && !wizard, std::sync::atomic::Ordering::Relaxed);
     // the Orbit design in a pixel look: the style and the colour roles of the window are Orbit's for the time of the draw (the accent, the palette
     // and light/dark stay the person's), then everything is put back
     let saved = (neri_px::style::current(), ui.cv.style, ui.t, neri_px::gfx::vector_icons());
-    let own = flat() && !look_flat();
+    let own = flat() && !look_flat() && !wizard;
     if own {
         neri_px::style::set(neri_px::style::Style::ORBIT);
         ui.cv.style = neri_px::style::Style::ORBIT;
