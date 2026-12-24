@@ -92,6 +92,7 @@ pub fn sort_by_hue(files: &mut [PathBuf], scheme: &str) {
 /// the quiet pass: accents of every picture, front first, sent in batches (card number, accent); `go` says whether to go on
 pub fn pass(tiles: std::sync::Arc<[PathBuf]>, from: usize, scheme: String, send: impl Fn(Vec<(usize, Option<u32>)>) -> bool + Send + 'static) {
     let _ = std::thread::Builder::new().name("walls-colours".into()).spawn(move || {
+        crate::wall::idle_priority();
         let mut c = Cache::load(&scheme);
         let n = tiles.len();
         let mut batch = vec![];

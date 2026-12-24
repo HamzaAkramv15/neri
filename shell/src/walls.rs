@@ -238,8 +238,10 @@ fn make(p: &Path) -> Option<Img> {
 
 /// нить миниатюр: берёт несделанную клетку (видимые строки, потом запасные), ждёт, когда окно
 /// сдвинут; send — отдать готовую (false — получателя нет, выйти)
-fn spawn(tiles: Arc<[PathBuf]>, q: Arc<(Mutex<Q>, Condvar)>, send: impl Fn(usize, Option<Img>) -> bool + Send + 'static) {
+/// the palette of a card is made here, next to the thumbnail (about 30 ms each): on the drawing thread it made the deck hitch once per arriving card
+fn spawn(tiles: Arc<[PathBuf]>, q: Arc<(Mutex<Q>, Condvar)>, scheme: String, send: impl Fn(usize, Option<Img>, Option<crate::wallpal::Palette>) -> bool + Send + 'static) {
     let _ = std::thread::Builder::new().name("walls".into()).spawn(move || {
+        crate::wall::lower_priority();
         let mut made = 0;
         loop {
             let i = {
@@ -264,7 +266,9 @@ fn spawn(tiles: Arc<[PathBuf]>, q: Arc<(Mutex<Q>, Condvar)>, send: impl Fn(usize
                     g = n;
                 }
             };
-            if !send(i, make(&tiles[i])) {
+            let img = make(&tiles[i]);
+            let pal = img.as_ref().map(|im| crate::wallpal::palette_of_img(im, &scheme));
+            if !send(i, img, pal) {
                 return;
             }
             made += 1;
@@ -912,6 +916,7 @@ impl App {
         let f = Filter { favs: self.st.set.wall_favs.clone(), favs_only: self.st.walls.favs_only, query: self.st.walls.query.clone(), scheme: self.st.set.wall_scheme.clone() };
         let (wd, cur, tx, sort) = (self.st.set.wall_dir.clone(), crate::wall::own(&self.st.set), self.tx.clone(), self.st.set.wall_sort.clone());
         let _ = std::thread::Builder::new().name("walls-list".into()).spawn(move || {
+            crate::wall::lower_priority();
             let d = dir(&wd, cur.as_deref());
             let (files, more, skipped) = list(&d, &sort, &f);
             let _ = tx.send(Msg::WallsListed(gen, d, files, more, skipped));
@@ -932,7 +937,7 @@ impl App {
         let top = cur;
         let q = Arc::new((Mutex::new(Q { top, have: vec![false; tiles.len()], stop: false }), Condvar::new()));
         let tx = self.tx.clone();
-        spawn(tiles.clone(), q.clone(), move |i, img| tx.send(Msg::WallThumb(gen, i, img)).is_ok());
+        spawn(tiles.clone(), q.clone(), self.st.set.wall_scheme.clone(), move |i, img, pal| tx.send(Msg::WallThumb(gen, i, img, pal)).is_ok());
         let o = std::mem::take(&mut self.st.walls);
         let opened = if o.listed { None } else { Some(std::time::Instant::now()) };
         let scheme = self.st.set.wall_scheme.clone();
@@ -981,7 +986,7 @@ impl App {
         neri_px::trim_heap();
     }
 
-    pub fn walls_thumb(&mut self, gen: u64, i: usize, img: Option<Img>) {
+    pub fn walls_thumb(&mut self, gen: u64, i: usize, img: Option<Img>, pal: Option<crate::wallpal::Palette>) {
         let wl = &mut self.st.walls;
         if gen != wl.gen || self.st.modal != Some(Modal::Walls) {
             return;
@@ -989,8 +994,9 @@ impl App {
         // рука — кольцо (после последней карты первая): то же окно, что у нити миниатюр. Прежняя проверка по окну сетки
         // выбрасывала карты слева от передней, и нить делала их снова и снова (≈100 мс процессора на каждую карту)
         if ring(wl.top, wl.tiles.len(), hand() + SPARE).contains(&i) {
-            if let Some(im) = &img {
-                wl.pals.insert(i, crate::wallpal::palette_of_img(im, &self.st.set.wall_scheme));
+            // the palette came with the thumbnail; if the mode was changed meanwhile, walls_mode made the cards' palettes again and this one is for the old mode
+            if let (Some(p), true) = (pal, img.is_some()) {
+                wl.pals.insert(i, p);
             }
             wl.thumbs.insert(i, img.map(Rc::new));
             // запасные карты не видны: перерисовывать нечего
@@ -1498,7 +1504,7 @@ mod tests {
         let tiles: Arc<[PathBuf]> = (0..60).map(|i| d.join(format!("{i}.png"))).collect();
         let q = Arc::new((Mutex::new(Q { top: 0, have: vec![false; tiles.len()], stop: false }), Condvar::new()));
         let (tx, rx) = std::sync::mpsc::channel();
-        spawn(tiles, q.clone(), move |i, _| tx.send(i).is_ok());
+        spawn(tiles, q.clone(), String::new(), move |i, _, _| tx.send(i).is_ok());
         let w = Worker(q.clone());
         let got = |n: usize| -> Vec<usize> { (0..n).map(|_| rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap()).collect() };
         // передняя — первой, потом по кругу: у первой карты соседи слева — последние в папке

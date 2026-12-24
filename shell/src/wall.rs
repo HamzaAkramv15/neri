@@ -202,10 +202,19 @@ impl Job {
 static LATEST_JOB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// this thread only: nicer than the shell's drawing thread, so a decode does not steal frames
-fn lower_priority() {
+pub(crate) fn lower_priority() {
     // SAFETY: setpriority on the calling thread (a thread id is a valid PRIO_PROCESS target on Linux); a failure only leaves the priority as it was
     unsafe {
         libc::setpriority(libc::PRIO_PROCESS, libc::syscall(libc::SYS_gettid) as libc::id_t, 10);
+    }
+}
+
+/// this thread only: it runs when nothing else wants the CPU (the quiet colour pass over a whole folder of 4K pictures must never cost a frame)
+pub(crate) fn idle_priority() {
+    let param = libc::sched_param { sched_priority: 0 };
+    // SAFETY: sched_setscheduler on the calling thread's id with a valid parameter block; a refusal leaves the scheduling as it was
+    unsafe {
+        libc::sched_setscheduler(libc::syscall(libc::SYS_gettid) as libc::pid_t, libc::SCHED_IDLE, &param);
     }
 }
 
