@@ -5,13 +5,32 @@ use crate::app::Msg;
 use crate::gfx::Img;
 use crate::menu::{MAct, MItem};
 use calloop::channel::Sender;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use zbus::blocking::{Connection, MessageIterator, Proxy};
 use zbus::zvariant::{OwnedValue, Value};
 
 static CONN: OnceLock<Connection> = OnceLock::new();
+/// set by `shutdown`: the shell is leaving, so it does not take over the tray watcher any more
+static SHUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const WATCHER: &str = "org.kde.StatusNotifierWatcher";
+
+/// a Registered/Unregistered signal is believed only when we are a host of a foreign watcher and it came from that watcher
+fn watcher_signal_ok(own: bool, watcher_owner: &str, sender: &str) -> bool {
+    !own && !watcher_owner.is_empty() && sender == watcher_owner
+}
+
+/// Clean exit: give the bus names back at once, so the next notification server or tray watcher (the shell after a restart,
+/// mako, a waybar) takes over without waiting for the bus to notice that this process is gone. Safe to call twice or without a bus.
+pub fn shutdown() {
+    SHUT.store(true, Ordering::Relaxed);
+    let Some(c) = CONN.get() else { return };
+    for n in ["org.freedesktop.Notifications", WATCHER] {
+        let _ = c.release_name(n); // ignore-ok: a name we never held is not an error on the way out
+    }
+    let _ = c.release_name(format!("org.kde.StatusNotifierHost-{}", std::process::id())); // ignore-ok: same
+}
 /// кто прислал уведомление (уникальное имя на шине): ответы, действия и закрытие уходят только
 /// ему, а не всем на шине — набранный в уведомлении ответ не читает чужая программа
 static SENDERS: Mutex<Vec<(u32, String)>> = Mutex::new(Vec::new());
@@ -305,7 +324,7 @@ type Regs = Arc<Mutex<Vec<Reg>>>;
 
 /// добавить или обновить запись; false — потолок (64), значок не берём
 fn reg_put(regs: &Regs, r: Reg) -> bool {
-    let mut it = regs.lock().unwrap();
+    let mut it = regs.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(x) = it.iter_mut().find(|x| x.bus == r.bus && x.path == r.path) {
         *x = r;
         return true;
@@ -319,10 +338,39 @@ fn reg_put(regs: &Regs, r: Reg) -> bool {
 }
 
 /// значок, о котором сказал чужой наблюдатель: записать и спросить его картинку
-fn adopt(c: &Connection, items: &Regs, tx: &Sender<Msg>, service: &str) {
+fn adopt(c: &Connection, items: &Regs, refresh: &RefreshQueue, service: &str) {
     let (b, pa) = split_service(service);
     if reg_put(items, Reg { owner: name_owner(c, &b), bus: b.clone(), path: pa.clone() }) {
-        refresh_item(&b, &pa, tx);
+        refresh.push(b, pa);
+    }
+}
+
+/// icons to re-read: a worker thread with its own bus connection (2 s call timeout) drains this queue, so one hung icon
+/// never blocks the signal loop or the other icons; the same icon queued twice is read once, and the queue stops at 64
+#[derive(Clone)]
+struct RefreshQueue(Arc<(Mutex<RefreshList>, Condvar)>);
+type RefreshList = VecDeque<(String, String)>;
+
+impl RefreshQueue {
+    const MAX: usize = 64;
+    fn new() -> Self {
+        RefreshQueue(Arc::new((Mutex::new(VecDeque::new()), Condvar::new())))
+    }
+    fn push(&self, bus: String, path: String) {
+        let mut q = self.0 .0.lock().unwrap_or_else(|e| e.into_inner());
+        if q.len() < Self::MAX && !q.iter().any(|(b, p)| *b == bus && *p == path) {
+            q.push_back((bus, path));
+            self.0 .1.notify_one();
+        }
+    }
+    fn pop(&self) -> (String, String) {
+        let mut q = self.0 .0.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            if let Some(x) = q.pop_front() {
+                return x;
+            }
+            q = self.0 .1.wait(q).unwrap_or_else(|e| e.into_inner());
+        }
     }
 }
 
@@ -339,7 +387,7 @@ fn name_owner(c: &Connection, bus: &str) -> String {
 
 struct Watcher {
     items: Regs,
-    tx: Sender<Msg>,
+    refresh: RefreshQueue,
 }
 
 #[zbus::interface(name = "org.kde.StatusNotifierWatcher")]
@@ -350,13 +398,12 @@ impl Watcher {
         if !reg_put(&self.items, Reg { bus: bus.clone(), path: path.clone(), owner: sender }) {
             return;
         }
-        let tx = self.tx.clone();
-        std::thread::spawn(move || refresh_item(&bus, &path, &tx));
+        self.refresh.push(bus, path);
     }
     fn register_status_notifier_host(&self, _service: &str) {}
     #[zbus(property)]
     fn registered_status_notifier_items(&self) -> Vec<String> {
-        self.items.lock().unwrap().iter().map(Reg::key).collect()
+        self.items.lock().unwrap_or_else(|e| e.into_inner()).iter().map(Reg::key).collect()
     }
     #[zbus(property)]
     fn is_status_notifier_host_registered(&self) -> bool {
@@ -373,6 +420,13 @@ fn split_service(s: &str) -> (String, String) {
         Some(i) => (s[..i].to_string(), s[i..].to_string()),
         None => (s.to_string(), "/StatusNotifierItem".to_string()),
     }
+}
+
+fn unwrap_val<'a>(mut v: &'a Value<'a>) -> &'a Value<'a> {
+    while let Value::Value(inner) = v {
+        v = inner.as_ref();
+    }
+    v
 }
 
 fn pixmap(v: Option<OwnedValue>) -> Option<Img> {
@@ -405,8 +459,7 @@ fn pixmap(v: Option<OwnedValue>) -> Option<Img> {
     Some(crate::icons::fit(img, 16))
 }
 
-fn refresh_item(bus: &str, path: &str, tx: &Sender<Msg>) {
-    let Some(c) = CONN.get() else { return };
+fn refresh_item(c: &Connection, bus: &str, path: &str, tx: &Sender<Msg>) {
     let Ok(p) = Proxy::new(c, bus.to_string(), path.to_string(), "org.kde.StatusNotifierItem") else { return };
     let s = |k: &str| p.get_property::<String>(k).unwrap_or_default();
     let menu = p.get_property::<zbus::zvariant::OwnedObjectPath>("Menu").map(|m| m.to_string()).unwrap_or_default();
@@ -616,23 +669,51 @@ pub fn spawn(tx: Sender<Msg>, notif: bool, tray: bool) {
             }
             // трей: свой наблюдатель, а если он уже есть — подключаемся к нему хостом
             let items: Regs = Arc::new(Mutex::new(Vec::new()));
-            let _ = c.object_server().at("/StatusNotifierWatcher", Watcher { items: items.clone(), tx: tx.clone() });
-            let own = c.request_name_with_flags("org.kde.StatusNotifierWatcher", RequestNameFlags::DoNotQueue.into()).is_ok();
+            let refresh = RefreshQueue::new();
+            // own connection with a hard 2 s timeout: one hung item does not block the other icons
+            let rc = zbus::blocking::connection::Builder::session().ok().and_then(|b| b.method_timeout(std::time::Duration::from_secs(2)).build().ok()).unwrap_or_else(|| c.clone());
+            let (r_q, r_tx) = (refresh.clone(), tx.clone());
+            let _ = std::thread::Builder::new().name("tray-refresh".into()).spawn(move || loop {
+                let (bus, path) = r_q.pop();
+                refresh_item(&rc, &bus, &path, &r_tx);
+            });
+            let _ = c.object_server().at("/StatusNotifierWatcher", Watcher { items: items.clone(), refresh: refresh.clone() });
+            let mut own = c.request_name_with_flags("org.kde.StatusNotifierWatcher", RequestNameFlags::DoNotQueue.into()).is_ok();
+            let mut watcher_owner = if own { String::new() } else { name_owner(&c, WATCHER) };
             let host = format!("org.kde.StatusNotifierHost-{}", std::process::id());
             let _ = c.request_name(host.as_str());
             if !own {
-                if let Ok(p) = Proxy::new(&c, "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher") {
-                    let _ = p.call_method("RegisterStatusNotifierHost", &(host.as_str(),));
-                    for s in p.get_property::<Vec<String>>("RegisteredStatusNotifierItems").unwrap_or_default() {
-                        adopt(&c, &items, &tx, &s);
+                // plain calls, not a Proxy: a Proxy first reads every property, and a watcher that answers slowly would hold the whole tray back
+                let _ = c.call_method(Some(WATCHER), "/StatusNotifierWatcher", Some(WATCHER), "RegisterStatusNotifierHost", &(host.as_str(),));
+                if let Ok(m) = c.call_method(Some(WATCHER), "/StatusNotifierWatcher", Some("org.freedesktop.DBus.Properties"), "Get", &(WATCHER, "RegisteredStatusNotifierItems")) {
+                    if let Ok(v) = m.body().deserialize::<OwnedValue>() {
+                        if let Value::Array(a) = unwrap_val(&v) {
+                            for e in a.inner() {
+                                if let Value::Str(s) = e {
+                                    adopt(&c, &items, &refresh, s.as_str());
+                                }
+                            }
+                        }
                     }
                 }
             }
-            // сигналы: значки меняются, программы уходят
-            let rule = zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).build();
-            let Ok(it) = MessageIterator::for_match_rule(rule, &c, Some(256)) else { return };
+            // only the interfaces we need, not every signal on the bus (fewer wake-ups)
+            let rules = [
+                zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).sender("org.freedesktop.DBus").and_then(|b| b.interface("org.freedesktop.DBus")).and_then(|b| b.member("NameOwnerChanged")).map(|b| b.build()),
+                zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).interface("org.kde.StatusNotifierItem").map(|b| b.build()),
+                zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).interface(WATCHER).map(|b| b.build()),
+            ];
+            if let Ok(dbus_proxy) = zbus::blocking::fdo::DBusProxy::new(&c) {
+                for r in rules.into_iter().flatten() {
+                    let _ = dbus_proxy.add_match_rule(r);
+                }
+            }
+            let it = MessageIterator::from(&c);
             for m in it {
                 let Ok(m) = m else { continue };
+                if m.header().message_type() != zbus::message::Type::Signal {
+                    continue;
+                }
                 let h = m.header();
                 let iface = h.interface().map(|i| i.to_string()).unwrap_or_default();
                 let member = h.member().map(|i| i.to_string()).unwrap_or_default();
@@ -641,37 +722,54 @@ pub fn spawn(tx: Sender<Msg>, notif: bool, tray: bool) {
                 match (iface.as_str(), member.as_str()) {
                     // подсказку трей не показывает: NewToolTip (часто, у анимированных) — мимо
                     ("org.kde.StatusNotifierItem", sig) if sig != "NewToolTip" => {
-                        // значок ищем по уникальному имени отправителя и пути, обновляем под своим ключом
-                        let r = items.lock().unwrap().iter().find(|r| r.owner == sender && r.path == path).cloned();
+                        // значок ищем по уникальному имени отправителя и пути, читаем в фоновой нити
+                        let r = items.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|r| r.owner == sender && r.path == path).cloned();
                         if let Some(r) = r {
-                            refresh_item(&r.bus, &r.path, &tx);
+                            refresh.push(r.bus, r.path);
                         }
                     }
-                    ("org.kde.StatusNotifierWatcher", "StatusNotifierItemRegistered") if !own => {
+                    // Registered/Unregistered count only from the foreign watcher we joined: any program can send these signals
+                    (WATCHER, "StatusNotifierItemRegistered") if watcher_signal_ok(own, &watcher_owner, &sender) => {
                         if let Ok(s) = m.body().deserialize::<String>() {
-                            adopt(&c, &items, &tx, &s);
+                            adopt(&c, &items, &refresh, &s);
                         }
                     }
-                    ("org.kde.StatusNotifierWatcher", "StatusNotifierItemUnregistered") if !own => {
+                    (WATCHER, "StatusNotifierItemUnregistered") if watcher_signal_ok(own, &watcher_owner, &sender) => {
                         if let Ok(s) = m.body().deserialize::<String>() {
                             let (b, pa) = split_service(&s);
                             let key = format!("{b}{pa}");
-                            items.lock().unwrap().retain(|r| r.key() != key);
+                            items.lock().unwrap_or_else(|e| e.into_inner()).retain(|r| r.key() != key);
                             let _ = tx.send(Msg::Tray(TrayEv::Remove(key)));
                         }
                     }
-                    ("org.freedesktop.DBus", "NameOwnerChanged") => {
+                    ("org.freedesktop.DBus", "NameOwnerChanged") if sender == "org.freedesktop.DBus" => {
                         if let Ok((name, _old, new)) = m.body().deserialize::<(String, String, String)>() {
+                            if name == WATCHER && !own {
+                                watcher_owner = new.clone();
+                            }
                             if new.is_empty() {
+                                // the foreign watcher left: take the tray host role ourselves
+                                if !own && name == WATCHER && !SHUT.load(Ordering::Relaxed) {
+                                    own = c.request_name_with_flags(WATCHER, RequestNameFlags::DoNotQueue.into()).is_ok();
+                                    if own {
+                                        watcher_owner.clear();
+                                    }
+                                }
                                 // ушёл процесс (уникальное имя) или его общеизвестное имя
                                 let gone: Vec<String> = {
-                                    let mut it = items.lock().unwrap();
+                                    let mut it = items.lock().unwrap_or_else(|e| e.into_inner());
                                     let g: Vec<String> = it.iter().filter(|r| r.owner == name || r.bus == name).map(Reg::key).collect();
                                     it.retain(|r| !g.contains(&r.key()));
                                     g
                                 };
                                 for k in gone {
                                     let _ = tx.send(Msg::Tray(TrayEv::Remove(k)));
+                                }
+                            } else {
+                                // a well-known name changed hands: keep owner current so icon signals are not lost
+                                let mut it = items.lock().unwrap_or_else(|e| e.into_inner());
+                                for r in it.iter_mut().filter(|r| r.bus == name) {
+                                    r.owner = new.clone();
                                 }
                             }
                         }
@@ -913,5 +1011,92 @@ mod tray_bus_tests {
         let up = got.iter().find_map(|m| if let Msg::Tray(TrayEv::Upsert(u)) = m { Some((u.id.clone(), u.title.clone(), u.status.clone(), u.icon.clone(), u.bus.clone(), u.path.clone())) } else { None }).expect("no tray event arrived");
         assert_eq!((up.0.as_str(), up.1.as_str(), up.2.as_str(), up.3.as_str()), ("testapp", "Test application", "Active", "mail-unread"));
         assert_eq!((up.4.as_str(), up.5.as_str()), (me.as_str(), "/StatusNotifierItem"));
+    }
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::*;
+    use std::process::{Command, Stdio};
+
+    #[test]
+    fn refresh_queue_dedups_and_caps() {
+        let q = RefreshQueue::new();
+        q.push(":1.1".into(), "/a".into());
+        q.push(":1.1".into(), "/a".into());
+        assert_eq!(q.0 .0.lock().unwrap().len(), 1, "the same icon queued twice is read once");
+        for i in 0..200 {
+            q.push(format!(":1.{i}"), "/b".into());
+        }
+        assert_eq!(q.0 .0.lock().unwrap().len(), RefreshQueue::MAX, "a flood of icons stops at the cap");
+        assert_eq!(q.pop(), (":1.1".to_string(), "/a".to_string()), "first in, first out");
+    }
+
+    #[test]
+    fn only_the_watcher_we_joined_may_register_icons() {
+        assert!(watcher_signal_ok(false, ":1.7", ":1.7"));
+        assert!(!watcher_signal_ok(false, ":1.7", ":1.99"), "another program cannot fake a registration");
+        assert!(!watcher_signal_ok(false, "", ":1.99"), "no foreign watcher known: nothing is believed");
+        assert!(!watcher_signal_ok(true, ":1.7", ":1.7"), "when we are the watcher we do not listen to the signal");
+    }
+
+    fn owner_of(c: &zbus::blocking::Connection, name: &str) -> Option<String> {
+        c.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "GetNameOwner", &(name,)).ok().and_then(|m| m.body().deserialize::<String>().ok())
+    }
+
+    fn wait_for(what: &str, mut f: impl FnMut() -> bool) {
+        for _ in 0..60 {
+            if f() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        panic!("timed out: {what}");
+    }
+
+    /// outer: a private bus, the inner test in a child process with that bus (the bus of this process must not change)
+    #[test]
+    fn names_follow_the_shell_lifecycle_over_a_private_bus() {
+        let Ok(mut bus) = Command::new("dbus-daemon").args(["--session", "--nofork", "--print-address=1"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else {
+            eprintln!("no dbus-daemon: the lifecycle test is skipped");
+            return;
+        };
+        use std::io::BufRead;
+        let mut addr = String::new();
+        std::io::BufReader::new(bus.stdout.take().unwrap()).read_line(&mut addr).unwrap();
+        let st = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "dbus::lifecycle_tests::inner_names_follow_the_lifecycle", "--ignored", "--nocapture", "--test-threads=1"])
+            .env("DBUS_SESSION_BUS_ADDRESS", addr.trim())
+            .status()
+            .unwrap();
+        let _ = bus.kill();
+        let _ = bus.wait();
+        assert!(st.success(), "the inner lifecycle test failed (run by hand against a private bus: cargo test inner_names_follow -- --ignored)");
+    }
+
+    #[test]
+    #[ignore]
+    fn inner_names_follow_the_lifecycle() {
+        // a foreign tray watcher (another program) is on the bus first: the shell joins it as a host and does not own the name
+        let other = zbus::blocking::Connection::session().unwrap();
+        other.object_server().at("/StatusNotifierWatcher", Watcher { items: Arc::new(Mutex::new(Vec::new())), refresh: RefreshQueue::new() }).unwrap();
+        other.request_name(WATCHER).unwrap();
+        let (tx, _rx) = calloop::channel::channel::<Msg>();
+        spawn(tx, true, true);
+        let probe = zbus::blocking::Connection::session().unwrap();
+        wait_for("the notification service", || owner_of(&probe, "org.freedesktop.Notifications").is_some());
+        let other_name = other.unique_name().unwrap().to_string();
+        assert_eq!(owner_of(&probe, WATCHER).as_deref(), Some(other_name.as_str()), "a running watcher is not taken over");
+        wait_for("the host name", || owner_of(&probe, &format!("org.kde.StatusNotifierHost-{}", std::process::id())).is_some());
+        // the foreign watcher leaves: the shell takes the role at once
+        other.release_name(WATCHER).unwrap();
+        wait_for("the shell takes the watcher", || owner_of(&probe, WATCHER).is_some_and(|o| o != other_name));
+        let shell = owner_of(&probe, "org.freedesktop.Notifications").unwrap();
+        assert_eq!(owner_of(&probe, WATCHER).unwrap(), shell, "one connection holds both names");
+        // clean exit: every name is given back, and a second call is harmless
+        shutdown();
+        shutdown();
+        wait_for("the names are released", || owner_of(&probe, "org.freedesktop.Notifications").is_none() && owner_of(&probe, WATCHER).is_none());
+        assert!(owner_of(&probe, &format!("org.kde.StatusNotifierHost-{}", std::process::id())).is_none());
     }
 }
