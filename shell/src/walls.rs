@@ -1890,7 +1890,6 @@ mod tests {
         assert_eq!(px[0] >> 24, 0, "the corner pixel is gone");
         assert_eq!(px[(15 * w + 20) as usize], 0xff80_8080, "the middle is untouched");
         assert_eq!(px[(h * w - 1) as usize] >> 24, 0, "all four corners");
-        let edge = px[(5 * w) as usize] >> 24;
-        assert!(edge > 0 && edge < 255 || edge == 255, "the arc is anti-aliased");
+        assert!(px[..(10 * w) as usize].iter().any(|p| (1..255).contains(&(p >> 24))), "the arc is anti-aliased");
     }
 }
