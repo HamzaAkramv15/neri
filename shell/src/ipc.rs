@@ -53,12 +53,8 @@ pub fn serve(tx: Sender<Msg>) {
                 if !same_user(&s) {
                     continue;
                 }
-                let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(2)));
-                let mut line = String::new();
-                if BufReader::new((&s).take(4096)).read_line(&mut line).is_err() {
-                    continue;
-                }
-                let _ = s.set_read_timeout(None);
+                let Some(line) = read_command(&s, std::time::Duration::from_secs(2)) else { continue };
+                let _ = s.set_read_timeout(None); // ignore-ok: the socket is closed right after the answer
                 let line = line.trim();
                 if !line.is_empty() {
                     let _ = tx.send(Msg::Ipc(line.to_string()));
@@ -67,6 +63,49 @@ pub fn serve(tx: Sender<Msg>) {
             }
         })
         .ok();
+}
+
+/// One command line from a client, within ONE deadline for the whole line (not per read) and at most 4096 bytes: a client that
+/// sends a byte every 1.9 s would otherwise hold the only IPC thread for hours. None: too slow, error, or not text.
+fn read_command(s: &UnixStream, within: std::time::Duration) -> Option<String> {
+    let deadline = std::time::Instant::now() + within;
+    let mut raw = Vec::with_capacity(128);
+    let mut buf = [0u8; 256];
+    while raw.len() < 4096 {
+        let left = deadline.checked_duration_since(std::time::Instant::now())?;
+        s.set_read_timeout(Some(left)).ok()?;
+        match (&*s).read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                let take = n.min(4096 - raw.len());
+                raw.extend_from_slice(&buf[..take]);
+                if raw.contains(&b'\n') {
+                    break;
+                }
+            }
+            Err(_) => return None,
+        }
+    }
+    Some(String::from_utf8_lossy(&raw).into_owned())
+}
+
+/// `screenshot [area|window|screen] [seconds]` into the program's arguments; flags and junk are refused
+/// (the text comes from the socket and goes to a program's command line)
+fn screenshot_argv(cmd: &str) -> Option<Vec<String>> {
+    let mut w = cmd.split_whitespace().skip(1);
+    let mode = w.next().unwrap_or("area");
+    if !matches!(mode, "area" | "window" | "screen") {
+        return None;
+    }
+    let mut a = vec!["neri-shot".to_string(), mode.to_string()];
+    if let Some(d) = w.next() {
+        let secs: u32 = d.parse().ok()?;
+        a.extend(["--delay".to_string(), secs.to_string()]);
+    }
+    if w.next().is_some() {
+        return None;
+    }
+    Some(a)
 }
 
 /// the commands a LOCKED screen still takes: none of them opens a window, runs a program or changes what the person set
@@ -186,13 +225,11 @@ impl crate::app::App {
                     self.toast_note("скриншоты не установлены", "модуль neri-shot ставится из первой настройки: neri setup");
                     return;
                 }
+                let Some(a) = screenshot_argv(c) else {
+                    eprintln!("neri: screenshot: unknown mode or delay, nothing run");
+                    return;
+                };
                 self.close_all();
-                let mut a = vec!["neri-shot".to_string()];
-                let mut w = c.split_whitespace().skip(1);
-                a.push(w.next().unwrap_or("area").to_string());
-                if let Some(d) = w.next() {
-                    a.extend(["--delay".to_string(), d.to_string()]);
-                }
                 crate::app::App::spawn(&a);
             }
             // следующий профиль питания (для хоткея)
@@ -238,5 +275,56 @@ mod locked_tests {
         for no in ["t:click modal Act", "t:nav activate", "t:slider glass 0.1", "launcher", "launcher rm -rf", "settings", "settings keys", "power", "clipboard", "wallpaper /x.png", "curtain on", "popup net", "displays", "display mirror", "edit", "walls", "welcome", "notif clear", "undo", "dock 1", "screenshot", "cast-hide", "bar", "stacking", "minimize", "gallery", "cheat", "games", ""] {
             assert!(!locked_ok(no), "{no}");
         }
+    }
+}
+
+#[cfg(test)]
+mod wire_tests {
+    use super::{read_command, screenshot_argv};
+    use std::io::Write;
+    use std::os::unix::net::UnixStream;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn screenshot_validates_mode_and_delay() {
+        assert_eq!(screenshot_argv("screenshot"), Some(vec!["neri-shot".into(), "area".into()]));
+        assert_eq!(screenshot_argv("screenshot window 3"), Some(vec!["neri-shot".into(), "window".into(), "--delay".into(), "3".into()]));
+        assert_eq!(screenshot_argv("screenshot --evil"), None);
+        assert_eq!(screenshot_argv("screenshot area --bad"), None);
+        assert_eq!(screenshot_argv("screenshot area -1"), None);
+        assert_eq!(screenshot_argv("screenshot area 1 extra"), None);
+    }
+
+    #[test]
+    fn a_command_is_one_line_within_one_deadline_and_one_page() {
+        // a normal line
+        let (a, mut b) = UnixStream::pair().unwrap();
+        b.write_all(b"ping\n").unwrap();
+        assert_eq!(read_command(&a, Duration::from_secs(1)).as_deref(), Some("ping\n"));
+        // a client that never finishes: the deadline is for the whole line, a slow drip does not extend it
+        let (a, b) = UnixStream::pair().unwrap();
+        let drip = std::thread::spawn(move || {
+            let mut b = b;
+            for _ in 0..20 {
+                if b.write_all(b"x").is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        });
+        let t0 = Instant::now();
+        assert_eq!(read_command(&a, Duration::from_millis(400)), None, "too slow: refused");
+        assert!(t0.elapsed() < Duration::from_millis(900), "gave up at the deadline, not after the drip ended ({:?})", t0.elapsed());
+        drop(a);
+        let _ = drip.join();
+        // an endless line stops at 4096 bytes
+        let (a, mut b) = UnixStream::pair().unwrap();
+        let w = std::thread::spawn(move || {
+            let _ = b.write_all(&vec![b'y'; 20000]);
+        });
+        let got = read_command(&a, Duration::from_secs(1)).unwrap();
+        assert!(got.len() <= 4096, "{}", got.len());
+        drop(a);
+        let _ = w.join();
     }
 }
