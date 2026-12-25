@@ -964,7 +964,7 @@ pub fn profile_label(k: &str) -> String {
         "sync" => crate::tf!("Синхронизация", "Sync", "Sincronização"),
         "dnd" => crate::tf!("Уведомления", "Notifications", "Notificações"),
         "kbd" => crate::tf!("Подсветка клавиатуры", "Keyboard light", "Luz do teclado"),
-        "options" => crate::tf!("Параметры запуска", "Launch options", "Opções de início"),
+        "options" => crate::tf!("Параметры", "Launch options", "Opções"),
         "runner" => crate::tf!("Версия Proton", "Proton version", "Versão do Proton"),
         "shader_cache" => crate::tf!("Кеш шейдеров", "Shader cache", "Cache de shaders"),
         _ => k.replace('_', " "),
