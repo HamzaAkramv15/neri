@@ -338,6 +338,11 @@ fn compact<A: Action>(ui: &mut Ui<A>, r: R, s: State<A>) {
 /// the old look (hybrid, pixel, plain): a large pixel icon, a sentence, a hint, a button
 fn legacy<A: Action>(ui: &mut Ui<A>, r: R, s: &State<A>) {
     let t = ui.t;
+    let icon = match (s.mood, s.icon) {
+        (Mood::Error, _) => "close",
+        (Mood::Success, _) => "check",
+        (_, i) => i,
+    };
     let c = match s.mood {
         Mood::Error => t.red,
         Mood::Success => t.ok,
@@ -348,17 +353,34 @@ fn legacy<A: Action>(ui: &mut Ui<A>, r: R, s: &State<A>) {
         // one row: a small icon and the sentence (the old bare line, with the icon of its kind)
         let tw = ui.w(font::PX, s.title);
         let x0 = r.x + (r.w - (22 + tw)).max(0) / 2;
-        ui.cv.icon(s.icon, x0, r.y + (r.h - 14) / 2, 2, c);
+        ui.cv.icon(icon, x0, r.y + (r.h - 14) / 2, 2, c);
         ui.text_in(font::PX, R::new(x0 + 22, r.y, tw + 2, r.h), s.title, t.text_faint);
         return;
     }
+    if s.size == Size::Inline {
+        // a card row: the icon, the title with its line under it, the button on the right
+        let bw = s.action.as_ref().map_or(0, |(l, _)| button_w(ui, l).min(r.w / 3));
+        let tx = r.x + 40;
+        let tw = (r.w - 40 - if bw > 0 { bw + 12 } else { 0 }).max(40);
+        ui.cv.pxbox(R::new(r.x, r.y, r.w, 60), &crate::gfx::BoxStyle::new(t.surface, t.border));
+        ui.cv.icon(icon, r.x + 12, r.y + 23, 2, c);
+        ui.text_in(font::PX, R::new(tx, r.y + 6, tw, 24), s.title, if s.mood == Mood::Error { t.text } else { t.text_dim });
+        let l = if s.line.is_empty() { s.fix } else { s.line };
+        if !l.is_empty() {
+            ui.text_in(font::PX, R::new(tx, r.y + 30, tw, 22), l, t.text_faint);
+        }
+        if let Some((label, act)) = s.action.clone() {
+            ui.button(R::new(r.right() - bw - 8, r.y + 16, bw, 28), label, "", Tone::Plain, false, true, act);
+        }
+        return;
+    }
     let y = r.y + 30;
-    ui.cv.icon(s.icon, r.x + r.w / 2 - 14, y, 4, c);
+    ui.cv.icon(icon, r.x + r.w / 2 - 14, y, 4, c);
     let mut yy = y + 44;
     ui.text_center(font::PX, R::new(r.x, yy, r.w, 24), s.title, if s.mood == Mood::Error { t.text } else { t.text_dim });
     yy += 26;
     if !s.line.is_empty() {
-        yy += ui.wrap(font::PX, R::new(r.x + 20, yy, r.w - 40, 60), s.line, t.text_dim, 3) + 4;
+        yy += centred(ui, r.x + 20, yy, r.w - 40, font::PX, s.line, if s.mood == Mood::Error { t.text_dim } else { t.text_faint }, 3) + 4;
     }
     if !s.fix.is_empty() {
         ui.text_center(font::PX, R::new(r.x, yy, r.w, 24), s.fix, t.text_faint);
