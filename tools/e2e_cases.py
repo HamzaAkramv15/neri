@@ -1460,7 +1460,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk, "desk3": case_desk3}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which
@@ -1622,4 +1622,118 @@ def case_desk(e):
     finally:
         for p in procs:
             p.terminate()
+        e.send("t:close", 0.3)
+
+
+def sw_state(e):
+    """the shell's Alt+Tab: (open?, selected card, apps view?, window ids in card order)"""
+    e.send("t:swstate", 0.3)
+    p = e.out().split()
+    if not p or p[0] != "open":
+        return (False, 0, False, [])
+    return (True, int(p[1]), p[2] == "1", [int(x) for x in p[3].split(",") if x])
+
+
+def case_desk3(e):
+    print("desk mode 3: the shell's Alt+Tab (off by default, keys, mouse), the taskbar start button, minimize on a named workspace")
+    known_bar(e, island=False)
+    e.send("t:close", 0.5)
+    # off by default: niri's own switcher stays, the shell binds and disables nothing
+    kdl = lambda n: open(os.path.join(e.HOME, ".config/neri/niri", n)).read()
+    e.check("switcher" not in kdl("binds.kdl") and "recent-windows" not in kdl("rules.kdl"), "switcher off: no bind and niri's own Alt+Tab is not disabled")
+    e.send("switcher next", 0.5)
+    e.check(not sw_state(e)[0], "switcher off: the command opens nothing")
+    path = os.path.join(e.HOME, ".config/neri/shell.json")
+    j = json.load(open(path))
+    j["deskSwitcher"] = True
+    json.dump(j, open(path, "w"))
+    e.send("reload", 3.0)
+    e.check("switcher" in kdl("binds.kdl") and "Alt+Tab" in kdl("binds.kdl"), "switcher on: Alt+Tab calls the shell")
+    e.check("recent-windows { off; }" in kdl("rules.kdl"), "switcher on: niri's own switcher is off")
+    env = {**os.environ, "WAYLAND_DISPLAY": os.path.join(e.RUN, e.WL), "XDG_RUNTIME_DIR": e.RUN, "HOME": e.HOME, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    procs = [subprocess.Popen([os.path.expanduser("~/.local/bin/neri-files")], env=env, stdout=subprocess.DEVNULL, stderr=open(os.path.join(e.OUT, f"desk3-files-{n}.log"), "w")) for n in range(3)]
+    try:
+        for _ in range(140):
+            ws = desk_wins(e)
+            if len(ws) >= 3:
+                break
+            time.sleep(0.5)
+        e.check(len(ws) >= 3, f"three windows opened ({len(ws)})")
+        e.send("switcher next", 0.6)
+        up, sel, apps, ids = sw_state(e)
+        e.check(up and len(ids) >= 3 and sel == 1, f"Tab opens the switcher on the previous window ({up}, {sel}, {ids})")
+        e.check("SwPick(0)" in e.zones("switcher") and "SwMode" in e.zones("switcher"), "the cards and the view tabs are clickable")
+        e.shot("desk3-switcher")
+        e.send("switcher next", 0.3)
+        e.check(sw_state(e)[1] == 2, "a second Tab goes on, it does not reopen")
+        e.send("switcher prev", 0.3)
+        e.send("t:swnav right", 0.3)
+        e.send("t:swnav left", 0.3)
+        e.check(sw_state(e)[1] == 1, "Shift+Tab, arrows: back and forth")
+        e.send("t:swnav g", 0.3)
+        up, sel, apps, items = sw_state(e)
+        e.check(apps and len(items) == 1, f"apps view folds the windows of one program into one card ({items})")
+        e.send("t:swnav g", 0.3)
+        e.send("t:swnav esc", 0.4)
+        e.check(not sw_state(e)[0] and not e.zones("switcher").strip(), "Esc closes it and the surface is gone")
+        # Alt released: the selected window comes forward
+        e.send("switcher next", 0.5)
+        want = sw_state(e)[3][1]
+        e.send("t:swalt", 1.0)
+        e.check(not sw_state(e)[0], "Alt released: closed")
+        e.check(desk_wins(e).get(want, {}).get("focused"), f"Alt released: the previous window {want} has the focus")
+        # mouse: a click on a card picks it
+        e.send("switcher next", 0.5)
+        ids = sw_state(e)[3]
+        e.click("switcher", "SwPick(2)")
+        e.settle(1.0)
+        e.check(not sw_state(e)[0] and desk_wins(e).get(ids[2], {}).get("focused"), f"a click on card 2 focuses window {ids[2]}")
+        # desk mode on: the start button opens the list, a right click the search; minimize parks the window on a named workspace
+        e.send("stacking", 2.0)
+        e.click("taskbar", "TbStart")
+        e.settle(0.8)
+        e.send("t:lmode", 0.3)
+        e.check(e.out().strip() == "list", f"start button, left click: the list of all apps ({e.out().strip()})")
+        e.send("t:close", 0.5)
+        e.click("taskbar", "TbStart", right=True)
+        e.settle(0.8)
+        e.send("t:lmode", 0.3)
+        e.check(e.out().strip() == "search", f"start button, right click: the search launcher ({e.out().strip()})")
+        e.send("t:close", 0.5)
+        ws = desk_wins(e)
+        b = sorted(ws)[0]
+        home = [w for w in (e.niri_json("windows") or []) if w["id"] == b][0]["workspace_id"]
+        if not ws[b]["focused"]:
+            e.click("taskbar", f"TbWin({b})")
+            e.settle(1.0)
+        e.click("taskbar", f"TbWin({b})")
+        e.settle(1.5)
+        now = [w for w in (e.niri_json("windows") or []) if w["id"] == b][0]["workspace_id"]
+        wss = {w["id"]: w for w in (e.niri_json("workspaces") or [])}
+        e.check(now != home and str(wss.get(now, {}).get("name", "")).startswith("~min-"), f"minimize parks the window on the named workspace ({wss.get(now, {}).get('name')})")
+        e.check(desk_wins(e)[b]["minimized"], "the shell shows it as minimized")
+        e.click("taskbar", f"TbWin({b})")
+        e.settle(1.5)
+        back = [w for w in (e.niri_json("windows") or []) if w["id"] == b][0]["workspace_id"]
+        e.check(back == home, f"restore returns it to its own workspace ({home} -> {back})")
+        # the window list over a taskbar entry: titles of the entry's windows, a click on a row brings that window
+        e.send(f"t:tbopen {b}", 0.6)
+        why = e.out().strip()
+        e.send("t:tbstate", 0.3)
+        e.check(e.out().startswith("open") and str(b) in e.out(), f"the window list opens over an entry ({e.out().strip()}; opening said {why})")
+        e.check(f"TbPick({b})" in e.zones("tbhover"), "its rows are clickable")
+        e.shot("desk3-tbhover")
+        e.click("taskbar", f"TbWin({b})", right=True)
+        e.settle(0.5)
+        e.send("t:tbstate", 0.3)
+        e.check(e.out().startswith("closed"), "a click on the taskbar closes the list")
+        e.send("t:close", 0.5)
+        e.send("stacking", 2.0)
+    finally:
+        for p in procs:
+            p.terminate()
+        j = json.load(open(path))
+        j["deskSwitcher"] = False
+        json.dump(j, open(path, "w"))
+        e.send("reload", 1.0)
         e.send("t:close", 0.3)

@@ -8,4 +8,6 @@ pub mod modes;
 pub mod preview;
 pub mod snap;
 pub mod style;
+pub mod switcher;
 pub mod taskbar;
+pub mod tbhover;

@@ -394,6 +394,12 @@ pub struct Settings {
     pub desk_taskbar_edge: String,
     /// режим «стол»: окна одной программы одной записью: never, when-full (когда тесно) или always
     pub desk_group: String,
+    /// переключатель окон Alt+Tab рисует шелл (desk/switcher.rs), а не niri; выключен — работает встроенный niri
+    pub desk_switcher: bool,
+    /// режим «стол»: курсор на записи панели задач — рядом список названий окон записи
+    pub desk_taskbar_list: bool,
+    /// что показывает Alt+Tab с шелла: windows (окна) или apps (программы, окна одной программы вместе)
+    pub desk_switcher_mode: String,
     /// режим «стол»: с какого стиля начали (windows, macos, gnome или пусто): подсказка для кнопки, сами значения в соседних настройках
     pub desk_style: String,
     pub icon_theme: String,
@@ -1047,7 +1053,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "bar" => &["bar*", "taskWidth", "cpuStyle", "tempStyle", "trayMode", "trayPixel", "batHideFull", "privacyMic", "privacyCam", "privacyScreen", "mediaViz", "mediaView", "controlTiles"],
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
         "dock" => &["dock*"],
-        "windows" => &["stacking", "titlebars", "deskSnap", "titleLeft", "deskTaskbar", "deskTitleCompact", "deskTaskbarEdge", "deskGroup", "deskStyle", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
+        "windows" => &["stacking", "titlebars", "deskSnap", "titleLeft", "deskTaskbar", "deskTitleCompact", "deskTaskbarEdge", "deskGroup", "deskStyle", "deskTaskbarList", "deskSwitcher", "deskSwitcherMode", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
         "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge", "islandMedia", "islandCalm", "notifStyle", "notifDropOn", "notifQuiet", "notifAlwaysDrop", "islandHover", "islandStyle", "islandAlpha", "islandRadius", "islandShadow", "islandBlur", "islandSpeed", "islandOsd", "overrideMode"],
         "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
@@ -1311,6 +1317,9 @@ impl Default for Settings {
             desk_title_compact: false,
             desk_taskbar_edge: "bottom".into(),
             desk_group: "never".into(),
+            desk_switcher: false,
+            desk_taskbar_list: true,
+            desk_switcher_mode: "windows".into(),
             desk_style: String::new(),
             icon_theme: String::new(),
             icon_pixel: true,
@@ -1823,6 +1832,9 @@ impl Settings {
         self.bar_notch_alpha = if self.bar_notch_alpha < 0.03 { 0.0 } else { self.bar_notch_alpha.clamp(0.2, 1.0) };
         if self.bar_center_align != "after-left" {
             self.bar_center_align = "center".into();
+        }
+        if !crate::desk::switcher::MODES.iter().any(|(k, _)| *k == self.desk_switcher_mode) {
+            self.desk_switcher_mode = "windows".into();
         }
         if !crate::desk::taskbar::GROUPS.iter().any(|(k, _)| *k == self.desk_group) {
             self.desk_group = "never".into();
@@ -2548,6 +2560,10 @@ impl Settings {
     /// прячутся окна). Матовость — размытие под терминалами (панели шелла — своим регионом)
     pub fn fx_kdl(&self, lvl: u32, curtain: bool) -> String {
         let mut l: Vec<String> = vec!["// neri: written by the shell (settings → look, windows, games, services). Do not edit by hand: it is rewritten.".into(), String::new()];
+        if self.desk_switcher {
+            l.push("recent-windows { off; }".into());
+            l.push(String::new());
+        }
         self.float_kdl(&mut l);
         self.layout_kdl(&mut l);
         self.corners_kdl(&mut l);

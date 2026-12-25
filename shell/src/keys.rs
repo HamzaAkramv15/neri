@@ -486,6 +486,14 @@ pub fn kdl(set: &crate::config::Settings) -> String {
         let title = if c.name.trim().is_empty() { c.cmd.trim() } else { c.name.trim() };
         l.push(format!("    {} hotkey-overlay-title={} {{ spawn-sh {}; }}", c.key, kdl_str(title), kdl_str(c.cmd.trim())));
     }
+    // Alt+Tab шелла (настройка deskSwitcher): niri зовёт шелл на каждое нажатие Tab, пока Alt зажат; встроенный переключатель niri выключен в rules.kdl
+    if set.desk_switcher {
+        for (key, arg) in [("Alt+Tab", "next"), ("Alt+Shift+Tab", "prev"), ("Alt+grave", "app-next"), ("Alt+Shift+grave", "app-prev")] {
+            if !used.iter().any(|u| same_key(u, key)) {
+                l.push(format!("    {key} hotkey-overlay-title=null {{ spawn \"neri-shell\" \"msg\" \"switcher\" \"{arg}\"; }}"));
+            }
+        }
+    }
     l.push("}".into());
     // раскладки (settings → keys → layout); input сливается с config.kdl, user.kdl — позже и главнее
     l.push(String::new());

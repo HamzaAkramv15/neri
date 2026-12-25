@@ -272,6 +272,12 @@ pub enum Act {
     TbWin(u64),
     /// кнопка запуска на панели задач: левая — список всех программ, правая — поиск (desk/taskbar.rs)
     TbStart,
+    /// карточка Alt+Tab шелла и вкладка вида (desk/switcher.rs)
+    SwPick(usize),
+    SwMode(bool),
+    /// строка списка окон над записью панели задач: вперёд, закрыть (desk/tbhover.rs)
+    TbPick(u64),
+    TbCloseWin(u64),
     TMin(u64),
     TMax(u64),
     /// клетка раскладки в плашке над «развернуть»: окно, раскладка, зона (desk/flyout.rs)

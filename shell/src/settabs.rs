@@ -1091,6 +1091,11 @@ pub(crate) fn tab_windows(ui: &mut Ui, st: &State, b: R) {
     let style = crate::desk::style::names().into_iter().find(|x| x.0 == s.desk_style).map(|x| x.1).unwrap_or_else(|| "свой".to_string());
     crate::settings::opt_btn(ui, R::new(b.x + half + 20, y + 6, half, 26), "стиль «стола»", &style, Act::SCycle("desk_style"));
     ui.toggle(R::new(b.x, y, half, 40), "этот рабочий стол — «стол»", "помнится по имени стола; Super+Shift+D", st.niri.desk_on_ws(here), Act::SBool("desk_ws"));
+    y += 52;
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_switcher", None);
+    crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "desk_taskbar_list", None);
+    y += 52;
+    crate::settings::opt_btn(ui, R::new(b.x, y + 6, half, 26), "Alt+Tab показывает", crate::widgets::name_of(crate::desk::switcher::MODES, &s.desk_switcher_mode), Act::SCycle("desk_switcher_mode"));
 }
 
 pub(crate) fn tab_shots(ui: &mut Ui, st: &State, b: R) {

@@ -9,7 +9,13 @@ use crate::widgetpanel::{round_fill, round_ring};
 
 /// размер картинки
 pub fn size(arg: &str) -> (i32, i32) {
-    if arg.starts_with("flyout") {
+    if arg.starts_with("tbhover") {
+        let (w, h) = super::tbhover::size(3);
+        (w + 2 * SW_MARGIN, h + 2 * SW_MARGIN)
+    } else if arg.starts_with("switcher") {
+        let (_, _, w, h) = super::switcher::layout(switcher_wins(arg).len(), 1280);
+        (w + 2 * SW_MARGIN, h + 2 * SW_MARGIN)
+    } else if arg.starts_with("flyout") {
         super::flyout::size(super::snap::layouts(false).len())
     } else if arg.starts_with("snap") {
         (760, 430)
@@ -35,6 +41,47 @@ pub fn taskbar_setup(st: &mut State, arg: &str) {
     if n == 5 {
         st.niri.hidden.push(4);
     }
+}
+
+/// поле вокруг плашки переключателя в картинке: видно размытие и тень
+const SW_MARGIN: i32 = 28;
+
+/// окна для картинки переключателя: шесть, у двух одна программа, одно свёрнуто; `many` — двадцать шесть (ряды прокручиваются), `one` — одно
+fn switcher_wins(arg: &str) -> Vec<crate::niri::Win> {
+    use crate::niri::Win;
+    let apps = [("kitty", "~/projects/neri"), ("firefox", "niri wiki — Firefox"), ("org.kde.dolphin", "Documents"), ("mpv", "trailer.mkv"), ("telegram", "Telegram"), ("kitty", "cargo test")];
+    let n = if arg.contains("many") { 26 } else if arg.contains("one") { 1 } else { apps.len() };
+    (0..n)
+        .map(|i| {
+            let (app, title) = apps[i % apps.len()];
+            Win { id: i as u64 + 1, app_id: app.into(), title: if i >= apps.len() { format!("{title} {}", i + 1) } else { title.into() }, ws: Some(1), focused: i == 0, urgent: i == 4, ts: 100.0 - i as f64, ..Default::default() }
+        })
+        .collect()
+}
+
+/// плашка переключателя: окна (или программы, `apps`), выбор на второй карточке; возвращает центр карточки для наведения (`hover`)
+pub fn switcher_setup(st: &mut State, arg: &str) -> Option<(f64, f64)> {
+    let wins = switcher_wins(arg);
+    st.niri.wins = wins.clone();
+    if arg.contains("one") {
+        st.niri.hidden.clear();
+    } else {
+        st.niri.hidden.push(4);
+    }
+    let apps = arg.contains("apps");
+    let items = super::switcher::build(&wins, &|w| st.niri.is_min(w), apps, None);
+    let (cols, _, pw, _) = super::switcher::layout(items.len(), 1280);
+    let mut sw = super::switcher::Sw { apps, scope: None, items, sel: 0, cols, first_row: 0, sid: 0 };
+    sw.start(1);
+    if arg.contains("many") {
+        sw.go(17);
+    }
+    let hover = arg.contains("hover").then(|| {
+        let c = super::switcher::card_rect(pw, cols, 0, 3);
+        ((SW_MARGIN + c.x + c.w / 2) as f64, (SW_MARGIN + c.y + c.h / 2) as f64)
+    });
+    st.switcher = Some(sw);
+    hover
 }
 
 /// где в картинке стоит кнопка закрытия (для наведения указателя)
@@ -78,6 +125,22 @@ pub fn draw(ui: &mut Ui, st: &State, arg: &str, w: i32, h: i32) {
     for y in 0..h {
         let k = y as f32 / h as f32;
         ui.cv.fill(R::new(0, y, w, 1), tk.bg_crust.lerp(tk.bg_base, 0.2 + 0.8 * k));
+    }
+    if arg.starts_with("tbhover") {
+        ui.cv.ox += SW_MARGIN;
+        ui.cv.oy += SW_MARGIN;
+        super::tbhover::draw(ui, st, w - 2 * SW_MARGIN, h - 2 * SW_MARGIN);
+        ui.cv.ox -= SW_MARGIN;
+        ui.cv.oy -= SW_MARGIN;
+        return;
+    }
+    if arg.starts_with("switcher") {
+        ui.cv.ox += SW_MARGIN;
+        ui.cv.oy += SW_MARGIN;
+        super::switcher::draw(ui, st, w - 2 * SW_MARGIN, h - 2 * SW_MARGIN);
+        ui.cv.ox -= SW_MARGIN;
+        ui.cv.oy -= SW_MARGIN;
+        return;
     }
     if arg.starts_with("flyout") {
         super::flyout::draw(ui, st, w, h);

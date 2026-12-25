@@ -271,6 +271,7 @@ impl App {
             }
         }
         if !on {
+            self.tbhover_close();
             return;
         }
         for out in outs {
@@ -315,6 +316,7 @@ impl App {
 
     /// щелчок по записи: левая — в фокус / свернуть / вернуть, средняя — закрыть, правая — меню окна
     pub fn taskbar_click(&mut self, id: u64, button: u32, out: &str, x: i32, y: i32) {
+        self.tbhover_close();
         const RMB: u32 = 0x111;
         const MMB: u32 = 0x112;
         // запись может быть группой окон одной программы: щелчок идёт по кругу, средняя кнопка закрывает окно записи
