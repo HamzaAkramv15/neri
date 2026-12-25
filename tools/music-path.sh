@@ -29,7 +29,8 @@ PS=(env -i HOME="$T" XDG_RUNTIME_DIR="$A" PATH=/usr/bin:/bin LANG=C.UTF-8 PULSE_
 "${PS[@]}" pactl load-module module-null-sink sink_name=neri_test sink_properties=device.description=neri_test >/dev/null || { echo "music-path: no null sink"; exit 1; }
 sleep 1
 "${PS[@]}" pactl set-default-sink neri_test
-"${PS[@]}" pactl list short sources | grep -qv "neri_test" && { echo "music-path: a source other than the null sink is visible, refusing to go on"; exit 1; }
+others="$("${PS[@]}" pactl list short sources | grep -vc "neri_test")"
+[[ $others == 0 ]] || { echo "music-path: a source other than the null sink is visible, refusing to go on"; exit 1; }
 # a chord with energy in several bands, long enough for the whole check
 ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=220:duration=12" -f lavfi -i "sine=frequency=880:duration=12" -f lavfi -i "sine=frequency=3520:duration=12" -filter_complex "amix=inputs=3:normalize=0,volume=0.8" "$T/tone.wav" || { echo "music-path: no tone"; exit 1; }
 export NESTED_PULSE="unix:$SOCK" E2E_MUSIC="unix:$SOCK" E2E_TONE="$T/tone.wav"
