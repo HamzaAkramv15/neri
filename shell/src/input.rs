@@ -116,7 +116,8 @@ impl App {
                     }
                 }
             }
-            PointerEventKind::Press { button, .. } => {
+            PointerEventKind::Press { button, serial, .. } => {
+                self.press_serial = serial;
                 self.tip_off();
                 self.ptr = Some((sid, x, y));
                 let z = self.zone_at(sid, x, y);
@@ -509,6 +510,7 @@ impl App {
                 Some(Modal::Games) => self.hub_key(e),
                 None => {}
             },
+            Some(SKind::Notifs) if self.st.notifs.replying.is_some() => self.notif_key(e),
             Some(SKind::Popup) => self.popup_key(e),
             Some(SKind::Menu) => self.menu_key(e),
             Some(SKind::Widget(_)) => self.widget_key(e),

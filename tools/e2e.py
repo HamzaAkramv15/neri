@@ -49,7 +49,7 @@ def cfg():
 
 
 def check(ok, what):
-    print(("  ok   " if ok else "  FAIL ") + what)
+    print(("  ok   " if ok else "  FAIL ") + what, flush=True)
     if not ok:
         fails.append(what)
 

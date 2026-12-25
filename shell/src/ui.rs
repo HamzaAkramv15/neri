@@ -248,6 +248,9 @@ pub enum Act {
     NotifGroup(String),
     NotifGroupDel(String),
     NotifAction(u32, String),
+    /// the inline reply field of a toast card (a click puts the keyboard on it) and its send button
+    NotifReplyField(u32),
+    NotifReplySend(u32),
     NotifClick(u32),
     /// the island pill, clicked: drops its card or folds it (notifDropOn = click)
     PillExpand,
