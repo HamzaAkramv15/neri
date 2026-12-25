@@ -386,7 +386,13 @@ fn leave_sheet(ui: &mut Ui, fr: R) {
     ui.zone(fr, Act::Block, Cur::Default);
     let (w, h) = (470, 218);
     let r = R::new(fr.x + (fr.w - w) / 2, fr.y + (fr.h - h) / 2, w, h);
-    ui.cv.pxbox(r, &BoxStyle::new(t.surface, t.red).shadow(3));
+    if neri_px::orbit::on() {
+        let k = neri_px::orbit::tok(ui);
+        crate::widgetpanel::round_fill(ui, r, k.radii.lg + 4, k.glass.popup_solid);
+        crate::widgetpanel::round_ring(ui, r, k.radii.lg + 4, 1, k.border.glass);
+    } else {
+        ui.cv.pxbox(r, &BoxStyle::new(t.surface, t.red).shadow(3));
+    }
     ui.zone(r, Act::Block, Cur::Default);
     ui.text_in(PX24, R::new(r.x + 24, r.y + 18, r.w - 48, 30), "выйти из настройки?", t.text_hi);
     ui.wrap(PX, R::new(r.x + 24, r.y + 54, r.w - 48, 44), "всё выбранное сохранено. Вернуться можно в любой момент: откроется этот же шаг.", t.text_dim, 2);

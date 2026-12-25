@@ -595,6 +595,7 @@ const TARGETS: &[&str] = &[
     "walls:orbit",
     "walls:orbit-loading",
     "walls:orbit-reading",
+    "walls:orbit-unreadable",
     "walls:orbit-empty",
     "walls:orbit-search",
     "walls:orbit-favs",
@@ -607,6 +608,17 @@ const TARGETS: &[&str] = &[
     "welcome:orbit-hello",
     "welcome:orbit-wall",
     "welcome:orbit-done",
+    "welcome:orbit-hello-leave",
+    "welcome:orbit-style",
+    "welcome:orbit-color",
+    "welcome:orbit-look",
+    "welcome:orbit-bar",
+    "welcome:orbit-dock",
+    "welcome:orbit-widgets",
+    "welcome:orbit-niri",
+    "welcome:orbit-modules",
+    "welcome:orbit-keys",
+    "welcome:orbit-services",
     "cheat:orbit-none",
     "notif:orbit-actions",
     "notif:orbit-progress",
@@ -2005,6 +2017,11 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             // the pictures of the cards after the third are still being made: the Orbit skeletons
             if arg == "loading" {
                 st.walls.thumbs.retain(|i, _| *i <= 3);
+            }
+            // the card of a picture the shell cannot read, in front
+            if arg == "unreadable" {
+                st.walls.cur = 7;
+                st.walls.top = 4;
             }
             // the deck states of the kit: the folder is being read, nothing in it, no match for the search, no favourites yet
             if matches!(arg, "reading" | "empty" | "search" | "favs") {
