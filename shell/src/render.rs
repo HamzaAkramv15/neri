@@ -224,6 +224,7 @@ impl App {
                     Some(Modal::Walls) => crate::walls::draw(&mut ui, st, w, h),
                     Some(Modal::Cheat) => crate::bar::with_window_alpha(&mut ui, &st.set, |ui| crate::cheat::draw(ui, st, w, h)),
                     Some(Modal::Gallery) => crate::gallery::window(&mut ui, st, w, h),
+                    Some(Modal::Games) => crate::bar::as_window(&mut ui, st, |ui| crate::gamehub::draw(ui, st, w, h)),
                     None => {}
                 },
                 SKind::Popup => crate::popups::draw(&mut ui, st, w, h),
@@ -371,7 +372,8 @@ fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
         SKind::Osd => Rv::Osd,
         SKind::Dock => Rv::Dock,
         SKind::Modal => match st.modal {
-            Some(Modal::Power) => Rv::Power,
+            // the power menu and the games hub are centred windows: the shared window reveal
+            Some(Modal::Power | Modal::Games) => Rv::Power,
             Some(Modal::Launcher | Modal::Clipboard) => Rv::Pop,
             Some(Modal::Walls) => Rv::Fade,
             _ => return None,

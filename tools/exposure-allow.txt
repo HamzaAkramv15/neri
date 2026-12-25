@@ -222,3 +222,13 @@ tick.rs IDLE_SHED_SECS allow internal memory housekeeping interval, not a look o
 bar.rs DROP_JOIN allow rows of the bar's bottom edge handed to the open card's drop: geometry of the join, not a taste
 bar.rs DROP_FILLET allow radius of the concave corners of the drop: geometry of the join, follows the bar radius family
 island.rs PILL_MAX allow the widest arriving pill, a layout cap (a quarter of the bar at most), not a taste
+gamehub.rs EDGE allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs HEAD_H allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs PAD allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs RAIL_W allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs DRAWER_W allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs GAP allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs SCROLL_W allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs HERO_H allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs LABEL_H allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs COVER_W allow a layout measure of the games hub, kept in step with its drawing

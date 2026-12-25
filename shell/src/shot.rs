@@ -430,6 +430,12 @@ const TARGETS: &[&str] = &[
     "settings:bar-drag",
     "settings:keys",
     "settings:clipboard",
+    "games:orbit-library",
+    "games:orbit-detail",
+    "games:orbit-perf",
+    "games:orbit-couch",
+    "games:orbit-empty",
+    "games:library",
     "settings:games",
     "settings:games-eco",
     "settings:games-eco-ok",
@@ -1525,6 +1531,11 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             crate::clipui::mock(st, arg);
             crate::clipui::size(&st.set)
         }
+        "games" => {
+            st.modal = Some(Modal::Games);
+            crate::gamehub::mock(st, arg);
+            crate::gamehub::SIZE
+        }
         "launcher" => {
             st.modal = Some(Modal::Launcher);
             st.keys.pick_app = false;
@@ -2218,6 +2229,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             }
             "launcher" => crate::launcher::draw(&mut ui, st, w, h),
             "clip" => crate::clipui::draw(&mut ui, st, w, h),
+            "games" => crate::gamehub::draw(&mut ui, st, w, h),
             "reply" => crate::reply::draw(&mut ui, st, w, h),
             "power" | "power-armed" => crate::power::draw(&mut ui, st, w, h),
             "displays" => crate::displaymode::draw(&mut ui, st, w, h),

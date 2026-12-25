@@ -166,6 +166,7 @@ impl App {
             Act::LRun(i) => self.launcher_run(i),
             Act::LBack => self.launcher_back(),
             Act::Clip(op, i) => self.clip_click(op, i, button),
+            Act::Hub(op, i) => self.hub_click(op, i),
             Act::PowerDo(i) => self.power_do(i),
             // ── меню ────────────────────────────────────────────────────────
             Act::Menu(i) => self.menu_pick(i),
@@ -470,6 +471,7 @@ impl App {
                 self.dirty(&SKind::Popup);
             }
             Act::Clip(..) => self.clip_scroll(up),
+            Act::Hub(..) => self.hub_scroll(up),
             Act::LRun(_) => {
                 let n = self.st.launcher.items.len();
                 if n > 0 {
