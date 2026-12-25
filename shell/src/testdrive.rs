@@ -82,9 +82,9 @@ impl App {
                 }
             }
             Some("type") => {
-                let text = c.trim_start().strip_prefix("type").unwrap_or("").strip_prefix(' ').unwrap_or("").replace("\\n", "\n");
+                let text = c.trim_start().strip_prefix("type").unwrap_or("").strip_prefix(' ').unwrap_or("").replace("\\n", "\n").replace("\\x1b", "\u{1b}");
                 for ch in text.chars() {
-                    let (sym, utf8) = if ch == '\n' { (smithay_client_toolkit::seat::keyboard::Keysym::Return, None) } else { (smithay_client_toolkit::seat::keyboard::Keysym::from(ch as u32), Some(ch.to_string())) };
+                    let (sym, utf8) = if ch == '\u{1b}' { (smithay_client_toolkit::seat::keyboard::Keysym::Escape, None) } else if ch == '\n' { (smithay_client_toolkit::seat::keyboard::Keysym::Return, None) } else { (smithay_client_toolkit::seat::keyboard::Keysym::from(ch as u32), Some(ch.to_string())) };
                     let e = smithay_client_toolkit::seat::keyboard::KeyEvent { time: 0, raw_code: 0, keysym: sym, utf8 };
                     self.on_key(&e);
                 }
@@ -101,6 +101,45 @@ impl App {
                 let n = &self.st.notifs;
                 let titles: Vec<String> = n.popups.iter().filter_map(|i| n.get(*i)).map(|x| x.summary.clone()).collect();
                 let _ = std::fs::write(out, format!("popups {} history {} snoozed {} titles {}\n", n.popups.len(), n.history.len(), n.snoozed.len(), titles.join("|"))); // ignore-ok: answer file of the test driver
+            }
+            Some("vizinfo") => {
+                // vizinfo — the equaliser the shell measured (bands, strongest band), the player it sees and what the island shows now
+                let v = &self.st.viz;
+                let max = v.iter().cloned().fold(0.0f32, f32::max);
+                let osd = self.st.osd.map(|(k, _)| k).unwrap_or("none");
+                let _ = std::fs::write(out, format!("bands {} max {:.3} status {} title {} osd {} pill {}\n", v.len(), max, self.st.media.status, self.st.media.title, osd, crate::island::shows(&self.st) as u8)); // ignore-ok: answer file of the test driver
+            }
+            Some("setjson") => {
+                // setjson {"barCenter":["media"]} — settings laid over the current ones, as the settings file would carry them (the same path the shot tool uses)
+                let text = c.trim_start().strip_prefix("setjson").unwrap_or("").trim();
+                if let (Ok(serde_json::Value::Object(mut base)), Ok(serde_json::Value::Object(over))) = (serde_json::to_value(&self.st.set), serde_json::from_str::<serde_json::Value>(text)) {
+                    base.extend(over);
+                    if let Ok(mut s) = serde_json::from_value::<crate::config::Settings>(serde_json::Value::Object(base)) {
+                        s.sanitize();
+                        self.st.set = s;
+                        self.settings_changed();
+                    }
+                }
+            }
+            Some("look") => {
+                // look ID — the look as the settings window changes it (orbit, hybrid, plain): the same path, `Settings::set_look` and `settings_changed`
+                let id = it.next().unwrap_or("hybrid").to_string();
+                self.st.set.set_look(&id);
+                self.settings_changed();
+            }
+            Some("replyinfo") => {
+                // replyinfo — the inline reply field: which card, whether the keyboard is on it, the text, the surfaces and how they ask for the keyboard
+                let n = &self.st.notifs;
+                let kb = self.find(&SKind::Notifs).len();
+                let _ = std::fs::write(out, format!("replying {} focus {} text {} surfs {} kb {:?}\n", n.replying.unwrap_or(0), n.reply_focus as u8, self.st.reply.field.text, kb, crate::reply::kb_mode(n.replying.is_some()))); // ignore-ok: answer file of the test driver
+            }
+            Some("replykey") => {
+                // replykey TEXT — keys straight to the toast's reply field (a nested session has no real keyboard focus to give it): not the compositor's focus path
+                let text = c.trim_start().strip_prefix("replykey").unwrap_or("").strip_prefix(' ').unwrap_or("").replace("\\n", "\n").replace("\\x1b", "\u{1b}");
+                for ch in text.chars() {
+                    let (sym, utf8) = if ch == '\u{1b}' { (smithay_client_toolkit::seat::keyboard::Keysym::Escape, None) } else if ch == '\n' { (smithay_client_toolkit::seat::keyboard::Keysym::Return, None) } else { (smithay_client_toolkit::seat::keyboard::Keysym::from(ch as u32), Some(ch.to_string())) };
+                    self.notif_key(&smithay_client_toolkit::seat::keyboard::KeyEvent { time: 0, raw_code: 0, keysym: sym, utf8 });
+                }
             }
             Some("lockinfo") => {
                 let _ = std::fs::write(out, format!("locked {} surfs {} len {} fails {} wait {}\n", self.lock.is_some() as u8, self.lock_surfs.len(), self.st.lock_field.text.chars().count(), self.st.lock_fails, self.st.lock_wait.map_or(0, |t| { let d = t.saturating_duration_since(std::time::Instant::now()); if d.is_zero() { 0 } else { d.as_secs() + 1 } }))); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test

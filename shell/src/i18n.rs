@@ -627,6 +627,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("вернуть программы при входе", "reopen programs at login"),
     ("отправить", "send"),
     ("напиши ответ… Enter — отправить", "type a reply… Enter — send"),
+    ("напиши ответ…", "type a reply…"),
     ("ночной свет", "night light"),
     ("нет /dev/ntsync", "no /dev/ntsync"),
     ("ntsync для Proton", "ntsync for Proton"),

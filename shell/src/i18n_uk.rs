@@ -1204,6 +1204,7 @@ const UK: &[(&str, &str)] = &[
     ("tray, dock, windows, widgets", "трей, док, вікна, віджети"),
     ("turn on lite mode: neri config set lite true (settings → look)", "увімкни легкий режим: neri config set lite true (налаштування → вигляд)"),
     ("type a reply… Enter — send", "введи відповідь… Enter — надіслати"),
+    ("type a reply…", "введи відповідь…"),
     ("type the name", "введи назву"),
     ("type… Enter — launch", "вводь… Enter — запустити"),
     ("unknown flag: {}", "невідомий прапорець: {}"),
