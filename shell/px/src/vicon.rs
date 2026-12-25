@@ -217,7 +217,7 @@ pub fn coverage_design(name: &str, size: i32, st: St, d: Design) -> Option<Vec<u
     let sty = match d {
         Design::Line => return coverage_st(name, size, st),
         Design::Bold => Sty { stroke: 2.0, min_px: 2.0, ..Sty::LINE },
-        Design::Filled => Sty { stroke: 1.75, min_px: 1.5, fill: 1.0, knock: true },
+        Design::Filled => Sty { stroke: 2.0, min_px: 1.75, fill: 1.0, knock: true },
         Design::Tinted => Sty { stroke: 1.75, min_px: 1.5, ..Sty::LINE },
         Design::Capsule | Design::Badge | Design::Tile | Design::Dot => Sty::LINE,
     };
