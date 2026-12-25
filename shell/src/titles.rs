@@ -60,6 +60,9 @@ fn visible(bar: R, above: &[R]) -> Vec<R> {
 }
 
 pub fn draw(ui: &mut Ui, st: &State, id: u64, w: i32, h: i32) {
+    if crate::orbitkit::on(st) {
+        return crate::desk::chrome::draw(ui, st, id, w, h);
+    }
     let t = ui.t;
     let Some(win) = st.niri.win(id) else { return };
     let r = R::new(0, 0, w, h);

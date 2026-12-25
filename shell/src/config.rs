@@ -384,6 +384,8 @@ pub struct Settings {
     pub titlebars: bool,
     /// режим «стол»: окно, отпущенное у края экрана, встаёт на половину, четверть или во весь экран (desk/snap.rs)
     pub desk_snap: bool,
+    /// режим «стол»: кнопки окна слева (закрыть первой), как в macOS и Ubuntu
+    pub title_left: bool,
     pub icon_theme: String,
     /// значки программ пиксельными: чистая сетка 16–30 клеток (neri-px pixelate)
     pub icon_pixel: bool,
@@ -1035,7 +1037,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "bar" => &["bar*", "taskWidth", "cpuStyle", "tempStyle", "trayMode", "trayPixel", "batHideFull", "privacyMic", "privacyCam", "privacyScreen", "mediaViz", "mediaView", "controlTiles"],
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
         "dock" => &["dock*"],
-        "windows" => &["stacking", "titlebars", "deskSnap", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
+        "windows" => &["stacking", "titlebars", "deskSnap", "titleLeft", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
         "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge", "islandMedia", "islandCalm", "notifStyle", "notifDropOn", "notifQuiet", "notifAlwaysDrop", "islandHover", "islandStyle", "islandAlpha", "islandRadius", "islandShadow", "islandBlur", "islandSpeed", "islandOsd", "overrideMode"],
         "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
@@ -1294,6 +1296,7 @@ impl Default for Settings {
             stacking: false,
             titlebars: true,
             desk_snap: true,
+            title_left: false,
             icon_theme: String::new(),
             icon_pixel: true,
             icon_tint: false,

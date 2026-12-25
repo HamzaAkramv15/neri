@@ -193,6 +193,7 @@
   "stacking": false,
   "titlebars": true,
   "deskSnap": true,
+  "titleLeft": false,
   "floatMedia": true,
   "floatPip": true,
   "floatApps": "",

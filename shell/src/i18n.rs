@@ -718,6 +718,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("полоса с кнопками над окном", "a bar with buttons above the window"),
     ("заголовки окон", "window title bars"),
     ("прилипание к краям", "snap to edges"),
+    ("кнопки окна слева", "window buttons on the left"),
+    ("закрыть, свернуть, развернуть слева от названия", "close, minimize, maximize to the left of the title"),
     ("тащишь заголовок к краю: окно встаёт на половину, четверть или во весь экран", "drag a title bar to an edge: the window takes half, a quarter or the whole screen"),
 
     ("знак Neri на обоях", "Neri mark on wallpaper"),

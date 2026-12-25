@@ -166,6 +166,7 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "windows", label: "высота", kw: "" },
     Entry { tab: "windows", label: "окна плавают, как в DE", kw: "" },
     Entry { tab: "windows", label: "заголовки окон", kw: "" },
+    Entry { tab: "windows", label: "кнопки окна слева", kw: "buttons left macos ubuntu close minimize maximize" },
     Entry { tab: "windows", label: "прилипание к краям", kw: "snap edges half quarter maximize aero" },
     Entry { tab: "shots", label: "частота кадров записи", kw: "recording frame rate fps 30 60" },
     Entry { tab: "shots", label: "как у экрана", kw: "" },

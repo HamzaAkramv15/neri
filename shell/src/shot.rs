@@ -513,6 +513,12 @@ const TARGETS: &[&str] = &[
     "dock:orbit",
     "dock:orbit-badges",
     "dock:orbit-hover",
+    "desk:titles",
+    "desk:orbit-titles",
+    "desk:orbit-titles-left",
+    "desk:orbit-titles-hover",
+    "desk:orbit-titles-hover-left",
+    "desk:orbit-snap",
     "launcher:orbit",
     "launcher:orbit-groups",
     "launcher:orbit-grow",
@@ -2139,6 +2145,15 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         "barsheet" => crate::modchip::sheet_size(arg),
         "gallery" => (crate::gallery::W, crate::gallery::H),
         "tokens" => (crate::tokgallery::W, crate::tokgallery::H),
+        "desk" => {
+            st.set.stacking = true;
+            st.niri.stacking = true;
+            st.set.title_left = arg.contains("left");
+            if arg.contains("hover") {
+                dock_ptr = Some(crate::desk::preview::close_centre(arg));
+            }
+            crate::desk::preview::size(arg)
+        }
         "dock" => {
             st.set.dock_pins = vec!["org.kde.dolphin".into(), "kitty".into(), "firefox".into(), "steam".into()];
             if arg == "badges" {
@@ -2346,6 +2361,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "lock" => crate::lock::draw(&mut ui, st, w, h, true),
             "curtain" if arg == "badge" => crate::curtain::draw_badge(&mut ui, w, h),
             "curtain" => crate::curtain::draw(&mut ui, st, "shot", w, h),
+            "desk" => {
+                bench_draws(target, || crate::desk::preview::draw(&mut ui, st, arg, w, h));
+                crate::desk::preview::draw(&mut ui, st, arg, w, h)
+            }
             "dock" => {
                 bench_draws(target, || crate::dock::draw(&mut ui, st, w, h));
                 crate::dock::draw(&mut ui, st, w, h)

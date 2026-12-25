@@ -144,6 +144,11 @@ impl App {
                         s.titlebars = !s.titlebars;
                         self.sync_titles();
                     }
+                    "title_left" => {
+                        s.title_left = !s.title_left;
+                        self.sync_titles();
+                        self.dirty_where(|k| matches!(k, SKind::Title(_)));
+                    }
                     "desk_snap" => {
                         s.desk_snap = !s.desk_snap;
                         crate::keys::write(s);

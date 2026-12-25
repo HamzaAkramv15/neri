@@ -46,7 +46,7 @@ use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{zwp_keyboar
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 
 pub const BAR_H: i32 = 32;
-pub const TITLE_H: i32 = 26;
+pub const TITLE_H: i32 = 30;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Modal {
