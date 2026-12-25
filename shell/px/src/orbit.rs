@@ -110,6 +110,16 @@ pub fn glyph<A: Action>(ui: &mut Ui<'_, '_, A>, name: &str, cell: R, size: i32, 
     glyph_on(&mut ui.cv, &k, name, cell, size, c);
 }
 
+/// a line icon in exactly this ink, for a glyph that sits ON a filled shape (the accent button, a check in its box): the caller judged the ink
+/// against that fill; `glyph` lifts it against the window grounds instead (that turned the white pause mark on the accent lilac in a light theme)
+pub fn glyph_fill<A: Action>(ui: &mut Ui<'_, '_, A>, name: &str, cell: R, size: i32, ink: C) {
+    if !ui.cv.icon_st(name, cell, size, ink, St::FULL) {
+        let x = cell.x + vicon::centre(cell.w, size);
+        let y = cell.y + vicon::centre(cell.h, size);
+        ui.cv.icon_px(name, x, y, size, ink);
+    }
+}
+
 pub fn glyph_on(cv: &mut Canvas, k: &Tokens, name: &str, cell: R, size: i32, c: C) {
     let ink = k.roles.icon_ink(c);
     if !cv.icon_st(name, cell, size, ink, St::FULL) {
@@ -259,7 +269,7 @@ pub fn btn<A: Action>(ui: &mut Ui<'_, '_, A>, r: R, text: &str, icon: &str, tone
             let d = r.inset((p * 2.0).round() as i32);
             let fill = if !enabled { k.roles.accent.alpha(0.4) } else if hov { k.roles.accent.lerp(crate::theme::WHITE, 0.18) } else { k.roles.accent };
             ui.cv.rounded(d, d.h / 2, fill);
-            glyph(ui, menu_icon(icon), d, if r.h >= 28 { 16 } else { 12 }, k.on_accent);
+            glyph_fill(ui, menu_icon(icon), d, if r.h >= 28 { 16 } else { 12 }, k.on_accent);
             if enabled {
                 ui.zone(r, act, Cur::Pointer);
             }
