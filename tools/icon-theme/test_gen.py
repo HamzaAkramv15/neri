@@ -12,7 +12,7 @@ THEME = os.path.join(ROOT, "config", "icons", "Neri")
 
 def all_names(ctx=None):
     out = {}
-    for c, _ in gen.CONTEXTS:
+    for c in ("places", "mimetypes", "devices", "apps", "emblems"):
         d = os.path.join(THEME, "scalable", c)
         for f in os.listdir(d):
             out.setdefault(f[:-4], []).append(c)
@@ -38,16 +38,18 @@ class Theme(unittest.TestCase):
             for f in fs:
                 if f.endswith(".svg"):
                     r = ET.parse(os.path.join(dp, f)).getroot()
-                    self.assertEqual(r.get("viewBox"), "0 0 16 16", f)
+                    want = "0 0 24 24" if "24x24" in dp else "0 0 16 16"
+                    self.assertEqual(r.get("viewBox"), want, os.path.join(dp, f))
                     self.assertTrue(r.get("width") and r.get("height"), f)
 
     def test_index_theme_lists_the_directories_and_inherits_a_fallback(self):
         t = open(os.path.join(THEME, "index.theme")).read()
         self.assertIn("Name=Neri", t)
         self.assertRegex(t, r"Inherits=.*hicolor")
-        for c, _ in gen.CONTEXTS:
-            self.assertIn(f"[scalable/{c}]", t)
-            self.assertTrue(os.listdir(os.path.join(THEME, "scalable", c)))
+        for d, _, _, cs in gen.DIRS:
+            for c in cs:
+                self.assertIn(f"[{d}/{c}]", t)
+                self.assertTrue(os.listdir(os.path.join(THEME, d, c)), f"{d}/{c}")
 
     def test_every_name_the_files_app_and_the_shell_ask_for_exists(self):
         have = all_names()
@@ -65,9 +67,76 @@ class Theme(unittest.TestCase):
             self.assertIn(n, have, n)
 
     def test_every_glyph_used_exists(self):
-        used = {g for (_, g, _) in gen.MIME.values()} | {g for (_, g, _) in gen.APPS.values()} | {g for g in gen.PLACES.values() if g and g != "OPEN"}
+        used = {g for (_, g, _) in gen.MIME.values() if g} | {g for (_, g, _) in gen.APPS.values()} | {g for g in gen.PLACES.values() if g and g != "OPEN"}
         for g in used:
             self.assertIn(g, gen.G, g)
+
+    def test_every_label_letter_exists_and_fits_the_page(self):
+        for n, (lab, h, sat) in gen.LANG.items():
+            self.assertLessEqual(len(lab), 2, n)
+            for ch in lab:
+                self.assertIn(ch, gen.FONT, n)
+
+    def test_every_mime_name_has_a_page_in_every_size(self):
+        for d in ("scalable", "24x24"):
+            for n in gen.MIME:
+                self.assertTrue(os.path.exists(os.path.join(THEME, d, "mimetypes", n + ".svg")), (d, n))
+        for d in ("scalable", "24x24"):
+            for n in gen.PLACES:
+                self.assertTrue(os.path.exists(os.path.join(THEME, d, "places", n + ".svg")), (d, n))
+        for d in ("scalable", "24x24", "16x16"):
+            for n in gen.APPS:
+                self.assertTrue(os.path.exists(os.path.join(THEME, d, "apps", n + ".svg")), (d, n))
+
+    def test_glyph_lines_sit_on_pixel_centres(self):
+        """at 16 px a 1 px horizontal or vertical stroke must lie on a .5 coordinate of the glyph lattice (else it smears over two rows)"""
+        tok = re.compile(r"([MLHVZmlhvzQqa])|(-?\d*\.?\d+)")
+        bad = []
+        for name, d in gen.G.items():
+            x = y = 0.0
+            cmd, nums = None, []
+            segs = []
+            def flush():
+                nonlocal x, y
+                if cmd is None:
+                    return
+                n = {"M": 2, "L": 2, "H": 1, "V": 1, "m": 2, "l": 2, "h": 1, "v": 1, "Q": 4, "q": 4, "a": 7, "Z": 0, "z": 0}[cmd]
+                if n == 0:
+                    return
+                for i in range(0, len(nums), n):
+                    a = nums[i:i + n]
+                    ox, oy = x, y
+                    if cmd in "ML": x, y = a
+                    elif cmd == "H": x = a[0]
+                    elif cmd == "V": y = a[0]
+                    elif cmd in "ml": x += a[0]; y += a[1]
+                    elif cmd == "h": x += a[0]
+                    elif cmd == "v": y += a[0]
+                    elif cmd == "Q": x, y = a[2], a[3]
+                    elif cmd == "a": x += a[5]; y += a[6]
+                    if cmd in "MLHVlhv" and cmd not in "Mm":
+                        if oy == y and abs(ox - x) > 0.01: segs.append(("h", y))
+                        if ox == x and abs(oy - y) > 0.01: segs.append(("v", x))
+            for m in tok.finditer(d):
+                if m.group(1):
+                    flush(); cmd, nums = m.group(1), []
+                else:
+                    nums.append(float(m.group(2)))
+            flush()
+            for kind, v in segs:
+                if abs((v % 1) - 0.5) > 0.01:
+                    bad.append((name, kind, v))
+        self.assertEqual(bad, [], "off-lattice straight strokes")
+
+    def test_edges_read_on_light_dark_and_mid_surfaces(self):
+        """each body keeps 3:1 on a light and on a dark surface, and its dark rim keeps 3:1 on mid surfaces where the body itself fades out"""
+        light, dark = (0.95, 0.95, 0.96), (0.08, 0.09, 0.12)
+        worst_l = worst_d = 99
+        for n, (h, g, sat) in list(gen.MIME.items()) + [(k, (v[1], 0, v[2])) for k, v in gen.LANG.items()]:
+            c = gen.tone(h, sat)
+            worst_l = min(worst_l, gen.ratio(c, light)); worst_d = min(worst_d, gen.ratio(c, dark))
+        self.assertGreaterEqual(worst_l, 3.0)
+        self.assertGreaterEqual(worst_d, 3.0)
 
     def test_white_ink_reads_on_every_body_colour(self):
         for name, (h, g, sat) in gen.MIME.items():

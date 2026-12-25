@@ -2,7 +2,7 @@
 Name=Neri
 Comment=Neri icons: rounded two-tone tiles with a line glyph (own drawing)
 Inherits=Adwaita,hicolor
-Directories=scalable/places,scalable/mimetypes,scalable/devices,scalable/apps,scalable/emblems
+Directories=scalable/places,scalable/mimetypes,scalable/devices,scalable/apps,scalable/emblems,24x24/places,24x24/mimetypes,24x24/apps,16x16/apps
 Example=folder
 
 [scalable/places]
@@ -17,7 +17,6 @@ Size=64
 MinSize=8
 MaxSize=512
 Type=Scalable
-Context=MimeTypes
 
 [scalable/devices]
 Size=64
@@ -38,4 +37,22 @@ Size=64
 MinSize=8
 MaxSize=512
 Type=Scalable
-Context=Emblems
+
+[24x24/places]
+Size=24
+Type=Fixed
+Context=Places
+
+[24x24/mimetypes]
+Size=24
+Type=Fixed
+
+[24x24/apps]
+Size=24
+Type=Fixed
+Context=Applications
+
+[16x16/apps]
+Size=16
+Type=Fixed
+Context=Applications

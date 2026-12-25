@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64">
-<rect x="1" y="1" width="14" height="14" rx="4" fill="#2a9d63"/>
-<path d="M1 5Q1 1 5 1H11Q15 1 15 5V7Q8 9 1 7Z" fill="#48ab79" opacity=".55"/>
-<path transform="translate(8 8) scale(1.35)" d="M-2.5 1.5a2.5 2.5 0 1 1 5 0M0 1.5L1.5-.5" fill="none" stroke="#ffffff" stroke-width="1.11111" stroke-linecap="round" stroke-linejoin="round"/>
+<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#59b386"/><stop offset=".5" stop-color="#2a9d63"/><stop offset="1" stop-color="#258a58"/></linearGradient><clipPath id="c"><rect x="1" y="1" width="14" height="14" rx="4"/></clipPath></defs>
+<rect x="1" y="1" width="14" height="14" rx="4" fill="url(#g)"/>
+<rect x="1" y="1" width="14" height="14" rx="4" fill="none" stroke="#1f744a" stroke-width="2" clip-path="url(#c)" opacity=".7"/>
+<path transform="translate(8 8) scale(1.35)" d="M-2.5 1.5V.5L-1.5-1.5L.5-2.5L2.5-.5V1.5M.5 1.5L1.5-.5" fill="none" stroke="#ffffff" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

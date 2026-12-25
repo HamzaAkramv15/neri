@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64">
-<path d="M4 2H8L12 6V14H4Z" fill="#b636c9" stroke="#b636c9" stroke-width="2" stroke-linejoin="round"/>
-<path d="M8 2V6H12Z" fill="#cc72da" stroke="#cc72da" stroke-width="2" stroke-linejoin="round"/>
-<path transform="translate(8 10) scale(1.0)" d="M-2.5 2.5L-1.2-.5L.2 2.5ZM-.3 2.5L1.2 .3L2.5 2.5ZM1.5-2.3a.8.8 0 1 0 .01 0Z" fill="#ffffff" stroke="#ffffff" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d181de"/><stop offset=".5" stop-color="#c662d5"/><stop offset="1" stop-color="#b258c0"/></linearGradient><clipPath id="c"><path d="M3 3Q3 1 5 1H9L13 5V13Q13 15 11 15H5Q3 15 3 13Z"/></clipPath></defs>
+<path d="M3 3Q3 1 5 1H9L13 5V13Q13 15 11 15H5Q3 15 3 13Z" fill="url(#g)"/>
+<path d="M3 3Q3 1 5 1H9L13 5V13Q13 15 11 15H5Q3 15 3 13Z" fill="none" stroke="#92489e" stroke-width="2" clip-path="url(#c)"/>
+<path d="M9 1V3Q9 5 11 5H13Z" fill="#dc9ee5"/>
+<path transform="translate(8 10) scale(1)" d="M-2.5 2.5H2.5M-2.5 2.5L-.5-.5L.5 .5L1.5-1.5L2.5 .5V2.5M-1.5-1.5V-1.5" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

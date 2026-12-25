@@ -111,7 +111,7 @@ impl Icons {
                     continue;
                 }
                 let ctx = m.get("Context").map(|s| s.as_str()).unwrap_or("");
-                if !matches!(ctx, "Applications" | "Apps" | "Status" | "Devices" | "Places" | "Actions" | "Panel" | "Categories" | "") {
+                if !matches!(ctx, "Applications" | "Apps" | "Status" | "Devices" | "Places" | "Actions" | "Panel" | "Categories" | "MimeTypes" | "Emblems" | "") {
                     continue;
                 }
                 let scalable = m.get("Type").map(|t| t == "Scalable").unwrap_or(false);

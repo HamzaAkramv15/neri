@@ -1,24 +1,34 @@
 #!/usr/bin/env python3
-"""Neri icon theme generator: writes a freedesktop icon theme (index.theme + scalable SVGs) from the drawing below.
+"""Neri icon theme generator: writes a freedesktop icon theme (index.theme + SVGs) from the drawing below.
 
     gen.py OUTDIR [--accent #rrggbb]
 
-Own drawing, no shape is taken from another icon set (docs/ICON-THEME.md). Every icon lives on a 16 unit grid,
-so at 16 px one unit is one pixel and at 32/48/64 px the edges stay on pixels. Files are a coloured page (fill from
-the category hue, darkened until white ink has 3.4:1 on it, so the icon reads on dark and on light backgrounds)
-with a lighter folded corner and a white 1.5 unit line glyph; folders use the accent; apps are squircle tiles.
-Glyph coordinates sit on half units (+-0.5, 1.5, 2.5) around the glyph centre, so 1.5 strokes are crisp at 16 px.
+Own drawing, no shape is taken from another icon set (docs/ICON-THEME.md). Three renderings of every icon:
+  16x16   hinted: every edge on a pixel, every 1 px glyph line on a pixel centre (the glyph lattice is +-.5, +-1.5, +-2.5),
+          also used for 32/48/64 px by the scalable directory (same drawing, 2x/3x/4x stays crisp)
+  24x24   hinted on its own grid: the glyph is drawn at 2 px per unit so the strokes are 2 px
+  scalable  the 16 drawing with a bigger app glyph, for 20 px and the fractional scales
+A file is a page with a rounded outline, a lighter folded corner, a soft top light, a darker inner rim and a white line glyph or a
+two-letter label in the Neri letter grid; the body colour of each category is lightened only as far as white ink keeps 3.4:1. Folders
+use the accent, apps are squircle tiles.
 """
-import colorsys, os, sys
+import colorsys, os, re, sys
 
 # ---------------------------------------------------------------- colour
 def hsl(h, s, l):
-    r, g, b = colorsys.hls_to_rgb((h % 360) / 360, l, s)
-    return (r, g, b)
+    return colorsys.hls_to_rgb((h % 360) / 360, l, s)
+
+def lin(v):
+    return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
 
 def lum(c):
-    f = lambda v: v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
-    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+    return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+
+def ratio(a, b):
+    la, lb = lum(a), lum(b)
+    if la < lb:
+        la, lb = lb, la
+    return (la + 0.05) / (lb + 0.05)
 
 def contrast_white(c):
     return 1.05 / (lum(c) + 0.05)
@@ -30,9 +40,10 @@ def mix(a, b, t):
     return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
 
 WHITE = (1.0, 1.0, 1.0)
+BLACK = (0.0, 0.0, 0.0)
 INK_MIN = 3.4
 
-def tone(h, s=0.58, l=0.50):
+def tone(h, s=0.58, l=0.80):
     """the body colour of a hue: as light as it can be while white ink keeps INK_MIN"""
     while l > 0.15:
         c = hsl(h, s, l)
@@ -48,113 +59,173 @@ def parse_hex(s):
 def hue_of(c):
     return colorsys.rgb_to_hls(*c)[0] * 360
 
-# ---------------------------------------------------------------- glyphs (local coordinates, +-2.5)
+def rim_of(c):
+    return mix(c, BLACK, 0.26)
+
+# ---------------------------------------------------------------- the letter grid: 3 x 5 cells, strokes through the cell centres
+FONT = {
+    "A": "M.5 4.5V.5H2.5V4.5M.5 2.5H2.5", "B": "M.5 .5V4.5H2.5V.5ZM.5 2.5H2.5", "C": "M2.5 .5H.5V4.5H2.5", "D": "M.5 .5H1.5L2.5 1.5V3.5L1.5 4.5H.5Z",
+    "E": "M2.5 .5H.5V4.5H2.5M.5 2.5H2", "F": "M2.5 .5H.5V4.5M.5 2.5H2", "G": "M2.5 .5H.5V4.5H2.5V2.5H1.5", "H": "M.5 .5V4.5M2.5 .5V4.5M.5 2.5H2.5",
+    "I": "M.5 .5H2.5M1.5 .5V4.5M.5 4.5H2.5", "J": "M2.5 .5V4.5H.5V3.5", "K": "M.5 .5V4.5M2.5 .5L.5 2.5L2.5 4.5", "L": "M.5 .5V4.5H2.5",
+    "M": "M.5 4.5V.5L1.5 1.5L2.5 .5V4.5", "N": "M.5 4.5V.5L2.5 4.5V.5", "O": "M.5 .5H2.5V4.5H.5Z", "P": "M.5 4.5V.5H2.5V2.5H.5",
+    "Q": "M.5 .5H2.5V4.5H.5ZM1.5 3.5L2.5 4.5", "R": "M.5 4.5V.5H2.5V2.5H.5M1.5 2.5L2.5 4.5", "S": "M2.5 .5H.5V2.5H2.5V4.5H.5", "T": "M.5 .5H2.5M1.5 .5V4.5",
+    "U": "M.5 .5V4.5H2.5V.5", "V": "M.5 .5L1.5 4.5L2.5 .5", "W": "M.5 .5V4.5H2.5V.5M1.5 2.5V4.5", "X": "M.5 .5L2.5 4.5M2.5 .5L.5 4.5",
+    "Y": "M.5 .5L1.5 2.5L2.5 .5M1.5 2.5V4.5", "Z": "M.5 .5H2.5L.5 4.5H2.5",
+    "0": "M.5 .5H2.5V4.5H.5Z", "1": "M.5 1.5L1.5 .5V4.5M.5 4.5H2.5", "2": "M.5 .5H2.5V2.5H.5V4.5H2.5", "3": "M.5 .5H2.5V4.5H.5M1.5 2.5H2.5",
+    "4": "M.5 .5V2.5H2.5M2.5 .5V4.5", "5": "M2.5 .5H.5V2.5H2.5V4.5H.5", "6": "M2.5 .5H.5V4.5H2.5V2.5H.5", "7": "M.5 .5H2.5V4.5",
+    "8": "M.5 .5H2.5V4.5H.5ZM.5 2.5H2.5", "9": "M2.5 2.5H.5V.5H2.5V4.5H.5",
+    "+": "M.5 2.5H2.5M1.5 1.5V3.5", "#": "M.5 1.5H2.5M.5 3.5H2.5M1.5 .5V4.5", "-": "M.5 2.5H2.5", ".": "M1.5 4.5V4.5",
+}
+
+def label(text, cx, cy, cell=1.0, ink="#ffffff"):
+    """a short label in the letter grid, centred on (cx, cy) with its top left on a whole pixel"""
+    n = len(text)
+    w = 3 * n + (n - 1)
+    x0 = int(cx - w * cell / 2 + 0.5)
+    y0 = int(cy - 5 * cell / 2 + 0.5)
+    parts = []
+    for i, ch in enumerate(text):
+        parts.append(f'<path transform="translate({x0 + i * 4 * cell:g} {y0}) scale({cell:g})" d="{FONT[ch]}"/>')
+    return (f'<g fill="none" stroke="{ink}" stroke-width="1" stroke-linecap="square" stroke-linejoin="miter">' + "".join(parts) + "</g>\n")
+
+# ---------------------------------------------------------------- glyphs: local coordinates, a 6x6 pixel lattice of +-.5, +-1.5, +-2.5
 INK = "#ffffff"
 G = {
     "lines": 'M-2.5-2.5H2.5M-2.5-.5H2.5M-2.5 1.5H.5',
-    "grid": 'M-2.5-2.5h5v5h-5zM-2.5-.5h5M.5-2.5v5',
-    "slides": 'M-2.5-2.5h5v3.5h-5zM.5 1v1.5M-1.5 2.5h4',
+    "grid": 'M-2.5-2.5H2.5V2.5H-2.5ZM-2.5-.5H2.5M-.5-2.5V2.5',
+    "slides": 'M-2.5-2.5H2.5V.5H-2.5ZM.5 .5V2.5M-1.5 2.5H2.5',
     "pdf": 'M-2.5 1.5Q-1.5-2.5 0-.5Q1.5 1.5 2.5-2',
-    "image": 'M-2.5 2.5L-1.2-.5L.2 2.5ZM-.3 2.5L1.2 .3L2.5 2.5ZM1.5-2.3a.8.8 0 1 0 .01 0Z',
-    "note": 'M.5 1.5V-2.5L2.5-1.5M-2.5 1.5a1.5 1.2 0 1 0 3 0a1.5 1.2 0 1 0-3 0',
-    "play": 'M-1.5-2.5L2.5 0L-1.5 2.5Z',
-    "zip": 'M-2.5-2.5h5v1.5h-5zM-2 -1V2.5H2V-1M-.5 .5H.5',
-    "code": 'M-1-2L-2.5 0L-1 2M1-2L2.5 0L1 2',
-    "sliders": 'M-2.5-1.5h5M-2.5 1.5h5',
-    "braces": 'M-.5-2.5Q-1.5-2.5-1.5-1.5V-.5Q-1.5 0-2.5 0Q-1.5 0-1.5 .5V1.5Q-1.5 2.5-.5 2.5M.5-2.5Q1.5-2.5 1.5-1.5V-.5Q1.5 0 2.5 0Q1.5 0 1.5 .5V1.5Q1.5 2.5 .5 2.5',
-    "term": 'M-2.5-1.5L-.5 0L-2.5 1.5M.5 1.5H2.5',
+    "image": 'M-2.5 2.5H2.5M-2.5 2.5L-.5-.5L.5 .5L1.5-1.5L2.5 .5V2.5M-1.5-1.5V-1.5',
+    "note": 'M.5 1.5V-2.5L2.5-1.5M-2.5 1.5H-.5V2.5H-2.5Z',
+    "play": 'M-1.5-2.5L2.5 .5L-1.5 2.5Z',
+    "zip": 'M-2.5-2.5H2.5V-.5H-2.5ZM-1.5-.5V2.5H1.5V-.5M-.5 .5H.5',
+    "code": 'M-.5-1.5L-2.5 .5L-.5 2.5M.5-1.5L2.5 .5L.5 2.5',
+    "sliders": 'M-2.5-1.5H2.5M-2.5 1.5H2.5M-.5-2.5V-.5M.5 .5V2.5',
+    "braces": 'M-.5-2.5H-1.5V-.5L-2.5 .5L-1.5 1.5V2.5H-.5M.5-2.5H1.5V-.5L2.5 .5L1.5 1.5V2.5H.5',
+    "term": 'M-2.5-1.5L-.5 .5L-2.5 2.5M.5 2.5H2.5',
     "bolt": 'M.5-2.5L-1.5 .5H1.5L-.5 2.5',
-    "font": 'M-2 2.5L0-2.5L2 2.5M-1 .5H1',
-    "disc": 'M-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0',
-    "cube": 'M0-2.5L2.5-1V1L0 2.5L-2.5 1V-1ZM0 0V2.5M0 0L2.5-1M0 0L-2.5-1',
-    "tray": 'M.5-2.5V.5M-1.5-1.5L.5 .5L2.5-1.5M-2.5 2.5H2.5',
-    "book": 'M0-1.5V2.5M-2.5-2Q-1-2.5 0-1.5Q1-2.5 2.5-2V2Q1 1.5 0 2.5Q-1 1.5-2.5 2Z',
-    "cal": 'M-2.5-1.5h5v4h-5zM-2.5 .5h5M-1-2.5v1.5M1-2.5v1.5',
-    "user": 'M-1.5-1a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M-2.5 2.5Q0-.5 2.5 2.5',
-    "db": 'M-2.5-1.5a2.5 1 0 1 0 5 0a2.5 1 0 1 0-5 0M-2.5-1.5V1.5Q0 3.5 2.5 1.5V-1.5M-2.5 0Q0 2 2.5 0',
-    "q": 'M-1.5-1.5Q-1.5-2.5 0-2.5Q1.5-2.5 1.5-1Q1.5 0 0 .5V1M0 2.5V2.6',
-    "globe": 'M-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M-2.5 0H2.5M0-2.5Q-1.5 0 0 2.5M0-2.5Q1.5 0 0 2.5',
-    "mail": 'M-2.5-1.5h5v4h-5zM-2.5-1.5L0 .5L2.5-1.5',
-    "key": 'M-2.5 1.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M.5 .5L2.5-1.5M1.5-.5L2.5 .5',
-    "chip": 'M-1.5-1.5h3v3h-3zM-.5-2.5v1M1-2.5v1M-.5 1.5v1M1 1.5v1M-2.5-.5h1M-2.5 1h1M1.5-.5h1M1.5 1h1',
-    "pen": 'M-2.5 2.5L-2 .5L1-2.5L2.5-1L-.5 2Z',
-    "star": 'M0-2.5L.8-.8L2.5-.6L1.3 .6L1.6 2.4L0 1.5L-1.6 2.4L-1.3 .6L-2.5-.6L-.8-.8Z',
-    "house": 'M-2.5 0L0-2.5L2.5 0M-1.5-.5V2.5H1.5V-.5',
-    "down": 'M0-2.5V1.5M-2 -.5L0 1.5L2-.5M-2.5 2.5H2.5',
-    "monitor": 'M-2.5-2.5h5v3.5h-5zM0 1V2.5M-1.5 2.5h3',
-    "film": 'M-2.5-2.5h5v5h-5zM-2.5-.5h5M-2.5 1.5h5',
-    "wave": 'M-2.5 0V0M-1.5-1V1M-.5-2V2M.5-1V1M1.5-2V2M2.5 0V0',
-    "cloud": 'M-2.5 1.5a1.5 1.5 0 0 1 .3-3a2 2 0 0 1 3.7-.3a1.8 1.8 0 0 1 1.5 3.3Z',
-    "wifi": 'M-2.5-.5Q0-2.5 2.5-.5M-1.5 1Q0-.2 1.5 1M0 2.5V2.6',
-    "usb": 'M0-2.5V2.5M0-1.5L-1.5 0M0 0L1.5-1M-.5 2.5H.5',
-    "camera": 'M-2.5-1h5v3.5h-5zM-1-1L-.5-2.5H.5L1-1M-.5 .75a1 1 0 1 0 1 0a1 1 0 1 0-1 0',
-    "phone": 'M-1.5-2.5h3v5h-3zM-.5 1.5h1',
-    "gamepad": 'M-2.5-1h5v3h-5zM-1.5 .5H-.5M-1 0V1M1 .25V.35',
-    "palette": 'M0-2.5Q-2.5-2.5-2.5 0Q-2.5 2.5 0 2.5Q1 2.5 1 1.5Q1 .5 2 .5Q2.5 .5 2.5 0Q2.5-2.5 0-2.5Z',
-    "chat": 'M-2.5-2.5h5v3.5h-3L-2.5 2.5V1Z',
-    "doc": 'M-1.5-2.5h3v5h-3zM-.5-.5h1M-.5 1h1',
-    "mag": 'M-1-1a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M-.5 .5L-2.5 2.5',
-    "cog": 'M-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0M0-2.5V-1.5M0 1.5V2.5M-2.5 0H-1.5M1.5 0H2.5M-1.8-1.8L-1.1-1.1M1.1 1.1L1.8 1.8M-1.8 1.8L-1.1 1.1M1.1-1.1L1.8-1.8',
-    "calc": 'M-2.5-2.5h5v5h-5zM-1.5-1H1.5M-1.5 .5H-1.4M0 .5H.1M1.5 .5H1.6M-1.5 1.7H-1.4M0 1.7H.1M1.5 1.7H1.6',
-    "mic": 'M-1 -2.5h2v3h-2zM-2 0Q-2 1.5 0 1.5Q2 1.5 2 0M0 1.5V2.5',
-    "tag": 'M-2.5-.5L.5-2.5H2.5V-.5L-.5 2.5Z',
-    "heart": 'M0 2.5L-2.3 0Q-2.5-2.5 -.8-2.2Q0-2 0-1.2Q0-2 .8-2.2Q2.5-2.5 2.3 0Z',
+    "font": 'M-2.5 2.5L-.5-2.5H.5L2.5 2.5M-1.5 .5H1.5',
+    "disc": 'M-2.5-.5V.5H-1.5V2.5H1.5V.5H2.5V-.5H1.5V-2.5H-1.5V-.5Z',
+    "cube": 'M-.5-2.5L2.5-.5V.5L-.5 2.5L-2.5 1.5V-1.5ZM-.5-.5V2.5M-.5-.5L2.5-.5M-.5-.5L-2.5-1.5',
+    "tray": 'M-.5-2.5V.5M-2.5-.5L-.5 1.5L1.5-.5M-2.5 2.5H1.5',
+    "book": 'M-.5-1.5V2.5M-2.5-2.5Q-1.5-2.5-.5-1.5Q1.5-2.5 2.5-2.5V1.5Q1.5 1.5 .5 2.5Q-1.5 1.5-2.5 1.5Z',
+    "cal": 'M-2.5-1.5H2.5V2.5H-2.5ZM-2.5 .5H2.5M-1.5-2.5V-.5M1.5-2.5V-.5',
+    "user": 'M-1.5-1.5H.5V.5H-1.5ZM-2.5 2.5L-.5 .5L1.5 2.5',
+    "db": 'M-2.5-1.5H2.5M-2.5-1.5V1.5H2.5V-1.5M-2.5 .5H2.5M-2.5-1.5Q0-3.5 2.5-1.5M-2.5 1.5Q0 3.5 2.5 1.5',
+    "q": 'M-1.5-1.5L-.5-2.5H.5L1.5-1.5V-.5L-.5 .5V1.5M-.5 2.5V2.5',
+    "globe": 'M-2.5-.5H2.5M-.5-2.5V2.5M-2.5-.5V.5L-1.5 1.5H1.5L2.5 .5V-.5L1.5-1.5H-1.5Z',
+    "mail": 'M-2.5-1.5H2.5V2.5H-2.5ZM-2.5-1.5L0 .5L2.5-1.5',
+    "key": 'M-2.5 .5H-.5V2.5H-2.5ZM-.5 .5L2.5-2.5M1.5-1.5L2.5-.5',
+    "chip": 'M-1.5-1.5H1.5V1.5H-1.5ZM-.5-2.5V-1.5M.5-2.5V-1.5M-.5 1.5V2.5M.5 1.5V2.5M-2.5-.5H-1.5M-2.5 .5H-1.5M1.5-.5H2.5M1.5 .5H2.5',
+    "pen": 'M-2.5 2.5V1.5L.5-1.5L1.5-.5L-1.5 2.5ZM1.5-2.5L2.5-1.5',
+    "star": 'M-.5-2.5L.5-.5L2.5-.5L1.5 .5L1.5 2.5L-.5 1.5L-2.5 2.5L-1.5 .5L-2.5-.5L-.5-.5Z',
+    "house": 'M-2.5 .5L-.5-2.5L2.5 .5M-1.5-.5V2.5H1.5V-.5',
+    "down": 'M-.5-2.5V1.5M-2.5-.5L-.5 1.5L1.5-.5M-2.5 2.5H1.5',
+    "monitor": 'M-2.5-2.5H2.5V.5H-2.5ZM-.5 .5V2.5M-1.5 2.5H.5',
+    "film": 'M-2.5-2.5H2.5V2.5H-2.5ZM-2.5-.5H2.5M-2.5 1.5H2.5M-.5-2.5V-.5M.5 1.5V2.5',
+    "wave": 'M-2.5-.5V.5M-1.5-1.5V1.5M-.5-2.5V2.5M.5-1.5V1.5M1.5-2.5V2.5M2.5-.5V.5',
+    "cloud": 'M-1.5 2.5H1.5L2.5 1.5V.5L1.5-.5L.5-1.5H-.5L-1.5-.5L-2.5 .5V1.5Z',
+    "wifi": 'M-2.5-.5L-.5-2.5H.5L2.5-.5M-1.5 .5L-.5-.5H.5L1.5 .5M-.5 2.5V2.5',
+    "usb": 'M-.5-2.5V2.5M-.5-1.5L-1.5-.5V.5M-.5 .5L1.5-.5V-1.5M-1.5 2.5H.5',
+    "camera": 'M-2.5-1.5H2.5V2.5H-2.5ZM-1.5-1.5L-.5-2.5H.5L1.5-1.5M-.5 .5V.5',
+    "phone": 'M-1.5-2.5H1.5V2.5H-1.5ZM-.5 1.5H.5',
+    "gamepad": 'M-2.5-1.5H2.5V1.5H-2.5ZM-1.5 .5H.5M-.5-.5V1.5M1.5 .5V.5',
+    "palette": 'M-.5-2.5H.5L2.5-.5V.5L1.5 .5L.5 1.5V2.5H-.5L-2.5 .5V-.5Z',
+    "chat": 'M-2.5-2.5H2.5V.5H-.5L-2.5 2.5V.5Z',
+    "doc": 'M-1.5-2.5H1.5V2.5H-1.5ZM-.5-.5H.5M-.5 .5H.5',
+    "mag": 'M-2.5-2.5H.5V.5H-2.5ZM.5 .5L2.5 2.5',
+    "cog": 'M-.5-.5H.5V.5H-.5ZM-.5-2.5H.5M-.5 2.5H.5M-2.5-.5V.5M2.5-.5V.5M-1.5-1.5V-1.5M1.5-1.5V-1.5M-1.5 1.5V1.5M1.5 1.5V1.5',
+    "calc": 'M-2.5-2.5H2.5V2.5H-2.5ZM-1.5-1.5H1.5M-1.5 .5V.5M-.5 .5V.5M.5 .5V.5M1.5 .5V.5M-1.5 1.5V1.5M-.5 1.5V1.5',
+    "mic": 'M-.5-2.5H.5V.5H-.5ZM-1.5 0V.5L-.5 1.5H.5L1.5 .5V0M-.5 2.5H.5',
+    "tag": 'M-2.5-.5L-.5-2.5H2.5V.5L.5 2.5Z',
+    "heart": 'M-.5 2.5L-2.5 .5V-1.5L-1.5-2.5H-.5L.5-1.5L1.5-2.5H2.5V.5L.5 2.5Z',
     "fold": 'M-2.5-1.5V2.5H2.5V-.5H.5L-.5-1.5Z',
-    "shot": 'M-2.5-1V-2.5H-1M1-2.5H2.5V-1M2.5 1V2.5H1M-1 2.5H-2.5V1M-.5 0a.5.5 0 1 0 1 0a.5.5 0 1 0-1 0',
-    "gauge": 'M-2.5 1.5a2.5 2.5 0 1 1 5 0M0 1.5L1.5-.5',
-    "lock": 'M-2 0h4v2.5h-4zM-1-0V-1a1 1 0 0 1 2 0V0',
-    "arrow": 'M-2.5 2.5L2 -2M-.5-2.5H2V0',
-    "trash": 'M-2.5-1.5h5M-.5-2.5h1M-1.5-1.5V2.5H1.5V-1.5',
-    "sun": 'M-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0M0-2.5V-1.7M0 1.7V2.5M-2.5 0H-1.7M1.7 0H2.5',
-    "plus": 'M0-2.5V2.5M-2.5 0H2.5',
-    "pkg": 'M-2.5-1.5h5v4h-5zM-2.5-.5h5M-.5-2.5h1',
+    "shot": 'M-2.5-.5V-2.5H-.5M.5-2.5H2.5V-.5M2.5 .5V2.5H.5M-.5 2.5H-2.5V.5M-.5-.5H.5V.5H-.5Z',
+    "gauge": 'M-2.5 1.5V.5L-1.5-1.5L.5-2.5L2.5-.5V1.5M.5 1.5L1.5-.5',
+    "lock": 'M-2.5-.5H2.5V2.5H-2.5ZM-1.5-.5V-1.5L-.5-2.5H.5L1.5-1.5V-.5',
+    "arrow": 'M-2.5 2.5L1.5-1.5M-.5-2.5H2.5V.5',
+    "trash": 'M-2.5-1.5H2.5M-.5-2.5H.5M-1.5-1.5V2.5H1.5V-1.5',
+    "sun": 'M-.5-.5H.5V.5H-.5ZM-.5-2.5H.5M-.5 2.5H.5M-2.5-.5V.5M2.5-.5V.5',
+    "plus": 'M-.5-2.5V2.5M-2.5-.5H2.5',
+    "pkg": 'M-2.5-1.5H2.5V2.5H-2.5ZM-2.5 .5H2.5M-.5-2.5H.5',
 }
 
-# ---------------------------------------------------------------- shapes
-def svg(body):
-    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64">\n' + body + '</svg>\n')
-
-def glyph(name, cx=8, cy=10, s=1.0, ink=INK, sw=1.5, fill=False):
+def glyph(name, cx, cy, s=1.0, ink=INK, sw=1.0):
     d = G[name]
-    f = ink if (fill or name == "image") else "none"
-    return (f'<path transform="translate({cx} {cy}) scale({s})" d="{d}" fill="{f}" stroke="{ink}" '
-            f'stroke-width="{(0.8 if name == "image" else sw) / s:g}" stroke-linecap="round" stroke-linejoin="round"/>\n')
+    f = "none"
+    return (f'<path transform="translate({cx:g} {cy:g}) scale({s:g})" d="{d}" fill="{f}" stroke="{ink}" '
+            f'stroke-width="{sw:g}" stroke-linecap="round" stroke-linejoin="round"/>\n')
 
-def page(h, g=None, sat=0.58, extra=""):
-    """a file: coloured page, lighter folded corner, white line glyph"""
+# ---------------------------------------------------------------- shapes (z = 16 or 24: the drawing's own pixel grid)
+def doc(z, body, defs="", px=None):
+    px = px or (64 if z == 16 else z)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {z} {z}" width="{px}" height="{px}">\n'
+            + (f'<defs>{defs}</defs>\n' if defs else "") + body + '</svg>\n')
+
+def lgrad(c, gid="g", top=0.20, bot=0.10):
+    return (f'<linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{hexc(mix(c, WHITE, top))}"/>'
+            f'<stop offset=".5" stop-color="{hexc(c)}"/><stop offset="1" stop-color="{hexc(mix(c, BLACK, bot))}"/></linearGradient>')
+
+PAGE = {
+    16: dict(d="M3 3Q3 1 5 1H9L13 5V13Q13 15 11 15H5Q3 15 3 13Z", fold="M9 1V3Q9 5 11 5H13Z", g=(8, 10), s=1.0),
+    24: dict(d="M4 4Q4 2 6 2H14L20 8V20Q20 22 18 22H6Q4 22 4 20Z", fold="M14 2V6Q14 8 16 8H20Z", g=(12, 15), s=2.0),
+}
+
+def page(h, g=None, sat=0.58, z=16, lab=None, ink=INK):
     c = tone(h, sat)
-    fold = mix(c, WHITE, 0.30)
-    shade = mix(c, (0, 0, 0), 0.0)
-    out = (f'<path d="M4 2H8L12 6V14H4Z" fill="{hexc(c)}" stroke="{hexc(c)}" stroke-width="2" stroke-linejoin="round"/>\n'
-           f'<path d="M8 2V6H12Z" fill="{hexc(fold)}" stroke="{hexc(fold)}" stroke-width="2" stroke-linejoin="round"/>\n')
-    if g:
-        out += glyph(g)
-    return out + extra
+    P = PAGE[z]
+    fold = mix(c, WHITE, 0.38)
+    out = (f'<path d="{P["d"]}" fill="url(#g)"/>\n'
+           f'<path d="{P["d"]}" fill="none" stroke="{hexc(rim_of(c))}" stroke-width="2" clip-path="url(#c)"/>\n'
+           f'<path d="{P["fold"]}" fill="{hexc(fold)}"/>\n')
+    cx, cy = P["g"]
+    if lab:
+        n = len(lab)
+        cell = 1.0 if (z == 16 or n > 1) else 2.0
+        out += label(lab, cx + (0.5 if n == 2 and z == 16 else 0), cy, cell, ink)
+    elif g:
+        out += glyph(g, cx, cy, P["s"], ink)
+    defs = lgrad(c) + f'<clipPath id="c"><path d="{P["d"]}"/></clipPath>'
+    return out, defs
 
-def folder(accent, g=None, open_=False, badge=None):
+def folder(accent, g=None, open_=False, z=16):
     h = hue_of(accent)
     front = accent if contrast_white(accent) >= INK_MIN else tone(h, 0.62, 0.58)
-    back = mix(front, (0, 0, 0), 0.32)
-    hi = mix(front, WHITE, 0.22)
-    out = (f'<path d="M3 3H6.5L8 4.5H13V13H3Z" fill="{hexc(back)}" stroke="{hexc(back)}" stroke-width="2" stroke-linejoin="round"/>\n')
-    if open_:
-        out += (f'<path d="M3.5 13L5 7H14.5L13 13Z" fill="{hexc(front)}" stroke="{hexc(front)}" stroke-width="2" stroke-linejoin="round"/>\n')
-        gcx, gcy = 9, 10
+    back = mix(front, BLACK, 0.30)
+    k = 1 if z == 16 else 1.5
+    if z == 16:
+        bk = "M2 4Q2 2 4 2H6.5L8 3.5H12Q14 3.5 14 5.5V12Q14 14 12 14H4Q2 14 2 12Z"
+        fr = "M2 7Q2 5 4 5H12Q14 5 14 7V12Q14 14 12 14H4Q2 14 2 12Z"
+        fo = "M1.5 14L3 8Q3.3 7 4.3 7H14.5Q15.5 7 15.3 8L14 12.5Q13.6 14 12 14H3Q1.5 14 1.5 14Z"
+        hl, gc = "M4 5.5H12", (8, 10)
     else:
-        out += (f'<path d="M3 6H13V13H3Z" fill="{hexc(front)}" stroke="{hexc(front)}" stroke-width="2" stroke-linejoin="round"/>\n'
-                f'<path d="M3.5 5.5H12.5" stroke="{hexc(hi)}" stroke-width="1" stroke-linecap="round"/>\n')
-        gcx, gcy = 8, 10
+        bk = "M3 6Q3 3 6 3H10L12 5.5H18Q21 5.5 21 8.5V18Q21 21 18 21H6Q3 21 3 18Z"
+        fr = "M3 10Q3 7 6 7H18Q21 7 21 10V18Q21 21 18 21H6Q3 21 3 18Z"
+        fo = "M2 21L4.5 11Q5 10 6 10H21.5Q23 10 22.7 11.5L21 19Q20.5 21 18.5 21H4Q2 21 2 21Z"
+        hl, gc = "M6 7.5H18", (12, 15)
+    body = fo if open_ else fr
+    c2 = front
+    defs = lgrad(c2, "f", 0.24, 0.12) + f'<clipPath id="c"><path d="{body}"/></clipPath>'
+    out = (f'<path d="{bk}" fill="{hexc(back)}"/>\n'
+           f'<path d="{body}" fill="url(#f)"/>\n'
+           f'<path d="{body}" fill="none" stroke="{hexc(rim_of(front))}" stroke-width="2" clip-path="url(#c)" opacity=".55"/>\n')
+    if not open_:
+        out += f'<path d="{hl}" stroke="{hexc(mix(front, WHITE, .4))}" stroke-width="1" stroke-linecap="round" opacity=".8"/>\n'
     if g:
-        out += glyph(g, gcx, gcy, 0.9, sw=1.4)
-    return out
+        out += glyph(g, gc[0] + (0.5 if open_ else 0), gc[1] - (0 if z == 16 else 0), 1.0 if z == 16 else 2.0, sw=1.0)
+    return out, defs
 
-def tile(h, g, s=1.3, sat=0.58, l=None):
-    """an app: squircle tile with a soft top light and a bigger white glyph"""
-    c = tone(h, sat) if l is None else hsl(h, sat, l)
-    top = mix(c, WHITE, 0.14)
-    return (f'<rect x="1" y="1" width="14" height="14" rx="4" fill="{hexc(c)}"/>\n'
-            f'<path d="M1 5Q1 1 5 1H11Q15 1 15 5V7Q8 9 1 7Z" fill="{hexc(top)}" opacity=".55"/>\n'
-            + glyph(g, 8, 8, s, sw=1.5))
+TILE = {16: dict(r='<rect x="1" y="1" width="14" height="14" rx="4"', g=(8, 8), s=1.0), 24: dict(r='<rect x="1" y="1" width="22" height="22" rx="6"', g=(12, 12), s=2.0)}
+
+def tile(h, g, s=1.3, sat=0.58, z=16, scalable=False):
+    c = tone(h, sat)
+    T = TILE[z]
+    defs = lgrad(c, "g", 0.22, 0.12) + f'<clipPath id="c">{T["r"]}/></clipPath>'
+    out = (f'{T["r"]} fill="url(#g)"/>\n'
+           f'{T["r"]} fill="none" stroke="{hexc(rim_of(c))}" stroke-width="2" clip-path="url(#c)" opacity=".7"/>\n')
+    gs = (s if scalable else T["s"])
+    out += glyph(g, T["g"][0], T["g"][1], gs, sw=(1.15 if scalable else 1.0))
+    return out, defs
 
 # ---------------------------------------------------------------- the lists
 # hue per category
@@ -200,6 +271,69 @@ mime("application-x-gnumeric application-x-kspread application-x-quattropro appl
 mime("application-vnd.oasis.opendocument.chart application-vnd.oasis.opendocument.formula application-x-mathematica", "doc", "sliders")
 mime("application-x-shared-lib application-x-pak application-x-dosexec application-x-wine application-vnd.microsoft.portable-executable-lib", "exec", "chip")
 
+
+# a short label in the letter grid instead of a glyph: language / format -> (label, hue)
+LANG = {}
+def lang(names, lab, h, sat=0.58):
+    for n in names.split():
+        LANG[n] = (lab, h, sat)
+
+lang("text-x-python text-x-python3 application-x-python-bytecode", "PY", 208)
+lang("text-x-rust text-rust", "RS", 20)
+lang("text-x-javascript application-javascript application-x-javascript text-javascript", "JS", 46, 0.7)
+lang("text-x-typescript application-typescript", "TS", 218)
+lang("text-x-csrc", "C", 234)
+lang("text-x-chdr", "H", 234)
+lang("text-x-c++src text-x-c++", "C+", 262)
+lang("text-x-c++hdr", "H+", 262)
+lang("text-x-csharp", "C#", 284)
+lang("text-x-go", "GO", 190)
+lang("text-x-java text-x-java-source", "JV", 8)
+lang("text-x-php application-x-php", "PH", 248)
+lang("text-x-ruby application-x-ruby", "RB", 350)
+lang("text-x-lua", "LU", 228)
+lang("text-x-perl application-x-perl", "PL", 200)
+lang("text-x-haskell", "HS", 284)
+lang("text-x-kotlin", "KT", 300)
+lang("text-x-swift", "SW", 24)
+lang("text-x-scala", "SC", 356)
+lang("text-x-dart", "DA", 196)
+lang("text-x-zig", "ZG", 36)
+lang("text-x-nim", "NM", 52, 0.7)
+lang("text-x-vala", "VA", 270)
+lang("text-x-objcsrc", "OC", 214)
+lang("text-x-ocaml", "ML", 30)
+lang("text-x-elixir", "EX", 276)
+lang("text-x-erlang", "ER", 2)
+lang("text-x-clojure", "CJ", 150)
+lang("text-x-r", "R", 212)
+lang("text-css", "CS", 218)
+lang("text-x-scss", "SS", 330)
+lang("text-x-sass", "SA", 322)
+lang("text-x-less", "LS", 232)
+lang("text-x-diff text-x-patch", "+-", 160)
+lang("text-x-cmake", "CM", 134)
+lang("text-x-meson", "MS", 168)
+lang("text-x-makefile", "MK", 40, 0.5)
+lang("text-markdown text-x-markdown", "MD", 214, 0.2)
+lang("text-x-tex", "TX", 150, 0.4)
+lang("text-x-sql", "SQ", 196)
+lang("application-x-yaml text-yaml text-x-yaml", "YM", 330, 0.5)
+lang("application-toml text-x-toml", "TM", 20, 0.5)
+lang("text-x-ini text-x-properties", "IN", 196, 0.4)
+lang("text-x-changelog text-x-readme text-x-authors text-x-copying text-x-install text-x-log", "TX", 214, 0.18)
+lang("application-x-7z-compressed", "7Z", 38)
+lang("application-gzip application-x-compressed-tar", "GZ", 38)
+lang("application-x-xz application-x-compressed-xz application-x-xz-compressed-tar", "XZ", 38)
+lang("application-x-bzip2 application-x-bzip-compressed-tar", "BZ", 38)
+lang("application-zstd application-x-zstd-compressed-tar", "ZS", 38)
+lang("application-vnd.rar application-x-rar", "RR", 38)
+lang("application-x-tar application-x-gtar", "TR", 38)
+LANG = {k: v for k, v in LANG.items() if k in MIME}
+LANG["application-x-iso9660-image"] = ("IS", 205, 0.5)
+LANG["application-x-cd-image"] = ("IS", 205, 0.5)
+LANG.update({"application-x-wii-rom": ("RM", 205, 0.5)})
+
 # places: name -> (glyph, hue or None=accent)
 PLACES = {
     "folder": None, "inode-directory": None, "folder-visiting": None, "folder-drag-accept": None, "folder-new": "plus",
@@ -211,40 +345,52 @@ PLACES = {
     "network-workgroup": "globe", "network-server": "chip", "network-server-symbolic": "chip", "folder-cloud-sync": "cloud", "folder-camera": "camera", "folder-phone": "phone",
 }
 
-# devices: name -> drawer
+
+# ---------------------------------------------------------------- trash, drives, emblems (one drawing, 16 grid)
+def solid(d, c, n, rim=True, top=0.2, bot=0.1):
+    """a body with the soft top light and the dark inner rim; returns (svg, defs)"""
+    defs = lgrad(c, f"g{n}", top, bot) + f'<clipPath id="c{n}"><path d="{d}"/></clipPath>'
+    out = f'<path d="{d}" fill="url(#g{n})"/>\n'
+    if rim:
+        out += f'<path d="{d}" fill="none" stroke="{hexc(rim_of(c))}" stroke-width="2" clip-path="url(#c{n})"/>\n'
+    return out, defs
+
+def combine(*parts):
+    return "".join(p[0] for p in parts), "".join(p[1] for p in parts)
+
 def trash(accent, full):
-    c = mix(tone(hue_of(accent), 0.12), (0, 0, 0), 0.0)
+    c = tone(hue_of(accent), 0.12)
     lid = mix(c, WHITE, 0.25)
-    out = (f'<path d="M5 5H11V13H5Z" fill="{hexc(c)}" stroke="{hexc(c)}" stroke-width="2" stroke-linejoin="round"/>\n'
-           f'<path d="M3 4H13" stroke="{hexc(lid)}" stroke-width="2" stroke-linecap="round"/>\n'
-           f'<path d="M7 2.5H9" stroke="{hexc(lid)}" stroke-width="1.5" stroke-linecap="round"/>\n'
-           f'<path d="M6.5 7V11M8 7V11M9.5 7V11" stroke="#ffffff" stroke-width="1" stroke-linecap="round"/>\n')
-    if full:
-        out += f'<path d="M5.5 3.2L7 1.5M10.5 3.2L9 1.5" stroke="{hexc(mix(lid, WHITE, .3))}" stroke-width="1" stroke-linecap="round"/>\n'
-    return out
+    body = solid("M4 5H12V13Q12 15 10 15H6Q4 15 4 13Z", c, 1)
+    lidp = solid("M2 3.5Q2 3 2.5 3H13.5Q14 3 14 3.5V5H2Z", lid, 2, top=0.1, bot=0.0)
+    knob = solid("M6 1.5Q6 1 6.5 1H9.5Q10 1 10 1.5V3H6Z", lid, 3, rim=False)
+    bars = ('<path d="M6.5 7V12M9.5 7V12" stroke="#ffffff" stroke-width="1" stroke-linecap="square" opacity=".95"/>\n')
+    extra = ('<path d="M5 1.5L6.5 3M11 1.5L9.5 3" stroke="%s" stroke-width="1" stroke-linecap="round"/>\n' % hexc(mix(lid, WHITE, .3))) if full else ""
+    b = combine(knob, body, lidp)
+    return b[0] + bars + extra, b[1]
 
 def drive(h, kind):
     c = tone(h, 0.12)
-    dark = mix(c, (0, 0, 0), 0.30)
+    dark = mix(c, BLACK, 0.30)
     if kind == "usb":
-        return (f'<path d="M5 5H11V13H5Z" fill="{hexc(c)}" stroke="{hexc(c)}" stroke-width="2" stroke-linejoin="round"/>\n'
-                f'<path d="M6 1.5H10V4H6Z" fill="{hexc(dark)}" stroke="{hexc(dark)}" stroke-width="1" stroke-linejoin="round"/>\n'
-                + '<path d="M7 8.5V10M9 8.5V10" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/>\n')
+        a = solid("M4 5H12V13Q12 15 10 15H6Q4 15 4 13Z", c, 1)
+        b = solid("M5.5 1H10.5V5H5.5Z", mix(c, BLACK, .35), 2, rim=False)
+        return combine(a, b)[0] + '<path d="M7 9V11M9 9V11" stroke="#ffffff" stroke-width="1" stroke-linecap="square"/>\n', combine(a, b)[1]
     if kind == "optical":
-        return (f'<circle cx="8" cy="8" r="6" fill="{hexc(tone(h, .45))}"/>\n<circle cx="8" cy="8" r="2" fill="{hexc(dark)}"/>\n'
-                f'<path d="M3.5 6.5A5 5 0 0 1 6.5 3.5" stroke="#ffffff" stroke-width="1" stroke-linecap="round" fill="none" opacity=".7"/>\n')
+        o = tone(h, .45)
+        a = solid("M8 2A6 6 0 1 1 7.99 2Z", o, 1)
+        return (a[0] + f'<circle cx="8" cy="8" r="2" fill="{hexc(dark)}"/><circle cx="8" cy="8" r=".5" fill="#ffffff" opacity=".8"/>\n'
+                '<path d="M3.5 6.5A5 5 0 0 1 6.5 3.5" stroke="#ffffff" stroke-width="1" stroke-linecap="round" fill="none" opacity=".6"/>\n', a[1])
     if kind == "phone":
-        return (f'<path d="M5 3H11V13H5Z" fill="{hexc(c)}" stroke="{hexc(c)}" stroke-width="2" stroke-linejoin="round"/>\n'
-                f'<path d="M7 11.5H9" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/>\n')
+        a = solid("M5 3Q5 1 7 1H9Q11 1 11 3V13Q11 15 9 15H7Q5 15 5 13Z", c, 1)
+        return a[0] + '<path d="M7 12.5H9" stroke="#ffffff" stroke-width="1" stroke-linecap="square"/>\n', a[1]
     if kind == "camera":
-        return (f'<path d="M2 6H14V12H2Z" fill="{hexc(c)}" stroke="{hexc(c)}" stroke-width="2" stroke-linejoin="round"/>\n'
-                f'<path d="M5.5 5.5L6.5 3.5H9.5L10.5 5.5" fill="{hexc(c)}" stroke="{hexc(c)}" stroke-width="1.5" stroke-linejoin="round"/>\n'
-                f'<circle cx="8" cy="9" r="1.8" fill="none" stroke="#ffffff" stroke-width="1.5"/>\n')
-    # hard disk / ssd / root
-    return (f'<path d="M2 4H14V13H2Z" fill="{hexc(c)}" stroke="{hexc(c)}" stroke-width="2" stroke-linejoin="round"/>\n'
-            f'<path d="M3 9H13" stroke="{hexc(dark)}" stroke-width="1" stroke-linecap="round"/>\n'
-            f'<path d="M4.5 11.5H7" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/>\n'
-            f'<circle cx="11.5" cy="11.5" r=".8" fill="#ffffff"/>\n')
+        a = solid("M2 7Q2 6 3 6H13Q14 6 14 7V12Q14 13 13 13H3Q2 13 2 12Z", c, 1)
+        b = solid("M5 6L6 4H10L11 6Z", c, 2, rim=False)
+        return combine(b, a)[0] + '<circle cx="8" cy="9.5" r="2" fill="none" stroke="#ffffff" stroke-width="1"/>\n', combine(b, a)[1]
+    a = solid("M2 4Q2 3 3 3H13Q14 3 14 4V12Q14 13 13 13H3Q2 13 2 12Z", c, 1)
+    return (a[0] + f'<path d="M3 9.5H13" stroke="{hexc(dark)}" stroke-width="1"/>\n'
+            '<path d="M4 11.5H7" stroke="#ffffff" stroke-width="1" stroke-linecap="square"/>\n<circle cx="11.5" cy="11.5" r=".6" fill="#ffffff"/>\n', a[1])
 
 DEVICES = {
     "drive-harddisk": "hdd", "drive-harddisk-root": "hdd", "drive-harddisk-system": "hdd", "drive-harddisk-solidstate": "hdd", "drive-multidisk": "hdd",
@@ -281,50 +427,82 @@ APPS = {
 }
 # a few well known app ids Neri has no own picture for are NOT drawn on purpose: they keep the icon of the program itself
 
-def apps_svg(h, g, s):
-    return tile(h, g, s)
+
+# a few well known app ids Neri has no own picture for are NOT drawn on purpose: they keep the icon of the program itself
 
 # ---------------------------------------------------------------- the theme
-CONTEXTS = [("places", "Places"), ("mimetypes", "MimeTypes"), ("devices", "Devices"), ("apps", "Applications"), ("emblems", "Emblems")]
+# directory, size, type, contexts drawn there
+DIRS = [
+    ("scalable", 64, "Scalable", ["places", "mimetypes", "devices", "apps", "emblems"]),
+    ("24x24", 24, "Fixed", ["places", "mimetypes", "apps"]),
+    ("16x16", 16, "Fixed", ["apps"]),
+]
+# MimeTypes and Emblems carry no Context key on purpose: the freedesktop lookup does not use it, and the Files program (built against an
+# older neri-px) skips directories whose context it does not list
+CONTEXT = {"places": "Places", "devices": "Devices", "apps": "Applications"}
 
 def emblem(kind):
     if kind == "link":
         return ('<circle cx="11.5" cy="11.5" r="4" fill="#1b1e29"/>\n<path d="M9.5 13.5L13.5 9.5M11 9.5H13.5V12" fill="none" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>\n')
     if kind == "lock":
-        return ('<circle cx="11.5" cy="11.5" r="4" fill="#1b1e29"/>\n' + glyph("lock", 11.5, 11.5, .55, sw=1.2))
+        return ('<circle cx="11.5" cy="11.5" r="4" fill="#1b1e29"/>\n' + glyph("lock", 11.5, 11.5, .55, sw=1.8))
     return ('<circle cx="11.5" cy="11.5" r="4" fill="#1b1e29"/>\n<path d="M9.5 11.5L11 13L13.5 10" fill="none" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>\n')
+
+def draw_mime(name, z):
+    h, g, sat = MIME[name]
+    if name in LANG:
+        lab, h, sat = LANG[name]
+        return page(h, None, sat, z, lab)
+    return page(h, g, sat, z)
+
+def draw_place(name, accent, z):
+    g = PLACES[name]
+    if g == "OPEN":
+        return folder(accent, None, True, z)
+    return folder(accent, g, False, z) if g else folder(accent, None, False, z)
 
 def build(accent):
     files = {}
-    def put(ctx, name, body):
-        files[f"scalable/{ctx}/{name}.svg"] = svg(body)
-    for name, (h, g, sat) in MIME.items():
-        put("mimetypes", name, page(h, g, sat))
-    for name, g in PLACES.items():
-        if g == "OPEN":
-            put("places", name, folder(accent, None, True))
-        elif g is None:
-            put("places", name, folder(accent))
-        else:
-            put("places", name, folder(accent, g))
-    put("places", "user-trash", trash(accent, False))
-    put("places", "user-trash-full", trash(accent, True))
-    put("places", "trash-empty", trash(accent, False))
-    put("places", "trash-full", trash(accent, True))
-    for name, kind in DEVICES.items():
-        put("devices", name, drive(205 if kind != "optical" else 262, kind))
-    for name, (h, g, s) in APPS.items():
-        put("apps", name, apps_svg(h, g, s))
-    for name, k in (("emblem-symbolic-link", "link"), ("emblem-readonly", "lock"), ("emblem-locked", "lock"), ("emblem-default", "ok")):
-        put("emblems", name, emblem(k))
+    def put(d, ctx, name, art, z=16):
+        body, defs = art if isinstance(art, tuple) else (art, "")
+        files[f"{d}/{ctx}/{name}.svg"] = doc(z, body, defs, 64 if d == "scalable" else z)
+    for d, size, _, ctxs in DIRS:
+        z = 24 if d == "24x24" else 16
+        for ctx in ctxs:
+            if ctx == "mimetypes":
+                for n in MIME:
+                    put(d, ctx, n, draw_mime(n, z), z)
+            elif ctx == "places":
+                for n in PLACES:
+                    put(d, ctx, n, draw_place(n, accent, z), z)
+                if d == "scalable":
+                    for n, full in (("user-trash", False), ("user-trash-full", True), ("trash-empty", False), ("trash-full", True)):
+                        put(d, ctx, n, trash(accent, full))
+            elif ctx == "devices":
+                for n, kind in DEVICES.items():
+                    put(d, ctx, n, drive(205 if kind != "optical" else 262, kind))
+            elif ctx == "apps":
+                for n, (h, g, s) in APPS.items():
+                    put(d, ctx, n, tile(h, g, s, 0.58, z, scalable=(d == "scalable")), z)
+            elif ctx == "emblems":
+                for n, k in (("emblem-symbolic-link", "link"), ("emblem-readonly", "lock"), ("emblem-locked", "lock"), ("emblem-default", "ok")):
+                    put(d, ctx, n, emblem(k))
     return files
 
-def index(names):
-    dirs = ",".join(f"scalable/{c}" for c, _ in CONTEXTS)
+def index():
+    dirs = [f"{d}/{c}" for d, _, _, cs in DIRS for c in cs]
     out = ["[Icon Theme]", "Name=Neri", "Comment=Neri icons: rounded two-tone tiles with a line glyph (own drawing)", "Inherits=Adwaita,hicolor",
-           f"Directories={dirs}", "Example=folder", ""]
-    for c, ctx in CONTEXTS:
-        out += [f"[scalable/{c}]", "Size=64", "MinSize=8", "MaxSize=512", "Type=Scalable", f"Context={ctx}", ""]
+           f"Directories={','.join(dirs)}", "Example=folder", ""]
+    for d, size, typ, cs in DIRS:
+        for c in cs:
+            out.append(f"[{d}/{c}]")
+            out.append(f"Size={size}")
+            if typ == "Scalable":
+                out += ["MinSize=8", "MaxSize=512"]
+            out.append(f"Type={typ}")
+            if c in CONTEXT:
+                out.append(f"Context={CONTEXT[c]}")
+            out.append("")
     return "\n".join(out)
 
 def write(outdir, accent):
@@ -332,7 +510,7 @@ def write(outdir, accent):
     if os.path.isdir(outdir):
         shutil.rmtree(outdir)
     files = build(accent)
-    files["index.theme"] = index(files)
+    files["index.theme"] = index()
     for p, t in sorted(files.items()):
         f = os.path.join(outdir, p)
         os.makedirs(os.path.dirname(f), exist_ok=True)
