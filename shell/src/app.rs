@@ -248,6 +248,8 @@ pub enum Msg {
     Theme,
     /// recolor --templates закончил: итог в restyle.json (restyle.rs)
     Restyled,
+    /// the answer of `neri toolkit apply | restore`
+    Toolkit(String),
     /// превью наборов значков и курсоров (iconsets.rs)
     Sets(Box<crate::iconsets::Sets>),
     /// свой набор поставлен (имена) или нет; None — выбор отменён
@@ -429,6 +431,7 @@ pub struct State {
     pub sets_note: String,
     pub themes: Vec<crate::bundle::Card>,
     pub theme_note: String,
+    pub toolkit_note: String,
     /// swatches of each palette kind on the wallpaper in use (schemeprev.rs); empty until read
     pub scheme_prev: crate::schemeprev::Kinds,
     pub viz: Vec<f32>,
@@ -791,6 +794,7 @@ impl State {
             sets_note: String::new(),
             themes: vec![],
             theme_note: String::new(),
+            toolkit_note: String::new(),
             scheme_prev: Vec::new(),
             viz: vec![],
             viz_sig: vec![],

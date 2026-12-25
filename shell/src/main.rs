@@ -161,6 +161,7 @@ mod recolor_art;
 mod recolor_data;
 mod recolor_math;
 mod recolor_tpl;
+mod toolkit;
 mod reply;
 mod report;
 mod personality;

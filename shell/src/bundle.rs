@@ -43,6 +43,11 @@ const BUILTIN: &[(&str, &str)] = &[
     ("Wasteland", include_str!("../../config/themes/wasteland.json")),
     ("Astral", include_str!("../../config/themes/astral.json")),
     ("Paper", include_str!("../../config/themes/paper.json")),
+    // presets: a palette, a shape and a look together (the colour is theirs, not the wallpaper's)
+    ("Ember", include_str!("../../config/themes/ember.json")),
+    ("Frost", include_str!("../../config/themes/frost.json")),
+    ("Sakura paper", include_str!("../../config/themes/sakura-paper.json")),
+    ("Venom terminal", include_str!("../../config/themes/venom-terminal.json")),
 ];
 
 fn builtin(name: &str) -> Option<Value> {
@@ -498,9 +503,10 @@ pub fn cards() -> Vec<Card> {
     // встроенные — первыми (если своя тема не носит то же имя)
     for (name, text) in BUILTIN.iter().rev() {
         if !v.iter().any(|c| c.name.eq_ignore_ascii_case(name)) {
-            // акцент карточки — цвет рыбки: сама тема палитру не трогает; светлая ли — из самой темы
-            let light = serde_json::from_str::<Value>(text).ok().and_then(|b| b["settings"]["light"].as_bool()).unwrap_or(false);
-            v.insert(0, Card { name: name.to_string(), accent: 0x6f9ec0, light, wall: false });
+            // a look leaves the colour to the wallpaper (the card keeps the default accent); a preset names its palette, and the card shows it
+            let s = serde_json::from_str::<Value>(text).ok().map(|b| b["settings"].clone()).unwrap_or(Value::Null);
+            let accent = if s["palette"].is_string() || s["accent"].is_string() { accent_of(&s) } else { 0x6f9ec0 };
+            v.insert(0, Card { name: name.to_string(), accent, light: s["light"].as_bool().unwrap_or(false), wall: false });
         }
     }
     v
@@ -754,7 +760,7 @@ pub fn run(y: &Sty, cmd: &str, args: &[&str]) -> i32 {
 mod tests {
     #[test]
     fn the_shipped_worlds_are_looks_that_leave_the_colour_to_the_wallpaper() {
-        for (name, text) in super::BUILTIN.iter().skip(2) {
+        for (name, text) in super::BUILTIN.iter().skip(2).take(6) {
             let v: serde_json::Value = serde_json::from_str(text).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(v["name"], *name);
             assert_eq!(v["keepWallpaper"], true, "{name} must keep the person's wallpaper");
@@ -765,6 +771,33 @@ mod tests {
             }
             assert_eq!(st["wallAccent"], true, "{name}: the colour follows the wallpaper");
         }
+    }
+
+    #[test]
+    fn the_presets_carry_their_own_palette_shape_and_look() {
+        for (name, text) in super::BUILTIN.iter().skip(8) {
+            let v: serde_json::Value = serde_json::from_str(text).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(v["name"], *name);
+            assert_eq!(v["keepWallpaper"], true);
+            let st = &v["settings"];
+            for k in st.as_object().unwrap().keys() {
+                assert!(super::is_look(k), "{name}: {k} is not a look key");
+            }
+            let id = st["palette"].as_str().unwrap_or_else(|| panic!("{name}: no palette"));
+            assert!(neri_px::theme::PRESETS.iter().any(|p| p.id == id), "{name}: unknown palette {id}");
+            assert_eq!(st["wallAccent"], false, "{name}: its colour is its own");
+            for k in ["corners", "shadow", "light", "widgetPanel"] {
+                assert!(!st[k].is_null(), "{name}: no {k}");
+            }
+            let s = crate::config::Settings::lenient(&st.to_string());
+            assert_eq!(s.palette, id, "{name}: the palette survives sanitising");
+            assert!(!s.wall_accent);
+        }
+        let cards = super::cards();
+        let c = |n: &str| cards.iter().find(|c| c.name == n).map(|c| (c.accent, c.light)).unwrap();
+        assert_eq!(c("Ember").0, 0xd98e1f);
+        assert_eq!(c("Sakura paper"), (0xd9577c, true));
+        assert_eq!(c("Gilt").0, 0x6f9ec0, "a look keeps the default card accent");
     }
 
     #[test]

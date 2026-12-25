@@ -1476,7 +1476,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             }
             if st.color_page == 1 {
                 let card = |name: &str, accent: u32, light: bool, wall: bool| crate::bundle::Card { name: name.into(), accent, light, wall };
-                st.themes = vec![card("ash-dark", 0xa8a29c, false, false), card("sakura dusk", 0xd9577c, false, true), card("paper", 0x3a9fd0, true, false), card("amber-light", 0xd98e1f, true, true), card("venom", 0x5fae34, false, false)];
+                // the shipped looks and presets (as the app lists them), then two of the person's own
+                st.themes = crate::bundle::cards();
+                st.themes.extend([card("ash-dark", 0xa8a29c, false, false), card("sakura dusk", 0xd9577c, false, true)]);
                 st.theme_note = crate::tf!("сохранена: {}", "saved: {}", "salvo: {}", "ash-dark");
             }
             // обои с skwd-wall: он стоит и включён, выбрано видео (здесь — его кадр)

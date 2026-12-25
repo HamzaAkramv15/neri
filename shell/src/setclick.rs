@@ -462,6 +462,8 @@ impl App {
                     crate::prefs::templates_example(&d);
                     App::open_dir(d.display().to_string());
                 }
+                "toolkit_apply" => self.toolkit_do("apply"),
+                "toolkit_restore" => self.toolkit_do("restore"),
                 "theme_save" => self.theme_do("save", 0),
                 "bar_page_mods" | "bar_page_look" | "bar_page_notch" | "bar_page_designs" => {
                     self.st.bar_ed.look = *k == "bar_page_look";

@@ -41,6 +41,8 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "color", label: "GTK 4 тоже", kw: "" },
     Entry { tab: "color", label: "папка шаблонов", kw: "" },
     Entry { tab: "color", label: "перекрасить сейчас", kw: "" },
+    Entry { tab: "color", label: "записать в GTK и Qt", kw: "gtk qt kde libadwaita qt5ct qt6ct" },
+    Entry { tab: "color", label: "вернуть как было", kw: "restore undo gtk qt" },
     Entry { tab: "color", label: "свои темы — щелчок применяет", kw: "" },
     Entry { tab: "color", label: "сохранить текущий вид", kw: "" },
     Entry { tab: "look", label: "стиль всех модулей", kw: "" },
