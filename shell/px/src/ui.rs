@@ -465,7 +465,9 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         let t = self.t;
         let hov = enabled && self.hover(r);
         let down = hov && self.down;
-        let h = if hov { 1.0 } else { 0.0 };
+        // the hover fill glides over the measured FOLLOW_MS (video: 2-3 frames) instead of snapping
+        let (h, hrun) = crate::motion::follow_hover((r.x, r.y + 4_000_000), if hov { 1.0 } else { 0.0 });
+        self.anim |= hrun;
         let mut base = match tone {
             Tone::Primary => t.red,
             Tone::Danger => t.err,
@@ -577,7 +579,7 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         let t = self.t;
         let hov = self.hover(r);
         if self.flat() {
-            let (hk, hrun) = crate::motion::follow((r.x, r.y + 2_000_000), if hov { 1.0 } else { 0.0 });
+            let (hk, hrun) = crate::motion::follow_hover((r.x, r.y + 2_000_000), if hov { 1.0 } else { 0.0 });
             self.anim |= hrun;
             if polish() && hk > 0.01 {
                 self.cv.pxbox(R::new(r.x - 8, r.y - 2, r.w + 16, r.h + 2), &BoxStyle { notch: 2, ..BoxStyle::new(t.surface_hi.alpha(0.38 * hk), CLEAR) });
@@ -640,7 +642,7 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
             self.cv.pxbox(tr, &BoxStyle { notch: 32, ..BoxStyle::new(t.surface_hi, CLEAR) });
             let fw = ((tr.w - 18) as f32 * v.clamp(0.0, 1.0)).round() as i32 + 9;
             self.cv.pxbox(R::new(tr.x, tr.y, fw, tr.h), &BoxStyle { notch: 32, ..BoxStyle::new(t.red.lerp(t.ember, 0.35), CLEAR) });
-            let (g, run) = crate::motion::follow((tr.x, tr.y), if hov { 1.0 } else { 0.0 });
+            let (g, run) = crate::motion::follow_hover((tr.x, tr.y), if hov { 1.0 } else { 0.0 });
             self.anim |= run;
             let k = 18 + 2 * g.round() as i32;
             let kr = R::new(tr.x + fw - 9 - (k - 18) / 2, tr.cy() - k / 2, k, k);
