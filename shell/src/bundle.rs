@@ -33,7 +33,17 @@ fn is_look(k: &str) -> bool {
 
 /// темы, что идут с программой (Neri): применяются как любая тема, но без своих обоев и палитры
 /// (`keepWallpaper`), так что вид меняется, а картинка и цвет остаются твоими
-const BUILTIN: &[(&str, &str)] = &[("Neri", include_str!("../../config/themes/neri.json")), ("High contrast", include_str!("../../config/themes/contrast.json"))];
+const BUILTIN: &[(&str, &str)] = &[
+    ("Neri", include_str!("../../config/themes/neri.json")),
+    ("High contrast", include_str!("../../config/themes/contrast.json")),
+    // looks that change corners, shadow, panel density and style, the CRT lines and the colour kind together, and leave the colour itself to the wallpaper
+    ("Mainframe", include_str!("../../config/themes/mainframe.json")),
+    ("Still", include_str!("../../config/themes/still.json")),
+    ("Gilt", include_str!("../../config/themes/gilt.json")),
+    ("Wasteland", include_str!("../../config/themes/wasteland.json")),
+    ("Astral", include_str!("../../config/themes/astral.json")),
+    ("Paper", include_str!("../../config/themes/paper.json")),
+];
 
 fn builtin(name: &str) -> Option<Value> {
     let (_, text) = BUILTIN.iter().find(|(n, _)| n.eq_ignore_ascii_case(name.trim()))?;
@@ -486,10 +496,11 @@ pub fn cards() -> Vec<Card> {
     v.sort_by(|a, b| neri_px::paths::natural(&a.name.to_lowercase(), &b.name.to_lowercase()));
     v.truncate(48);
     // встроенные — первыми (если своя тема не носит то же имя)
-    for (name, _) in BUILTIN.iter().rev() {
+    for (name, text) in BUILTIN.iter().rev() {
         if !v.iter().any(|c| c.name.eq_ignore_ascii_case(name)) {
-            // акцент карточки — цвет рыбки: сама тема палитру не трогает
-            v.insert(0, Card { name: name.to_string(), accent: 0x6f9ec0, light: false, wall: false });
+            // акцент карточки — цвет рыбки: сама тема палитру не трогает; светлая ли — из самой темы
+            let light = serde_json::from_str::<Value>(text).ok().and_then(|b| b["settings"]["light"].as_bool()).unwrap_or(false);
+            v.insert(0, Card { name: name.to_string(), accent: 0x6f9ec0, light, wall: false });
         }
     }
     v
@@ -741,6 +752,21 @@ pub fn run(y: &Sty, cmd: &str, args: &[&str]) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_shipped_worlds_are_looks_that_leave_the_colour_to_the_wallpaper() {
+        for (name, text) in super::BUILTIN.iter().skip(2) {
+            let v: serde_json::Value = serde_json::from_str(text).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(v["name"], *name);
+            assert_eq!(v["keepWallpaper"], true, "{name} must keep the person's wallpaper");
+            let st = v["settings"].as_object().unwrap_or_else(|| panic!("{name}: no settings"));
+            for k in st.keys() {
+                assert!(super::is_look(k), "{name}: {k} is not a look key, apply would drop it");
+                assert!(!matches!(k.as_str(), "accent" | "palette" | "widgets"), "{name}: {k} would override the wallpaper colour or the person's layout");
+            }
+            assert_eq!(st["wallAccent"], true, "{name}: the colour follows the wallpaper");
+        }
+    }
+
     #[test]
     fn an_imported_file_is_never_written_through_a_link_and_only_a_declared_script_is_executable() {
         use std::os::unix::fs::PermissionsExt;
