@@ -1291,7 +1291,8 @@ impl Default for Settings {
             touchpad_natural: true,
             stacking: false,
             titlebars: true,
-            icon_theme: String::new(),
+            // the Orbit look draws its apps and files with the Neri icon theme (config/icons/Neri); the others follow the system
+            icon_theme: if DEFAULT_LOOK == "orbit" { "Neri".into() } else { String::new() },
             icon_pixel: true,
             icon_tint: false,
             wallpaper: crate::wall::DEFAULT_WALL.into(),
@@ -2224,6 +2225,9 @@ impl Settings {
                 self.reveal = "fade".into();
                 self.icon_pixel = false;
                 self.glass = neri_px::tokens::ORBIT_OPACITY;
+                if self.icon_theme.is_empty() {
+                    self.icon_theme = "Neri".into();
+                }
             }
             neri_px::look::LookId::Plain => {
                 self.reveal = "fade".into();
@@ -2234,6 +2238,10 @@ impl Settings {
                 self.reveal = d.reveal;
                 self.icon_pixel = d.icon_pixel;
                 self.glass = d.glass;
+                // Neri's own icons belong to Orbit; hybrid and pixel keep the system's (or what the person picked)
+                if self.icon_theme == "Neri" {
+                    self.icon_theme = d.icon_theme;
+                }
             }
         }
     }
@@ -2849,6 +2857,18 @@ mod look_tests {
         assert_eq!((s.look.as_str(), s.preset.as_str(), s.glass), ("hybrid", "neri", Settings::default().glass), "going back restores the old look's companions");
         s.set_look("nonsense");
         assert_eq!(s.look, "hybrid");
+    }
+
+    #[test]
+    fn orbit_brings_the_neri_icon_theme_and_the_old_looks_give_it_back() {
+        let mut s = Settings::default();
+        s.set_look("orbit");
+        assert_eq!(s.icon_theme, "Neri");
+        s.set_look("hybrid");
+        assert_eq!(s.icon_theme, Settings::default().icon_theme, "hybrid and pixel keep the system's icons");
+        s.icon_theme = "Papirus".into();
+        s.set_look("orbit");
+        assert_eq!(s.icon_theme, "Papirus", "a set the person chose stays");
     }
 
     #[test]

@@ -12,11 +12,13 @@ plan_services() {
 plan_desktop() {
   if ((UPDATE || REPAIR)); then
     add "$(t "шрифты" "fonts" "fontes")" do_fonts
+    add "$(t "значки Neri" "Neri icons" "ícones Neri")" do_icons
     add "$(t "niri: конфиг" "niri: config" "niri: configuração")" do_niri_config
     add "$(t "палитра: всё, что из неё выводится" "palette: everything derived from it" "paleta: tudo deriva dela")" do_refresh
     return 0
   fi
   add "$(t "шрифты: Tiny5, DotGothic16, Terminess" "fonts: Tiny5, DotGothic16, Terminess" "fontes: Tiny5, DotGothic16 e Terminess")" do_fonts
+  add "$(t "значки Neri" "Neri icons" "ícones Neri")" do_icons
   add "$(t "niri: конфиг" "niri: config" "niri: configuração")" do_niri_config
   add "$(t "палитра «{}»: шелл, обои и выбранные программы" "palette «{}»: the shell, wallpaper and the chosen programs" "paleta «{}»: o shell, o papel de parede e os programas escolhidos" "$(pal_name "$pal")")" do_dotfiles
   on look && add "$(t "тема программ: Qt, KDE, GTK" "app theme: Qt, KDE, GTK" "tema dos aplicativos: Qt, KDE e GTK")" do_look
@@ -36,6 +38,22 @@ plan_record() {
   add "$(t "каких пакетов ещё не хватает" "packages still missing" "pacotes ainda ausentes")" do_need_pkgs
   count_wanted && add "$(t "счётчик установок (один анонимный запрос; --no-count — без него)" "install counter (one anonymous request; --no-count skips it)" "contador de instalações (uma requisição anônima; --no-count desativa)")" do_count
   ((RUNNING_NIRI && !APPLY)) && add "$(t "перезапуск шелла" "restart the shell" "reiniciar o shell")" do_restart_shell
+  return 0
+}
+
+# ── icons ───────────────────────────────────────────────────────────────────
+# the Neri icon theme: plain files in the freedesktop layout (config/icons/Neri, made by tools/icon-theme/gen.py), so GTK, Qt
+# and the shell all read it. When python3 is there and the person has an accent, the folders are redrawn in it
+do_icons() {
+  local dst="${XDG_DATA_HOME:-$HOME/.local/share}/icons/Neri" acc=""
+  [[ -f $ROOT/config/icons/Neri/index.theme ]] || return 99
+  rm -rf -- "$dst" || return 1
+  mkdir -p "$(dirname "$dst")" && cp -r "$ROOT/config/icons/Neri" "$dst" || return 1
+  if command -v python3 >/dev/null && [[ -f ${CFG:-$HOME/.config}/neri/settings.json ]]; then
+    acc="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1])).get("accent",""))' "${CFG:-$HOME/.config}/neri/settings.json" 2>/dev/null)"
+    [[ $acc =~ ^#[0-9a-fA-F]{6}$ ]] && python3 -I "$ROOT/tools/icon-theme/gen.py" "$dst" --accent "$acc" >/dev/null 2>&1
+  fi
+  command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -qf "$dst" >/dev/null 2>&1
   return 0
 }
 

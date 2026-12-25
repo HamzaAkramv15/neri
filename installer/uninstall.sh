@@ -38,7 +38,7 @@ uninstall() {
   find "$data/icons" -maxdepth 1 -type d -regextype posix-extended -regex '.*/neri-[0-9a-f]{6}(-l)?' -exec rm -rf {} + 2>/dev/null
   # the MangoHud config recolor wrote (one without its mark is the user's own)
   head -1 "$CFG/MangoHud/MangoHud.conf" 2>/dev/null | grep -qE '^# neri: written by (tools/theme.py|neri recolor)' && rm -f "$CFG/MangoHud/MangoHud.conf"
-  rm -rf "$HOME/.local/share/fonts/neri" "$HOME/.local/share/neri" "$CFG/qt6ct/qss/neri"
+  rm -rf "$HOME/.local/share/fonts/neri" "$HOME/.local/share/neri" "$HOME/.local/share/icons/Neri" "$CFG/qt6ct/qss/neri"
   # the one file 2.7 could put outside the home folder for NVIDIA
   # (only where root is allowed: --no-sudo must never reach for a password)
   { { ((SUDO)) && [[ -n $SU ]]; } || ((EUID == 0)); } && [[ -e /etc/nvidia/nvidia-application-profiles-rc.d/50-niri-vram.json ]] && $SU rm -f /etc/nvidia/nvidia-application-profiles-rc.d/50-niri-vram.json
