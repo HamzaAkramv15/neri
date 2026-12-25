@@ -418,33 +418,40 @@ fn draw_window(ui: &mut Ui, st: &State, w: i32, h: i32) {
         ui.cv.push_clip(R::new(body.x - 4, body.y - 4, body.w + 8, body.h + 8));
     }
     ui.cv.reach = i32::MIN;
-    // page switch (Orbit): the page fades in from 0.55 and rises 4 px (motion.rs, 140 ms); the first draw and the single frames of `shot` show the finished page
-    let (fx_alpha, fx_dy) = if flat {
+    // page switch (Orbit): the shared page motion of the tab group: the page fades in from 0.55 and slides 12 px from the side the person is going
+    // to (down the sidebar: from the right), and its sections come in one after another (stagger, setchrome::section). The first draw and
+    // the single frames of `shot` show the finished page
+    let (fx_alpha, fx_dx) = if flat {
         let was = st.page_fx.get();
-        let at = match was {
-            Some((id, at)) if id == st.stab => at,
-            Some(_) => Instant::now(),
-            None => Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now),
+        let (at, from) = match was {
+            Some((id, at)) if id == st.stab => (at, None),
+            Some((old, _)) => (Instant::now(), Some(old)),
+            None => (Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now), None),
         };
+        // the page the person came from decides the side: the pages are ordered as the sidebar lists them
+        let order = |id: &str| GROUPS.iter().flat_map(|g| g.1.iter()).position(|x| x.id == id).unwrap_or(0) as i32;
+        let dir = from.map_or_else(|| st.page_dir.get(), |old| (order(tb.id) - order(old)).signum());
+        st.page_dir.set(dir);
         st.page_fx.set(Some((tb.id, at)));
         // the same motion as every other page: the speed, the group's multiplier and the spring of the person's settings
         let m = crate::orbitkit::motion(st, "windows", neri_px::motion::Group::Tab);
         let dur = m.fast(neri_px::motion::Group::Tab);
         let el = at.elapsed().as_secs_f32() * 1000.0;
-        if dur > 0.0 && el < dur {
+        let wait = m.stagger(neri_px::motion::STAGGER_ROWS, neri_px::motion::Group::Tab);
+        if dur > 0.0 && el < dur + wait {
             ui.anim = true;
         }
-        let f = m.page(el, dur);
-        (f.alpha, f.dy.round() as i32)
+        crate::setchrome::stagger_set(el, dur, m.stagger(1, neri_px::motion::Group::Tab));
+        let f = m.page_dir(el, dur, dir);
+        (f.alpha, f.dx.round() as i32)
     } else {
         (1.0, 0)
     };
     let was_opacity = ui.cv.opacity;
     ui.cv.opacity = was_opacity * fx_alpha;
-    let off = off - fx_dy;
     let z0 = ui.zones.len();
     if st.search_field.text.trim().is_empty() {
-        let pg = R::new(body.x, body.y - off, body.w, body.h);
+        let pg = R::new(body.x + fx_dx, body.y - off, body.w, body.h);
         if flat {
             if crate::setchrome::sect_begin(tb.id, pg.y, (pg.x, pg.w)) {
                 // first draw of a page: once invisibly, to learn where its sections end (the cards behind them)
@@ -482,7 +489,6 @@ fn draw_window(ui: &mut Ui, st: &State, w: i32, h: i32) {
         st.a11y_ring.set(Some(n.rect));
     }
     ui.cv.opacity = was_opacity;
-    let off = off + fx_dy;
     let full = if own { body.h } else { ui.cv.reach.saturating_add(off + 12 - body.y).max(body.h) };
     st.sscroll_h.set(full);
     ui.cv.pop_clip();

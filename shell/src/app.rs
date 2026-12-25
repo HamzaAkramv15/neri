@@ -321,6 +321,8 @@ pub struct State {
     /// the sidebar selection glide: from y, to y, start (setchrome.rs)
     pub side_fx: std::cell::Cell<(i32, i32, Option<std::time::Instant>)>,
     pub page_fx: std::cell::Cell<Option<(&'static str, std::time::Instant)>>,
+    /// the side the open Settings page came from (+1: a page further down the sidebar), kept while it settles
+    pub page_dir: std::cell::Cell<i32>,
     pub stab_h: std::cell::Cell<i32>,
     pub hex: Field,
     pub field_focus: Option<&'static str>,
@@ -741,6 +743,7 @@ impl State {
             stab_scroll: 0,
             side_fx: std::cell::Cell::new((0, 0, None)),
             page_fx: std::cell::Cell::new(None),
+            page_dir: std::cell::Cell::new(0),
             stab_h: Default::default(),
             hex: Field::default(),
             field_focus: None,
