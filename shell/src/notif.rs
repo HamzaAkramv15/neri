@@ -1599,7 +1599,7 @@ mod snooze_tests {
     fn a_card_may_only_open_web_addresses_and_the_persons_own_plain_files() {
         use std::os::unix::fs::PermissionsExt;
         let home = std::env::temp_dir().join(format!("neri-open-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let _ = std::fs::remove_dir_all(&home); // ignore-ok: a scratch folder of the test
         std::fs::create_dir_all(home.join("Pictures")).unwrap();
         std::fs::create_dir_all(home.join(".config")).unwrap();
         let w = |rel: &str, mode: u32| {
@@ -1622,7 +1622,7 @@ mod snooze_tests {
         // a link out of the home folder through a symbolic link is followed and refused
         std::os::unix::fs::symlink("/etc/hostname", home.join("Pictures/link.txt")).unwrap();
         assert_eq!(open_target(&home.join("Pictures/link.txt").to_string_lossy(), h), None);
-        let _ = std::fs::remove_dir_all(&home);
+        let _ = std::fs::remove_dir_all(&home); // ignore-ok: a scratch folder of the test
         assert_eq!(settings_tab_for("neri-update"), Some("updates"));
         assert_eq!(settings_tab_for("NetworkManager"), Some("network"));
         assert_eq!(settings_tab_for("firefox"), None);
