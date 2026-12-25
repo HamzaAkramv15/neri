@@ -102,6 +102,25 @@ impl App {
                 let titles: Vec<String> = n.popups.iter().filter_map(|i| n.get(*i)).map(|x| x.summary.clone()).collect();
                 let _ = std::fs::write(out, format!("popups {} history {} snoozed {} titles {}\n", n.popups.len(), n.history.len(), n.snoozed.len(), titles.join("|"))); // ignore-ok: answer file of the test driver
             }
+            Some("vizinfo") => {
+                // vizinfo — the equaliser the shell measured (bands, strongest band), the player it sees and what the island shows now
+                let v = &self.st.viz;
+                let max = v.iter().cloned().fold(0.0f32, f32::max);
+                let osd = self.st.osd.map(|(k, _)| k).unwrap_or("none");
+                let _ = std::fs::write(out, format!("bands {} max {:.3} status {} title {} osd {} pill {}\n", v.len(), max, self.st.media.status, self.st.media.title, osd, crate::island::shows(&self.st) as u8)); // ignore-ok: answer file of the test driver
+            }
+            Some("setjson") => {
+                // setjson {"barCenter":["media"]} — settings laid over the current ones, as the settings file would carry them (the same path the shot tool uses)
+                let text = c.trim_start().strip_prefix("setjson").unwrap_or("").trim();
+                if let (Ok(serde_json::Value::Object(mut base)), Ok(serde_json::Value::Object(over))) = (serde_json::to_value(&self.st.set), serde_json::from_str::<serde_json::Value>(text)) {
+                    base.extend(over);
+                    if let Ok(mut s) = serde_json::from_value::<crate::config::Settings>(serde_json::Value::Object(base)) {
+                        s.sanitize();
+                        self.st.set = s;
+                        self.settings_changed();
+                    }
+                }
+            }
             Some("look") => {
                 // look ID — the look as the settings window changes it (orbit, hybrid, plain): the same path, `Settings::set_look` and `settings_changed`
                 let id = it.next().unwrap_or("hybrid").to_string();

@@ -546,11 +546,11 @@ fn reply_row(ui: &mut Ui, st: &State, n: &Note, row: R) {
     let rad = tk.radii.md.min(field.h / 2);
     let focus = st.notifs.reply_focus;
     let f = &st.reply.field;
-    ui.note(neri_px::a11y::Role::TextInput, crate::i18n::tr("напиши ответ… Enter — отправить"), &f.text, field, false, true, true, 0.0);
+    ui.note(neri_px::a11y::Role::TextInput, crate::i18n::tr("напиши ответ…"), &f.text, field, false, true, true, 0.0);
     crate::widgetpanel::round_fill(ui, field, rad, tk.glass.card);
     crate::widgetpanel::round_ring(ui, field, rad, 1, if focus { tk.border.focus } else { tk.border.soft });
     let tx = field.x + 12;
-    ui.field_text(R::new(tx, field.y, (field.right() - 12 - tx).max(0), field.h), f, crate::i18n::tr("напиши ответ… Enter — отправить"), focus, false, Some((tk.roles.text_sub, tk.roles.accent)));
+    ui.field_text(R::new(tx, field.y, (field.right() - 12 - tx).max(0), field.h), f, crate::i18n::tr("напиши ответ…"), focus, false, Some((tk.roles.text_sub, tk.roles.accent)));
     ui.zone(field, Act::NotifReplyField(n.id), Cur::Text);
     let b = R::new(row.right() - btn, row.y, btn, btn);
     let ready = !f.text.trim().is_empty();

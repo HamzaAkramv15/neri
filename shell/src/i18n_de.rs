@@ -1204,6 +1204,7 @@ const DE: &[(&str, &str)] = &[
     ("tray, dock, windows, widgets", "Tray, Dock, Fenster, Widgets"),
     ("turn on lite mode: neri config set lite true (settings → look)", "Lite-Modus einschalten: neri config set lite true (Einstellungen → Aussehen)"),
     ("type a reply… Enter — send", "Antwort tippen… Enter — senden"),
+    ("type a reply…", "Antwort tippen…"),
     ("type the name", "Namen tippen"),
     ("type… Enter — launch", "tippen… Enter — starten"),
     ("unknown flag: {}", "unbekannte Option: {}"),
