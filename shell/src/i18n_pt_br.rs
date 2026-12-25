@@ -1446,6 +1446,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("tray and passwords — after a restart; portals — after the next login", "bandeja e senhas — após reiniciar; portais — após o próximo login"),
     ("turn on lite mode: neri config set lite true (settings → look)", "ative o modo leve: neri config set lite true (configurações → visual)"),
     ("type a reply… Enter — send", "digite uma resposta… Enter — enviar"),
+    ("type a reply…", "digite uma resposta…"),
     ("type… Enter — launch", "digite… Enter — abrir"),
     ("unknown flag: {}", "opção desconhecida: {}"),
     ("unknown key, ignored", "chave desconhecida, ignorada"),

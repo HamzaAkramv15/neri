@@ -535,6 +535,7 @@ const AR: &[(&str, &str)] = &[
     ("trash", "سلة المحذوفات"),
     ("tray", "منطقة الإشعار"),
     ("type a reply… Enter — send", "اكتب ردًا… Enter — إرسال"),
+    ("type a reply…", "اكتب ردًا…"),
     ("type the name", "اكتب الاسم"),
     ("type… Enter — launch", "اكتب… Enter — تشغيل"),
     ("unmute", "إلغاء الكتم"),

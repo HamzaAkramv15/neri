@@ -613,6 +613,12 @@ pub struct App {
     pub(crate) pointer: Option<wl_pointer::WlPointer>,
     pub(crate) keyboard: Option<wl_keyboard::WlKeyboard>,
     pub(crate) enter_serial: u32,
+    /// the serial of the last button press on one of our surfaces (an xdg-activation token request needs a recent one)
+    pub(crate) press_serial: u32,
+    /// xdg-activation-v1, when the compositor has it: a click on a notification asks for a token for the app that sent it
+    pub(crate) activation: Option<smithay_client_toolkit::activation::ActivationState>,
+    /// clicks waiting for their token: (notification, action key, when asked)
+    pub(crate) token_wait: Vec<(u32, String, Instant)>,
     pub surfs: HashMap<u32, Surf>,
     pub(crate) next_id: u32,
     /// курсор: (поверхность, x, y); для экрана блокировки sid = u32::MAX - n
@@ -957,6 +963,9 @@ pub fn run() {
         pointer: None,
         keyboard: None,
         enter_serial: 0,
+        press_serial: 0,
+        activation: smithay_client_toolkit::activation::ActivationState::bind(&globals, &qh).ok(),
+        token_wait: Vec::new(),
         surfs: HashMap::new(),
         next_id: 1,
         ptr: None,
