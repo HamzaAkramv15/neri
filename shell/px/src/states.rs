@@ -46,6 +46,8 @@ pub struct State<'a, A> {
     pub size: Size,
     pub mood: Mood,
     pub icon: &'a str,
+    /// which kind it is for the icon-frames setting (`frames::KINDS`)
+    pub kind: &'static str,
     pub title: &'a str,
     pub line: &'a str,
     /// what to do about it, in the colour of the state (a second, shorter line)
@@ -57,7 +59,14 @@ pub struct State<'a, A> {
 
 impl<'a, A: Action> State<'a, A> {
     fn of(mood: Mood, icon: &'a str, title: &'a str, line: &'a str) -> Self {
-        State { size: Size::Full, mood, icon, title, line, fix: "", action: None, dismiss: None }
+        let kind = match mood {
+            Mood::Neutral => "empty",
+            Mood::Error => "error",
+            Mood::Warn => "warn",
+            Mood::Success => "success",
+            Mood::Muted => "unavailable",
+        };
+        State { size: Size::Full, mood, icon, kind, title, line, fix: "", action: None, dismiss: None }
     }
     /// nothing here (no notifications, no results, an empty library)
     pub fn empty(icon: &'a str, title: &'a str, line: &'a str) -> Self {
@@ -85,7 +94,7 @@ impl<'a, A: Action> State<'a, A> {
     }
     /// a first-run hint: a card that says what a thing is for and can be dismissed
     pub fn hint(icon: &'a str, title: &'a str, line: &'a str) -> Self {
-        State { size: Size::Inline, ..Self::of(Mood::Neutral, icon, title, line) }
+        State { size: Size::Inline, kind: "hint", ..Self::of(Mood::Neutral, icon, title, line) }
     }
     pub fn size(mut self, size: Size) -> Self {
         self.size = size;
@@ -148,8 +157,18 @@ fn line_face(size: Size) -> Face {
     }
 }
 
-/// the tile: a tinted rounded square with the line glyph centred in it (the anatomy of `orbit::file_tile`: fill 0.15, border 0.5)
-fn tile(cv: &mut crate::gfx::Canvas, k: &Tokens, icon: &str, r: R, c: C) {
+/// is the icon of this kind drawn in a tile? (the icon-frames setting: `auto` keeps the tile only where it is big)
+fn framed(kind: &str, big: bool) -> bool {
+    crate::frames::kind_icons(kind, big)
+}
+
+/// the tile: a tinted rounded square with the line glyph centred in it (the anatomy of `orbit::file_tile`: fill 0.15, border 0.5); without the
+/// frame the bare glyph, `bare` px, in the colour of the mood
+fn tile(cv: &mut crate::gfx::Canvas, k: &Tokens, icon: &str, r: R, c: C, frame: bool, bare: i32) {
+    if !frame {
+        orbit::glyph_on(cv, k, icon, r, bare.min(r.w), c);
+        return;
+    }
     let rad = (r.w / 3).clamp(k.radii.sm.min(r.w / 2), k.radii.lg);
     cv.rounded(r, rad, c.alpha(0.15));
     cv.round_outline(r, rad, c.alpha(0.5));
@@ -170,7 +189,7 @@ fn tile_halo(cv: &mut crate::gfx::Canvas, k: &Tokens, icon: &str, centre: (i32, 
     let (sx, sy) = (centre.0 + dx.round() as i32 - d / 2, centre.1 - dy.round() as i32 - d / 2);
     cv.rounded(R::new(sx - 2, sy - 2, d + 4, d + 4), (d + 4) / 2, c.alpha(0.15));
     cv.rounded(R::new(sx, sy, d, d), d / 2, c.alpha(0.9));
-    tile(cv, k, icon, R::new(centre.0 - side / 2, centre.1 - side / 2, side, side), c);
+    tile(cv, k, icon, R::new(centre.0 - side / 2, centre.1 - side / 2, side, side), c, true, 0);
 }
 
 /// wrapped text, each line centred; the height it took
@@ -226,16 +245,26 @@ fn full<A: Action>(ui: &mut Ui<A>, r: R, s: State<A>) {
     let fh = lines_h(ui, lf, s.fix, cw, 2);
     let btn_h = if s.action.is_some() { 20 + 30 } else { 0 };
     let body = 6 + th + if lh > 0 { 4 + lh } else { 0 } + if fh > 0 { 6 + fh } else { 0 } + btn_h;
+    // the frame (the tile with its halo) is the icon-frames setting; without it the bare glyph stands alone, with no ring and no dot
+    let frame = framed(s.kind, true);
     // the halo needs 110 px of height; a short area gets the bare tile
-    let halo = r.h >= 110 + body;
-    let head = if halo { 98 } else { 56 };
+    let halo = frame && r.h >= 110 + body;
+    let head = if halo {
+        98
+    } else if frame {
+        56
+    } else {
+        44
+    };
     let total = head + body;
     let top = if r.h > total { r.y + (r.h - total) / 2 } else { r.y };
     let cx = r.x + r.w / 2;
     if halo {
         tile_halo(&mut ui.cv, &k, s.icon, (cx, top + head / 2), 56, c);
+    } else if frame {
+        tile(&mut ui.cv, &k, s.icon, R::new(cx - 28, top, 56, 56), c, true, 0);
     } else {
-        tile(&mut ui.cv, &k, s.icon, R::new(cx - 28, top, 56, 56), c);
+        tile(&mut ui.cv, &k, s.icon, R::new(cx - 22, top, 44, 44), c, false, 40);
     }
     let mut y = top + head + 6;
     y += centred(ui, x, y, cw, tf, s.title, k.roles.text, 2);
@@ -258,7 +287,9 @@ fn inline<A: Action>(ui: &mut Ui<A>, r: R, s: State<A>) {
     let c = colour(&k, s.mood);
     let (tf, lf) = (title_face(Size::Inline), line_face(Size::Inline));
     let pad = 14;
-    let tile_s = 40;
+    let frame = framed(s.kind, false);
+    // without the frame the glyph is smaller and takes less room: the text moves left, the row gets lower
+    let tile_s = if frame { 40 } else { 28 };
     let btn_w = s.action.as_ref().map_or(0, |(l, _)| button_w(ui, l).min(r.w * 2 / 5));
     let close = if s.dismiss.is_some() { 28 } else { 0 };
     let tx = r.x + pad + tile_s + 12;
@@ -276,7 +307,7 @@ fn inline<A: Action>(ui: &mut Ui<A>, r: R, s: State<A>) {
     ui.cv.rounded(card, rad, k.glass.card);
     ui.cv.round_outline(card, rad, if s.mood == Mood::Neutral || s.mood == Mood::Muted { k.border.soft } else { c.alpha(0.4) });
     let body_h = h - extra;
-    tile(&mut ui.cv, &k, s.icon, R::new(r.x + pad, y0 + (body_h - tile_s) / 2, tile_s, tile_s), c);
+    tile(&mut ui.cv, &k, s.icon, R::new(r.x + pad, y0 + (body_h - tile_s) / 2, tile_s, tile_s), c, frame, 26);
     let block = lh_title + line_h;
     let mut y = y0 + (body_h - block) / 2;
     ui.cv.text_in(ui.f, tf, R::new(tx, y, tw, lh_title), (ui.tr)(s.title), k.roles.text);
@@ -311,7 +342,8 @@ fn compact<A: Action>(ui: &mut Ui<A>, r: R, s: State<A>) {
     let k = orbit::tok(ui);
     let c = colour(&k, s.mood);
     let (tf, lf) = (title_face(Size::Compact), line_face(Size::Compact));
-    let tile_s = 30;
+    let frame = framed(s.kind, false);
+    let tile_s = if frame { 30 } else { 22 };
     let lh = ui.f.line(tf) + 2;
     let title = (ui.tr)(s.title);
     let line = (ui.tr)(s.line);
@@ -325,7 +357,7 @@ fn compact<A: Action>(ui: &mut Ui<A>, r: R, s: State<A>) {
     let rows = tlines.len() as i32 + if line.is_empty() { 0 } else { 1 };
     let h = tile_s.max(lh * rows);
     let y0 = r.y + (r.h - h).max(0) / 2;
-    tile(&mut ui.cv, &k, s.icon, R::new(x0, y0 + (h - tile_s) / 2, tile_s, tile_s), c);
+    tile(&mut ui.cv, &k, s.icon, R::new(x0, y0 + (h - tile_s) / 2, tile_s, tile_s), c, frame, 22);
     let tx = x0 + tile_s + 10;
     let top = y0 + (h - lh * rows) / 2;
     for (i, l) in tlines.iter().enumerate() {
@@ -497,16 +529,22 @@ pub fn skeleton<A: Action>(ui: &mut Ui<A>, r: R, rows: usize) {
     let band_x = r.x - 60 + (p * (r.w + 120) as f32) as i32;
     let row_h = 48;
     let n = rows.min((r.h / row_h).max(1) as usize);
+    // a tall placeholder list is a big surface: `auto` keeps the avatar blocks there and drops them in a small one
+    let frame = framed("loading", r.h >= 180);
     for i in 0..n {
         let y = r.y + i as i32 * row_h;
         let rr = R::new(r.x, y + 4, r.w, row_h - 8);
         let rad = k.radii.lg.min(rr.h / 2);
         ui.cv.rounded(rr, rad, k.glass.card);
-        bar(&mut ui.cv, &k, R::new(rr.x + 10, rr.y + 6, 32, 32), k.radii.md.min(16), band_x);
-        let w1 = (rr.w - 66) * [68, 52, 76, 44][i % 4] / 100;
-        let w2 = (rr.w - 66) * [40, 30, 46, 34][i % 4] / 100;
-        bar(&mut ui.cv, &k, R::new(rr.x + 54, rr.y + 9, w1.max(24), 9), 4, band_x);
-        bar(&mut ui.cv, &k, R::new(rr.x + 54, rr.y + 25, w2.max(18), 7), 3, band_x);
+        // the avatar block is the placeholder of an icon tile: without frames the text bars start where the row starts
+        let tx = if frame { 54 } else { 14 };
+        if frame {
+            bar(&mut ui.cv, &k, R::new(rr.x + 10, rr.y + 6, 32, 32), k.radii.md.min(16), band_x);
+        }
+        let w1 = (rr.w - tx - 12) * [68, 52, 76, 44][i % 4] / 100;
+        let w2 = (rr.w - tx - 12) * [40, 30, 46, 34][i % 4] / 100;
+        bar(&mut ui.cv, &k, R::new(rr.x + tx, rr.y + 9, w1.max(24), 9), 4, band_x);
+        bar(&mut ui.cv, &k, R::new(rr.x + tx, rr.y + 25, w2.max(18), 7), 3, band_x);
     }
     if crate::motion::enabled() && std::env::var_os("NERI_FROZEN_NOW").is_none() {
         ui.anim = true;
@@ -643,8 +681,13 @@ pub fn confirm_card<A: Action>(ui: &mut Ui<A>, r: R, a: &Ask, focus: Focus, acce
     let tw = r.w - 40;
     let (tf, lf) = (title_face(Size::Full), line_face(Size::Full));
     let mut y = r.y + 20;
+    let frame = framed("danger", true);
     if on {
-        tile(&mut ui.cv, &k, a.icon, R::new(r.x + (r.w - 48) / 2, y, 48, 48), red);
+        if frame {
+            tile(&mut ui.cv, &k, a.icon, R::new(r.x + (r.w - 48) / 2, y, 48, 48), red, true, 0);
+        } else {
+            tile(&mut ui.cv, &k, a.icon, R::new(r.x + (r.w - 48) / 2, y, 48, 48), red, false, 40);
+        }
     } else {
         ui.cv.icon(a.icon, r.x + r.w / 2 - 14, y + 4, 4, ui.t.red);
     }

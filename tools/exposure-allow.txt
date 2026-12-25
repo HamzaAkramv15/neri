@@ -5,6 +5,13 @@ walls.rs HAND_N allow cards on each side of the front one in the wallpaper deck;
 walls.rs CARD_W allow the drawn size of a deck card before it is scaled onto the arc (the card size is the wallCard setting)
 walls.rs CARD_PAD allow inner margin of a deck card, part of the card drawing
 walls.rs PIC_H allow height of the picture on a deck card, part of the card drawing
+orbitkit.rs WIN_ROOM allow the room a modal window leaves around its plate for the shadow (the same 12 px as the power menu); moves with the density token when CU4 lands
+walls.rs O_PIC_H allow height of the picture on an Orbit deck card, part of the card drawing
+walls.rs O_DOT allow size of one colour dot on an Orbit deck card, part of the card drawing
+walls.rs O_CARD_H allow height of an Orbit deck card (derived from its parts), part of the card drawing
+walls.rs RISE_PX allow how far below its place a deck card starts when the deck opens (the spring token does the timing)
+wall.rs FRAME_MS allow one frame of a 60 Hz screen, the grain of the Orbit wallpaper cross-fade
+reply.rs ORBIT_H allow height of the Orbit reply window (its field and buttons need their own rows); moves with the density token when CU4 lands
 walls.rs ROW_H allow height of one colour row on a deck card, part of the card drawing
 bar.rs PAD_IN allow inner margin of the split bar's plates (the pixel rhythm of the bar); was a local literal 8
 app.rs BAR_H expose the height of the bar (also dock/bar size settings exist for part of it)

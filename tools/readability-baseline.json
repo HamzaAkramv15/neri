@@ -89,7 +89,7 @@
  },
  "dock:orbit-badges@low": {
   "failing": 0,
-  "worst": 6.71
+  "worst": 6.7
  },
  "dock@low": {
   "failing": 0,
@@ -113,7 +113,7 @@
  },
  "launcher:orbit-groups@low": {
   "failing": 0,
-  "worst": 6.12
+  "worst": 6.62
  },
  "launcher@low": {
   "failing": 0,
@@ -349,7 +349,7 @@
  },
  "popup:wifi-orbits-orbit@low": {
   "failing": 0,
-  "worst": 5.78
+  "worst": 5.75
  },
  "power": {
   "failing": 0,

@@ -130,12 +130,23 @@ pub fn glyph_on(cv: &mut Canvas, k: &Tokens, name: &str, cell: R, size: i32, c: 
 /// `box_px` is the size the caller reserved (16 x the zoom); a small box gets its tile 6 px larger so the glyph keeps its air
 pub fn file_tile(cv: &mut Canvas, k: &Tokens, name: &str, at: R, c: C, strong: bool) -> R {
     let (x, y, box_px) = (at.x, at.y, at.w);
+    if !crate::frames::my_icons() {
+        // no frame (the program's icon-frames setting): the bare glyph in the colour of its kind, as big as the box leaves room for
+        let g = bare_size(box_px);
+        glyph_on(cv, k, name, at, g, c);
+        return at;
+    }
     let side = if box_px < 24 { box_px + 6 } else { box_px };
     let r = R::new(x + (box_px - side).div_euclid(2), y + (box_px - side).div_euclid(2), side, side);
     let rad = (side / 3).clamp(k.radii.sm.min(side / 2), k.radii.lg);
     cv.plate(r, rad, &Coat::fill(c.alpha(if strong { 0.28 } else { 0.15 })).with_border(c.alpha(0.5), 1));
     glyph_on(cv, k, name, r, glyph_size(side), c);
     r
+}
+
+/// the size of a glyph that has no tile: it takes 3/4 of its box (an even number, at least 12 px) so a folder in a grid cell reads as a folder
+pub fn bare_size(box_px: i32) -> i32 {
+    ((box_px * 3 / 4 + 1) / 2 * 2).max(12).min(box_px.max(12))
 }
 
 /// the glyph is 14 px in a small tile, else 5/8 of its tile, an even number so the gaps around it are equal

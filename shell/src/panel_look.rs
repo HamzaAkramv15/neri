@@ -690,4 +690,30 @@ mod tests {
             assert_eq!(crate::bar::take_drawn(), expected, "at {w} px");
         }
     }
+
+    /// an embedded notch replaces the centre group: the sample is as long as the side groups and the notch need together. It was measured as the
+    /// clock it replaces, the notch was squeezed to the room between the side groups and its modules were laid over Wi-Fi and the workspaces
+    #[test]
+    fn the_sample_of_an_embedded_notch_is_long_enough_for_its_modules() {
+        let strs = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let mut set = Settings::default();
+        set.bar_left = strs(&["launcher"]);
+        set.bar_center = strs(&["clock"]);
+        set.bar_right = strs(&["net", "power"]);
+        set.bar_notch = true;
+        set.bar_notch_mods = strs(&["notchdyn", "control", "caffeine", "night"]);
+        let st = State::new(set.clone(), crate::niri::Niri::default());
+        let mut plain = st.set.clone();
+        plain.bar_notch = false;
+        let st_plain = State::new(plain, crate::niri::Niri::default());
+        let mut fonts = neri_px::font::Fonts::new();
+        let mut icons = neri_px::icons::Icons::new("");
+        let mut buf = vec![0u32; 10];
+        let mut ui = Ui { cv: neri_px::gfx::Canvas::new(&mut buf, 5, 2), f: &mut fonts, ic: &mut icons, t: st.t, zones: vec![], ptr: None, down: false, anim: false, blink: false, tr: crate::i18n::tr };
+        let with = crate::bar::natural_len(&mut ui, &st, "", false);
+        let without = crate::bar::natural_len(&mut ui, &st_plain, "", false);
+        let inner = crate::bar::natural_len(&mut ui, &State::new(Settings { bar_left: vec![], bar_right: vec![], bar_center: strs(&["notch"]), ..set.clone() }, crate::niri::Niri::default()), "", false);
+        assert!(with >= without, "the notch bar is not shorter than the plain one ({with} < {without})");
+        assert!(with >= inner, "the bar holds the notch and its side groups ({with} < {inner})");
+    }
 }

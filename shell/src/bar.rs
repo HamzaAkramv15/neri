@@ -650,6 +650,14 @@ pub(crate) fn natural_len(ui: &mut Ui, st: &State, out: &str, notch_clear: bool)
         let room = if l.iter().any(|m| m == "tasks") { nat } else { 0 };
         g[i] = row(ui, st, out, &mut l.iter(), Flow { from: 0, dir: 1, draw: false, room });
     }
+    // an embedded notch replaces the centre group when the bar is drawn (draw_bar): the bar must be as long as the notch needs, measured with
+    // all the room it could want. Measured as the clock it replaces, the sample came out too short, the notch was squeezed to the room left
+    // between the side groups and its modules were laid over their neighbours (the orbs over the clock glyph, the control icon over Wi-Fi)
+    if embedded(set) {
+        let was = BAR_W.with(|b| b.replace(1 << 20));
+        g[1] = module(ui, st, out, "notch", 0, true);
+        BAR_W.with(|b| b.set(was));
+    }
     let mids = mid * ((g[0] > 0 && (g[1] > 0 || g[2] > 0)) as i32 + (g[1] > 0 && g[2] > 0) as i32);
     let sum = g.iter().sum::<i32>() + mids + set.num("bar_pad_l") + set.num("bar_pad_r") + 2 * ins + plate_edge(set, "bar_pad_l") + plate_edge(set, "bar_pad_r") + shade(set);
     if !notch_clear || !embedded(set) {
@@ -1941,7 +1949,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
     let t = ui.t;
     let cy = bar_h() / 2;
     // every clickable item answers the pointer: one wash under it, hover and press through the shared motion (Orbit; the ring style has its own)
-    if !measure && crate::orbitkit::on(st) && !st.set.bar_ring && !matches!(m, "sep" | "spacer" | "workspaces" | "tasks" | "notch" | "notchdyn") {
+    if !measure && crate::orbitkit::on(st) && !(st.set.bar_ring && crate::baricons::framed()) && !matches!(m, "sep" | "spacer" | "workspaces" | "tasks" | "notch" | "notchdyn") {
         let w = module(ui, st, out, m, x, true);
         if w > 0 {
             crate::panel_look::touch(ui, st, R::new(x - 6, cy - 13, w + 12, 26), t.text);
@@ -2053,7 +2061,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let off = !st.sys.online;
             // по маршруту по умолчанию (sys.rs), а не по списку nmcli: тот есть, только пока открыта всплывашка
             let wifi = st.sys.wifi;
-            let ring = st.set.bar_ring;
+            let ring = st.set.bar_ring && crate::baricons::framed();
             let w = if off { 14 + 6 + ui.w(PX, "нет сети") } else { 14 };
             let w = if ring { crate::panel_look::RING + if off { 6 + ui.w(PX, "нет сети") } else { 0 } } else { w };
             if !measure {
@@ -2090,7 +2098,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             }
             let n = st.bt.devices.iter().filter(|d| d.connected).count();
             let label = if n > 0 { n.to_string() } else { String::new() };
-            let ring = st.set.bar_ring;
+            let ring = st.set.bar_ring && crate::baricons::framed();
             let w = if ring { crate::panel_look::RING } else { 14 + if n > 0 { 4 + ui.w(PX, &label) } else { 0 } };
             if !measure {
                 let r = R::new(x - 2, 0, w + 4, bar_h() - 1);
@@ -2233,7 +2241,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
         "vol" => {
             let a = &st.audio;
             let s = if a.muted { "—".to_string() } else { format!("{}", (a.volume * 100.0).round()) };
-            let ring = st.set.bar_ring;
+            let ring = st.set.bar_ring && crate::baricons::framed();
             // a fixed slot for the number ("00"; "000" only from 100 %), so a volume step or a mute never moves the modules after it: a width
             // that followed the text re-laid the whole bar on every step
             let slot = ui.w(PX, if (a.volume * 100.0).round() >= 100.0 && !a.muted { "000" } else { "00" });

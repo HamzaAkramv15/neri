@@ -1219,7 +1219,9 @@ fn reading(ui: &mut Ui, st: &State, r: R, icon: &str, name: &str, value: Option<
     let c = t.roles;
     popkit::card(ui, st, r, false);
     let holder = R::new(r.x + 14, r.y + 14, 28, 28);
-    popkit::fill(ui, holder, 9, t.tile_on_fill);
+    if neri_px::frames::app_icons("games") {
+        popkit::fill(ui, holder, 9, t.tile_on_fill);
+    }
     popkit::icon_in(ui, icon, holder, 16, c.accent);
     ui.text_in(body(), R::new(holder.right() + 10, r.y + 14, r.w - 70, 28), name, c.text);
     match &value {

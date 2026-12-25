@@ -458,7 +458,10 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
     let (x0, y0) = (r.x + PADX, r.y + PADY);
     // the icon box: a rounded square with a faint surface fill (a faint error tint for an urgent one), the icon centred in it
     let hold = R::new(x0, y0, ok::HOLDER, ok::HOLDER);
-    ok::holder(ui, st, hold, if n.critical { t.err.alpha(0.16) } else { tk.roles.surface.alpha(0.85) });
+    // the icon-frames setting of the notifications: the kind ("critical" or "info") beats the program ("notif")
+    if neri_px::frames::scoped("notif", if n.critical { "critical" } else { "info" }, true) {
+        ok::holder(ui, st, hold, if n.critical { t.err.alpha(0.16) } else { tk.roles.surface.alpha(0.85) });
+    }
     if n.icon.is_empty() {
         ok::glyph(ui, glyph_name(crate::notif::kind_icon(n)), hold, 16, if n.critical { t.err } else { tk.roles.icon_active() });
     } else {
