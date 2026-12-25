@@ -74,6 +74,7 @@ impl App {
             Modal::Walls => crate::walls::SIZE,
             Modal::Cheat => crate::cheat::SIZE,
             Modal::Gallery => crate::gallery::SIZE,
+            Modal::Games => crate::gamehub::SIZE,
         };
         self.st.modal = Some(m);
         match m {
@@ -95,6 +96,7 @@ impl App {
             Modal::Reply | Modal::Walls => {}
             Modal::Gallery => crate::gallery::scroll_cell().store(0, std::sync::atomic::Ordering::Relaxed),
             Modal::Cheat => self.cheat_open(),
+            Modal::Games => self.hub_open(),
             Modal::Settings => {
                 self.st.mods_here = crate::welcome::Here::probe();
                 self.tab_probe();
@@ -130,6 +132,7 @@ impl App {
             Modal::Walls => "neri-walls",
             Modal::Cheat => "neri-cheat",
             Modal::Gallery => "neri-gallery",
+            Modal::Games => "neri-games",
         }, anchor, size, margin, -1, KeyboardInteractivity::Exclusive);
         // the clipboard window opens where place_at_pointer says (None: the usual centred place)
         if m == Modal::Clipboard {
@@ -198,6 +201,9 @@ impl App {
         }
         // следующее окно снова откроется по центру
         self.modal_at = None;
+        if self.st.modal == Some(Modal::Games) {
+            self.hub_close();
+        }
         self.st.keys.pick_app = false;
         self.st.launcher.pick = false;
         self.st.keys.pending = None;

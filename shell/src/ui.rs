@@ -26,6 +26,8 @@ pub enum Act {
     LBack,
     /// the clipboard window: an operation (clipui.rs OP_*) and a row
     Clip(u8, usize),
+    /// the Games hub: an operation (gamehub.rs OP_*) and a game or a row
+    Hub(u8, usize),
     // питание
     PowerDo(usize),
     // настройки
