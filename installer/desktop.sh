@@ -48,7 +48,7 @@ do_icons() {
   local dst="${XDG_DATA_HOME:-$HOME/.local/share}/icons/Neri" acc=""
   [[ -f $ROOT/config/icons/Neri/index.theme ]] || return 99
   rm -rf -- "$dst" || return 1
-  mkdir -p "$(dirname "$dst")" && cp -r "$ROOT/config/icons/Neri" "$dst" || return 1
+  mkdir -p "$(dirname "$dst")" && cp -R "$ROOT/config/icons/Neri" "$dst" || return 1
   if command -v python3 >/dev/null && [[ -f ${CFG:-$HOME/.config}/neri/settings.json ]]; then
     acc="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1])).get("accent",""))' "${CFG:-$HOME/.config}/neri/settings.json" 2>/dev/null)"
     [[ $acc =~ ^#[0-9a-fA-F]{6}$ ]] && python3 -I "$ROOT/tools/icon-theme/gen.py" "$dst" --accent "$acc" >/dev/null 2>&1
