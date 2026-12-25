@@ -2430,6 +2430,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     ui.cv.ox = left;
                     ui.cv.oy = if low { br.y - sz.1 } else { br.bottom() };
                     ui.cv.push_clip(crate::gfx::R::new(0, 0, sz.0, sz.1));
+                    bench_draws(target, || crate::toast::draw(&mut ui, st, sz.0));
                     crate::toast::draw(&mut ui, st, sz.0);
                     ui.cv.pop_clip();
                 } else if let Some((_, _, sz, osd)) = side_pic(st, ui.f) {
@@ -2449,8 +2450,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     ui.cv.oy = top;
                     ui.cv.push_clip(crate::gfx::R::new(0, 0, sz.0, sz.1));
                     if osd {
+                        bench_draws(target, || crate::osd::draw(&mut ui, st, sz.0, sz.1));
                         crate::osd::draw(&mut ui, st, sz.0, sz.1);
                     } else {
+                        bench_draws(target, || crate::toast::draw(&mut ui, st, sz.0));
                         crate::toast::draw(&mut ui, st, sz.0);
                     }
                     ui.cv.pop_clip();
@@ -2555,8 +2558,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 ui.cv.ox = 0;
                 ui.cv.oy = 0;
             }
-            "notif" => crate::notif::draw(&mut ui, st, w, h),
-            "osd" => crate::notif::draw_osd(&mut ui, st, w, h),
+            "notif" => {
+                bench_draws(target, || crate::notif::draw(&mut ui, st, w, h));
+                crate::notif::draw(&mut ui, st, w, h)
+            }
+            "osd" => {
+                bench_draws(target, || crate::notif::draw_osd(&mut ui, st, w, h));
+                crate::notif::draw_osd(&mut ui, st, w, h)
+            }
             "lock" => crate::lock::draw(&mut ui, st, w, h, true),
             "curtain" if arg == "badge" => crate::curtain::draw_badge(&mut ui, w, h),
             "curtain" => crate::curtain::draw(&mut ui, st, "shot", w, h),
