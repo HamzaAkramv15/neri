@@ -4,5 +4,5 @@
 <path d="M2 7Q2 5 4 5H12Q14 5 14 7V12Q14 14 12 14H4Q2 14 2 12Z" fill="url(#f)"/>
 <path d="M2 7Q2 5 4 5H12Q14 5 14 7V12Q14 14 12 14H4Q2 14 2 12Z" fill="none" stroke="#486298" stroke-width="2" clip-path="url(#c)" opacity=".55"/>
 <path d="M4 5.5H12" stroke="#a0b5e2" stroke-width="1" stroke-linecap="round" opacity=".8"/>
-<path transform="translate(8 10) scale(1)" d="M-2.5 2.5H2.5M-2.5 2.5L-.5-.5L.5 .5L1.5-1.5L2.5 .5V2.5M-1.5-1.5V-1.5" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path transform="translate(8 10) scale(1)" d="M-2.5 2.5L-.5-.5L1.5 2.5ZM1.5-1.5V-1.5" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
