@@ -174,6 +174,7 @@ bar and widget scripts left out, the file untouched.
 | `reveal` | `"dither"` | how panels appear: `dither` (Bayer 4×4), `scan` (interlaced lines), `noise`, `wipe` (diagonal with a dithered edge), `blocks` (Bayer, double cells) |
 | `revealGrain` | `1` | cell size of the reveal, 1–4 |
 | `animClose` | `true` | panels close with the reveal backwards; off: they vanish at once |
+| `windowAnim` | `"look"` | how niri opens and closes windows: `look` (the look decides: Orbit fades in while growing from 93 % over 270 ms and fades out over 165 ms; hybrid and pixel keep the 4 px Bayer dissolve; plain fades), `dissolve`, `fade`, `off`. Animations off, lite mode and reduce-motion also mean no window animation |
 | `anims` | `{}` | each group of panels its own animation (settings → animations): keys `windows`, `popups`, `menus`, `notifs`, `widgets`, `dock`, each `{"open": "", "close": "", "speed": 1.0, "motion": true}`; `open`/`close` = a `reveal` pattern or `none`, empty = as everywhere |
 | `scanlines` | `false` | every second line of the shell's panels a little darker, like an old monitor |
 | `crtStrength` | `22` | CRT: how dark the lines are, 5-60 percent (the classic look is 22; on a light theme it is scaled down) |

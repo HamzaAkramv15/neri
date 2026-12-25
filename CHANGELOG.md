@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Window animation as data:** `windowAnim` (look, dissolve, fade, off; Settings > Animations) sets how niri opens and closes windows. The Orbit look now fades a window in while it grows from 93 % over 270 ms (out-cubic) and fades it out over 165 ms, measured from the design video and run frame by frame in a nested niri; the pixel looks keep the Bayer dissolve. Animations off, lite mode and reduce-motion turn it off. Written through the config guard.
 - **Fix:** the cross on a notification in the bar panel (and in the notification centre) did nothing to the history; it now removes the row at once, and one undo brings it back.
 - **Desk mode, layout flyout on "maximize":** keep the pointer on a window's maximize button for a moment and a small plate of layouts opens below it (halves, thirds, two thirds and one third, quarters); a click on a cell puts the window in that zone. It follows the snapping switch, never grabs focus, and costs nothing while closed.
 - **Desk mode, keyboard walk through the taskbar:** `Super+Alt+Right` and `Super+Alt+Left` (or `neri msg tbwalk next|prev`) step through the windows in taskbar order, bringing a minimized one back; a group counts as one stop. The work area of every output is one tested function that leaves room for its own bar and taskbar.
