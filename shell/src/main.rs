@@ -157,6 +157,7 @@ mod abstudy;
 mod kbdlight;
 mod testdrive;
 mod distro_logo;
+mod cursor_sage;
 mod recolor_art;
 mod recolor_data;
 mod recolor_math;

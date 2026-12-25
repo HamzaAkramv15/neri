@@ -1911,10 +1911,19 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let hov = ui.hover(r) || st.modal == Some(crate::app::Modal::Launcher);
                 // the four squares are as big as the bar's other icons (14 px, 16 px on a bar from 36 px), centred in the 26 px slot
                 let k = crate::baricons::px_for_bar(bar_h());
+                if crate::orbitkit::on(st) {
+                    // Orbit: the same four rounded squares as the dock's launcher, on a soft round tile when the pointer is on it
+                    let tile = R::new(x, cy - 13, 26, 26);
+                    if hov {
+                        ui.cv.rounded(tile, 9, t.red.alpha(0.18));
+                    }
+                    crate::orbitkit::glyph(ui, "grid", tile, k + 2, if hov { t.red } else { t.text });
+                } else {
                 let (cell, tot) = ((k - 2) / 2, k);
                 for i in 0..4 {
                     let c = if i == 0 || hov { t.red } else { t.text_faint };
                     ui.cv.fill(R::new(x + (26 - tot) / 2 + (i % 2) * (cell + 2), cy - tot / 2 + (i / 2) * (cell + 2), cell, cell), c);
+                }
                 }
                 ui.zone(r, Act::Launcher, Cur::Pointer);
             }
@@ -2631,10 +2640,18 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
                 let r = R::new(x0, y, bar_w(), 26);
                 let hov = ui.hover(r) || st.modal == Some(crate::app::Modal::Launcher);
                 let k = crate::baricons::px_for_bar(bar_h());
+                if crate::orbitkit::on(st) {
+                    let tile = R::new(cx - 13, y, 26, 26);
+                    if hov {
+                        ui.cv.rounded(tile, 9, t.red.alpha(0.18));
+                    }
+                    crate::orbitkit::glyph(ui, "grid", tile, k + 2, if hov { t.red } else { t.text });
+                } else {
                 let (cell, tot) = ((k - 2) / 2, k);
                 for i in 0..4 {
                     let c = if i == 0 || hov { t.red } else { t.text_faint };
                     ui.cv.fill(R::new(cx - tot / 2 + (i % 2) * (cell + 2), y + (26 - tot) / 2 + (i / 2) * (cell + 2), cell, cell), c);
+                }
                 }
                 ui.zone(r, Act::Launcher, Cur::Pointer);
             }
