@@ -11,7 +11,7 @@
 #
 #   ./install.sh --full           the old way: everything now, no first-run setup
 #   ./install.sh --yes            no questions
-#   ./install.sh --dry-run        show the plan, change nothing
+#   ./install.sh --dry-run        show the plan (steps that would ask for the administrator password are marked [sudo]), change nothing
 #   ./install.sh --uninstall      remove Neri, restore what it replaced
 #   ./install.sh --snapshots      set up system snapshots before updates (snapper, btrfs root)
 #   ./install.sh --update         rebuild from this tree, keep every setting, no sudo (`neri update`)
@@ -22,7 +22,7 @@
 #   --restyle LIST (all, none, or: gtk qt cursor kitty fastfetch btop firefox mangohud foot cava starship)
 # Modules (with --full or --apply): files view calc play shot monitor login games fork (the services, neri-agents, come with the shell)
 #   --no-ID leaves one out, --ID takes it. --no-sudo: the home folder only, no packages.
-# Rarely needed: --no-monocraft, --no-count, --keep-build, --no-anim, --print-packages,
+# Rarely needed: --force (install into ~/.local/bin although a package-managed Neri is found), --no-monocraft, --no-count, --keep-build, --no-anim, --print-packages,
 #   --prebuilt DIR|URL  (a folder or address with the release's archive and SHA256SUMS).
 # Run again over an installed Neri: it updates and repairs, your choices and settings stay.
 #
@@ -33,6 +33,11 @@ set -uo pipefail
 # the whole script is one block and the modules are read whole when sourced: bash parses all of it
 # before running, so an update of these files mid-run (git pull, an editor) cannot shift lines
 {
+
+# The setup wizard hands its password helper in SUDO_ASKPASS. Keep it in a plain (not exported) variable: only sudo, through the
+# `sudo` function in installer/root.sh, gets it; git, cargo and the crates' build scripts never see it.
+declare +x ROOT_ASKPASS="${SUDO_ASKPASS:-}"
+unset SUDO_ASKPASS
 
 # ── bootstrap: started outside the repo (curl | bash) — fetch it and run from there ──
 NERI_REPO="${NERI_REPO:-https://github.com/HamzaAkramv15/neri.git}"
@@ -114,7 +119,7 @@ MONOCRAFT_SHA256="67f88ff9e7c6560f6cf60fb062fd353a72f62dc2654462950c65b63ed53d97
 [[ -d $HOME/.cargo/bin ]] && export PATH="$HOME/.cargo/bin:$PATH"
 
 # ── flags ───────────────────────────────────────────────────────────────────
-FROM_SOURCE=0 PREBUILT_FROM="" YES=0 SUDO=1 SHELL_ONLY=0 FULL=0 APPLY=0 REPAIR=0 APPLY_LIST="" RESTYLE="" COMP_FLAGS=() PALETTE="" LOOK_OPT="" THEME_OPT="" LANG_OPT="" FONT_OPT="" FETCH_OPT="" ANIM=1 DRY=0 UNINSTALL=0 SNAPSHOTS=0 UPDATE=0 COUNT=1 KEEP_BUILD=0 MONO="" PRINT_PKGS=0
+FROM_SOURCE=0 PREBUILT_FROM="" YES=0 SUDO=1 SHELL_ONLY=0 FULL=0 APPLY=0 REPAIR=0 APPLY_LIST="" RESTYLE="" COMP_FLAGS=() PALETTE="" LOOK_OPT="" THEME_OPT="" LANG_OPT="" FONT_OPT="" FETCH_OPT="" ANIM=1 DRY=0 UNINSTALL=0 SNAPSHOTS=0 UPDATE=0 COUNT=1 KEEP_BUILD=0 MONO="" PRINT_PKGS=0 FORCE=0
 while (($#)); do
   case "$1" in
     -y | --yes) YES=1 ;;
@@ -132,6 +137,7 @@ while (($#)); do
     --lang) LANG_OPT="${2:-}"; shift ;;
     --no-anim) ANIM=0 ;;
     --dry-run) DRY=1 ;;
+    --force) FORCE=1 ;;
     --print-packages) PRINT_PKGS=1 ;;
     --from-source | --main) FROM_SOURCE=1 ;;
     --prebuilt) PREBUILT_FROM="${2:-}"; shift ;;
@@ -179,6 +185,10 @@ if ((EUID == 0)) && [[ -z ${NERI_AS_ROOT:-} && -z ${CI:-} ]]; then
   echo "neri: run the installer as yourself, not as root: it asks for the password when it needs it" >&2
   echo "      ./install.sh   (a root shell on purpose, e.g. a container: NERI_AS_ROOT=1)" >&2
   exit 1
+fi
+# a package-managed or NixOS install is not shadowed by a copy in ~/.local/bin unless --force says so
+if ((!UNINSTALL && !DRY && !FORCE && !UPDATE)); then
+  package_managed_refusal "$BIN" "$(command -v neri-shell 2>/dev/null || true)" || exit 1
 fi
 mkdir -p "$CACHE"
 : >"$LOG"
