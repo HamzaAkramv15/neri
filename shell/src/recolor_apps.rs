@@ -1009,7 +1009,7 @@ pub fn icons(cx: &Cx, p: &P) -> Res {
     if name == "Neri" {
         if let Some(d) = cx.icon_dir(&name, false) {
             // folders follow the accent: best effort, a system copy under /usr is read only
-            let _ = neri_accent(&d, p.g("accent"));
+            let _ = neri_accent(&d, p.g("accent")); // ignore-ok: best effort, a system copy is read only
         }
     }
     if cx.icon_dir(&name, false).is_none() {
@@ -1104,7 +1104,7 @@ pub fn neri_accent(dir: &Path, accent: &str) -> Res {
         }
     }
     write(&dir.join(".accent"), &(accent.to_lowercase() + "\n"))?;
-    let _ = std::fs::remove_file(dir.join("icon-theme.cache"));
+    let _ = std::fs::remove_file(dir.join("icon-theme.cache")); // ignore-ok: the cache may not exist
     Ok(())
 }
 
@@ -1122,7 +1122,7 @@ mod tests {
         }
         // a copy recoloured to another accent holds exactly that accent's colours and remembers it
         let tmp = std::env::temp_dir().join(format!("neri-icons-accent-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = std::fs::remove_dir_all(&tmp); // ignore-ok: test clean-up
         std::fs::create_dir_all(tmp.join("scalable/places")).unwrap();
         std::fs::write(tmp.join("scalable/places/folder.svg"), &svg).unwrap();
         std::fs::write(tmp.join(".accent"), &acc).unwrap();
@@ -1133,7 +1133,7 @@ mod tests {
         }
         assert!(!out.contains(&neri_folder_colors(acc.trim())[3]), "old back plate colour is gone");
         assert_eq!(std::fs::read_to_string(tmp.join(".accent")).unwrap().trim(), "#2ec27e");
-        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = std::fs::remove_dir_all(&tmp); // ignore-ok: test clean-up
     }
 
     #[test]
