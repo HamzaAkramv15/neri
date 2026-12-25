@@ -1,3 +1,5 @@
+English · [Русский](ICON-THEME.ru.md)
+
 # The Neri icon theme
 
 Neri draws its own icons for files, folders, places, drives and apps: the freedesktop theme `Neri`, installed into
