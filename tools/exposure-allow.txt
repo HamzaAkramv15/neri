@@ -195,6 +195,10 @@ toast.rs GAP allow gap between the icon box and the text column (token scale ste
 toast.rs MARGIN allow room for the shadow around a card (spec toast margin)
 toast.rs STACK_GAP allow gap between stacked cards (token scale step 8)
 toast.rs HEAD_H allow height of the card's header row
+toast.rs EAR allow the width of the fillet where a hanging card meets its bar (the room the surface leaves beside the card)
+toast.rs SIDE_OUT allow how far a finished card slips towards its screen edge while it fades (part of the exit motion shape)
+toast.rs FULL allow how many cards of a long stack are drawn in full before the rest fold under the chip (the stack's drawing rhythm)
+toast.rs PEEK allow how far each folded card peeks out under the last full one (part of the stack drawing)
 toast.rs BODY_LINES allow body lines shown before the ellipsis (the old limit)
 power.rs ORBIT_ROOM allow room for the shadow around the power window
 osd.rs W allow capsule width of the spec OSD (200)
