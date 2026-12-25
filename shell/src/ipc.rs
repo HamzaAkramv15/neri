@@ -136,6 +136,7 @@ impl crate::app::App {
         }
         match cmd.trim() {
             "launcher" => self.toggle_modal(Modal::Launcher, false),
+            "list" => self.toggle_list(false),
             "cheat" => self.toggle_modal(Modal::Cheat, false),
             "games" => self.toggle_modal(Modal::Games, false),
             "gallery" => self.toggle_modal(Modal::Gallery, false),

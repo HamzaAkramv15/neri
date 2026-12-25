@@ -533,6 +533,8 @@ const TARGETS: &[&str] = &[
     "settings:keys-app",
     "settings:keys-applied",
     "launcher:pick",
+    "launcher:list",
+    "launcher:list-search",
     "launcher:pick-actions",
     "launcher:pick-none",
     "notif:orbit",
@@ -540,6 +542,8 @@ const TARGETS: &[&str] = &[
     "dock:orbit-badges",
     "dock:orbit-hover",
     "launcher:orbit",
+    "launcher:orbit-list",
+    "launcher:orbit-list-search",
     "launcher:orbit-groups",
     "launcher:orbit-grow",
     "launcher:orbit-calc",
@@ -1754,6 +1758,16 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.launcher.pick = false;
             st.launcher.actions_of = None;
             st.launcher.open(&st.apps, &st.niri.wins);
+            if arg == "list" || arg == "list-search" {
+                // "the list": the button on the bar and the dock, every application A-Z (and a search typed into it)
+                st.launcher.pick = true;
+                st.launcher.list = true;
+                st.launcher.field.clear();
+                if arg == "list-search" {
+                    st.launcher.field.set("fi");
+                }
+                st.launcher.refresh(&st.apps, &st.niri.wins);
+            }
             if let Some(step) = arg.strip_prefix("pick") {
                 // "add an application" in the shortcuts page: the list of applications, its second step and an empty search
                 st.keys.pick_app = true;

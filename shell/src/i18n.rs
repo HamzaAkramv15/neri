@@ -360,6 +360,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("название программы… Enter — выбрать", "app name… Enter picks it"),
     ("Enter — выбрать · Esc — назад к программам", "Enter picks · Esc back to the apps"),
     ("Enter — выбрать · стрелки — выбор · Esc — назад к сочетаниям", "Enter picks · arrows move · Esc back to shortcuts"),
+    ("Enter — запуск · стрелки — выбор · Esc — закрыть", "Enter starts · arrows move · Esc closes"),
     ("такой программы нет", "no such app"),
     ("Enter — запустить · = считать · > команда · / файлы · ? настройки · Tab — буфер", "Enter — launch · = calculate · > command · / files · ? settings · Tab — clipboard"),
     ("Enter — скопировать", "Enter — copy"),

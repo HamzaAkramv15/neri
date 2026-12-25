@@ -97,7 +97,7 @@ impl App {
             Act::WallsDir => self.walls_ask(true),
             Act::WallsFile => self.walls_ask(false),
             // ── бар ─────────────────────────────────────────────────────────
-            Act::Launcher => self.toggle_modal(Modal::Launcher, button == RMB),
+            Act::Launcher => self.toggle_list(button == RMB),
             Act::Plug(cmd) => App::sh(&cmd),
             Act::NightToggle if button == RMB => self.night_preset(),
             Act::NightToggle => self.night_toggle(),
@@ -389,7 +389,7 @@ impl App {
                 }
             }
             Act::DockItem(i) => self.dock_click(i, button, sid, zone),
-            Act::DockLauncher => self.toggle_modal(Modal::Launcher, button == RMB),
+            Act::DockLauncher => self.toggle_list(button == RMB),
             // правый щелчок по доку между значками: настроить это (вкладка «док»), правка стола
             Act::DockBg => {
                 if button == RMB {
