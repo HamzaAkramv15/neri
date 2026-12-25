@@ -485,6 +485,8 @@ pub(crate) fn scrim_for_surface(st: &State, kind: &crate::app::SKind, t: &crate:
     use crate::app::{Modal, SKind};
     let class = match kind {
         SKind::Modal => match st.modal {
+            // the Orbit look draws the search window and the clipboard on the popup glass token, like a drop-down
+            Some(Modal::Launcher | Modal::Clipboard) if st.set.look_id() == neri_px::look::LookId::Orbit => PlateClass::Panel,
             Some(Modal::Launcher | Modal::Clipboard | Modal::Power | Modal::Cheat) => PlateClass::Window,
             Some(Modal::Walls) | None => return None,
             _ => PlateClass::Glass,

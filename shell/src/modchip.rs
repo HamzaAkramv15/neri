@@ -304,8 +304,14 @@ mod tests {
                     let (pw, ph) = neri_px::gfx::Canvas::phys_of(w, 80, sc);
                     let mut buf = vec![0u32; (pw * ph) as usize];
                     let mut ui = Ui { cv: neri_px::gfx::Canvas::scaled(&mut buf, w, 80, sc), f: &mut fonts, ic: &mut icons, t: st.t, zones: vec![], ptr: None, down: false, anim: false, blink: false, tr: crate::i18n::tr };
-                    PLATES.with(|p| p.borrow_mut().clear());
-                    crate::bar::draw_preview(&mut ui, &st, "", w, crate::bar::bar_h());
+                    // the bar's height is one process-wide value that every other test drawing a bar sets too: draw again until it held still for this draw
+                    for _ in 0..40 {
+                        PLATES.with(|p| p.borrow_mut().clear());
+                        crate::bar::draw_preview(&mut ui, &st, "", w, h);
+                        if crate::bar::bar_h() == h {
+                            break;
+                        }
+                    }
                     let mut v: Vec<R> = PLATES.with(|p| p.borrow().iter().filter(|(i, _)| i == id).map(|(_, r)| *r).collect());
                     v.sort_by_key(|r| r.x);
                     assert!(v.len() >= 6, "{id}: only {} plates", v.len());
@@ -313,7 +319,7 @@ mod tests {
                         assert!(p[1].x - p[0].right() >= 3, "{id} h{h} x{sc}: plates {:?} and {:?} are {} px apart", p[0], p[1], p[1].x - p[0].right());
                     }
                     assert!(v[0].x >= 8 && w - v[v.len() - 1].right() >= 8, "{id} h{h} x{sc}: a plate is {} / {} px from the bar's ends", v[0].x, w - v[v.len() - 1].right());
-                    assert!(v.iter().all(|r| r.y >= 2 && r.bottom() <= crate::bar::bar_h() - 2), "{id} h{h}: a plate leaves the bar");
+                    assert!(v.iter().all(|r| r.y >= 2 && r.bottom() <= h - 2), "{id} h{h}: a plate leaves the bar");
                 }
             }
         }
@@ -341,8 +347,14 @@ mod tests {
                     let (pw, ph) = neri_px::gfx::Canvas::phys_of(w, 80, sc);
                     let mut buf = vec![0u32; (pw * ph) as usize];
                     let mut ui = Ui { cv: neri_px::gfx::Canvas::scaled(&mut buf, w, 80, sc), f: &mut fonts, ic: &mut icons, t: st.t, zones: vec![], ptr: None, down: false, anim: false, blink: false, tr: crate::i18n::tr };
-                    PLATES.with(|p| p.borrow_mut().clear());
-                    crate::bar::draw_preview(&mut ui, &st, "", w, crate::bar::bar_h());
+                    // the bar's height is one process-wide value that every other test drawing a bar sets too: draw again until it held still for this draw
+                    for _ in 0..40 {
+                        PLATES.with(|p| p.borrow_mut().clear());
+                        crate::bar::draw_preview(&mut ui, &st, "", w, h);
+                        if crate::bar::bar_h() == h {
+                            break;
+                        }
+                    }
                     let mut v: Vec<R> = PLATES.with(|p| p.borrow().iter().filter(|(i, _)| i == id).map(|(_, r)| *r).collect());
                     v.sort_by_key(|r| r.x);
                     for p in v.windows(2) {
@@ -351,7 +363,7 @@ mod tests {
                     if let (Some(a), Some(z)) = (v.first(), v.last()) {
                         assert!(a.x >= 2 && z.right() <= w - 2, "{} {id} h{h}: a plate crosses the bar's end ({} .. {})", d.id, a.x, z.right());
                     }
-                    assert!(v.iter().all(|r| r.y >= 0 && r.bottom() <= crate::bar::bar_h()), "{} {id} h{h}: a plate leaves the bar", d.id);
+                    assert!(v.iter().all(|r| r.y >= 0 && r.bottom() <= h), "{} {id} h{h}: a plate leaves the bar", d.id);
                     checked += v.len();
                 }
             }

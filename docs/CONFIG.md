@@ -359,11 +359,15 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `dock` | `true` | show the dock |
 | `dockSide` | `"bottom"` | `bottom` `top` `left` `right` |
 | `dockHide` | `"smart"` | `never` `smart` (visible on an empty desk) `always` |
-| `dockSize`, `dockAnim` | `40`, `"grow"` | icon size; hover: `grow` `wave` `lift` `none` |
+| `dockSize`, `dockAnim` | `40`, `"wave"` | icon size; hover: `grow` `wave` `lift` `none` |
 | `dockMargin` | `6` | the gap between the dock and the screen edge, 0–24 px in steps of 2 (settings → dock) |
 | `dockBounce`, `dockLabels`, `dockRunning`, `dockLauncher`, `dockTrash` | `true` | |
 | `dockBadges` | `false` | numbers and progress bars on the dock icons: what apps report themselves (Telegram, Firefox downloads, Thunderbird… over the Unity LauncherEntry interface) or, failing that, the number of that app's notifications in the history |
 | `dockZoom` | `8` | how many pixels an icon grows under the cursor, 0 to 32 (0: it does not grow); the wave setting (`dockAnim`) lets the neighbours grow too |
+| `dockRadius`, `dockBorder` | `-1` | corner radius (0 to 32) and border (0 to 6) of the dock plate in the Orbit look, px; `-1` follows the global `radius` and the theme |
+| `dockShadow` | `-1` | shadow strength of the dock plate, % (`0` none; `-1` follows the theme) |
+| `dockAlpha` | `0` | opacity of the dock plate, % (`0` follows the popup opacity; otherwise 20 to 100) |
+| `dockBlur` | `true` | the compositor's blur behind the dock plate (its strength is global, `blurStrength`) |
 | `dockPins` | | app ids (desktop file names) pinned to the dock |
 | `curtainStyle` | `"blur"` | what stream viewers see while the screen is hidden (Super+Shift+H), no labels: `blur` the frozen screen blurred, `pixels` in big pixels, `wall` the wallpaper |
 | `curtainCell` | `24` | pixel size of `pixels` |
@@ -431,6 +435,8 @@ monitors to `/var/lib/neri-greet/look`; the login screen reads them at its next 
 | `clipTabImages` | `true` | show the Images tab in the clipboard filter strip |
 | `clipAtPointer` | `true` | the clipboard history window opens next to the mouse pointer, on the monitor the pointer is on (needs the rebased compositor's pointer query; otherwise it is centred) |
 | `clipAlpha` | `0` | opacity of the clipboard window's plate in percent; `0` = like the other windows (`windowAlpha`); below 35 % it is held at 35 % so the text stays readable |
+| `clipRadius`, `clipBorder` | `-1` | corner radius (0 to 32) and border (0 to 6) of the clipboard window in the Orbit look, px; `-1` follows the global `radius` and the theme |
+| `clipShadow` | `-1` | shadow strength of the clipboard window, % (`0` none; `-1` follows the theme) |
 | `clipBlur` | `true` | glass blur behind the clipboard window (needs the global blur on) |
 | `clipDim` | `false` | darken the screen behind the clipboard window like a dialog; off = a popup over the desktop, a click outside still closes it |
 | `clipExclude` | `""` | app-ids (comma separated) whose copies are never kept in the clipboard history; `neri clip exclude add|remove|list` |
