@@ -314,6 +314,10 @@ impl App {
                 }
                 self.dirty(&SKind::Modal);
             }
+            Msg::Toolkit(note) => {
+                self.st.toolkit_note = note;
+                self.dirty(&SKind::Modal);
+            }
             Msg::Restyled => {
                 self.st.restyle = crate::restyle::load();
                 self.dirty(&SKind::Modal);

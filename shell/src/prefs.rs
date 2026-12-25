@@ -238,6 +238,25 @@ impl App {
 
     /// перекрасить программы заново той же палитрой (включили foot или свой шаблон): recolor
     /// читает настройки с диска — сначала сохранить
+    /// Settings > Colour > programs: write the palette into GTK, libadwaita, Qt and KDE (or put the old files back), by the same
+    /// command a terminal runs; the answer is its first line
+    pub fn toolkit_do(&mut self, op: &'static str) {
+        self.save_now();
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let _q = crate::proc::RECOLOR.lock();
+            let mut c = std::process::Command::new(neri_px::paths::self_exe());
+            c.arg("toolkit").arg(op);
+            crate::proc::gentle(&mut c);
+            let note = match c.stdin(std::process::Stdio::null()).output() {
+                Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string(),
+                Ok(o) => String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("").to_string(),
+                Err(e) => e.to_string(),
+            };
+            let _ = tx.send(Msg::Toolkit(note)); // ignore-ok: the window closed
+        });
+    }
+
     pub fn theme_rerun(&mut self) {
         self.save_now();
         let p = config::state_dir().join("palette.json");

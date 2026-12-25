@@ -136,11 +136,11 @@ pub fn restore(cx: &Cx, gs: bool) -> Res {
     std::fs::remove_dir_all(&d)
 }
 
-/// `neri toolkit apply | restore | status`
+/// `neri toolkit apply [--accent #rrggbb [--light]] | restore | status`
 pub fn run(args: &[&str]) -> i32 {
     let cx = Cx::new();
     let r = match args.first().copied() {
-        Some("apply") => apply(&cx, &cx.palette(&[])).map(|_| crate::tf!("записано: GTK, libadwaita, Qt 5/6, KDE; прежнее сохранено, вернуть: neri toolkit restore", "written: GTK, libadwaita, Qt 5/6, KDE; the old files are saved, undo with: neri toolkit restore", "gravado: GTK, libadwaita, Qt 5/6, KDE; os arquivos antigos foram guardados, desfazer: neri toolkit restore")),
+        Some("apply") => apply(&cx, &cx.palette(&args.iter().skip(1).map(|s| s.to_string()).collect::<Vec<_>>())).map(|_| crate::tf!("записано: GTK, libadwaita, Qt 5/6, KDE; прежнее сохранено, вернуть: neri toolkit restore", "written: GTK, libadwaita, Qt 5/6, KDE; the old files are saved, undo with: neri toolkit restore", "gravado: GTK, libadwaita, Qt 5/6, KDE; os arquivos antigos foram guardados, desfazer: neri toolkit restore")),
         Some("restore") if applied(&cx) => restore(&cx, true).map(|_| crate::tf!("возвращено, как было", "restored as it was", "restaurado como estava")),
         Some("restore") => Ok(crate::tf!("нечего возвращать: neri ничего не записывал", "nothing to restore: neri wrote nothing", "nada a restaurar: o neri não gravou nada")),
         Some("status") | None => Ok(if applied(&cx) { crate::tf!("записано; вернуть: neri toolkit restore", "written; undo with: neri toolkit restore", "gravado; desfazer: neri toolkit restore") } else { crate::tf!("не записано: neri не трогал GTK и Qt по этой кнопке", "not written: neri has not touched GTK or Qt through this button", "não gravado: o neri não mexeu no GTK nem no Qt por este botão") }),

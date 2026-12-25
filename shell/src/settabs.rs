@@ -176,6 +176,14 @@ fn app_themes(ui: &mut Ui, st: &State, b: R, tw: i32) {
     }
     ui.wrap(PX, R::new(b.x, y, b.w, 40), "выключенную программу Neri не трогает; всегда в палитре: шелл, экран входа, рамки niri, свои шаблоны. Курсор — окна → курсор", t.text_faint, 2);
     y += 48;
+    y = title(ui, b.x, y, b.w, "GTK и Qt — записать сейчас");
+    // GTK, libadwaita, Qt 5/6, KDE: only on this button, with the old files kept
+    ui.button(R::new(b.x, y, 220, 28), "записать в GTK и Qt", "check", Tone::Plain, false, true, Act::SCycle("toolkit_apply"));
+    ui.button(R::new(b.x + 230, y, 220, 28), "вернуть как было", "reboot", Tone::Plain, false, true, Act::SCycle("toolkit_restore"));
+    y += 34;
+    let tk = if st.toolkit_note.is_empty() { "по кнопке: цвета палитры (светлая или тёмная, акцент) в GTK 3/4, libadwaita, Qt 5/6 и KDE; прежние файлы сохраняются, «вернуть как было» их возвращает" } else { st.toolkit_note.as_str() };
+    ui.wrap(PX, R::new(b.x, y, b.w, 40), tk, t.text_faint, 2);
+    y += 56;
     // свой конфиг fastfetch, своя палитра starship (#27): neri их не перезаписывает и говорит об этом
     for n in crate::restyle::app_notes(&st.restyle) {
         ui.wrap(PX, R::new(b.x, y, b.w, 40), &n, t.text_dim, 2);
