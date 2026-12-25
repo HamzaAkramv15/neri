@@ -13,8 +13,9 @@ use std::os::unix::fs::MetadataExt;
 /// the swatches of every kind in `wall::SCHEMES` order (an empty list for a kind that found no colour)
 pub type Kinds = Vec<Vec<[u8; 3]>>;
 
-pub const TILE_H: i32 = 58;
-const GAP: i32 = 6;
+const TILE_H: i32 = 46;
+const GAP: i32 = 8;
+const COLS: i32 = 3;
 
 /// the five kinds' swatches of one picture (reads the thumbnail; None: unreadable)
 pub fn kinds_of(path: &std::path::Path) -> Option<Kinds> {
@@ -56,14 +57,15 @@ pub fn tiles(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
     let n = crate::wall::SCHEMES.len() as i32;
     ui.text_in(PX, R::new(b.x, y, b.w, 18), "схема палитры из обоев", t.text);
     let top = y + 22;
-    let w = (b.w - (n - 1) * GAP) / n;
+    let w = (b.w - (COLS - 1) * GAP) / COLS;
     for (i, ((id, name), sw)) in crate::wall::SCHEMES.iter().zip(kinds).enumerate() {
-        let r = R::new(b.x + i as i32 * (w + GAP), top, w, TILE_H);
+        let (col, row) = (i as i32 % COLS, i as i32 / COLS);
+        let r = R::new(b.x + col * (w + GAP), top + row * (TILE_H + GAP), w, TILE_H);
         let sel = st.set.wall_scheme == *id;
         let hov = ui.hover(r);
         ui.cv.pxbox(r, &BoxStyle::new(if sel { t.selection } else { t.surface }, if sel { t.ember } else if hov { t.red } else { t.border }).bevel(true).shadow(2));
         // the chips: equal widths on whole pixels, the remainder spread from the left
-        let strip = R::new(r.x + 8, r.y + 8, r.w - 16, 24);
+        let strip = R::new(r.x + 8, r.y + 7, r.w - 16, 16);
         let k = sw.len().max(1) as i32;
         let (cw, extra) = (strip.w / k, strip.w % k);
         let mut x = strip.x;
@@ -73,10 +75,11 @@ pub fn tiles(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
             x += cw;
         }
         ui.cv.pxbox(strip, &BoxStyle::new(crate::theme::CLEAR, t.border));
-        ui.text_center(PX, R::new(r.x, r.y + 36, r.w, 18), name, if sel { t.text_hi } else { t.text_dim });
+        ui.text_center(PX, R::new(r.x + 4, r.y + 25, r.w - 8, 18), name, if sel { t.text_hi } else { t.text_dim });
         ui.zone(r, Act::SWall(ACTS[i.min(ACTS.len() - 1)]), Cur::Pointer);
     }
-    22 + TILE_H + 12
+    let rows = (n + COLS - 1) / COLS;
+    22 + rows * (TILE_H + GAP) + 4
 }
 
 /// one action per kind, same order as wall::SCHEMES

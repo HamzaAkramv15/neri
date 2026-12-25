@@ -239,3 +239,6 @@ gamehub.rs COVER_W allow a layout measure of the games hub, kept in step with it
 gamehub.rs MAX_COVERS allow a limit on memory, not a look
 island.rs SEAM allow one column of the card over the rail's border line: geometry of the join, not a taste
 island.rs SIDE_TOP allow how far under the rail's top end a stack starts: clears the rail's rounded end, geometry
+schemeprev.rs TILE_H allow one tile of the palette-kind picker: layout measure
+schemeprev.rs GAP allow the gap between those tiles, the settings page gap
+schemeprev.rs COLS allow tiles per row of the palette-kind picker
