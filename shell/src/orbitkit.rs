@@ -64,14 +64,90 @@ pub fn motion(st: &State, anim: &str, group: Group) -> Motion {
     Motion::new(st.set.anim(), st.set.anim_speed.max(0.1), st.set.motion_spring).with_mult(group, k)
 }
 
-/// the frame of the reveal that the OSD (Pop) and the power menu (Window) use in the Orbit look, `el` ms after it began (closing: the fade-out);
-/// the second value is true when it is over. The live renderer and the animation strips of `shot` both ask this one function
-pub fn reveal_frame(st: &State, osd: bool, closing: bool, el: f32) -> (neri_px::motion::Frame, bool) {
+/// the surfaces that open through the shared motion module in the Orbit look
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rv {
+    Osd,
+    Power,
+    /// the dock: pops out of its edge
+    Dock,
+    /// the search window and the clipboard: the same pop as a drop-down
+    Pop,
+    /// the wallpaper deck covers the screen: fade only
+    Fade,
+    /// a tooltip: a quick fade, shorter than a window's
+    Tip,
+    /// a desktop widget: the pop of a drop-down, in the widgets group
+    Widget,
+}
+
+/// the frame of an Orbit reveal, `el` ms after it began (closing: the fade-out); the second value is true when it is over. The live renderer
+/// and the animation strips of `shot` both ask this one function
+pub fn reveal_frame(st: &State, rv: Rv, closing: bool, el: f32) -> (neri_px::motion::Frame, bool) {
     use neri_px::motion::Reveal;
-    let (anim, group, kind) = if osd { ("notifs", Group::Popup, Reveal::Pop) } else { ("windows", Group::Window, Reveal::Window) };
+    let (anim, group, kind) = match rv {
+        Rv::Osd => ("notifs", Group::Popup, Reveal::Pop),
+        Rv::Power => ("windows", Group::Window, Reveal::Window),
+        Rv::Dock => ("dock", Group::Panel, Reveal::Pop),
+        Rv::Pop => ("windows", Group::Popup, Reveal::Pop),
+        Rv::Fade => ("windows", Group::Window, Reveal::Fade),
+        Rv::Tip => ("popups", Group::Popup, Reveal::Fade),
+        Rv::Widget => ("widgets", Group::Panel, Reveal::Pop),
+    };
     let m = motion(st, anim, group);
-    let dur = if closing { m.close(group) } else { m.normal(group) };
-    (m.reveal(kind, el, dur, !closing, 0.0), dur <= 0.0 || el >= dur)
+    // the dock at the top or bottom edge: as the video shows it, the opaque finished plate slides in from behind the edge of the screen, and the
+    // hide is the same slide backwards (no fade, no zoom); the dock at a side keeps the pop below
+    if rv == Rv::Dock && matches!(st.set.dock_side.as_str(), "bottom" | "top") {
+        let (w, h) = crate::dock::size(st);
+        let th = crate::dock::panel(st, w, h).h as f32;
+        let dur = m.reveal_ms(Reveal::Drop, !closing, group);
+        let t = if closing { (dur - el).max(0.0) } else { el };
+        let mut f = m.reveal(Reveal::Drop, t, dur, true, th);
+        f.dy = if st.set.dock_side == "bottom" { -f.dy } else { f.dy };
+        return (f, dur <= 0.0 || el >= dur);
+    }
+    let dur = if closing { m.close(group) } else if kind == Reveal::Window { m.reveal_ms(Reveal::Window, true, group) } else { m.normal(group) };
+    let mut f = m.reveal(kind, el, dur, !closing, 0.0);
+    if rv == Rv::Widget {
+        // a widget lifts into its place from below (the pop of a drop-down falls from above: a card on the desktop is set down, not dropped)
+        f.dy = -f.dy;
+    }
+    if rv == Rv::Dock {
+        // the dock comes out of the edge it sits on: from below for a bottom dock, from above for a top one, in place at the sides
+        f.dy = match st.set.dock_side.as_str() {
+            "bottom" => -f.dy,
+            "top" => f.dy,
+            _ => 0.0,
+        };
+    }
+    (f, dur <= 0.0 || el >= dur)
+}
+
+/// the desktop's own hand-over after the login or an unlock: opacity 0..1 and whether it still runs (Orbit look, motion on)
+pub fn intro(st: &State) -> (f32, bool) {
+    use neri_px::motion::{ease_out_cubic, progress};
+    let Some(t) = st.intro_at else { return (1.0, false) };
+    if !on(st) {
+        return (1.0, false);
+    }
+    let m = motion(st, "windows", Group::Window);
+    let dur = m.slow(Group::Window);
+    if dur <= 0.0 {
+        return (1.0, false);
+    }
+    let el = t.elapsed().as_secs_f32() * 1000.0;
+    (ease_out_cubic(progress(el, dur)), el < dur)
+}
+
+/// the y that a reveal's scale holds still: the dock's edge, the search window's top, else the middle of `c`
+pub fn pivot_y(st: &State, dock: bool, top: bool, c: R) -> i32 {
+    if dock {
+        crate::dock::panel(st, c.w, c.h).cy()
+    } else if top {
+        0
+    } else {
+        c.y + c.h / 2
+    }
 }
 
 // ---------------------------------------------------------------- the plate
@@ -218,6 +294,30 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_dock_slides_in_from_behind_its_edge_opaque_and_back_out() {
+        let mut set = crate::config::Settings::default();
+        set.look = "orbit".into();
+        let st = State::new(set, crate::niri::Niri::default());
+        if !on(&st) || !st.set.anim() {
+            return;
+        }
+        let (w, h) = crate::dock::size(&st);
+        let th = crate::dock::panel(&st, w, h).h as f32;
+        let (open0, done0) = reveal_frame(&st, Rv::Dock, false, 0.0);
+        assert!(!done0);
+        assert!((open0.dy - th).abs() < 1.0, "starts a whole plate below the edge: {}", open0.dy);
+        assert!(open0.alpha == 1.0 && open0.scale == 1.0, "no fade, no zoom");
+        let (mid, _) = reveal_frame(&st, Rv::Dock, false, 90.0);
+        assert!(mid.dy > 0.0 && mid.dy < open0.dy, "in between: {}", mid.dy);
+        let (end, done) = reveal_frame(&st, Rv::Dock, false, 5000.0);
+        assert!(done && end.dy.abs() < 0.01);
+        // hiding is the same slide backwards: it starts in place and ends a whole plate below the edge
+        let (c0, _) = reveal_frame(&st, Rv::Dock, true, 0.0);
+        let (c1, cdone) = reveal_frame(&st, Rv::Dock, true, 5000.0);
+        assert!(c0.dy.abs() < 0.01 && (c1.dy - th).abs() < 1.0 && cdone);
+    }
 
     #[test]
     fn centring_leaves_equal_gaps_and_the_odd_pixel_goes_right_and_down() {

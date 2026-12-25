@@ -9,6 +9,7 @@ use crate::font::PX;
 use crate::gfx::R;
 use crate::ui::{Act, Field, Tone, Ui};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
+use smithay_client_toolkit::shell::WaylandSurface;
 
 pub const SIZE: (i32, i32) = (460, 150);
 
@@ -36,7 +37,74 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     ui.button(R::new(fr.right() - 22 - 2 * bw, 104, bw, 26), "отмена", "close", Tone::Plain, false, true, Act::CloseModal);
 }
 
+/// how a toast surface takes the keyboard: never, except while its reply field is open (the compositor then gives it the keyboard on a click
+/// in the field, and takes it back when the person goes elsewhere); a surface that asked for more would steal the focus of what they are typing in
+pub fn kb_mode(replying: bool) -> smithay_client_toolkit::shell::wlr_layer::KeyboardInteractivity {
+    use smithay_client_toolkit::shell::wlr_layer::KeyboardInteractivity as K;
+    if replying { K::OnDemand } else { K::None }
+}
+
 impl App {
+    /// the toast surfaces take or give back the keyboard to match the reply field
+    pub(crate) fn notif_kb(&mut self) {
+        let mode = kb_mode(self.st.notifs.replying.is_some());
+        for id in self.find(&SKind::Notifs) {
+            if let Some(s) = self.surfs.get_mut(&id) {
+                s.layer.set_keyboard_interactivity(mode);
+                s.layer.commit();
+            }
+        }
+    }
+
+    /// "reply" on a toast card: the field opens inside the card and the surface asks for the keyboard (on demand, only now)
+    pub fn reply_inline_open(&mut self, id: u32) {
+        let (app, summary) = self.st.notifs.get(id).map(|n| (n.app.clone(), n.summary.clone())).unwrap_or_default();
+        self.st.reply = Reply { id, app, summary, field: Field::default() };
+        self.st.notifs.replying = Some(id);
+        self.st.notifs.reply_focus = false;
+        self.notif_kb();
+        self.sync_notifs();
+        self.dirty(&SKind::Notifs);
+    }
+
+    /// Escape, the keyboard going elsewhere, or the card going away: the field closes and the surface gives the keyboard back
+    pub fn reply_inline_close(&mut self) {
+        if self.st.notifs.replying.take().is_none() {
+            return;
+        }
+        self.st.notifs.reply_focus = false;
+        self.st.reply.field.wipe();
+        self.notif_kb();
+        self.sync_notifs();
+        self.dirty(&SKind::Notifs);
+    }
+
+    pub fn reply_inline_send(&mut self) {
+        let text = self.st.reply.field.text.trim().to_string();
+        let Some(id) = self.st.notifs.replying else { return };
+        if text.is_empty() {
+            return;
+        }
+        crate::dbus::notif_replied(id, &text);
+        self.st.reply.field.wipe();
+        self.st.notifs.remove(id, false);
+        crate::dbus::notif_closed(id, 2);
+        self.reply_inline_close();
+    }
+
+    /// a key while the keyboard is on a toast surface: it is the reply field's
+    pub fn notif_key(&mut self, e: &KeyEvent) {
+        match e.keysym {
+            Keysym::Escape => self.reply_inline_close(),
+            Keysym::Return | Keysym::KP_Enter => self.reply_inline_send(),
+            _ => {
+                let mods = self.mods;
+                App::edit_field(&mut self.st.reply.field, e, &mods);
+            }
+        }
+        self.dirty(&SKind::Notifs);
+    }
+
     /// «ответить» на карточке: окно ответа на это уведомление
     pub fn reply_open(&mut self, id: u32) {
         let (app, summary) = self.st.notifs.get(id).map(|n| (n.app.clone(), n.summary.clone())).unwrap_or_default();
@@ -68,5 +136,17 @@ impl App {
             }
         }
         self.dirty(&SKind::Modal);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::kb_mode;
+    use smithay_client_toolkit::shell::wlr_layer::KeyboardInteractivity as K;
+
+    #[test]
+    fn a_toast_surface_asks_for_the_keyboard_only_while_its_reply_field_is_open() {
+        assert_eq!(kb_mode(false), K::None, "the default: never steals the focus");
+        assert_eq!(kb_mode(true), K::OnDemand, "on demand, not exclusive: the compositor decides on a click");
     }
 }

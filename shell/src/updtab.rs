@@ -44,7 +44,7 @@ pub(crate) fn console(ui: &mut Ui, r: R, log: &[String], busy: bool) {
     for (i, l) in log[skip..].iter().enumerate() {
         let (c, mark) = if l.starts_with('✓') {
             (t.ok, true)
-        } else if l.starts_with('✕') || l.starts_with('✗') || l.to_lowercase().contains("error") {
+        } else if l.starts_with('✕') || l.starts_with('✗') || neri_px::matchx::all_words_in(&l.to_lowercase(), &neri_px::matchx::words("error")) {
             (t.warn, true)
         } else if l.starts_with('▪') || l.starts_with('▸') {
             (t.red, true)

@@ -123,7 +123,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let orbit = crate::popkit::on(st);
     if !crate::bar::follow_plate(ui, st, fr) {
         if orbit {
-            crate::popkit::plate_of(ui, st, fr, neri_px::tokens::Plate::Toast);
+            crate::popkit::plate_of(ui, st, fr, neri_px::tokens::Plate::Popup);
         } else {
             ui.cv.pxbox(fr, &BoxStyle::new(t.panel, t.red).shadow(4));
         }
@@ -196,13 +196,18 @@ fn orbit_rows(ui: &mut Ui, st: &State, m: &MenuState, fr: R) {
         let r = R::new(4, y, fr.w - 8, ORBIT_ROW_H);
         let kb = m.cur == Some(i);
         let hv = crate::popkit::hot(ui, st, r, it.enabled);
-        let rad = k.radii.sm.min(r.h / 2);
+        let rad = k.radii.md.min(r.h / 2);
         let base = if it.danger { c.error.alpha(0.22) } else { k.glass.card_hover };
         let a = if kb || hv.1 { 1.0 } else { hv.0 };
         if a > 0.0 {
             crate::popkit::fill(ui, r, rad, base.alpha(base.a() as f32 / 255.0 * a));
         }
         let ic = R::new(r.x + 6, r.y, 20, r.h);
+        // a soft round tile under a line icon: the rows read as a set of small cards, like the cards of the bar's drop
+        if it.check.is_none() && !it.icon.is_empty() && neri_px::vicon::has(&it.icon) {
+            let tile = R::new(ic.x - 2, r.y + (r.h - 24) / 2, 24, 24);
+            crate::popkit::fill(ui, tile, 12, if it.danger { c.error.alpha(0.16) } else { c.accent.alpha(0.14) });
+        }
         let ink = if !it.enabled { c.text_sub } else if it.danger { crate::popkit::safe(ui, st, c.error) } else { c.text };
         if let Some(on) = it.check {
             let b = R::new(ic.x + 2, r.y + neri_px::vicon::centre(r.h, 16), 16, 16);
@@ -212,7 +217,8 @@ fn orbit_rows(ui: &mut Ui, st: &State, m: &MenuState, fr: R) {
             }
         } else if !it.icon.is_empty() {
             if neri_px::vicon::has(&it.icon) {
-                crate::popkit::icon_in(ui, &it.icon, ic, neri_px::tokens::size::GLYPH, ink);
+                let icon_ink = if it.enabled && !it.danger { crate::popkit::safe(ui, st, c.accent) } else { ink };
+                crate::popkit::icon_in(ui, &it.icon, ic, neri_px::tokens::size::GLYPH, icon_ink);
             } else if crate::gfx::icon7(&it.icon).is_some() {
                 ui.cv.icon_in(&it.icon, ic, 2, ink);
             } else {

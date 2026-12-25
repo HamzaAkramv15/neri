@@ -37,8 +37,10 @@ const TARGETS: &[&str] = &[
     "bar:notch-open0",
     "bar:notch-open1",
     "bar:notch-open2",
+    "bar:notch-open2-hijri",
     "bar:notch-open3",
     "bar:notch-open4",
+    "bar:notch-open4-detail",
     "bar:notch-frame20",
     "bar:notch-frame50",
     "bar:emb-hug",
@@ -129,14 +131,25 @@ const TARGETS: &[&str] = &[
     "bar:right",
     "bar:left-float",
     "bar:right-full",
+    "bar:left-shapes",
+    "bar:right-shapes",
     "settings:color",
     "settings:bar",
     "settings:bar-look",
+    "settings:bar-mods",
     "settings:bar-icons",
     "settings:bar-notch",
+    "settings:bar-designs",
+    "settings:bar-designs-hover",
+    "settings:bar-designs-s1",
+    "settings:bar-designs-s2",
+    "settings:bar-designs-s3",
+    "settings:bar-designs-s4",
+    "settings:bar-designs-s5",
     "settings:bar-clock",
     "settings:color-themes",
     "settings:color-studio",
+    "settings:color-scheme",
     "settings:color-apps",
     "settings:color-apps-scroll",
     "settings:color-catalog",
@@ -240,6 +253,8 @@ const TARGETS: &[&str] = &[
     "tip:battery-orbit",
     "tip:profile-orbit",
     "menu:widget-orbit",
+    "menu:snooze",
+    "menu:snooze-orbit",
     "popup:control-orbit",
     "popup:control-media-orbit",
     "popup:control-failed-orbit",
@@ -249,6 +264,7 @@ const TARGETS: &[&str] = &[
     "popup:wifi-orbit",
     "popup:bt-orbit",
     "popup:cal-orbit",
+    "popup:cal-groups-orbit",
     "popup:profile-orbit",
     "popup:tray-orbit",
     "popup:privacy-orbit",
@@ -286,6 +302,12 @@ const TARGETS: &[&str] = &[
     "widget:sky-custom-150x64",
     "widget:weather-custom-160x230",
     "widget:media-custom-520x300",
+    "widget:media-play-custom-360x96",
+    "widget:media-play-custom-520x300",
+    "widget:weather-custom-200x300",
+    "widget:sky-custom-300x130",
+    "widget:vitals-lines-custom-360x90",
+    "widget:vitals-custom-200x300",
     "widget:clock-serif",
     "widget:graph-custom",
     "widget:quote-custom",
@@ -345,6 +367,9 @@ const TARGETS: &[&str] = &[
     "widget:quote-editorial-s",
     "widget:quote-editorial-l",
     "widget:media-idle",
+    "widget:media-play",
+    "widget:media-play-s",
+    "widget:media-play-l",
     "widget:cal-washi",
     "widget:cal-washi-s",
     "widget:cal-washi-l",
@@ -381,6 +406,9 @@ const TARGETS: &[&str] = &[
     "widget:clock-slab",
     "widget:clock-bigdate",
     "widget:clock-hud",
+    "widget:clock-ring",
+    "widget:clock-ring-s",
+    "widget:clock-ring-l",
     "widget:clock-terminal",
     "widget:clock-wasteland",
     "widget:vitals-rings",
@@ -419,6 +447,7 @@ const TARGETS: &[&str] = &[
     "osd:bright",
     "settings:shots",
     "settings:shots-scroll",
+    "settings:windows-desk",
     "settings:windows",
     "settings:dock",
     "settings:launcher",
@@ -426,6 +455,22 @@ const TARGETS: &[&str] = &[
     "settings:bar-drag",
     "settings:keys",
     "settings:clipboard",
+    "games:orbit-library",
+    "games:orbit-detail",
+    "games:orbit-detail-custom",
+    "games:orbit-detail-options",
+    "games:orbit-detail-steam",
+    "games:orbit-detail-unlisted",
+    "games:orbit-perf",
+    "games:orbit-perf-rec-replay",
+    "games:orbit-perf-wf",
+    "games:orbit-perf-rec-fps",
+    "games:orbit-couch",
+    "games:orbit-keys-rail",
+    "games:orbit-keys-drawer",
+    "games:orbit-keys-search",
+    "games:orbit-empty",
+    "games:library",
     "settings:games",
     "settings:games-eco",
     "settings:games-eco-ok",
@@ -485,6 +530,15 @@ const TARGETS: &[&str] = &[
     "barsheet:icons",
     "barsheet:shapes",
     "barsheet:heights",
+    "states:empty",
+    "states:error",
+    "states:offline",
+    "states:unavailable",
+    "states:success",
+    "states:hint",
+    "states:loading",
+    "states:danger",
+    "states:sheet",
     "gallery",
     "gallery:light",
     "gallery:sakura",
@@ -498,12 +552,58 @@ const TARGETS: &[&str] = &[
     "settings:keys-app",
     "settings:keys-applied",
     "launcher:pick",
+    "launcher:list",
+    "launcher:list-search",
     "launcher:pick-actions",
     "launcher:pick-none",
     "notif:orbit",
+    "dock:orbit",
+    "dock:orbit-badges",
+    "dock:orbit-hover",
+    "desk:titles",
+    "desk:orbit-titles",
+    "desk:orbit-titles-left",
+    "desk:orbit-titles-hover",
+    "desk:orbit-titles-hover-left",
+    "desk:orbit-titles-compact",
+    "desk:orbit-snap",
+    "desk:orbit-taskbar",
+    "desk:orbit-taskbar-many",
+    "desk:orbit-flyout",
+    "desk:orbit-taskbar-group",
+    "desk:orbit-tbhover",
+    "desk:orbit-switcher",
+    "desk:orbit-switcher-apps",
+    "desk:orbit-switcher-hover",
+    "desk:orbit-switcher-many",
+    "desk:orbit-taskbar-left",
+    "desk:orbit-taskbar-right",
+    "desk:orbit-taskbar-top",
+    "desk:taskbar",
+    "launcher:orbit",
+    "launcher:orbit-list",
+    "launcher:orbit-list-search",
+    "launcher:orbit-groups",
+    "launcher:orbit-grow",
+    "launcher:orbit-calc",
+    "launcher:orbit-r0",
+    "launcher:orbit-pick",
+    "clip:orbit",
+    "clip:orbit-search",
+    "clip:orbit-select",
+    "clip:orbit-empty",
+    "walls:orbit",
     "notif:orbit-actions",
     "notif:orbit-progress",
     "notif:orbit-island-mix",
+    "notif:orbit-reply",
+    "notif:orbit-reply-typed",
+    "notif:orbit-island-h28",
+    "notif:orbit-island-h56",
+    "notif:orbit-stack",
+    "notif:orbit-stack-more",
+    "notif:orbit-enter",
+    "notif:orbit-exit",
     "notif:orbit-shot",
     "osd:orbit",
     "osd:orbit-bright",
@@ -519,6 +619,18 @@ const TARGETS: &[&str] = &[
     "clip:orbit-search",
     "bar:orbit-island-vol",
     "bar:orbit-island-note",
+    "bar:orbit-hang-split",
+    "bar:orbit-hang-strip",
+    "bar:orbit-hang-hug",
+    "bar:orbit-hang-notch",
+    "bar:orbit-hang-pills",
+    "bar:orbit-hang-float",
+    "bar:orbit-side-note",
+    "bar:orbit-side-drop",
+    "bar:orbit-side-card",
+    "bar:orbit-side-stack",
+    "bar:orbit-side-vol",
+    "bar:orbit-side-media",
 ];
 
 /// снимки тесноты: обрезка многоточием там задумана (--fit её не считает)
@@ -534,7 +646,12 @@ static CLEAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 /// разрешении, остальное — клетками. 1.0 — обычный снимок
 static SHOT_SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1000);
 
+/// true while `shot` makes pictures: samples built on the side (design tiles) use the same fixed readings as the pictures
+pub static ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn run(args: &[String]) -> i32 {
+    ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
+    crate::panel_look::EAGER.store(std::env::var_os("NERI_SHOT_BENCH").is_none(), std::sync::atomic::Ordering::Relaxed);
     let mut lang = String::new();
     let mut out = PathBuf::from("shots");
     let mut defaults = false;
@@ -563,7 +680,9 @@ pub fn run(args: &[String]) -> i32 {
                 return 0;
             }
             // widget:КИНД-СУФФИКС — любой вид любого размера (s, m, l) с подложкой (f): `widget:graph-lf`; для проверки всех видов подряд
-            t if TARGETS.contains(&t) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.split('-').next().unwrap_or("")).is_some()) => targets.push(t.to_string()),
+            // games:orbit-live: the real library of this machine (for looking at it; never in the recorded pictures)
+            t if TARGETS.contains(&t) || t == "games:orbit-live" || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.strip_prefix("orbit-").unwrap_or(r).split('-').next().unwrap_or("")).is_some()) || t.strip_prefix("bar:orbit-hang-").is_some_and(|r| matches!(r, "split" | "strip" | "hug" | "notch" | "pills" | "float")) || t.strip_prefix("bar:orbit-side-").is_some_and(|r| side_kind(r.split_once('@').map_or(r, |x| x.0)).is_some()) => targets.push(t.to_string()),
+            t if TARGETS.contains(&t) || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.strip_prefix("orbit-").unwrap_or(r).split('-').next().unwrap_or("")).is_some()) || t.strip_prefix("bar:orbit-side-").is_some_and(|r| side_kind(r.split_once('@').map_or(r, |x| x.0)).is_some()) => targets.push(t.to_string()),
             t => {
                 eprintln!("shot: unknown target {t}; `neri-shell shot list`");
                 return 2;
@@ -618,8 +737,10 @@ pub fn run(args: &[String]) -> i32 {
         let (wall_before, kanji_before) = (st.wall.clone(), st.set.wall_kanji);
         let orbit_pic = t.starts_with("popup:") || t.starts_with("tip:") || t.starts_with("menu:");
         let orbit_pic = orbit_pic && t.ends_with("-orbit");
+        // the games window draws in the Orbit look with its icons and style: whatever it set is put back for the next picture
+        let orbit_pic = orbit_pic || t.starts_with("games:") || t.starts_with("states:");
         let (style_before, theme_before) = (neri_px::style::current(), st.t);
-        let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel);
+        let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel, st.set.icon_theme.clone());
         // NERI_SHOT_REPEAT=N draws the target N times and reports the time of each frame (how heavy a page is when it is redrawn)
         let repeat = std::env::var("NERI_SHOT_REPEAT").ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(1).max(1);
         for k in 0..repeat {
@@ -631,7 +752,7 @@ pub fn run(args: &[String]) -> i32 {
         }
         (st.set.bar_icon_style, st.set.bar_icon_styles, st.set.bar_icon_shape, st.set.bar_icon_shapes, st.set.bar_icon_fill) = icons_before;
         if orbit_pic {
-            (st.set.look, st.set.preset, st.set.reveal, st.set.glass, st.set.icon_pixel) = look_before;
+            (st.set.look, st.set.preset, st.set.reveal, st.set.glass, st.set.icon_pixel, st.set.icon_theme) = look_before;
             neri_px::gfx::set_vector_icons(st.set.vector_icons());
             neri_px::style::set(style_before);
             st.t = theme_before;
@@ -673,6 +794,95 @@ pub fn run(args: &[String]) -> i32 {
     0
 }
 
+/// the kinds of the island beside a vertical rail the pictures know: a short note, a card with image and buttons, a short note whose card is
+/// dropped, the volume capsule, the brightness capsule, the track capsule, a stack of a pill, a card and a pill
+fn side_kind(r: &str) -> Option<&'static str> {
+    ["note", "card", "drop", "vol", "bright", "media", "stack", "crit"].into_iter().find(|k| *k == r)
+}
+
+/// the state of one picture of the island beside a rail: the island on, a left rail unless the settings say otherwise, the messages or the capsule
+fn set_side(st: &mut State, kind: &str) {
+    // the Orbit icons and corners, as the shell has them in this look (restored by the caller)
+    neri_px::gfx::set_vector_icons(true);
+    neri_px::style::set(neri_px::style::Style::ORBIT);
+    st.set.island = true;
+    if !crate::bar::vert(&st.set) {
+        st.set.bar_pos = "left".into();
+    }
+    st.set.island_osd = true;
+    st.notifs.history.clear();
+    st.notifs.popups.clear();
+    (st.notifs.leaving, st.notifs.more, st.notifs.leave_s, st.notifs.expanded) = (Vec::new(), false, 0.0, kind == "drop");
+    st.bright = Some(0.65);
+    (st.audio.volume, st.audio.muted) = (0.65, false);
+    let mut add = |app: &str, sum: &str, body: &str, f: &dyn Fn(&mut crate::notif::Note)| {
+        let mut n = mock_note();
+        n.id = st.notifs.history.len() as u32 + 1;
+        (n.app, n.summary, n.body) = (app.into(), sum.into(), body.into());
+        f(&mut n);
+        st.notifs.popups.push(n.id);
+        st.notifs.history.push(n);
+    };
+    let card = |n: &mut crate::notif::Note| {
+        n.actions = vec![("open".into(), "open".into()), ("later".into(), "later".into())];
+        let img = image::RgbaImage::from_fn(160, 90, |x, y| image::Rgba([(x * 255 / 160) as u8, 90, (y * 255 / 90) as u8, 255]));
+        n.image = Some(std::rc::Rc::new(crate::icons::fit_in(img, crate::notif::IMG_W, crate::notif::IMG_H)));
+    };
+    match kind {
+        "note" | "drop" => add("mail", "New mail", "From Sam", &|_| {}),
+        "crit" => add("system", "Battery is low", "", &|n| n.critical = true),
+        "card" => add("mail", "Weekly report is ready", "The numbers for the last seven days are in the shared folder.", &card),
+        "stack" => {
+            add("mail", "Weekly report is ready", "The numbers for the last seven days are in the shared folder.", &card);
+            add("neri", "Plugged in", "", &|n| n.count = 3);
+            add("files", "Copying 128 files", "", &|n| n.progress = Some(64));
+        }
+        "vol" => st.osd = Some(("volume", Instant::now())),
+        "bright" => st.osd = Some(("bright", Instant::now())),
+        _ => {
+            st.media.title = "Midnight City".into();
+            st.media.artist = "M83".into();
+            st.media.status = "Playing".into();
+            st.media.length = 243.0;
+            st.media.pos = 96.0;
+            st.osd = Some(("media", Instant::now()));
+        }
+    }
+}
+
+/// the picture of a card hanging on a horizontal island bar: the bar and the card in one picture (width, height, card surface size); None when
+/// no card hangs (the bar alone is drawn, as before)
+fn hang_pic(st: &State, f: &mut crate::font::Fonts) -> Option<(i32, i32, (i32, i32))> {
+    if crate::bar::vert(&st.set) || !crate::island::on(st) || st.osd.is_some() {
+        return None;
+    }
+    if !st.notifs.popups.iter().filter_map(|id| st.notifs.get(*id)).any(|n| crate::notif::card_visible(st, n)) {
+        return None;
+    }
+    let sz = crate::toast::size(st, f);
+    let (top, _, sh) = crate::bar::geo(&st.set, HANG_W);
+    Some((HANG_W, top + sh + sz.1 + 30, sz))
+}
+
+/// the width of a hanging-card picture: a small screen
+const HANG_W: i32 = 760;
+
+/// the picture of the island beside a vertical rail: the width and height of the whole picture and the size of the surface that hangs on the
+/// rail; None when nothing hangs on it (then the bar column alone is drawn, as before)
+fn side_pic(st: &State, f: &mut crate::font::Fonts) -> Option<(i32, i32, (i32, i32), bool)> {
+    if !crate::island::side(st) {
+        return None;
+    }
+    let osd = st.osd.is_some_and(|(k, _)| k == "media" || st.set.island_osd);
+    if !osd && st.notifs.popups.is_empty() {
+        return None;
+    }
+    let sz = if osd { crate::osd::side_size(st) } else { crate::toast::size(st, f) };
+    let h = if osd { 240 } else { (crate::island::SIDE_TOP + sz.1 + 60).max(240) };
+    let m = crate::bar::geo(&st.set, h).0;
+    Some((m + crate::bar::bar_h() + sz.0 + 24, h, sz, osd))
+}
+
 /// --fit: надписи, которым не хватило места (длинные языки): обрезаны многоточием или по
 /// строкам, вылезли за свою обрезку, легли на другую надпись того же холста
 fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
@@ -682,18 +892,87 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             let saved = (st.set.clone(), st.t);
             st.set.set_look("orbit");
             st.t = neri_px::look::Look::from_json(&st.set.style_value(), Some(st.set.light)).theme;
+            if k == "games" {
+                neri_px::gfx::set_vector_icons(true);
+                neri_px::style::set(neri_px::style::Style::ORBIT);
+            }
             let inner = if rest.is_empty() { k.to_string() } else { format!("{k}:{}", rest.trim_start_matches('-')) };
             shoot(st, res, &inner, path);
             (st.set, st.t) = saved;
             return;
         }
     }
+    // the playing-track mock of `widget:media-play` must not leak into the pictures after it
+    static MEDIA_SAVED: std::sync::Mutex<Option<crate::media::MediaState>> = std::sync::Mutex::new(None);
+    if let Some(m) = MEDIA_SAVED.lock().ok().and_then(|mut g| g.take()) {
+        st.media = m;
+    }
+    if target.starts_with("widget:media-play") {
+        if let Ok(mut g) = MEDIA_SAVED.lock() {
+            *g = Some(st.media.clone());
+        }
+    }
+    neri_px::motion::reset_follow();
+    // NERI_SHOT_MOTION=MS[:DIR]: every clock of the list and page motion (listfx) reads MS ms and the page changed in direction DIR (+1 / -1),
+    // for the animation strips (tools/motion-strip.py); NERI_SHOT_GONE=ID draws the picture, then removes notification ID and draws the closing of its place
+    // NERI_SHOT_GONE draws the picture twice: once as it is (the rows are seen), once after the row left (its place closes, its picture fades)
+    static GONE_PHASE2: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let gone = std::env::var("NERI_SHOT_GONE").ok().and_then(|v| {
+        let (a, _) = v.split_once(':').unwrap_or((v.as_str(), ""));
+        a.parse::<u32>().ok()
+    });
+    if gone.is_some() && !GONE_PHASE2.load(std::sync::atomic::Ordering::Relaxed) {
+        let (saved_ms, saved_gone) = (
+            std::env::var("NERI_SHOT_MOTION").ok(),
+            std::env::var("NERI_SHOT_GONE").ok(),
+        );
+        std::env::remove_var("NERI_SHOT_MOTION");
+        std::env::remove_var("NERI_SHOT_GONE");
+        shoot(
+            st,
+            res,
+            target,
+            &std::env::temp_dir().join("neri-shot-gone-first.png"),
+        );
+        for (k, v) in [
+            ("NERI_SHOT_MOTION", saved_ms),
+            ("NERI_SHOT_GONE", saved_gone),
+        ] {
+            if let Some(v) = v {
+                std::env::set_var(k, v);
+            }
+        }
+        GONE_PHASE2.store(true, std::sync::atomic::Ordering::Relaxed);
+    } else if gone.is_none() {
+        crate::listfx::reset();
+    }
+    let motion_ms = std::env::var("NERI_SHOT_MOTION").ok().and_then(|v| {
+        let (a, b) = v.split_once(':').unwrap_or((v.as_str(), "1"));
+        Some((a.parse::<f32>().ok()?, b.parse::<i32>().ok()?))
+    });
+    // a picture is a settled moment unless a strip asks for another: every clock reads a long time
+    crate::listfx::force(Some(motion_ms.map_or(1.0e6, |m| m.0)), motion_ms.map_or(1, |m| m.1));
+    if let Some((ms, dir)) = motion_ms {
+        if target.contains("cal") {
+            st.cal_month = dir;
+        }
+        if target.starts_with("lock") {
+            let now = std::time::Instant::now();
+            st.locked_at = Some(now - std::time::Duration::from_millis(ms as u64));
+            // NERI_SHOT_LEAVE=1: the same ms is the fade-out after the right password
+            if std::env::var_os("NERI_SHOT_LEAVE").is_some() {
+                st.locked_at = Some(now - std::time::Duration::from_secs(60));
+                st.lock_leave = Some(now - std::time::Duration::from_millis(ms as u64));
+            }
+        }
+    }
     // кадр движения знака Neri для проверки петли: NERI_SHOT_JELLY=0..15
     crate::bar::reset_event_widen();
+    st.ask = None;
     st.jelly = std::env::var("NERI_SHOT_JELLY").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let (kind, arg) = target.split_once(':').unwrap_or((target, ""));
     // `popup:NAME-orbit`: the same picture in the Orbit look (the default look is still hybrid); the loop restores the look afterwards
-    let orbit_pic = matches!(kind, "popup" | "tip" | "menu") && arg.ends_with("-orbit");
+    let orbit_pic = (matches!(kind, "popup" | "tip" | "menu") && arg.ends_with("-orbit")) || kind == "states";
     let arg = arg.strip_suffix("-orbit").unwrap_or(arg);
     if orbit_pic {
         st.set.set_look("orbit");
@@ -724,16 +1003,60 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     }
     // образцы формы бара: свои настройки — только на этот снимок
     if kind == "bar" && !arg.is_empty() {
+        let (vec_icons, style0) = (crate::gfx::vector_icons(), neri_px::style::current());
+        // the side pictures change what the volume, the brightness and the player say: the next picture gets them back
+        let others = (st.audio.volume, st.audio.muted, st.bright, st.media.artist.clone(), st.media.status.clone(), st.media.length, st.media.pos, st.notifs.expanded);
         let (set, media, wins) = (st.set.clone(), st.media.title.clone(), st.niri.wins.clone());
+        let (unread0, snoozed0) = (st.notifs.unread, std::mem::take(&mut st.notifs.snoozed));
         let v = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         // NERI_SHOT_SET with a bar option keeps the owner's float/split/pills choice (matrix pictures of one style)
-        let design = arg.strip_prefix("d-");
+        // `d-<id>@<state>`: the same design with the notch in the bar and one state forced (closed, open0..4, note), for the matrix over the whole library
+        let side_design = arg.strip_prefix("side-").and_then(|r| r.split_once('@')).map(|x| x.1);
+        let (design, notch_state) = match arg.strip_prefix("d-") {
+            _ if side_design.is_some() => (side_design, None),
+            Some(r) => match r.split_once('@') {
+                Some((id, s)) => (Some(id), Some(s)),
+                None => (Some(r), None),
+            },
+            None => (None, None),
+        };
         let keep = design.is_some() || std::env::var("NERI_SHOT_SET").is_ok_and(|t| t.contains("barSplit") || t.contains("barFloat") || t.contains("barPills"));
         // a built-in bar design (panel_designs.rs and the older ones) applied to the settings, as the designs list does
         if let Some(d) = design.and_then(|id| crate::barlib::builtin().into_iter().find(|d| d.id == id)) {
             crate::barlib::apply(&mut st.set, &d);
             st.media.title = "Midnight City".into();
             mock_weather(st, true);
+        }
+        // `side-KIND[@DESIGN]`: the island beside a vertical rail (the bar column and what hangs on it), KIND from `side_kind`
+        if let Some(r) = arg.strip_prefix("side-") {
+            if let Some(kind) = side_kind(r.split_once('@').map_or(r, |x| x.0)) {
+                set_side(st, kind);
+            }
+        }
+        if let Some(state) = notch_state {
+            st.set.bar_notch = true;
+            st.set.bar_notch_mods = v(&["notchdyn"]);
+            st.set.island = true;
+            st.media.artist = "M83".into();
+            if state == "note" {
+                let mut n = mock_note();
+                (n.id, n.app, n.summary) = (1, "mail".into(), "New mail".into());
+                st.notifs.history = vec![n];
+                st.notifs.popups = vec![1];
+            }
+            if state.starts_with("open4") {
+                mock_notes(st);
+                notes_detail(st, state.contains("detail"));
+            }
+            if state.starts_with("open") {
+                st.media.status = "Playing".into();
+                st.viz = vec![0.3, 0.6, 0.4, 0.8, 0.5, 0.9, 0.35, 0.7, 0.45, 0.6, 0.3, 0.5, 0.8, 0.4, 0.6];
+            }
+            crate::bar::set_notch_frame(None);
+            match state.strip_prefix("open").and_then(|t| t.parse::<usize>().ok()) {
+                Some(tab) => crate::bar::set_notch_state(true, tab),
+                None => crate::bar::set_notch_state(false, 0),
+            }
         }
         if !keep {
             st.set.bar_float = true;
@@ -782,6 +1105,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.bar_shape = "notch".into();
                 st.set.bar_notch_mods = notch_mods.clone();
             }
+            st.set.hijri = arg.ends_with("-hijri");
             if arg.contains("music") || arg.contains("open") || arg.contains("frame") {
                 st.media.title = "Midnight City".into();
                 st.media.artist = "M83".into();
@@ -807,6 +1131,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.notifs.history = vec![n];
                 st.notifs.popups = vec![1];
             }
+            if arg.contains("open4") {
+                mock_notes(st);
+                notes_detail(st, arg.contains("detail"));
+            }
             crate::bar::set_notch_frame(None);
             if let Some(i) = arg.find("open") {
                 let tab: usize = arg[i + 4..].chars().take(1).collect::<String>().parse().unwrap_or(0);
@@ -820,6 +1148,25 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             } else {
                 crate::bar::set_notch_state(false, 0);
             }
+        }
+        // `hang-SHAPE`: a card hanging on an island bar of one shape (the bar and the card in one picture), for the shape matrix
+        if let Some(shape) = arg.strip_prefix("hang-") {
+            st.set.island = true;
+            st.set.bar_width_pc = 100;
+            (st.set.bar_float, st.set.bar_split, st.set.bar_pills) = (matches!(shape, "float" | "split" | "pills"), matches!(shape, "split" | "pills"), shape == "pills");
+            st.set.bar_shape = if matches!(shape, "hug" | "notch") { shape.into() } else { String::new() };
+            st.set.bar_notch_fit = false;
+            st.set.bar_left = v(&["launcher", "workspaces"]);
+            st.set.bar_center = v(&["clock"]);
+            st.set.bar_right = v(&["net", "vol", "bat", "control"]);
+            st.notifs.expanded = true;
+            st.notifs.history.clear();
+            st.notifs.popups.clear();
+            let mut n = mock_note();
+            (n.id, n.app, n.summary, n.body) = (1, "mail".into(), "Weekly report is ready".into(), "The numbers for the last seven days are in the shared folder.".into());
+            n.actions = vec![("open".into(), "open".into()), ("later".into(), "later".into())];
+            st.notifs.history.push(n);
+            st.notifs.popups.push(1);
         }
         if matches!(arg, "hug" | "notch" | "notch-wide") {
             st.set.bar_float = false;
@@ -960,7 +1307,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.set.bar_float = arg.ends_with("float");
             st.set.bar_width_pc = if arg.ends_with("float") { 70 } else { 100 };
             st.media.title = "Midnight City".into();
-            if arg.ends_with("full") {
+            if arg.ends_with("full") || arg.ends_with("shapes") {
+                if arg.ends_with("shapes") {
+                    st.set.bar_icon_style = "line".into();
+                    st.set.bar_icon_shape = "circle".into();
+                    st.set.bar_icon_fill = "soft".into();
+                }
                 st.set.clock_seconds = true;
                 st.set.cpu_style = "graph".into();
                 st.set.bar_left = v(&["launcher", "sep", "workspaces", "sep", "tasks"]);
@@ -993,13 +1345,20 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.set.bar_width_pc = 100;
         }
         shoot(st, res, "bar", path);
+        if arg.starts_with("side-") || arg.starts_with("hang-") {
+            neri_px::gfx::set_vector_icons(vec_icons);
+            neri_px::style::set(style0);
+            (st.audio.volume, st.audio.muted, st.bright, st.media.artist, st.media.status, st.media.length, st.media.pos, st.notifs.expanded) = others;
+        }
         st.set = set;
         st.ups.state = None;
         st.osd = None;
         st.notifs.history.clear();
         st.notifs.popups.clear();
+        (st.notifs.leaving, st.notifs.more, st.notifs.leave_s) = (Vec::new(), false, 0.0);
         st.media.title = media;
         st.niri.wins = wins;
+        (st.notifs.unread, st.notifs.snoozed) = (unread0, snoozed0);
         (st.mic, st.camera, st.niri.casts) = (vec![], vec![], vec![]);
         return;
     }
@@ -1017,8 +1376,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         // обои — как у шелла, только без нити
         st.wall = crate::wall::prepare(&crate::wall::Job::new(&st.set, &st.t, 1920, 1080, crate::wall::source(st))).0.map(std::rc::Rc::new);
     }
+    // `dock:hover`: the pointer over the third icon, hovered for NERI_SHOT_REVEAL=open:MS ms (the strip of the magnification)
+    let mut dock_ptr: Option<(f64, f64)> = None;
     let (w, h) = match kind {
         // бар как на мониторе 1920: с отступом и тенью, если он плашкой
+        "bar" if hang_pic(st, &mut res.fonts).is_some() => hang_pic(st, &mut res.fonts).map_or((1, 1), |p| (p.0, p.1)),
+        "bar" if side_pic(st, &mut res.fonts).is_some() => side_pic(st, &mut res.fonts).map_or((1, 1), |p| (p.0, p.1)),
         "bar" if crate::bar::vert(&st.set) => {
             // боковой — столбец монитора 1080 в высоту и полоска стола рядом
             let (m, _, th) = crate::bar::geo(&st.set, 1080);
@@ -1030,7 +1393,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         }
         "settings" => {
             st.modal = Some(Modal::Settings);
-            st.stab = crate::settings::find(if arg.starts_with("access") { "access" } else if arg.starts_with("network") { "network" } else { arg }).map(|t| t.id).unwrap_or("color");
+            st.stab = crate::settings::find(if arg.starts_with("access") { "access" } else if arg == "windows-desk" { "windows" } else if arg.starts_with("network") { "network" } else { arg }).map(|t| t.id).unwrap_or("color");
             // страница выбора шрифта (список всех семейств системы) — как её видно из вкладки «шрифты»
             if arg.starts_with("fonts-pick") {
                 st.stab = "fonts";
@@ -1079,6 +1442,11 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     let v = [("gpu", "auto"), ("window", "default"), ("scale", "0"), ("upscale", "off"), ("fps", "0"), ("sync", "auto"), ("shader_cache", "game"), ("overlay", "off"), ("gamemode", "on"), ("backup_saves", "off")];
                     st.game_open = Some(("being-a-dik".into(), v.iter().map(|(k, x)| (k.to_string(), x.to_string())).collect()));
                 }
+            }
+            // the desk-mode block at the end of the windows page
+            if arg == "windows-desk" {
+                st.sscroll = (330, "windows");
+                st.sscroll_h.set(1000);
             }
             if arg.starts_with("games-eco") || arg == "games-open" {
                 st.stab = "games";
@@ -1140,15 +1508,18 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     _ => 0,
                 };
                 if arg == "network-known" {
-                    st.net_forget = "u3".into();
+                    let name = st.net.saved.iter().find(|k| k.uuid == "u3").map(|k| k.name.clone()).unwrap_or_default();
+                    st.ask = Some(crate::ask::AskReq::new("wifi", crate::tf!("забыть сеть «{}»?", "forget the network “{}”?", "esquecer a rede “{}”?", name), "пароль сети будет удалён с этого компьютера: чтобы подключиться снова, его придётся ввести заново", "забыть", "оставить", crate::ui::Act::Net(crate::netx::NetOp::Forget("u3".into()))));
                 }
             }
             if st.sel_widget == 0 {
                 st.sel_widget = st.set.widgets.first().map(|w| w.id).unwrap_or(0);
             }
             // вкладка «бар», раздел «вид»: форма бара, отступы
-            st.bar_ed.look = arg == "bar-look" || arg == "bar-clock" || arg == "bar-icons";
+            st.bar_ed.look = arg == "bar-look" || arg == "bar-clock" || arg == "bar-icons" || arg == "bar-mods";
             st.bar_ed.notch = arg == "bar-notch";
+            st.bar_ed.designs = arg.starts_with("bar-designs");
+            crate::bartab::shot_hover(if arg == "bar-designs-hover" { Some(8) } else { None });
             // вкладка «цвет», раздел «темы» (#8): свои темы карточками
             st.color_page = match arg {
                 "color-themes" => 1,
@@ -1156,6 +1527,17 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 "color-studio" => 3,
                 _ => 0,
             };
+            // the five palette kinds as tiles with swatches (schemeprev.rs): fixed swatches, the real ones come from the wallpaper in use
+            if arg == "color-scheme" {
+                st.set.wall_accent = true;
+                st.scheme_prev = vec![
+                    vec![[22, 28, 46], [52, 70, 120], [96, 126, 196], [150, 176, 232], [220, 226, 244]],
+                    vec![[20, 24, 52], [40, 66, 170], [96, 150, 255], [255, 120, 150], [255, 214, 120]],
+                    vec![[34, 24, 22], [92, 64, 48], [168, 118, 84], [214, 176, 132], [238, 224, 204]],
+                    vec![[30, 32, 38], [66, 74, 92], [108, 120, 142], [150, 160, 178], [200, 206, 216]],
+                    vec![[18, 18, 22], [52, 52, 60], [100, 100, 112], [160, 160, 172], [226, 226, 234]],
+                ];
+            }
             // #27: итог перекраски — свой fastfetch, своя палитра starship, шаблоны с разным итогом
             if st.color_page == 2 {
                 let tpl = |file: &str, output: &str, state: &str, keys: &[&str]| crate::restyle::Tpl { file: file.into(), output: output.into(), state: state.into(), keys: keys.iter().map(|k| k.to_string()).collect() };
@@ -1175,7 +1557,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             }
             if st.color_page == 1 {
                 let card = |name: &str, accent: u32, light: bool, wall: bool| crate::bundle::Card { name: name.into(), accent, light, wall };
-                st.themes = vec![card("ash-dark", 0xa8a29c, false, false), card("sakura dusk", 0xd9577c, false, true), card("paper", 0x3a9fd0, true, false), card("amber-light", 0xd98e1f, true, true), card("venom", 0x5fae34, false, false)];
+                // the shipped looks and presets (as the app lists them), then two of the person's own
+                st.themes = crate::bundle::cards();
+                st.themes.extend([card("ash-dark", 0xa8a29c, false, false), card("sakura dusk", 0xd9577c, false, true)]);
                 st.theme_note = crate::tf!("сохранена: {}", "saved: {}", "salvo: {}", "ash-dark");
             }
             // обои с skwd-wall: он стоит и включён, выбрано видео (здесь — его кадр)
@@ -1191,6 +1575,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if arg == "bar-look" {
                 st.stab = "bar";
             }
+            if arg.starts_with("bar-designs") {
+                st.stab = "bar";
+            }
             if arg == "bar-notch" {
                 st.stab = "bar";
                 st.set.bar_notch = true;
@@ -1201,8 +1588,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.clock12 = true;
                 st.set.date_style = "md".into();
                 st.set.week_start = "sun".into();
-                st.sscroll = (480, "bar");
+                st.sscroll = (0, "bar");
                 st.sscroll_h.set(1200);
+            }
+            if arg == "bar-mods" {
+                // the bar page scrolled to the module options: battery number, switches
+                st.stab = "bar";
+                st.sscroll = (1500, "bar");
+                st.sscroll_h.set(4000);
             }
             if arg == "bar-icons" {
                 // раздел «вид», пролистанный до значков модулей: у бара вид «на круге», у звука свой
@@ -1213,7 +1606,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.bar_icon_shapes.insert("power".into(), "squircle".into());
                 st.set.bar_icon_shapes.insert("bat".into(), "capsule".into());
                 st.set.bar_icon_styles.insert("vol".into(), "bold".into());
-                st.sscroll = (1380, "bar");
+                st.sscroll = (330, "bar");
                 st.sscroll_h.set(3000);
             }
             if arg == "bar-drag" {
@@ -1247,6 +1640,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             }
             if arg == "startup" {
                 crate::startup::mock();
+            }
+            if let Some(n) = arg.strip_prefix("bar-designs-s").and_then(|n| n.parse::<i32>().ok()) {
+                // the library scrolled to its n-th screen
+                st.stab = "bar";
+                st.sscroll = (n * 280 + 120, "bar");
+                st.sscroll_h.set(2600);
             }
             if arg == "bar-designs" {
                 st.stab = "bar";
@@ -1336,7 +1735,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if arg == "look-sets" {
                 st.stab = "look";
                 st.sscroll = (330, "look");
-                st.sscroll_h.set(1400);
+                st.sscroll_h.set(1000);
             }
             if arg == "system-scroll" {
                 // вкладка пролистана: шапка и полоса прокрутки на месте, зоны под шапкой обрезаны
@@ -1458,12 +1857,27 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             crate::clipui::mock(st, arg);
             crate::clipui::size(&st.set)
         }
+        "games" => {
+            st.modal = Some(Modal::Games);
+            crate::gamehub::mock(st, arg);
+            crate::gamehub::SIZE
+        }
         "launcher" => {
             st.modal = Some(Modal::Launcher);
             st.keys.pick_app = false;
             st.launcher.pick = false;
             st.launcher.actions_of = None;
             st.launcher.open(&st.apps, &st.niri.wins);
+            if arg == "list" || arg == "list-search" {
+                // "the list": the button on the bar and the dock, every application A-Z (and a search typed into it)
+                st.launcher.pick = true;
+                st.launcher.list = true;
+                st.launcher.field.clear();
+                if arg == "list-search" {
+                    st.launcher.field.set("fi");
+                }
+                st.launcher.refresh(&st.apps, &st.niri.wins);
+            }
             if let Some(step) = arg.strip_prefix("pick") {
                 // "add an application" in the shortcuts page: the list of applications, its second step and an empty search
                 st.keys.pick_app = true;
@@ -1491,7 +1905,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 "setting" => "?caffeine",
                 "all" => "firefox",
                 "search" => "cargo rel",
-                "groups" => "fi",
+                "groups" | "grow" => "fi",
                 "r0" => "",
                 "r1" | "r5" | "r10" => "fi",
                 _ => "",
@@ -1507,6 +1921,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     st.launcher.items.truncate(n);
                     st.launcher.heads.retain(|h| h.0 < n);
                 }
+            }
+            // `launcher:orbit-grow`: typed "fi" a moment ago, the window on its way from the bar alone to the ten results (NERI_SHOT_REVEAL=open:MS)
+            if arg == "grow" {
+                let ms = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| v.split_once(':').and_then(|x| x.1.parse::<u64>().ok())).unwrap_or(100);
+                let g = crate::search::geom::Geo::of(&st.set);
+                st.launcher.h_tw.set((g.box_h(0) as f32, g.box_h(st.launcher.items.len()) as f32, Some(Instant::now() - std::time::Duration::from_millis(ms))));
             }
             crate::launcher::size(&st.set, st.launcher.pick)
         }
@@ -1585,6 +2005,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     st.notifs.history.push(n);
                 }
                 st.notif_open = Some("mail".into());
+                if let Some(id) = gone {
+                    st.notifs.history.retain(|n| n.id != id);
+                    crate::listfx::vanish_now(id as u64);
+                }
             }
             if arg == "profile" {
                 st.prof = crate::profile::Prof { present: true, active: "performance".into(), list: vec!["power-saver".into(), "balanced".into(), "performance".into()], degraded: String::new() };
@@ -1706,6 +2130,18 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.tip = Some(crate::tips::Tip { key, lines, out: String::new(), at: (0, 0), since: std::time::Instant::now(), shown: true });
             size
         }
+        "menu" if arg == "snooze" => {
+            use crate::menu::{MAct, MItem};
+            let items = vec![
+                MItem::new(crate::i18n::tr("на 10 минут"), "clock", MAct::Snooze(1, 600)),
+                MItem::new(crate::i18n::tr("на 30 минут"), "clock", MAct::Snooze(1, 1800)),
+                MItem::new(crate::i18n::tr("на час"), "clock", MAct::Snooze(1, 3600)),
+                MItem::new(crate::i18n::tr("на 3 часа"), "clock", MAct::Snooze(1, 10800)),
+                MItem::new(crate::i18n::tr("до завтра, 9:00"), "cal", MAct::Snooze(1, 7200)),
+            ];
+            st.menu = Some(crate::menu::MenuState::new("", 0, 0, crate::i18n::tr("отложить"), items));
+            crate::menu::size(st.menu.as_ref().unwrap(), &mut res.fonts, crate::popkit::on(st))
+        }
         "menu" => {
             let w = Widget::new(900, "graph");
             st.menu = Some(crate::menu::MenuState::new("", 0, 0, &crate::tf!("виджет: {}", "widget: {}", "widget: {}", crate::i18n::tr("график")), crate::widgets::widget_menu(&w)));
@@ -1769,6 +2205,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.media.title.clear();
                 st.media.artist.clear();
             }
+            // music: a track is playing (the card with art, buttons and the position bar)
+            if k == "media" && var.contains("play") {
+                st.media.title = "Midnight City".into();
+                st.media.artist = "M83".into();
+                st.media.status = "Playing".into();
+                st.media.length = 243.0;
+                st.media.pos = 96.0;
+            }
             if k == "year" {
                 crate::yearbar::set_mock(Some((2026, 12, 9)));
                 if var.contains("washi") {
@@ -1811,7 +2255,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 (w.cw, w.ch) = (320, 96);
             }
             // custom-ШИРИНАxВЫСОТА: любой прямоугольник (проверка, как виджеты подстраиваются под ручки размера)
-            if let Some(dim) = var.strip_prefix("custom-") {
+            if let Some(dim) = var.find("custom-").map(|i| &var[i + 7..]) {
                 if let Some((a, b)) = dim.split_once('x') {
                     if let (Ok(a), Ok(b)) = (a.parse::<i32>(), b.parse::<i32>()) {
                         (w.cw, w.ch) = (a, b);
@@ -1883,10 +2327,40 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             s
         }
         "notif" if arg != "shot" => {
+            (st.notifs.leaving, st.notifs.more, st.notifs.leave_s) = (Vec::new(), false, 0.0);
+            (st.notifs.replying, st.notifs.reply_focus) = (None, false);
+            st.reply.field.wipe();
             st.set.island = arg.starts_with("island");
+            // `island-hNN`: the hanging card of a bar NN px high (the card width and the fillets follow the bar)
+            if let Some(h) = arg.strip_prefix("island-h").and_then(|v| v.parse::<i32>().ok()) {
+                st.set.bar_height = h;
+                st.set.notif_style = "card".into();
+                st.notifs.history.clear();
+                st.notifs.popups.clear();
+                let mut n = mock_note();
+                n.app = "mail".into();
+                n.summary = "Weekly report is ready".into();
+                n.body = "Seven days of numbers are in the shared folder.".into();
+                n.actions = vec![("open".into(), "open".into()), ("later".into(), "later".into())];
+                st.notifs.history.push(n);
+                st.notifs.popups.push(1);
+            }
             if st.notifs.history.is_empty() {
                 st.notifs.history.push(mock_note());
                 st.notifs.popups.push(1);
+            }
+            // the reply field open inside a toast card: empty with the keyboard on it, and with text typed
+            if arg.starts_with("reply") {
+                st.notifs.history.clear();
+                st.notifs.popups.clear();
+                let mut n = mock_note();
+                (n.app, n.summary, n.body) = ("Chat".into(), "Rina: are you coming tonight?".into(), "We keep a table by the window.".into());
+                n.actions = vec![("inline-reply".into(), "reply".into()), ("mute".into(), "mute".into())];
+                st.notifs.history.push(n);
+                st.notifs.popups.push(1);
+                st.notifs.replying = Some(1);
+                st.notifs.reply_focus = true;
+                st.reply.field.set(if arg == "reply-typed" { "Yes, see you at eight" } else { "" });
             }
             // много длинных кнопок: переносятся в несколько строк и не выходят за карточку
             if arg == "actions" {
@@ -1931,10 +2405,43 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.notifs.history.extend([short, big]);
                 st.notifs.popups.extend([2, 3]);
             }
+            // a long stack: five cards, the newest three in full and the rest folded under a chip ("stack-more": unfolded)
+            if arg.starts_with("stack") {
+                st.notifs.history.clear();
+                st.notifs.popups.clear();
+                for (i, (app, sum, body)) in [("Mail", "Weekly report is ready", "Seven days of numbers are in the shared folder."), ("Chat", "Rina: are you coming tonight?", ""), ("Files", "Copying finished", "128 files to /run/media/usb"), ("Steam", "Download complete", "Cyberpunk 2077 is ready to play"), ("neri", "Plugged in", "")].into_iter().enumerate() {
+                    let mut n = mock_note();
+                    n.id = i as u32 + 1;
+                    (n.app, n.summary, n.body) = (app.into(), sum.into(), body.into());
+                    st.notifs.history.push(n);
+                    st.notifs.popups.push(i as u32 + 1);
+                }
+                st.notifs.more = arg == "stack-more";
+            }
+            // the motion of a card caught in the middle, in a stack of three: the top one coming in (50 ms old), the middle one going out (30 ms in)
+            if arg == "enter" || arg == "exit" {
+                st.notifs.history.clear();
+                st.notifs.popups.clear();
+                for (i, (app, sum, body)) in [("Mail", "Weekly report is ready", "Seven days of numbers are in the shared folder."), ("Chat", "Rina: are you coming tonight?", ""), ("Files", "Copying finished", "128 files to /run/media/usb")].into_iter().enumerate() {
+                    let mut n = mock_note();
+                    n.id = i as u32 + 1;
+                    (n.app, n.summary, n.body) = (app.into(), sum.into(), body.into());
+                    st.notifs.history.push(n);
+                    st.notifs.popups.push(i as u32 + 1);
+                }
+                let at = std::time::Instant::now();
+                if arg == "enter" {
+                    st.notifs.history[0].born = at - std::time::Duration::from_millis(50);
+                } else {
+                    st.notifs.leave_s = 0.11;
+                    st.notifs.leaving.push((2, at - std::time::Duration::from_millis(30)));
+                }
+            }
             crate::notif::size(st, &mut res.fonts)
         }
         "notif" => {
             // превью скриншота: широкая, высокая и крошечная области
+            (st.notifs.leaving, st.notifs.more, st.notifs.leave_s) = (Vec::new(), false, 0.0);
             st.notifs.history.clear();
             st.notifs.popups.clear();
             for (i, (w, h)) in [(1600u32, 300u32), (300, 1000), (40, 30)].into_iter().enumerate() {
@@ -1994,7 +2501,31 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         // every component in every state (gallery.rs)
         "barsheet" => crate::modchip::sheet_size(arg),
         "gallery" => (crate::gallery::W, crate::gallery::H),
+        "states" => crate::statesheet::size(arg),
         "tokens" => (crate::tokgallery::W, crate::tokgallery::H),
+        "desk" => {
+            st.set.stacking = true;
+            st.niri.stacking = true;
+            st.set.title_left = arg.contains("left");
+            st.set.desk_title_compact = arg.contains("compact");
+            if arg.starts_with("taskbar") {
+                st.set.desk_taskbar_edge = ["left", "right", "top"].iter().find(|e| arg.starts_with(&format!("taskbar-{e}"))).unwrap_or(&"bottom").to_string();
+                st.set.desk_group = if arg.contains("group") { "always" } else { "never" }.into();
+                crate::desk::preview::taskbar_setup(st, arg);
+            }
+            if arg.starts_with("tbhover") {
+                crate::desk::tbhover::demo(st);
+                dock_ptr = Some((crate::desk::tbhover::W as f64 / 2.0 + 28.0, 28.0 + 8.0 + 32.0 + 16.0));
+            } else if arg.starts_with("switcher") {
+                dock_ptr = crate::desk::preview::switcher_setup(st, arg);
+            } else if arg.starts_with("flyout") {
+                st.flyout = Some((1, false));
+                dock_ptr = Some(crate::desk::flyout::zone_centre(1, 1, false));
+            } else if arg.contains("hover") {
+                dock_ptr = Some(crate::desk::preview::close_centre(arg));
+            }
+            crate::desk::preview::size(arg)
+        }
         "dock" => {
             st.set.dock_pins = vec!["org.kde.dolphin".into(), "kitty".into(), "firefox".into(), "steam".into()];
             if arg == "badges" {
@@ -2006,7 +2537,15 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.launcher_entries.insert("firefox".into(), e(142, Some(0.6)));
                 st.launcher_entries.insert("steam".into(), e(0, Some(0.25)));
             }
-            crate::dock::size(st)
+            let (w, h) = crate::dock::size(st);
+            if arg == "hover" {
+                let ms = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| v.split_once(':').and_then(|x| x.1.parse::<u64>().ok())).unwrap_or(400);
+                st.dock_hov.set((Some(2), None, std::time::Instant::now() - std::time::Duration::from_millis(ms)));
+                let p = crate::dock::panel(st, w, h);
+                let x = p.x + crate::dock::ROOM + 8 + if st.set.dock_launcher { st.set.dock_size + 12 + 9 } else { 0 } + 2 * (st.set.dock_size + 12) + (st.set.dock_size + 12) / 2;
+                dock_ptr = Some((x as f64, p.cy() as f64));
+            }
+            (w, h)
         }
         _ => (300, 200),
     };
@@ -2017,7 +2556,17 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     let reveal = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| {
         let (m, ms) = v.split_once(':')?;
         let ms: f32 = ms.parse().ok()?;
-        (crate::orbitkit::on(st) && matches!(kind, "osd" | "power")).then(|| crate::orbitkit::reveal_frame(st, kind == "osd", m == "close", ms).0)
+        use crate::orbitkit::Rv;
+        let rv = match kind {
+            "osd" => Rv::Osd,
+            "power" | "settings" | "games" => Rv::Power,
+            "dock" if arg != "hover" => Rv::Dock,
+            "launcher" if arg != "grow" => Rv::Pop,
+            "clip" => Rv::Pop,
+            "walls" => Rv::Fade,
+            _ => return None,
+        };
+        crate::orbitkit::on(st).then(|| crate::orbitkit::reveal_frame(st, rv, m == "close", ms).0)
     });
     {
         let mut ui = Ui {
@@ -2026,7 +2575,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             ic: &mut res.icons,
             t: st.t,
             zones: vec![],
-            ptr: if hover_ptr { Some((w as f64 / 2.0, 20.0)) } else { None },
+            ptr: if hover_ptr { Some((w as f64 / 2.0, 20.0)) } else { dock_ptr },
             down: false,
             anim: false,
             blink: true,
@@ -2043,6 +2592,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         {
             use crate::bar::PlateClass::{Glass, Panel, Window};
             let class = match kind {
+                "launcher" | "clip" if crate::orbitkit::on(st) => Some(Panel),
                 "launcher" | "clip" | "power" | "power-armed" | "cheat" => Some(Window),
                 "popup" | "tip" | "menu" | "notif" | "osd" => Some(Panel),
                 "settings" | "welcome" | "reply" | "displays" => Some(Glass),
@@ -2078,7 +2628,49 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     let _ = neri_px::gfx::take_text();
                 }
                 neri_px::gfx::text_layer();
-                if crate::bar::vert(&st.set) {
+                if let Some((_, _, sz)) = hang_pic(st, ui.f) {
+                    // the card where the shell puts its surface: centred under (over) the bar, flush on it
+                    let (top, side, sh) = crate::bar::geo(&st.set, w);
+                    let low = crate::bar::low(&st.set);
+                    ui.cv.ox = side;
+                    ui.cv.oy = if low { (h - top - sh).max(0) } else { top };
+                    crate::bar::draw(&mut ui, st, "", w - 2 * side, sh);
+                    let (m, _, th) = (top, side, sh);
+                    let _ = th;
+                    let br = crate::gfx::R::new(side, m, w - 2 * side - if crate::bar::shape(&st.set).is_empty() { sh - crate::bar::bar_h() } else { 0 }, crate::bar::bar_h());
+                    let br = if low { crate::gfx::R::new(br.x, h - top - sh, br.w, br.h) } else { br };
+                    let left = crate::anchor::resolve(crate::anchor::Anchor { rect: br, edge: crate::anchor::Edge::of(&st.set.bar_pos), out: (w, h) }, sz.0, 1, 14, false).rect.x;
+                    ui.cv.ox = left;
+                    ui.cv.oy = if low { br.y - sz.1 } else { br.bottom() };
+                    ui.cv.push_clip(crate::gfx::R::new(0, 0, sz.0, sz.1));
+                    bench_draws(target, || crate::toast::draw(&mut ui, st, sz.0));
+                    crate::toast::draw(&mut ui, st, sz.0);
+                    ui.cv.pop_clip();
+                } else if let Some((_, _, sz, osd)) = side_pic(st, ui.f) {
+                    // the island beside a rail: the rail column, then the stack or the capsule where the shell puts its surface (a mirrored canvas
+                    // keeps the rail and the surface on their own sides: each is mirrored inside its own rectangle, as two surfaces are)
+                    let (m, side, th) = crate::bar::geo(&st.set, h);
+                    let left = st.set.bar_pos != "right";
+                    let mir = ui.cv.mirror;
+                    let rail_x = if left { m } else { w - m - th };
+                    ui.cv.ox = if mir { w - rail_x - th } else { rail_x };
+                    ui.cv.oy = side;
+                    crate::bar::draw(&mut ui, st, "", th, h - 2 * side);
+                    let br = crate::gfx::R::new(rail_x, side, crate::bar::bar_h(), h - 2 * side - (th - crate::bar::bar_h()));
+                    let (top, _) = crate::island::side_place(br, left, (w, h), sz, osd);
+                    let x0 = if left { br.right() } else { br.x - sz.0 };
+                    ui.cv.ox = if mir { w - x0 - sz.0 } else { x0 };
+                    ui.cv.oy = top;
+                    ui.cv.push_clip(crate::gfx::R::new(0, 0, sz.0, sz.1));
+                    if osd {
+                        bench_draws(target, || crate::osd::draw(&mut ui, st, sz.0, sz.1));
+                        crate::osd::draw(&mut ui, st, sz.0, sz.1);
+                    } else {
+                        bench_draws(target, || crate::toast::draw(&mut ui, st, sz.0));
+                        crate::toast::draw(&mut ui, st, sz.0);
+                    }
+                    ui.cv.pop_clip();
+                } else if crate::bar::vert(&st.set) {
                     let (m, side, th) = crate::bar::geo(&st.set, h);
                     ui.cv.ox = if st.set.bar_pos == "right" { w - m - th } else { m };
                     ui.cv.oy = side;
@@ -2097,10 +2689,46 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 // a single frame shows the finished state: no glide or page fade left over from the previous target
                 st.side_fx.set((0, 0, None));
                 st.page_fx.set(None);
+                crate::setchrome::sect_forget();
+                // NERI_SHOT_BENCH=N: the page is drawn N times while it scrolls from the top to the end and back (what a wheel does) and
+                // the p50/p95 of one draw is printed: the smoothness figure of NERI_PROFILE without a compositor. The first 3 draws (cold caches) are not counted
+                if let Some(n) = std::env::var("NERI_SHOT_BENCH").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| *n > 0 && kind == "settings") {
+                    crate::settings::draw(&mut ui, st, w, h);
+                    let mut ms = vec![];
+                    for k in 0..n + 3 {
+                        let max = (st.sscroll_h.get() - (h - 120)).max(0);
+                        let ph = (k % 60) as i32;
+                        let at = if ph < 30 { max * ph / 30 } else { max * (60 - ph) / 30 };
+                        crate::settings::BENCH_SCROLL.store(at, std::sync::atomic::Ordering::Relaxed);
+                        let t0 = Instant::now();
+                        crate::settings::draw(&mut ui, st, w, h);
+                        if k >= 3 {
+                            ms.push(t0.elapsed().as_secs_f32() * 1000.0);
+                        }
+                    }
+                    ms.sort_by(|a, b| a.total_cmp(b));
+                    eprintln!("bench {arg}: {} draws, p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms", ms.len(), crate::prof::pct(&ms, 0.5), crate::prof::pct(&ms, 0.95), ms.last().copied().unwrap_or(0.0));
+                    crate::settings::BENCH_SCROLL.store(-1, std::sync::atomic::Ordering::Relaxed);
+                }
+                // NERI_SHOT_SCROLL=PX: the page scrolled by that much (pictures of the lower sections of a long page)
+                if let Some(v) = std::env::var("NERI_SHOT_SCROLL").ok().and_then(|v| v.parse::<i32>().ok()) {
+                    crate::settings::BENCH_SCROLL.store(v, std::sync::atomic::Ordering::Relaxed);
+                }
                 crate::settings::draw(&mut ui, st, w, h)
             }
-            "launcher" => crate::launcher::draw(&mut ui, st, w, h),
+            "launcher" => {
+                bench_draws(target, || crate::launcher::draw(&mut ui, st, w, h));
+                crate::launcher::draw(&mut ui, st, w, h)
+            }
             "clip" => crate::clipui::draw(&mut ui, st, w, h),
+            "games" => {
+                crate::gamehub::draw(&mut ui, st, w, h);
+                // NERI_SHOT_BENCH=N: the window drawn N more times (the covers' pictures are cached by then, as in the live window)
+                bench_draws(target, || {
+                    ui.zones.clear();
+                    crate::gamehub::draw(&mut ui, st, w, h)
+                });
+            }
             "reply" => crate::reply::draw(&mut ui, st, w, h),
             "power" | "power-armed" => crate::power::draw(&mut ui, st, w, h),
             "displays" => crate::displaymode::draw(&mut ui, st, w, h),
@@ -2114,6 +2742,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "wall-transition" => crate::wall::draw(&mut ui, st, w, h),
             "cheat" => crate::cheat::draw(&mut ui, st, w, h),
             "gallery-window" => crate::gallery::window(&mut ui, st, w, h),
+            "states" => crate::statesheet::draw(&mut ui, st, arg, w, h),
             "popup" => {
                 // NERI_SHOT_REVEAL=MS[:close]: the picture at that moment of the open (or close) reveal, from the shared motion module; the dy
                 // (rise) is printed, the strip tool applies it (the picture has no band above the plate)
@@ -2121,8 +2750,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 let frame = rv.map(|(ms, closing)| {
                     use neri_px::motion::{Group, Motion, Reveal};
                     let m = Motion::new(true, 1.0, false);
-                    let dur = if closing { m.close(Group::Popup) } else { m.normal(Group::Popup) };
-                    m.reveal(if arg.starts_with("control") { Reveal::Slide } else { Reveal::Pop }, ms, dur, !closing, h as f32)
+                    let kind = if arg.starts_with("control") { Reveal::Drop } else { Reveal::Fade };
+                    m.reveal(kind, ms, m.reveal_ms(kind, !closing, Group::Popup), !closing, h as f32)
                 });
                 if let Some(f) = &frame {
                     ui.cv.opacity = f.alpha;
@@ -2150,12 +2779,25 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 ui.cv.ox = 0;
                 ui.cv.oy = 0;
             }
-            "notif" => crate::notif::draw(&mut ui, st, w, h),
-            "osd" => crate::notif::draw_osd(&mut ui, st, w, h),
+            "notif" => {
+                bench_draws(target, || crate::notif::draw(&mut ui, st, w, h));
+                crate::notif::draw(&mut ui, st, w, h)
+            }
+            "osd" => {
+                bench_draws(target, || crate::notif::draw_osd(&mut ui, st, w, h));
+                crate::notif::draw_osd(&mut ui, st, w, h)
+            }
             "lock" => crate::lock::draw(&mut ui, st, w, h, true),
             "curtain" if arg == "badge" => crate::curtain::draw_badge(&mut ui, w, h),
             "curtain" => crate::curtain::draw(&mut ui, st, "shot", w, h),
-            "dock" => crate::dock::draw(&mut ui, st, w, h),
+            "desk" => {
+                bench_draws(target, || crate::desk::preview::draw(&mut ui, st, arg, w, h));
+                crate::desk::preview::draw(&mut ui, st, arg, w, h)
+            }
+            "dock" => {
+                bench_draws(target, || crate::dock::draw(&mut ui, st, w, h));
+                crate::dock::draw(&mut ui, st, w, h)
+            }
             "icons" if arg.starts_with("scales") => crate::icongallery::draw_scales(&mut ui, st, arg.strip_prefix("scales-").unwrap_or("")),
             "icons" if arg.starts_with("line") => crate::icongallery::draw(&mut ui, st, arg.strip_prefix("line-").unwrap_or(""), w, h),
             "icons" => icons_grid(&mut ui, st),
@@ -2174,7 +2816,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     }
     if let Some(f) = reveal.filter(|f| (f.scale - 1.0).abs() > 0.002) {
         let c = if kind == "osd" { crate::osd::place(st, w, h) } else { crate::gfx::R::new(0, 0, w, h) };
-        crate::render::zoom_about(&mut buf, pw, ph, f.scale, (c.x + c.w / 2) * pw / w, (c.y + c.h / 2) * ph / h);
+        let py = crate::orbitkit::pivot_y(st, kind == "dock", kind == "launcher", c);
+        crate::render::zoom_about(&mut buf, pw, ph, f.scale, (c.x + c.w / 2) * pw / w, py * ph / h);
     }
     save_png(&buf, pw, ph, path);
 }
@@ -2216,6 +2859,21 @@ fn save_png(buf: &[u32], w: i32, h: i32, path: &Path) {
     if let Err(e) = image::save_buffer(path, &rgba, w as u32, h as u32, image::ColorType::Rgba8) {
         eprintln!("shot: {}: {e}", path.display());
     }
+}
+
+/// NERI_SHOT_BENCH=N: the surface is drawn N times and the p50/p95 of one draw is printed (the smoothness figure of NERI_PROFILE without a compositor)
+fn bench_draws(target: &str, mut draw: impl FnMut()) {
+    let Some(n) = std::env::var("NERI_SHOT_BENCH").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| *n > 0) else { return };
+    let mut ms = vec![];
+    for k in 0..n + 3 {
+        let t0 = Instant::now();
+        draw();
+        if k >= 3 {
+            ms.push(t0.elapsed().as_secs_f32() * 1000.0);
+        }
+    }
+    ms.sort_by(|a, b| a.total_cmp(b));
+    eprintln!("bench {target}: {} draws, p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms", ms.len(), crate::prof::pct(&ms, 0.5), crate::prof::pct(&ms, 0.95), ms.last().copied().unwrap_or(0.0));
 }
 
 fn mock_niri() -> Niri {
@@ -2284,7 +2942,7 @@ fn mock_bt(st: &mut State) {
 }
 
 /// датчики образца, а не этой машины: снимки одинаковы везде и не выдают железо
-fn mock_sys(s: &mut crate::sys::Sys) {
+pub(crate) fn mock_sys(s: &mut crate::sys::Sys) {
     let wave = |i: usize, k: f32, b: f32| (b + 0.18 * ((i as f32 * k).sin() + 0.5 * (i as f32 * k * 2.7).cos())).clamp(0.02, 0.98);
     // sample() above read the real machine: its one reading must not stay in the graphs
     for h in [&mut s.h_cpu, &mut s.h_mem, &mut s.h_temp, &mut s.h_gpu, &mut s.h_rx, &mut s.h_tx] {
@@ -2327,6 +2985,37 @@ fn mock_apps() -> Vec<crate::icons::App> {
         .collect()
 }
 
+/// the notifications page fixture: four messages (one urgent), two unread, one snoozed
+/// `-detail` pictures: the first row of the notifications page has its arrow open, with a long message
+fn notes_detail(st: &mut State, on: bool) {
+    if !on {
+        return;
+    }
+    st.notifs.detail = st.notifs.history.last().map(|n| n.id);
+    if let Some(n) = st.notifs.history.last_mut() {
+        n.body = "The battery is at 12 %. Plug in the charger or save your work: the laptop will go to sleep at 5 %.".into();
+    }
+}
+
+fn mock_notes(st: &mut State) {
+            // the notifications page with a few messages, one urgent, and one snoozed
+            st.notifs.history = ["Sam|New mail|mail", "Rina|Are you coming tonight?|chat", "Downloads|report.pdf finished|files", "System|Battery is low|power"]
+                .iter()
+                .enumerate()
+                .map(|(i, s)| {
+                    let p: Vec<&str> = s.split('|').collect();
+                    let mut n = mock_note();
+                    n.id = i as u32 + 1;
+                    (n.app, n.summary, n.time, n.critical) = (p[2].into(), p[1].into(), format!("12:{:02}", 10 + i), i == 3);
+                    n
+                })
+                .collect();
+            st.notifs.unread = 2;
+            let mut s = mock_note();
+            s.id = 9;
+            st.notifs.snoozed = vec![(std::time::Instant::now() + std::time::Duration::from_secs(600), s)];
+}
+
 fn mock_note() -> crate::notif::Note {
     crate::notif::Note {
         id: 1,
@@ -2344,6 +3033,7 @@ fn mock_note() -> crate::notif::Note {
         left: 7.0,
         count: 1,
         progress: None,
+        entry: String::new(), open: String::new(),
     }
 }
 
@@ -2393,4 +3083,30 @@ fn mock_privacy(st: &mut State) {
         Cast { stream: 1, session: 1, pipewire: true, active: true, output: "DP-2".into(), pw_node: Some(90), who: "OBS Studio".into(), ..Default::default() },
         Cast { stream: 2, session: 2, pipewire: true, active: false, window: Some(77), ..Default::default() },
     ];
+}
+
+#[cfg(test)]
+mod tests {
+    /// the matrix over the whole bar-design library: every built-in design, with the notch in the bar, closed-with-a-message and open on the
+    /// notifications page, renders and writes its picture (a new design from the library is covered the moment it is added)
+    #[test]
+    fn every_bar_design_renders_with_the_notch_in_every_state() {
+        let dir = std::env::temp_dir().join(format!("neri-matrix-{}", std::process::id()));
+        let mut args: Vec<String> = vec!["--defaults".into(), "-o".into(), dir.to_string_lossy().into()];
+        let designs = crate::barlib::builtin();
+        assert!(designs.len() >= 40, "the library lost designs: {}", designs.len());
+        for d in &designs {
+            for s in ["note", "open4"] {
+                args.push(format!("bar:d-{}@{s}", d.id));
+            }
+        }
+        assert_eq!(super::run(&args), 0);
+        for d in &designs {
+            for s in ["note", "open4"] {
+                let f = dir.join(format!("bar-d-{}@{s}.png", d.id));
+                assert!(f.metadata().is_ok_and(|m| m.len() > 2000), "{} is missing", f.display());
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir); // ignore-ok: test cleanup
+    }
 }

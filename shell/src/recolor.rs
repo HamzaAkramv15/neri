@@ -156,6 +156,10 @@ pub fn quiet(cmd: &[&str]) {
 }
 
 pub fn gs_set(k: &str, v: &str) {
+    // tests never reach the owner's dconf
+    if cfg!(test) {
+        return;
+    }
     quiet(&["gsettings", "set", "org.gnome.desktop.interface", k, v]);
 }
 
@@ -169,6 +173,7 @@ pub fn signal(sig: &str, name: &str) {
 }
 
 // ── настройки шелла ─────────────────────────────────────────────────────────
+#[derive(Clone)]
 pub struct Cx {
     pub home: PathBuf,
     pub cfg: PathBuf,
@@ -244,6 +249,13 @@ impl Cx {
         Cx { home, cfg, state, data, st, apps, screen: OnceCell::new() }
     }
 
+    #[cfg(test)]
+    /// a context rooted in one folder (tests, scratch runs): nothing is read from the environment
+    pub fn at(home: &Path, st: Map<String, Value>) -> Cx {
+        let apps = APPS.iter().map(|a| a.to_string()).collect();
+        Cx { home: home.to_path_buf(), cfg: home.join(".config"), state: home.join(".local/state/neri"), data: home.join(".local/share"), st, apps, screen: OnceCell::new() }
+    }
+
     pub fn on(&self, app: &str) -> bool {
         self.apps.contains(app)
     }
@@ -315,14 +327,14 @@ impl Cx {
         write(&path, &(serde_json::to_string_pretty(&Value::Object(d)).unwrap_or_default() + "\n"))
     }
 
-    fn palette(&self, args: &[String]) -> P {
+    pub fn palette(&self, args: &[String]) -> P {
         if let Some(a) = args.iter().position(|a| a == "--accent").and_then(|i| args.get(i + 1)) {
             return derive(a, 1.0, args.iter().any(|x| x == "--light"));
         }
         self.palette_at(&self.state.join("palette.json"))
     }
 
-    fn palette_at(&self, path: &Path) -> P {
+    pub fn palette_at(&self, path: &Path) -> P {
         std::fs::read_to_string(path).ok().and_then(|t| P::parse(&t)).unwrap_or_else(|| derive("#c4161c", 1.0, false))
     }
 }

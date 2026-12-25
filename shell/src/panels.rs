@@ -45,6 +45,32 @@ impl App {
         self.toggle_modal(Modal::Clipboard, false);
     }
 
+    /// "the list": the button on the bar and on the dock opens every application A-Z with the search on top. Super+Space stays the
+    /// search launcher (`toggle_modal`); a right click is still the clipboard
+    pub fn toggle_list(&mut self, clip: bool) {
+        if clip {
+            self.toggle_modal(Modal::Launcher, true);
+            return;
+        }
+        if self.st.locked {
+            return;
+        }
+        let list_open = self.st.modal == Some(Modal::Launcher) && self.st.launcher.list;
+        if !list_open {
+            // the search launcher open: close it first, so the next call opens the window again, as the list
+            self.close_all();
+        }
+        self.toggle_modal(Modal::Launcher, false);
+        if self.st.modal == Some(Modal::Launcher) {
+            self.st.keys.pick_app = false;
+            self.st.launcher.pick = true;
+            self.st.launcher.list = true;
+            self.launcher_resize(true);
+            self.st.launcher.refresh(&self.st.apps, &self.st.niri.wins);
+            self.dirty(&SKind::Modal);
+        }
+    }
+
     /// `clip`: the clipboard flavour of the launcher button (right click, old shortcut): it opens the clipboard window
     pub fn toggle_modal(&mut self, m: Modal, clip: bool) {
         if self.st.locked {
@@ -74,6 +100,7 @@ impl App {
             Modal::Walls => crate::walls::SIZE,
             Modal::Cheat => crate::cheat::SIZE,
             Modal::Gallery => crate::gallery::SIZE,
+            Modal::Games => crate::gamehub::SIZE,
         };
         self.st.modal = Some(m);
         match m {
@@ -95,6 +122,7 @@ impl App {
             Modal::Reply | Modal::Walls => {}
             Modal::Gallery => crate::gallery::scroll_cell().store(0, std::sync::atomic::Ordering::Relaxed),
             Modal::Cheat => self.cheat_open(),
+            Modal::Games => self.hub_open(),
             Modal::Settings => {
                 self.st.mods_here = crate::welcome::Here::probe();
                 self.tab_probe();
@@ -130,6 +158,7 @@ impl App {
             Modal::Walls => "neri-walls",
             Modal::Cheat => "neri-cheat",
             Modal::Gallery => "neri-gallery",
+            Modal::Games => "neri-games",
         }, anchor, size, margin, -1, KeyboardInteractivity::Exclusive);
         // the clipboard window opens where place_at_pointer says (None: the usual centred place)
         if m == Modal::Clipboard {
@@ -198,6 +227,10 @@ impl App {
         }
         // следующее окно снова откроется по центру
         self.modal_at = None;
+        self.st.ask = None;
+        if self.st.modal == Some(Modal::Games) {
+            self.hub_close();
+        }
         self.st.keys.pick_app = false;
         self.st.launcher.pick = false;
         self.st.keys.pending = None;

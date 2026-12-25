@@ -97,7 +97,7 @@ impl App {
             Act::WallsDir => self.walls_ask(true),
             Act::WallsFile => self.walls_ask(false),
             // ── бар ─────────────────────────────────────────────────────────
-            Act::Launcher => self.toggle_modal(Modal::Launcher, button == RMB),
+            Act::Launcher => self.toggle_list(button == RMB),
             Act::Plug(cmd) => App::sh(&cmd),
             Act::NightToggle if button == RMB => self.night_preset(),
             Act::NightToggle => self.night_toggle(),
@@ -158,7 +158,7 @@ impl App {
                     self.st.set.dnd = !self.st.set.dnd;
                     self.settings_changed();
                 }
-                ("sys", RMB) => self.open_sysmon(),
+                ("sys", RMB) => self.open_sysmon("overview"),
                 ("profile", RMB) => self.prof_step(1),
                 _ => self.open_popup(k, &out, (ax, ay - zone.h / 2)),
             },
@@ -166,6 +166,7 @@ impl App {
             Act::LRun(i) => self.launcher_run(i),
             Act::LBack => self.launcher_back(),
             Act::Clip(op, i) => self.clip_click(op, i, button),
+            Act::Hub(op, i) => self.hub_click(op, i),
             Act::PowerDo(i) => self.power_do(i),
             // ── меню ────────────────────────────────────────────────────────
             Act::Menu(i) => self.menu_pick(i),
@@ -207,20 +208,20 @@ impl App {
             Act::MediaView => self.media_view_next(),
             Act::Wifi(on) => net::wifi_cmd(vec!["radio".into(), "wifi".into(), if on { "on" } else { "off" }.into()], self.tx.clone(), self.st.net.clone()),
             Act::Net(op) => {
-                if matches!(op, crate::netx::NetOp::Forget(_)) {
-                    self.st.net_forget.clear();
-                }
                 if !self.st.net.busy {
                     crate::netx::start(op, self.tx.clone(), self.st.net.clone());
                 }
             }
             Act::NetForgetAsk(u) => {
-                self.st.net_forget = u;
-                self.dirty(&SKind::Modal);
-            }
-            Act::NetForgetCancel => {
-                self.st.net_forget.clear();
-                self.dirty(&SKind::Modal);
+                let name = self.st.net.saved.iter().find(|k| k.uuid == u).map(|k| k.name.clone()).unwrap_or_default();
+                self.ask_open(crate::ask::AskReq::new(
+                    "wifi",
+                    crate::tf!("забыть сеть «{}»?", "forget the network “{}”?", "esquecer a rede “{}”?", name),
+                    "пароль сети будет удалён с этого компьютера: чтобы подключиться снова, его придётся ввести заново",
+                    "забыть",
+                    "оставить",
+                    Act::Net(crate::netx::NetOp::Forget(u)),
+                ));
             }
             Act::WifiNet(ssid) => self.wifi_connect(&ssid),
             Act::WifiRescan => {
@@ -308,6 +309,7 @@ impl App {
             Act::NotifGroupDel(k) => {
                 let ids: Vec<u32> = self.st.notifs.history.iter().filter(|n| crate::notif::group_key(&n.app) == k).map(|n| n.id).collect();
                 self.st.notifs.take_for_undo(|n| ids.contains(&n.id));
+                crate::listfx::vanish(crate::listfx::key_of(&k));
                 for id in ids {
                     crate::dbus::notif_closed(id, 2);
                 }
@@ -318,21 +320,25 @@ impl App {
                 self.dirty(&SKind::Popup);
             }
             Act::NotifDel(id) => {
-                if kind == Some(SKind::Popup) {
-                    self.st.notifs.take_for_undo(|n| n.id == id);
-                } else {
-                    self.st.notifs.remove(id, false);
-                }
-                crate::dbus::notif_closed(id, 2);
-                self.sync_notifs();
-            }
-            Act::NotifAction(id, key) if key == "inline-reply" => self.reply_open(id),
-            Act::NotifAction(id, key) => {
-                if !self.update_note_action(id) {
-                    crate::dbus::notif_action(id, &key);
-                }
+                // from the history too, wherever the cross was pressed (the bar panel, a popup, the centre): the row goes, and one undo brings it back
+                self.st.notifs.take_for_undo(|n| n.id == id);
                 self.st.notifs.remove(id, false);
                 crate::dbus::notif_closed(id, 2);
+                self.sync_notifs();
+                // the panel in the bar lists the history: it is drawn again at once
+                self.dirty(&SKind::Bar);
+            }
+            // on a toast card the reply is typed in the card itself; elsewhere (the notification centre) it is the small window
+            Act::NotifAction(id, key) if key == "inline-reply" && kind == Some(SKind::Notifs) && crate::orbitkit::on(&self.st) => self.reply_inline_open(id),
+            Act::NotifAction(id, key) if key == "inline-reply" => self.reply_open(id),
+            Act::NotifReplyField(_) => {}
+            Act::NotifReplySend(_) => self.reply_inline_send(),
+            Act::NotifAction(id, key) => {
+                let deferred = !self.update_note_action(id) && self.notif_invoke(id, &key, Some(sid));
+                self.st.notifs.remove(id, false);
+                if !deferred {
+                    crate::dbus::notif_closed(id, 2);
+                }
                 self.sync_notifs();
             }
             Act::NotifMute(id) => self.notif_mute_app(id),
@@ -362,12 +368,22 @@ impl App {
                     self.open_menu(crate::menu::MenuState::new(&out, ax, ay, crate::i18n::tr("отложить"), items));
                 }
             }
+            Act::NotifDetail(id) => {
+                let n = &mut self.st.notifs;
+                n.detail = if n.detail == Some(id) { None } else { Some(id) };
+                self.sync_notifs();
+                self.dirty(&SKind::Bar);
+            }
+            Act::NotifMore => {
+                self.st.notifs.more = !self.st.notifs.more;
+                self.sync_notifs();
+            }
             Act::NotifDismiss(id) => self.notif_click(id, false),
             Act::PillExpand => self.pill_expand_toggle(),
             Act::NotifClick(id) => {
                 if button == MMB {
-                    // средняя кнопка: заглушить программу — дальше её карточки не всплывают, а идут в историю
-                    self.notif_mute_app(id);
+                    // middle button: close it without opening anything
+                    self.notif_click(id, false);
                 } else if button == RMB {
                     self.st.notifs.remove(id, false);
                     crate::dbus::notif_closed(id, 2);
@@ -380,7 +396,7 @@ impl App {
                 }
             }
             Act::DockItem(i) => self.dock_click(i, button, sid, zone),
-            Act::DockLauncher => self.toggle_modal(Modal::Launcher, button == RMB),
+            Act::DockLauncher => self.toggle_list(button == RMB),
             // правый щелчок по доку между значками: настроить это (вкладка «док»), правка стола
             Act::DockBg => {
                 if button == RMB {
@@ -393,9 +409,9 @@ impl App {
                 self.close_all();
                 App::spawn(&["pavucontrol".into()]);
             }
-            Act::SysMon => {
+            Act::SysMon(page) => {
                 self.close_all();
-                self.open_sysmon();
+                self.open_sysmon(page);
             }
             // ── заголовки окон ──────────────────────────────────────────────
             Act::TDrag(id) => match button {
@@ -409,9 +425,21 @@ impl App {
                     }
                 }
             },
+            Act::TbPick(id) => self.tbhover_pick(id),
+            Act::TbCloseWin(id) => self.tbhover_close_win(id),
+            Act::SwPick(i) if button == 0x112 => self.switcher_close_card(i),
+            Act::SwPick(i) => self.switcher_commit(Some(i)),
+            Act::SwMode(a) => self.switcher_mode(a),
+            Act::TbStart if button == RMB => self.toggle_modal(Modal::Launcher, false),
+            Act::TbStart => self.toggle_list(false),
+            Act::TbWin(id) => self.taskbar_click(id, button, &out, ax, ay),
             Act::TSize(id) => self.st.niri.act(serde_json::json!({"FocusWindow": {"id": id}})),
             Act::TMin(id) => self.st.niri.minimize(id),
-            Act::TMax(id) => self.window_op(id, "maximize"),
+            Act::TMax(id) => {
+                self.flyout_close();
+                self.window_op(id, "maximize")
+            }
+            Act::FlyPick(w, l, z) => self.flyout_pick(w, l, z),
             Act::TClose(id) => self.st.niri.close_window(id),
             // ── виджеты ─────────────────────────────────────────────────────
             Act::WDrag(id) | Act::WMenu(id) => {
@@ -428,6 +456,13 @@ impl App {
                 self.set_editing(!self.st.editing);
             }
             Act::LockField => {}
+            Act::LockSubmit => self.lock_submit(),
+            Act::LockPeek => {
+                self.st.lock_peek = !self.st.lock_peek;
+                for l in self.lock_surfs.iter_mut() {
+                    l.dirty = true;
+                }
+            }
             Act::Prof(p) => self.prof_set(p),
             Act::Disp(_) | Act::DispSel(_) | Act::DispDrag(_) => self.disp_click(&a),
             _ => {}
@@ -470,6 +505,7 @@ impl App {
                 self.dirty(&SKind::Popup);
             }
             Act::Clip(..) => self.clip_scroll(up),
+            Act::Hub(op, _) => self.hub_scroll(op, up),
             Act::LRun(_) => {
                 let n = self.st.launcher.items.len();
                 if n > 0 {
@@ -515,9 +551,11 @@ impl App {
         true
     }
 
-    fn open_sysmon(&self) {
-        // Neri Monitor when it is installed, else btop / htop in a terminal, else the KDE monitor
-        if !App::open_tool(&["neri-monitor"], &["btop", "htop"]) {
+    fn open_sysmon(&self, page: &str) {
+        // Neri Monitor on the page of the module that was clicked when it is installed, else btop / htop in a terminal, else the KDE monitor
+        if crate::doctor::which("neri-monitor") {
+            App::spawn(&["neri-monitor".into(), "--page".into(), page.into()]);
+        } else if !App::open_tool(&[], &["btop", "htop"]) {
             App::spawn(&["plasma-systemmonitor".into()]);
         }
     }

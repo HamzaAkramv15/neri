@@ -39,27 +39,36 @@ thread_local! {
     static PREVIEW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+thread_local! {
+    /// the sample is a design tile (a few dozen px high): rails and notches get the room they need to read
+    static TILE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn is_tile() -> bool {
+    TILE.with(|t| t.get())
+}
+
 pub fn previewing() -> bool {
     PREVIEW.with(|p| p.get())
 }
 
 /// a live sample of the bar with the current settings, drawn by the same code as the real one over a two-tone backdrop (so transparency shows).
 /// Every module of the real bar is in it (a bar too long for the room is scaled down whole, never cut). Clicks on it do nothing; hover and
-/// workspace styles react to the pointer like the real bar. Only the notch shape is left to the pictures: it is a surface of its own
+/// workspace styles react to the pointer like the real bar. The notch shape is drawn as its slab (`sample_set`)
 fn preview_body(ui: &mut Ui, st: &State, r: R) {
     let s = &st.set;
     let t = ui.t;
-    ui.cv.fill(r, t.surface_hi);
-    let half = r.w * 55 / 100;
-    ui.cv.fill(R::new(r.x + half, r.y, r.w - half, r.h), t.red.lerp(t.bg, 0.55));
-    for j in 0..r.h {
-        ui.cv.fill(R::new(r.x + half - 3 + (j % 6), r.y + j, 1, 1), t.text_faint.alpha(0.25));
+    // one backdrop for every design: a smooth wash from the theme's neutral to its accent (a stand-in for a wallpaper, no seam to cut through the bar),
+    // drawn in 4 px columns
+    let (left, right) = (t.surface_hi, t.red.lerp(t.bg, 0.55));
+    let step = 4;
+    let mut x = 0;
+    while x < r.w {
+        let k = (x as f32 + step as f32 / 2.0) / r.w as f32;
+        ui.cv.fill(R::new(r.x + x, r.y, step.min(r.w - x), r.h), left.lerp(right, k));
+        x += step;
     }
-    // the notch shape is a surface of its own (its card opens downwards over the desktop): the pictures show it
-    if crate::bar::shape(s) == "notch" {
-        ui.text_center(crate::font::PX, r, "образец — на картинках: выемка рисуется отдельной поверхностью", t.text_faint);
-        return;
-    }
+    // the notch shape never gets here: `sample_set` turns it into its slab
     let (m, side, th) = crate::bar::geo(s, r.w);
     let vertical = crate::bar::vert(s);
     let out = st.niri.ws.first().map(|w| w.output.clone()).unwrap_or_default();
@@ -67,8 +76,10 @@ fn preview_body(ui: &mut Ui, st: &State, r: R) {
     crate::widgetpanel::set_preview(true);
     ui.cv.push_clip(r);
     let n = ui.zones.len();
+    // the sample is a picture: the texts it draws are not part of the page's layout (the fit check would find them overlapping)
+    let laid = neri_px::gfx::laid_len();
     // every module of the real bar is drawn: at its own size when it fits, else the whole bar is scaled down evenly (never a module dropped)
-    let nat = crate::bar::natural_len(ui, st, &out);
+    let nat = crate::bar::natural_len(ui, st, &out, is_tile());
     let room = if vertical { r.h - 8 } else { r.w - 2 * side.min(8) - 8 };
     if !vertical && nat <= r.w - 2 * side {
         let sw = (r.w - 2 * side).max(40);
@@ -81,7 +92,12 @@ fn preview_body(ui: &mut Ui, st: &State, r: R) {
         ui.cv.oy -= oy;
     } else {
         // the bar at its natural size in a buffer of its own, then one smooth scaling onto the sample
-        let (bw, bh) = if vertical { (crate::bar::bar_h(), nat) } else { (nat, m + th) };
+        // (the room an embedded notch keeps under the bar for its open card is not part of the sample)
+        let seen = if crate::bar::embedded(s) { th - crate::bar::EXP } else { th };
+        // a rail on a tile (a picture a few dozen px high): the top of the rail at a size that can be read, cut off at the picture's edge,
+        // instead of the whole rail shrunk to a thread
+        let tile = vertical && is_tile();
+        let (bw, bh) = if vertical { (crate::bar::bar_h(), if tile { nat.min(((r.h - 4) as f32 / 0.8) as i32) } else { nat }) } else { (nat, m + seen) };
         let mut tmp = vec![0u32; (bw * bh) as usize];
         // SAFETY: `tmp` lives to the end of this block; the canvas on it replaces the window's only while the bar is drawn and is dropped before `tmp`.
         let slice: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(tmp.as_mut_ptr(), tmp.len()) };
@@ -93,12 +109,13 @@ fn preview_body(ui: &mut Ui, st: &State, r: R) {
         ui.cv.oy += oy;
         crate::bar::draw_preview(ui, st, &out, if vertical { bw } else { nat }, if vertical { nat } else { th });
         drop(std::mem::replace(&mut ui.cv, saved));
-        let k = (room as f32 / if vertical { bh } else { bw } as f32).min(1.0);
+        let k = if tile { 0.8 } else { (room as f32 / if vertical { bh } else { bw } as f32).min(1.0) };
         let (dw, dh) = (((bw as f32 * k).round() as i32).max(1), ((bh as f32 * k).round() as i32).max(1));
-        let (dx, dy) = (r.x + if vertical { 8 } else { (r.w - dw) / 2 }, r.y + (r.h - dh) / 2);
+        let (dx, dy) = (if vertical && s.bar_pos == "right" { r.right() - 8 - dw } else if vertical { r.x + 8 } else { r.x + (r.w - dw) / 2 }, r.y + (r.h - dh) / 2);
         ui.cv.image_smooth(&tmp, bw, bh, R::new(dx, dy, dw, dh));
     }
     ui.zones.truncate(n);
+    neri_px::gfx::laid_truncate(laid);
     ui.cv.pop_clip();
     crate::widgetpanel::set_preview(false);
     PREVIEW.with(|p| p.set(false));
@@ -113,32 +130,64 @@ thread_local! {
 }
 
 /// a hash of what a sample looks like: the settings, the colours of the theme, the size and the half minute (clock and battery move slowly)
-fn pic_key(ui: &Ui, s: &Settings, r: R) -> u64 {
+pub fn set_hash(s: &Settings) -> u64 {
+    use std::hash::{Hash, Hasher};
+    thread_local! {
+        /// the hash of the last few settings seen: spelling a whole Settings out costs more than comparing it with a copy
+        static SEEN: std::cell::RefCell<Vec<(Settings, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    SEEN.with(|m| {
+        let mut m = m.borrow_mut();
+        if let Some(i) = m.iter().position(|(c, _)| c == s) {
+            return m[i].1;
+        }
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        format!("{s:?}").hash(&mut h);
+        let v = h.finish();
+        if m.len() >= 16 {
+            m.remove(0);
+        }
+        m.push((s.clone(), v));
+        v
+    })
+}
+
+fn pic_key(ui: &Ui, set_hash: u64, r: R, timed: bool) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    format!("{s:?}").hash(&mut h);
+    set_hash.hash(&mut h);
     let t = ui.t;
     (t.red.0, t.bg.0, t.surface.0, t.surface_hi.0, t.text.0, t.text_faint.0, t.light, r.w, r.h).hash(&mut h);
-    (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 30).unwrap_or(0)).hash(&mut h);
+    // (a tile of a library is not re-made as the minutes pass)
+    (if timed && std::env::var_os("NERI_FROZEN_NOW").is_none() { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 30).unwrap_or(0) } else { 0 }).hash(&mut h);
     h.finish()
 }
 
 /// draws a sample from a picture kept from its last drawing while nothing it shows has changed; `make` builds the State of the sample (only when
 /// the picture has to be drawn again)
-fn cached(ui: &mut Ui, key_set: &Settings, extra: usize, r: R, draw: &mut dyn FnMut(&mut Ui, R)) {
-    // a scaled screen draws live (the picture would be blown up); tests draw live so they see every module
-    if cfg!(test) || ui.cv.s != 1.0 || r.w <= 0 || r.h <= 0 || std::env::var_os("NERI_NO_PIC_CACHE").is_some() {
+fn cached(ui: &mut Ui, set_hash: u64, extra: usize, r: R, lazy: bool, draw: &mut dyn FnMut(&mut Ui, R)) -> bool {
+    // a mirrored (right-to-left) screen and the tests draw live; every other scale keeps a picture in its own pixels
+    if cfg!(test) || ui.cv.mirror || r.w <= 0 || r.h <= 0 || std::env::var_os("NERI_NO_PIC_CACHE").is_some() {
         draw(ui, r);
-        return;
+        return true;
     }
-    let key = pic_key(ui, key_set, r) ^ (extra as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-    let hit = PICS.with(|p| p.borrow().iter().position(|e| e.0 == key && e.1 == r.w && e.2 == r.h));
+    let key = pic_key(ui, set_hash, r, !lazy) ^ ((ui.cv.s * 1000.0) as u64).wrapping_mul(0x1000_0000_01b3) ^ (extra as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let hit = PICS.with(|p| p.borrow().iter().position(|e| e.0 == key));
     if hit.is_none() {
-        let mut buf = vec![0u32; (r.w * r.h) as usize];
+        // a lazy sample (one of many tiles) is made only while this frame's budget lasts; the rest wait for the next frame
+        if lazy && BUDGET.with(|b| b.get()) == 0 && !EAGER.load(std::sync::atomic::Ordering::Relaxed) {
+            return false;
+        }
+        if lazy {
+            BUDGET.with(|b| b.set(b.get() - 1));
+        }
+        let sc = ui.cv.s;
+        let (pw, ph) = if sc > 1.0 { neri_px::gfx::Canvas::phys_of(r.w, r.h, sc) } else { (r.w, r.h) };
+        let mut buf = vec![0u32; (pw * ph) as usize];
         {
             // SAFETY: `buf` outlives this block; the canvas on it replaces the window's only until it is swapped back and dropped here.
             let slice: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(buf.as_mut_ptr(), buf.len()) };
-            let mut small = neri_px::gfx::Canvas::new(slice, r.w, r.h);
+            let mut small = if sc > 1.0 { neri_px::gfx::Canvas::scaled(slice, r.w, r.h, sc) } else { neri_px::gfx::Canvas::new(slice, r.w, r.h) };
             small.shade = ui.cv.shade;
             small.text_shade = ui.cv.text_shade;
             let saved = std::mem::replace(&mut ui.cv, small);
@@ -150,30 +199,99 @@ fn cached(ui: &mut Ui, key_set: &Settings, extra: usize, r: R, draw: &mut dyn Fn
         }
         PICS.with(|p| {
             let mut p = p.borrow_mut();
-            if p.len() >= 12 {
-                p.clear();
+            if p.len() >= 64 {
+                p.remove(0);
             }
-            p.push((key, r.w, r.h, buf));
+            p.push((key, pw, ph, buf));
         });
     }
     PICS.with(|p| {
-        if let Some(e) = p.borrow().iter().find(|e| e.0 == key && e.1 == r.w && e.2 == r.h) {
-            ui.cv.image_smooth(&e.3, e.1, e.2, r);
+        if let Some(e) = p.borrow().iter().find(|e| e.0 == key) {
+            if ui.cv.s > 1.0 {
+                ui.cv.blit_dev(&e.3, e.1, e.2, r);
+            } else {
+                ui.cv.image_smooth(&e.3, e.1, e.2, r);
+            }
         }
     });
+    true
+}
+
+thread_local! {
+    /// how many lazy samples may still be made in this frame
+    static BUDGET: std::cell::Cell<u32> = const { std::cell::Cell::new(2) };
+}
+
+/// every sample is made at once (a picture of a page is one frame)
+pub static EAGER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// a frame starts: `n` lazy samples may be made in it
+pub fn frame_budget(n: u32) {
+    BUDGET.with(|b| b.set(n));
 }
 
 /// a sample of the bar of this State's settings
 pub fn preview(ui: &mut Ui, st: &State, r: R) {
-    cached(ui, &st.set, st.niri.ws.len(), r, &mut |ui, rr| preview_body(ui, st, rr));
+    let _ = cached(ui, set_hash(&st.set), st.niri.ws.len(), r, false, &mut |ui, rr| {
+        if crate::bar::shape(&st.set) == "notch" {
+            with_scratch(st.set.clone(), |st2| preview_body(ui, st2, rr));
+        } else {
+            preview_body(ui, st, rr);
+        }
+    });
+}
+
+thread_local! {
+    /// the State the candidate samples are drawn with: built once (it scans the desktop files), only its settings change
+    static SCRATCH: std::cell::RefCell<Option<State>> = const { std::cell::RefCell::new(None) };
+}
+
+/// the notch shape is a surface of its own; a sample draws its slab as a floating plate hanging from the top edge
+pub fn sample_set(s: &Settings) -> Settings {
+    let mut n = s.clone();
+    if crate::bar::shape(&n) == "notch" {
+        // the notch's slab: one plate hanging from the top edge in the middle, with the modules of the notch (its dynamic part is the clock)
+        let mods: Vec<String> = n.bar_notch_mods.iter().filter(|m| m.as_str() != "sep").map(|m| if m == "notchdyn" { "clock".to_string() } else { m.clone() }).collect();
+        n.bar_shape = String::new();
+        n.bar_float = true;
+        n.bar_split = true;
+        n.bar_pills = false;
+        n.bar_margin = 0;
+        n.bar_left.clear();
+        n.bar_right.clear();
+        n.bar_center = mods;
+    }
+    n
+}
+
+fn with_scratch(set: Settings, f: impl FnOnce(&State)) {
+    let set = sample_set(&set);
+    let mut st = SCRATCH.with(|s| s.borrow_mut().take()).unwrap_or_else(|| State::new(set.clone(), crate::niri::Niri::default()));
+    st.t = set.theme().apply();
+    st.set = set;
+    if crate::shot::ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        crate::shot::mock_sys(&mut st.sys);
+    }
+    f(&st);
+    SCRATCH.with(|s| *s.borrow_mut() = Some(st));
 }
 
 /// a sample of the bar with other settings (a candidate look); the State for it is built only when the picture is made
 pub fn preview_set(ui: &mut Ui, set: &Settings, r: R) {
-    cached(ui, set, 0, r, &mut |ui, rr| {
-        let st2 = State::new(set.clone(), crate::niri::Niri::default());
-        preview_body(ui, &st2, rr);
+    let _ = cached(ui, set_hash(set), 0, r, false, &mut |ui, rr| {
+        with_scratch(set.clone(), |st2| preview_body(ui, st2, rr));
     });
+}
+
+/// a sample of a candidate look made from the current settings (a design tile): `base` is the hash of the settings it is made from, `salt` tells
+/// the candidates apart; `make` builds the candidate only when the picture has to be drawn again
+pub fn preview_derived(ui: &mut Ui, base: u64, salt: u64, r: R, lazy: bool, make: &dyn Fn() -> Settings) -> bool {
+    let key = base.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ salt;
+    cached(ui, key, 0, r, lazy, &mut |ui, rr| {
+        TILE.with(|t| t.set(lazy));
+        with_scratch(make(), |st2| preview_body(ui, st2, rr));
+        TILE.with(|t| t.set(false));
+    })
 }
 
 /// the height the sample needs for these settings
@@ -286,6 +404,7 @@ pub fn gap_of(s: &Settings, pad_in: i32) -> i32 {
     let g = s.num("bar_gap");
     let d = crate::modchip::density_gap(s);
     let g = if d == 0 { g } else { (g + d).max(2) };
+    let g = if crate::modchip::reaches_out(s) { g.max(crate::modchip::plate_gap(crate::bar::bar_h())) } else { g };
     if each(s) { g.max(2 * pad_in + s.bar_split_gap) } else { g }
 }
 
@@ -306,38 +425,44 @@ pub fn hover_under(ui: &mut Ui, st: &State, r: R) {
 
 // ── motion ──────────────────────────────────────────────────────────────────
 
-thread_local! {
-    static TWEEN: std::cell::RefCell<std::collections::HashMap<(i32, i32), (f32, std::time::Instant)>> = std::cell::RefCell::new(std::collections::HashMap::new());
-}
-
-/// a value that follows `target` over `ms` (140 for hover and workspace changes, the shell's `fast`), per `key`: asks for more frames
-/// until it arrives and jumps straight there when motion is off. Returns 0..1 (a little over 1 on the way: the small spring of a button)
+/// a value that follows `target` over `ms` (a token of the motion module, see `hover_ms` and `fill_ms`), per `key`: the shared follower, so a
+/// change of target in flight starts from where the value is. Asks for more frames until it arrives and jumps straight there when motion is off.
+/// Returns 0..1 (the press of a chip goes to 1.6)
 pub fn tween(ui: &mut Ui, st: &State, key: (i32, i32), target: f32, ms: f32) -> f32 {
     if !st.set.anim() || previewing() {
         return target;
     }
-    let now = std::time::Instant::now();
-    TWEEN.with(|m| {
-        let mut m = m.borrow_mut();
-        let e = m.entry(key).or_insert((target, now));
-        let dt = now.duration_since(e.1).as_secs_f32() * 1000.0;
-        e.1 = now;
-        let step = (dt / ms).min(1.0);
-        e.0 += (target - e.0) * (1.0 - (1.0 - step).powi(3));
-        if (target - e.0).abs() < 0.01 {
-            e.0 = target;
-        } else {
-            ui.anim = true;
-        }
-        e.0
-    })
+    let (v, run) = neri_px::motion::follow_ms((key.0 + crate::listfx::ns::HOVER, key.1), target, ms);
+    if run {
+        ui.anim = true;
+    }
+    v
+}
+
+fn hover_motion(st: &State) -> neri_px::motion::Motion {
+    neri_px::motion::Motion::new(st.set.anim(), st.set.anim_speed.max(0.1), false)
+}
+
+/// the length of a hover that grows or lifts a thing (a ring, a chip): the fast token of the hover group
+pub fn hover_ms(st: &State) -> f32 {
+    hover_motion(st).fast(neri_px::motion::Group::Hover).max(1.0)
+}
+
+/// the length of a hover fill, a row or a tab under the pointer: the measured `FOLLOW_MS` of the hover group
+pub fn fill_ms(st: &State) -> f32 {
+    hover_motion(st).ms(neri_px::motion::FOLLOW_MS, neri_px::motion::Group::Hover).max(1.0)
+}
+
+/// the length of a change of workspace (the pill, the dot, the orb): the fast token of the panel group
+pub fn ws_ms(st: &State) -> f32 {
+    crate::orbitkit::motion(st, "windows", neri_px::motion::Group::Panel).fast(neri_px::motion::Group::Panel).max(1.0)
 }
 
 /// a round ring button of 24 px with the icon inside: the ring in `c` (the state colour), a faint fill when `on`, a stronger one under the pointer
 pub fn ring(ui: &mut Ui, st: &State, x: i32, cy: i32, c: crate::gfx::C, on: bool, hov: bool) {
     // hover: the ring grows a little (the video's 1.08 scale), whole pixels only
     // an even step (2 px, one on each side) so the ring stays centred on the icon to the pixel
-    let grow = 2 * tween(ui, st, (1, x), if hov { 1.0 } else { 0.0 }, 140.0).round() as i32;
+    let grow = 2 * tween(ui, st, (1, x), if hov { 1.0 } else { 0.0 }, hover_ms(st)).round() as i32;
     let r = R::new(x - grow / 2, cy - RING / 2 - grow / 2, RING + grow, RING + grow);
     if on || hov {
         crate::widgetpanel::round_fill(ui, r, r.w / 2, c.alpha(if hov { 0.22 } else { 0.10 }));
@@ -410,6 +535,9 @@ pub fn workspaces(ui: &mut Ui, st: &State, out: &str, x: i32, cy: i32, measure: 
         return w;
     }
     let mut wx = if style == "dots" { x + 4 } else { x };
+    // numbers and circles: the accent cell is one marker that glides to the active workspace, the numbers are drawn over it afterwards
+    let mut marker: Option<(R, i32)> = None;
+    let mut labels: Vec<(R, String, crate::gfx::C)> = vec![];
     for ws in list {
         let busy = st.niri.has_windows(ws.id);
         let blink = ws.urgent && !ws.active && (st.started.elapsed().as_millis() / 400) % 2 == 1;
@@ -420,38 +548,37 @@ pub fn workspaces(ui: &mut Ui, st: &State, out: &str, x: i32, cy: i32, measure: 
         let cell = if style == "orbs" {
             let slot = R::new(wx, cy - 11, ORB_SLOT, 22);
             let hov = ui.hover(slot);
-            let grow = tween(ui, st, (2, ws.id as i32), if ws.active { 1.0 } else if hov { 0.5 } else { 0.0 }, 140.0);
+            let grow = tween(ui, st, (2, ws.id as i32), if ws.active { 1.0 } else if hov { 0.5 } else { 0.0 }, ws_ms(st));
             let d = ORB + (grow * (ORB_ACTIVE - ORB) as f32).round() as i32;
-            let c = if blink {
-                CLEAR
-            } else if ws.active {
-                t.red
-            } else if ws.urgent {
+            // the colour moves with the size: the orb that was active cools down while the new one warms up
+            let on = tween(ui, st, (ws_key(out), 20_000 + ws.id as i32), if ws.active { 1.0 } else { 0.0 }, ws_ms(st)).clamp(0.0, 1.0);
+            let rest = if ws.urgent && !ws.active {
                 t.ember
             } else if busy || hov {
                 t.text_dim
             } else {
                 t.text_faint.alpha(0.55)
             };
+            let c = if blink { CLEAR } else { rest.lerp(t.red, on) };
             crate::widgetpanel::round_fill(ui, R::new(wx + (ORB_SLOT - d) / 2, cy - d / 2, d, d), d / 2, c);
             wx += ORB_SLOT;
             slot
         } else if style == "dots" {
-            let cw = if ws.active { DOT_LONG } else { DOT };
+            // the long pill glides from the workspace that was active to the one that is: each dot grows or shrinks over the workspace token
+            // and changes colour with it, so the neighbours make room smoothly
+            let grow = tween(ui, st, (ws_key(out), 10_000 + ws.id as i32), if ws.active { 1.0 } else { 0.0 }, ws_ms(st)).clamp(0.0, 1.0);
+            let cw = DOT + (grow * (DOT_LONG - DOT) as f32).round() as i32;
             let r = R::new(wx, cy - DOT / 2, cw, DOT);
             let hit = R::new(wx - DOT_GAP / 2, cy - 11, cw + DOT_GAP, 22);
             let hov = ui.hover(hit);
-            let c = if blink {
-                CLEAR
-            } else if ws.active {
-                t.red
-            } else if ws.urgent {
+            let rest = if ws.urgent && !ws.active {
                 t.ember
             } else if busy || hov {
                 t.text_dim
             } else {
                 t.text_faint.alpha(0.55)
             };
+            let c = if blink { CLEAR } else { rest.lerp(t.red, grow) };
             crate::widgetpanel::round_fill(ui, r, DOT / 2, c);
             wx += cw + DOT_GAP;
             hit
@@ -461,21 +588,39 @@ pub fn workspaces(ui: &mut Ui, st: &State, out: &str, x: i32, cy: i32, measure: 
             let round = if style == "circles" { CELL / 2 } else { 6 };
             if !blink {
                 if ws.active {
-                    crate::widgetpanel::round_fill(ui, r, round, t.red);
+                    marker = Some((r, round));
                 } else if hov {
                     crate::widgetpanel::round_fill(ui, r, round, t.surface_hi);
                 } else if style == "circles" && busy {
                     crate::widgetpanel::round_fill(ui, r, round, t.surface);
                 }
-                let c = if ws.active { t.on_accent } else if ws.urgent { t.ember } else if busy { t.text } else { t.text_faint };
-                ui.text_center(crate::font::PX, r, &label, c);
+                let c = if ws.urgent { t.ember } else if busy { t.text } else { t.text_faint };
+                labels.push((r, label, c));
             }
             wx += CELL + CELL_GAP;
             r
         };
         ui.zone(cell, Act::Ws(ws.id), Cur::Pointer);
     }
+    if let Some((cell, round)) = marker {
+        let mx = tween(ui, st, (ws_key(out), 1), cell.x as f32, ws_ms(st)).round() as i32;
+        crate::widgetpanel::round_fill(ui, R::new(mx, cell.y, cell.w, cell.h), round, t.red);
+        for (r, label, c) in labels {
+            // a number ink changes as the marker passes under it
+            let cover = ((mx + cell.w).min(r.right()) - mx.max(r.x)).max(0) as f32 / r.w.max(1) as f32;
+            ui.text_center(crate::font::PX, r, &label, c.lerp(t.on_accent, cover.clamp(0.0, 1.0)));
+        }
+    } else {
+        for (r, label, c) in labels {
+            ui.text_center(crate::font::PX, r, &label, c);
+        }
+    }
     w
+}
+
+/// the key of one bar's workspace glides: a monitor has its own, the shell's keys are global
+fn ws_key(out: &str) -> i32 {
+    crate::listfx::ns::WORKSPACE + (crate::listfx::key_of(out) % 4000) as i32
 }
 
 #[cfg(test)]

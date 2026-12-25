@@ -1,0 +1,21 @@
+{
+  "format": "neri-bundle",
+  "version": 1,
+  "kind": "theme",
+  "neri": "3.0.0",
+  "name": "Gilt",
+  "keepWallpaper": true,
+  "settings": {
+    "corners": "notch",
+    "radius": -1,
+    "shadow": "hard",
+    "glass": 0.96,
+    "lift": 0.05,
+    "tint": 1.0,
+    "light": false,
+    "scanlines": false,
+    "wallAccent": true,
+    "wallScheme": "content",
+    "widgetPanel": "pixel"
+  }
+}

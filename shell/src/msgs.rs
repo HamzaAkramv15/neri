@@ -46,7 +46,7 @@ impl App {
                     self.sync_dock();
                     // окна и столы видны только в баре и доке: виджеты и всплывашки их не рисуют,
                     // а события niri идут на каждую смену фокуса
-                    self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Dock));
+                    self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Dock | SKind::Taskbar));
                 }
             }
             Msg::Ipc(cmd) => self.ipc(&cmd),
@@ -88,6 +88,7 @@ impl App {
             Msg::Media(m) => self.media_got(m),
             Msg::Players(l) => self.media_players(l),
             Msg::Themes(l, note, applied) => self.themes_listed(l, note, applied),
+            Msg::SchemePrev(k) => self.scheme_prev_ready(k),
             Msg::Weather(w) => self.weather_got(w),
             Msg::Lyrics(l) => {
                 // ответ на прошлый трек — мимо
@@ -123,14 +124,20 @@ impl App {
                 dbus::notif_closed(id, 3);
             }
             Msg::GameItems(id, items) => {
+                self.hub_profile(&id, &items);
                 // an answer for a game that was closed meanwhile is dropped
                 if self.st.game_open.as_ref().is_some_and(|(o, _)| *o == id) {
                     self.st.game_open = Some((id, items));
                     self.dirty(&SKind::Modal);
                 }
             }
+            Msg::HubLib(rows, covers) => self.hub_lib(rows, covers),
+            Msg::HubSet(id, key, err, items) => self.hub_set(&id, &key, err, &items),
+            Msg::HubRec(on_) => self.hub_rec(on_),
+            Msg::HubFps(r) => self.hub_fps(r),
             Msg::GameList(l) => {
                 if self.st.game_list != l {
+                    self.hub_rows(&l);
                     self.st.game_list = l;
                     self.dirty(&SKind::Modal);
                 }
@@ -308,6 +315,10 @@ impl App {
                         w.others = others;
                     }
                 }
+                self.dirty(&SKind::Modal);
+            }
+            Msg::Toolkit(note) => {
+                self.st.toolkit_note = note;
                 self.dirty(&SKind::Modal);
             }
             Msg::Restyled => {

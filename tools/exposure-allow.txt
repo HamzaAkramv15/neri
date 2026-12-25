@@ -195,6 +195,10 @@ toast.rs GAP allow gap between the icon box and the text column (token scale ste
 toast.rs MARGIN allow room for the shadow around a card (spec toast margin)
 toast.rs STACK_GAP allow gap between stacked cards (token scale step 8)
 toast.rs HEAD_H allow height of the card's header row
+toast.rs EAR allow the width of the fillet where a hanging card meets its bar (the room the surface leaves beside the card)
+toast.rs SIDE_OUT allow how far a finished card slips towards its screen edge while it fades (part of the exit motion shape)
+toast.rs FULL allow how many cards of a long stack are drawn in full before the rest fold under the chip (the stack's drawing rhythm)
+toast.rs PEEK allow how far each folded card peeks out under the last full one (part of the stack drawing)
 toast.rs BODY_LINES allow body lines shown before the ellipsis (the old limit)
 power.rs ORBIT_ROOM allow room for the shadow around the power window
 osd.rs W allow capsule width of the spec OSD (200)
@@ -203,6 +207,10 @@ osd.rs INSET allow gap between the capsule and its round tile
 orbitkit.rs ACTION_PAD allow padding of a text action (token step 10)
 orbitkit.rs ACTION_H allow height of a text action (spec: 22)
 orbitkit.rs ACTION_GAP allow gap between text actions
+dock.rs ROOM allow the room the Orbit plate leaves around itself for its shadow (token blur 16 capped at 8)
+popkit.rs FIELD_ICON allow magnifier size of the search field (icon scale step 16)
+popkit.rs FIELD_PAD allow padding of the search field (token step 12)
+popkit.rs KEY_H allow height of a keycap (spec: 18)
 popups.rs ORBIT_H allow height of the orbit field in the Bluetooth and Wi-Fi popups (a layout size like the other popup heights)
 setcard.rs STAT_H allow height of a metric card, a measurement of the card
 setcard.rs RADIO_H allow height of a radio-list row, a measurement
@@ -218,3 +226,77 @@ tick.rs IDLE_SHED_SECS allow internal memory housekeeping interval, not a look o
 bar.rs DROP_JOIN allow rows of the bar's bottom edge handed to the open card's drop: geometry of the join, not a taste
 bar.rs DROP_FILLET allow radius of the concave corners of the drop: geometry of the join, follows the bar radius family
 island.rs PILL_MAX allow the widest arriving pill, a layout cap (a quarter of the bar at most), not a taste
+desk/snap.rs EDGE allow how close the pointer must be to a screen edge to snap (a hit-target measurement, like the 6 px resize edge)
+desk/snap.rs CORNER allow length of the corner zone along an edge; a hit-target measurement of the snap gesture
+desk/chrome.rs BTN_W allow width of one window-button hit target in the title strip (the pixel rhythm of the strip)
+desk/chrome.rs DISC allow diameter of the hover disc behind a window button (part of the button drawing)
+desk/chrome.rs GLYPH allow size of a window-button glyph (part of the button drawing)
+desk/chrome.rs PAD allow inner margin of the title strip (the pixel rhythm of the strip)
+desk/chrome.rs ICON allow size of the app icon in the title strip (the pixel rhythm of the strip)
+desk/taskbar.rs PLATE_H allow height of the taskbar plate; a setting row for the taskbar size comes with the style engine
+desk/taskbar.rs MARGIN allow gap between the taskbar plate and the screen edge (a floating plate, like the dock margin)
+desk/taskbar.rs PAD allow inner margin of the taskbar plate (the pixel rhythm)
+desk/taskbar.rs CELL_H allow height of a taskbar entry (the pixel rhythm)
+desk/taskbar.rs GAP allow gap between taskbar entries (the pixel rhythm)
+desk/taskbar.rs ICON allow size of the app icon in a taskbar entry (the pixel rhythm)
+desk/taskbar.rs MIN_W allow narrowest taskbar entry (icon only)
+desk/taskbar.rs MAX_W allow widest taskbar entry
+desk/taskbar.rs ICON_ONLY allow width below which an entry shows only its icon
+desk/taskbar.rs LAUNCH_W allow width of the launcher button in the taskbar
+gamehub.rs EDGE allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs HEAD_H allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs HINT_H allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs RAIL_PERF allow the place of the Performance row in the games hub's rail (a row number, not a setting)
+gamehub.rs PAD allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs RAIL_W allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs DRAWER_W allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs GAP allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs SCROLL_W allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs HERO_H allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs LABEL_H allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs COVER_W allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs MAX_COVERS allow a limit on memory, not a look
+island.rs SEAM allow one column of the card over the rail's border line: geometry of the join, not a taste
+island.rs SIDE_TOP allow how far under the rail's top end a stack starts: clears the rail's rounded end, geometry
+schemeprev.rs TILE_H allow one tile of the palette-kind picker: layout measure
+schemeprev.rs GAP allow the gap between those tiles, the settings page gap
+schemeprev.rs COLS allow tiles per row of the palette-kind picker
+toast.rs DETACH allow the gap between a detached card and the bar's plate: geometry
+toast.rs REPLY_H allow the height of the reply field row in a card: geometry of the card
+notif.rs TOKEN_WAIT_MS allow how long a click waits for the compositor's activation token before the action goes out: a protocol timeout, not a taste
+desk/chrome.rs TITLE_COMPACT allow height of the compact title strip, the option's one value (a pixel rhythm like TITLE_H)
+desk/taskbar.rs MIN_V allow lowest entry of the side taskbar (the pixel rhythm of the column)
+desk/taskbar.rs BADGE allow height of the window-count badge on a grouped entry (part of the badge drawing)
+desk/taskbar.rs BADGE_FONT allow size of the digits in that badge (part of the badge drawing)
+desk/style.rs VERSION allow the version of the style file format: a format number, not a taste
+desk/flyout.rs DWELL allow how long the pointer rests on the maximize button before the layout flyout opens (a hover delay like the tooltip dwell)
+desk/flyout.rs GRACE allow how long the pointer may be off the button and the flyout before it closes
+desk/flyout.rs TILE_W allow width of one layout thumbnail in the flyout (the pixel rhythm)
+desk/flyout.rs TILE_H allow height of one layout thumbnail in the flyout (the pixel rhythm)
+desk/flyout.rs PAD allow inner margin of the flyout plate (the pixel rhythm)
+desk/flyout.rs GAP allow gap between layout thumbnails (the pixel rhythm)
+desk/flyout.rs MINI_GAP allow gap between zones inside a thumbnail (the pixel rhythm)
+desk/flyout.rs BELOW allow distance from the maximize button to the flyout
+desk/switcher.rs CARD_W allow width of one card in the Alt+Tab plate (the pixel rhythm of the plate)
+desk/switcher.rs CARD_H allow height of one card in the Alt+Tab plate (the pixel rhythm of the plate)
+desk/switcher.rs GAP allow gap between Alt+Tab cards (the pixel rhythm)
+desk/switcher.rs PAD allow inner margin of the Alt+Tab plate (the pixel rhythm)
+desk/switcher.rs HEAD_H allow height of the header row (view tabs and key hint) of the Alt+Tab plate
+desk/switcher.rs ICON allow size of the app icon on an Alt+Tab card (the pixel rhythm)
+desk/switcher.rs MAX_ROWS allow most rows of cards on screen before the plate scrolls (a limit, not a look)
+desk/tbhover.rs W allow width of the window list over a taskbar entry (the pixel rhythm)
+desk/tbhover.rs ROW_H allow height of one row of that list (the pixel rhythm)
+desk/tbhover.rs PAD allow inner margin of that list (the pixel rhythm)
+desk/tbhover.rs MAX_ROWS allow most rows in that list (a limit, not a look)
+desk/tbhover.rs GAP allow distance between the list and its taskbar entry
+desk/preview.rs SW_MARGIN allow margin around the plate in the picture only (never drawn on a real desktop)
+cursor_sage.rs WAIT_FRAMES allow frames of the spinner cursor: a cursor-file format choice (twelve steps of the ring), not a look setting
+cursor_sage.rs FAR allow the distance of "no shape here" in the cursor drawing: a numeric sentinel
+listfx.rs SLOT_CENTRE allow list id for the motion memory of the notification centre (an internal key, not a look value)
+listfx.rs SLOT_NOTCH allow list id for the motion memory of the notch notifications page (an internal key)
+listfx.rs SLOT_DOCK allow list id for the motion memory of the dock (an internal key)
+listfx.rs SLOT_TASKS allow list id for the motion memory of the taskbar (an internal key)
+listfx.rs SLOT_LAUNCH allow list id for the motion memory of the launcher results (an internal key)
+listfx.rs SLOT_CLIP allow list id for the motion memory of the clipboard rows (an internal key)
+listfx.rs CAP allow most remembered rows or pages before the memory is cleared (a safety bound, not a look value)
+statesheet.rs W allow the width of the picture sheet of the state kit (a picture, not a look)

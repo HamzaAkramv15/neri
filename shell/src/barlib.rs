@@ -240,6 +240,7 @@ pub fn mine_in(dir: &Path) -> Vec<BarDesign> {
 static MOCK: std::sync::Mutex<Option<Vec<BarDesign>>> = std::sync::Mutex::new(None);
 
 pub fn set_mock(v: Option<Vec<BarDesign>>) {
+    touch();
     if let Ok(mut m) = MOCK.lock() {
         *m = v;
     }
@@ -252,6 +253,36 @@ pub fn mine() -> Vec<BarDesign> {
     mine_in(&dir())
 }
 
+static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// the library changed (a design written, renamed, deleted): the kept list of `all_kept` is made again
+fn touch() {
+    GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// the generation, the time and the list kept by `all_kept`
+type Kept = (u64, std::time::Instant, std::rc::Rc<Vec<BarDesign>>);
+
+thread_local! {
+    static KEPT: std::cell::RefCell<Option<Kept>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `all()` for a page drawn every frame: kept while the library is unchanged (and for 3 s at most, for files changed by hand)
+pub fn all_kept() -> std::rc::Rc<Vec<BarDesign>> {
+    let gen = GEN.load(std::sync::atomic::Ordering::Relaxed);
+    KEPT.with(|k| {
+        let mut k = k.borrow_mut();
+        if let Some((g, at, v)) = k.as_ref() {
+            if *g == gen && at.elapsed().as_secs() < 3 {
+                return v.clone();
+            }
+        }
+        let v = std::rc::Rc::new(all());
+        *k = Some((gen, std::time::Instant::now(), v.clone()));
+        v
+    })
+}
+
 /// все: сначала встроенные, потом свои (индекс в этом списке — то, что хранят действия страницы)
 pub fn all() -> Vec<BarDesign> {
     let mut v = builtin();
@@ -261,6 +292,7 @@ pub fn all() -> Vec<BarDesign> {
 
 /// записать НОВЫМ файлом: свободное имя файла и название («2», «3»…), существующее не трогается
 fn store_in(dir: &Path, mut d: BarDesign) -> Result<BarDesign, String> {
+    touch();
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let existing = mine_in(dir);
     let name = d.name.clone();
@@ -300,6 +332,7 @@ pub fn duplicate_in(dir: &Path, d: &BarDesign, name: &str) -> Result<BarDesign, 
 
 /// изменить СВОЙ дизайн: записать в него текущий вид бара (id, имя и происхождение остаются). Встроенный не меняется — отказ
 pub fn update_in(dir: &Path, id: &str, s: &Settings) -> Result<(), String> {
+    touch();
     let Some(mut d) = mine_in(dir).into_iter().find(|d| d.id == id) else { return Err("not one of your designs".into()) };
     d.settings = snapshot(s);
     let text = serde_json::to_string_pretty(&d).map_err(|e| e.to_string())? + "\n";
@@ -307,6 +340,7 @@ pub fn update_in(dir: &Path, id: &str, s: &Settings) -> Result<(), String> {
 }
 
 pub fn rename_in(dir: &Path, id: &str, name: &str) -> bool {
+    touch();
     let Some(mut d) = mine_in(dir).into_iter().find(|d| d.id == id) else { return false };
     d.name = name.to_string();
     let Ok(text) = serde_json::to_string_pretty(&d) else { return false };
@@ -314,6 +348,7 @@ pub fn rename_in(dir: &Path, id: &str, name: &str) -> bool {
 }
 
 pub fn delete_in(dir: &Path, id: &str) -> bool {
+    touch();
     if id.is_empty() || id.contains(['/', '\\']) || id.starts_with('.') {
         return false;
     }

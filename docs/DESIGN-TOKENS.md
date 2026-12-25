@@ -39,6 +39,7 @@ Readability: the tiers are the design density. Where a plate is more see-through
 ## Motion
 
 Tokens in `motion.rs`: `FAST` 140 ms, `NORMAL` 240 ms, `SLOW` 350 ms; `CLOSE` 110 ms (a close is faster than an open). `Motion` (`Look::motion`) holds the switch, the global speed, the optional spring and six group multipliers (`Group::Window`, `Popup`, `Element`, `Tab`, `Hover`, `Panel`, 0.25 to 2); the old per-panel settings map onto them (windows, popups and notifications, menus, widgets and dock). `Motion::ms(token, group)` is 0 when animations are off, in reduce-motion and in lite mode, and with 0 every `progress` is 1 and every `Frame` is the final one: a surface needs no reduce-motion branch of its own.
+Hover fills (buttons, toggle rows, slider knobs, settings cards, radio rows) glide over `FOLLOW_MS` 80 ms, out-cubic, measured on the reference video (a fill is complete within 2-3 frames at 30 fps); `motion::follow_hover` serves them and `follow` (FAST) keeps press, toggle knob and everything no video shows. Reduce motion makes them instant.
 
 Easing: `ease_out_cubic` (everything big), `out_back(t, overshoot)` (small things: buttons 1.1, popups 1.15, the control panel 1.05, times the person's overshoot multiplier), `spring_unit` (stiffness 150, damping 18, the optional replacement), `ease_in_out_quad` and `ease_in_out_sine` for loops.
 

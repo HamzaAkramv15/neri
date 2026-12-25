@@ -1,0 +1,21 @@
+{
+  "format": "neri-bundle",
+  "version": 1,
+  "kind": "theme",
+  "neri": "3.0.0",
+  "name": "Paper",
+  "keepWallpaper": true,
+  "settings": {
+    "corners": "round",
+    "radius": 10,
+    "shadow": "soft",
+    "glass": 0.95,
+    "lift": 0.2,
+    "tint": 0.5,
+    "light": true,
+    "scanlines": false,
+    "wallAccent": true,
+    "wallScheme": "content",
+    "widgetPanel": "solid"
+  }
+}

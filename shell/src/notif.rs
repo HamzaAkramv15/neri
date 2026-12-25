@@ -46,6 +46,10 @@ pub struct Note {
     pub count: u32,
     /// ход дела, % (подсказка «value»): полоса на карточке
     pub progress: Option<u8>,
+    /// desktop entry of the sender (the `desktop-entry` hint), empty when it gave none
+    pub entry: String,
+    /// where a click goes when the sender is gone (the `x-neri-open` hint): a web address or a file of the person's own
+    pub open: String,
 }
 
 /// how long a snooze lasts for the button that was pressed: left 10 minutes, right 1 hour, middle until 9:00 tomorrow (`hour`, `min`, `sec`
@@ -105,13 +109,17 @@ pub fn card_visible(st: &State, n: &Note) -> bool {
     let s = &st.set;
     let quiet = s.notif_quiet && (st.field_focus.is_some() || st.game.fullscreen || st.game.game || dnd_on(s));
     let expanded = st.notifs.expanded && s.notif_drop_on != "never";
-    card_shows(&s.notif_style, crate::island::rich(n), n.critical, is_muted(&s.notif_always_drop, &n.app), expanded, quiet)
+    // the card whose reply field is open stays a card, wherever the pointer goes
+    st.notifs.replying == Some(n.id) || card_shows(&s.notif_style, crate::island::rich(n), n.critical, is_muted(&s.notif_always_drop, &n.app), expanded, quiet)
 }
 
 /// what the copy button puts on the clipboard: the title, then the text under it
 pub fn copy_text(n: &Note) -> String {
     if n.body.is_empty() { n.summary.clone() } else { format!("{}\n{}", n.summary, n.body) }
 }
+
+/// how long a click waits for its activation token before the action goes out without one
+pub const TOKEN_WAIT_MS: u128 = 800;
 
 /// how long the pointer may be away from the pill and its card before the card folds back
 pub const PILL_GRACE_MS: u64 = 400;
@@ -121,6 +129,11 @@ pub type Snoozed = (Instant, Note);
 
 #[derive(Default)]
 pub struct Notifs {
+    /// the card whose inline reply field is open, and whether the keyboard is on it (the surface asks for it only then)
+    pub replying: Option<u32>,
+    /// the history row of the bar card that shows its details (the tiny arrow on the row), by id
+    pub detail: Option<u32>,
+    pub reply_focus: bool,
     pub popups: Vec<u32>,
     pub history: Vec<Note>,
     pub hover: bool,
@@ -140,6 +153,8 @@ pub struct Notifs {
     pub snoozed: Vec<Snoozed>,
     /// пришло, пока центр был закрыт: число на колокольчике (notifcentre.rs)
     pub unread: u32,
+    /// a long stack shows every card (the chip "and N more" was pressed), not just the newest few
+    pub more: bool,
 }
 
 /// сколько секунд убранное можно вернуть
@@ -160,6 +175,8 @@ impl Notifs {
             for g in &gone {
                 self.popups.retain(|x| *x != g.id);
                 self.leaving.retain(|x| x.0 != g.id);
+                // the lists that showed it close its place instead of snapping shut (listfx)
+                crate::listfx::vanish(g.id as u64);
             }
             // несколько × подряд — одна отмена; давнее убранное остаётся в прошлом
             match &mut self.undo {
@@ -177,6 +194,7 @@ impl Notifs {
     pub fn snooze(&mut self, id: u32, secs: u64) -> bool {
         let Some(i) = self.history.iter().position(|n| n.id == id) else { return false };
         let note = self.history.remove(i);
+        crate::listfx::vanish(id as u64);
         self.popups.retain(|x| *x != id);
         self.leaving.retain(|x| x.0 != id);
         self.snoozed.retain(|(_, n)| n.id != id);
@@ -252,6 +270,7 @@ impl Notifs {
         }
         if from_history {
             self.history.retain(|n| n.id != id);
+            crate::listfx::vanish(id as u64);
         }
     }
     /// с какого мгновения карточка уходит
@@ -695,6 +714,8 @@ impl App {
             left: life,
             count: 1,
             progress: n.progress,
+            entry: n.entry,
+            open: n.open,
         };
         let quiet = self.quiet();
         let muted = is_muted(&self.st.set.notif_muted, &note.app);
@@ -746,7 +767,8 @@ impl App {
                     continue;
                 }
                 if let Some(n) = ns.history.iter_mut().find(|n| n.id == id) {
-                    if n.critical {
+                    // a card with its reply field open does not run out of time while the person types
+                    if n.critical || (ns.replying == Some(id) && ns.reply_focus) {
                         continue;
                     }
                     n.left -= dt;
@@ -776,6 +798,16 @@ impl App {
     fn notif_place(&self, out: &str, sw: i32) -> (Anchor, (i32, i32, i32, i32)) {
         // от края — notifOffset; бар niri сам вычитает (исключительная зона), карточки — под ним
         let o = self.st.set.num("notif_offset");
+        if crate::island::side(&self.st) {
+            // beside a vertical rail: flush on its inner edge, a little under its top end; the surface ignores the exclusive zones (-1) so the
+            // margins below are measured from the screen edge
+            if let Some(br) = self.bar_rect(out) {
+                let (ow, oh) = self.output_size(out);
+                let left = self.st.set.bar_pos == "left";
+                let (top, inset) = crate::island::side_place(br, left, (ow, oh), (sw, 0), false);
+                return if left { (Anchor::TOP | Anchor::LEFT, (top, 0, 0, inset)) } else { (Anchor::TOP | Anchor::RIGHT, (top, inset, 0, 0)) };
+            }
+        }
         if crate::island::on(&self.st) {
             // остров: карточка висит на баре, вплотную, по его середине (у нижнего бара — над ним)
             if let Some(br) = self.bar_rect(out) {
@@ -819,6 +851,16 @@ impl App {
             // таблетка в баре следует за списком: перерисовать бар
             self.dirty(&SKind::Bar);
         }
+        if shown <= crate::toast::FULL + 1 {
+            self.st.notifs.more = false;
+        }
+        // the card whose reply field is open went away (time, closed from elsewhere): the field goes with it
+        if self.st.notifs.replying.is_some_and(|id| !self.st.notifs.popups.contains(&id)) {
+            self.st.notifs.replying = None;
+            self.st.notifs.reply_focus = false;
+            self.st.reply.field.wipe();
+            self.notif_kb();
+        }
         let empty = shown == 0 || self.st.locked;
         let ids = self.find(&SKind::Notifs);
         if empty {
@@ -832,7 +874,8 @@ impl App {
         if ids.is_empty() {
             let out = self.focus_out();
             let (anchor, margin) = self.notif_place(&out, w);
-            self.mk(SKind::Notifs, &out, Layer::Overlay, "neri-notif", anchor, (w, h), margin, 0, KeyboardInteractivity::None);
+            let excl = if crate::island::side(&self.st) { -1 } else { 0 };
+            self.mk(SKind::Notifs, &out, Layer::Overlay, "neri-notif", anchor, (w, h), margin, excl, crate::reply::kb_mode(self.st.notifs.replying.is_some()));
         } else {
             for id in ids {
                 if let Some(s) = self.surfs.get_mut(&id) {
@@ -855,6 +898,7 @@ impl App {
     /// puts a card aside for `secs`: it leaves the screen and the history, and a small card says when it comes back
     /// the pill under the pointer drops the card, a short time after the pointer is gone the card folds back (so it does not flicker)
     pub fn pill_tick(&mut self) {
+        self.token_flush();
         let hov = crate::island::pill_hovered();
         let ns = &mut self.st.notifs;
         if ns.popups.is_empty() {
@@ -939,7 +983,7 @@ impl App {
     /// не встал — человек должен узнать сразу)
     pub fn toast_alert(&mut self, summary: &str, body: &str) {
         let id = 9_500_000 + 499_999;
-        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: crate::i18n::tr(body).into(), actions: vec![], urgency: 2, image: None, timeout: -1, progress: None };
+        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: crate::i18n::tr(body).into(), actions: vec![], urgency: 2, image: None, timeout: -1, progress: None, entry: String::new(), open: String::new() };
         self.on_notif(n);
     }
 
@@ -948,7 +992,7 @@ impl App {
         // свои номера по кругу 9 500 000…9 999 999: не совпадают друг с другом и с карточкой обновления (update.rs NOTE_ID)
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let id = 9_500_000 + NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 500_000;
-        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: match quip { Some(q) => format!("{}\n{q}", crate::i18n::tr(body)), None => crate::i18n::tr(body).into() }, actions: vec![], urgency: 1, image: None, timeout: -1, progress: None };
+        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: match quip { Some(q) => format!("{}\n{q}", crate::i18n::tr(body)), None => crate::i18n::tr(body).into() }, actions: vec![], urgency: 1, image: None, timeout: -1, progress: None, entry: String::new(), open: String::new() };
         self.on_notif(n);
     }
 
@@ -956,6 +1000,9 @@ impl App {
     pub fn notif_clear_all(&mut self) {
         for id in self.st.notifs.history.iter().map(|n| n.id).collect::<Vec<_>>() {
             crate::dbus::notif_closed(id, 2);
+        }
+        for k in self.st.notifs.history.iter().map(|n| group_key(&n.app)).collect::<std::collections::HashSet<_>>() {
+            crate::listfx::vanish(crate::listfx::key_of(&k));
         }
         self.st.notifs.take_for_undo(|_| true);
         self.st.notifs.popups.clear();
@@ -994,18 +1041,163 @@ impl App {
         }
     }
 
+    /// the person invoked action `key` of notification `id`: the program gets an xdg-activation token first (so it may raise its own window),
+    /// then ActionInvoked, then the card is closed. Returns true when all of that is left to the compositor's answer (the caller must not
+    /// send NotificationClosed itself); without the protocol or a seat it sends ActionInvoked at once and returns false
+    pub fn notif_invoke(&mut self, id: u32, key: &str, surface: Option<u32>) -> bool {
+        let seat = self.seat.seats().next();
+        let wl = surface.and_then(|s| self.surfs.get(&s)).map(|s| s.layer.wl_surface().clone());
+        let (Some(act), Some(seat)) = (self.activation.as_ref(), seat) else {
+            crate::dbus::notif_action(id, key);
+            return false;
+        };
+        self.token_wait.push((id, key.to_string(), Instant::now()));
+        let data = crate::wayland::NotifToken { base: smithay_client_toolkit::activation::RequestData { app_id: Some("neri-shell".into()), seat_and_serial: Some((seat, self.press_serial)), surface: wl }, id, key: key.to_string() };
+        act.request_token_with_data::<App, crate::wayland::NotifToken>(&self.qh, data);
+        true
+    }
+
+    /// a token that never came (a compositor that ignores the request) must not lose the click: after this long the action goes out without it
+    pub fn token_flush(&mut self) {
+        let stale: Vec<(u32, String)> = self.token_wait.iter().filter(|w| w.2.elapsed().as_millis() > TOKEN_WAIT_MS).map(|w| (w.0, w.1.clone())).collect();
+        self.token_wait.retain(|w| w.2.elapsed().as_millis() <= TOKEN_WAIT_MS);
+        for (id, key) in stale {
+            crate::dbus::notif_action(id, &key);
+            crate::dbus::notif_closed(id, 2);
+        }
+    }
+
+    /// open what a card named: the picture in the viewer, a folder in the file manager, anything else by its default program
+    fn open_note_target(t: OpenTarget) {
+        match t {
+            OpenTarget::Url(u) => App::spawn(&["xdg-open".into(), u]),
+            OpenTarget::Image(p) if crate::proc::have("neri-view") => App::spawn(&["neri-view".into(), p.to_string_lossy().to_string()]),
+            OpenTarget::Image(p) | OpenTarget::File(p) => App::spawn(&["xdg-open".into(), p.to_string_lossy().to_string()]),
+            OpenTarget::Dir(p) => App::open_dir(p.to_string_lossy().to_string()),
+        }
+    }
+
     pub fn notif_click(&mut self, id: u32, default: bool) {
+        let mut deferred = false;
         if default {
-            if let Some(n) = self.st.notifs.get(id) {
-                if n.actions.iter().any(|a| a.0 == "default") {
-                    crate::dbus::notif_action(id, "default");
+            let target = self.st.notifs.get(id).map(|n| (n.actions.iter().any(|a| a.0 == "default"), n.app.clone(), n.entry.clone(), n.summary.clone(), n.body.clone(), n.open.clone()));
+            if let Some((has_default, app, entry, summary, body, open)) = target {
+                let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+                // take the person to the app: its window (and with it its workspace and monitor), or the app itself when it has none open
+                match pick_window(&self.st.niri.wins, &app, &entry, &summary, &body) {
+                    Some(win) => self.st.niri.act(serde_json::json!({"FocusWindow": {"id": win}})),
+                    // the sender named what the card is about (a saved picture, a recording, a page): open that, not the sender again
+                    None if open_target(&open, &home).is_some() => {
+                        if let Some(t) = open_target(&open, &home) {
+                            Self::open_note_target(t);
+                        }
+                    }
+                    None => {
+                        let id = if entry.is_empty() { app.to_lowercase() } else { entry.trim_end_matches(".desktop").to_string() };
+                        if let Some(tab) = settings_tab_for(&id) {
+                            // a system message with no window of its own: the Settings page that deals with it
+                            self.open_settings_tab(tab);
+                        } else if self.st.apps.iter().any(|a| a.id.trim_end_matches(".desktop").eq_ignore_ascii_case(&id)) {
+                            self.launch_by_id(&id, None);
+                        }
+                    }
+                }
+                // the app's own default action (a browser raises the right tab)
+                if has_default {
+                    deferred = self.notif_invoke(id, "default", self.kb_surf.or(self.ptr.map(|p| p.0)));
                 }
             }
         }
         self.st.notifs.remove(id, false);
-        crate::dbus::notif_closed(id, 2);
+        if !deferred {
+            crate::dbus::notif_closed(id, 2);
+        }
         self.sync_notifs();
     }
+}
+
+/// what a click on a card may open (the `x-neri-open` hint)
+#[derive(Debug, PartialEq)]
+pub enum OpenTarget {
+    Url(String),
+    Image(std::path::PathBuf),
+    File(std::path::PathBuf),
+    Dir(std::path::PathBuf),
+}
+
+/// the hint is only believed when it is a web address or mail link, or a file or folder inside the person's own home that is not a program,
+/// not a launcher entry and not in a hidden folder (`~/.config`, `~/.local`): a program that sends cards must not start things by them
+pub fn open_target(hint: &str, home: &std::path::Path) -> Option<OpenTarget> {
+    let t = hint.trim();
+    if t.is_empty() || t.chars().any(|c| c.is_control()) {
+        return None;
+    }
+    let low = t.to_lowercase();
+    if low.starts_with("https://") || low.starts_with("http://") || low.starts_with("mailto:") {
+        return Some(OpenTarget::Url(t.to_string()));
+    }
+    let raw = t.strip_prefix("file://").unwrap_or(t);
+    if !raw.starts_with('/') || home.as_os_str().is_empty() {
+        return None;
+    }
+    let p = std::fs::canonicalize(raw).ok()?;
+    let home = std::fs::canonicalize(home).ok()?;
+    let rel = p.strip_prefix(&home).ok()?;
+    if rel.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) {
+        return None;
+    }
+    let md = std::fs::metadata(&p).ok()?;
+    if md.is_dir() {
+        return Some(OpenTarget::Dir(p));
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    const PROGRAMS: &[&str] = &["desktop", "sh", "bash", "zsh", "fish", "py", "pl", "rb", "js", "appimage", "run", "bin", "exe", "jar", "so", "service", "timer", "socket", "path", "mount", "automount", "swap", "target", "scope", "slice", "rs", "lua", "php", "bat", "cmd", "command", "ps1", "vbs", "lnk", "dll", "msi", "deb", "rpm", "flatpakref", "flatpakrepo", "pkla"];
+    if !md.is_file() || md.permissions().mode() & 0o111 != 0 || PROGRAMS.contains(&ext.as_str()) {
+        return None;
+    }
+    if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp") {
+        Some(OpenTarget::Image(p))
+    } else {
+        Some(OpenTarget::File(p))
+    }
+}
+
+/// the Settings page for a message from a part of the system that has no window of its own
+pub fn settings_tab_for(app: &str) -> Option<&'static str> {
+    let a = app.trim().trim_end_matches(".desktop").to_lowercase();
+    Some(match a.as_str() {
+        "neri-update" | "neri-updates" | "packagekit" | "gnome-software" | "org.gnome.software" | "fwupd" | "org.freedesktop.packagekit" => "updates",
+        "networkmanager" | "nm-applet" | "network" | "nm-connection-editor" => "network",
+        "bluetooth" | "bluez" | "blueman" | "blueman-applet" => "bt",
+        "power" | "upower" | "battery" | "power-profiles-daemon" => "power",
+        _ => return None,
+    })
+}
+
+/// the window a clicked notification belongs to: the windows of the sending application (by desktop entry, then by the application name) and,
+/// when there are several (a browser), the one whose title names the site the message came from (a word of the title or text of the
+/// message), else the most recently focused one
+pub fn pick_window(wins: &[crate::niri::Win], app: &str, entry: &str, summary: &str, body: &str) -> Option<u64> {
+    let norm = |s: &str| s.trim().trim_end_matches(".desktop").to_lowercase();
+    let (app, entry) = (norm(app), norm(entry));
+    let last = |s: &str| s.rsplit('.').next().unwrap_or(s).to_string();
+    let same = |id: &str| {
+        let id = norm(id);
+        !id.is_empty() && ((!entry.is_empty() && (id == entry || last(&id) == last(&entry))) || (!app.is_empty() && (id == app || last(&id) == app || app.contains(&last(&id)) && last(&id).len() >= 3)))
+    };
+    let cands: Vec<&crate::niri::Win> = wins.iter().filter(|w| same(&w.app_id)).collect();
+    let words: Vec<String> = format!("{summary} {body}").to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() >= 4 && *w != app && !["http", "https", "www", "com"].contains(w)).map(str::to_string).collect();
+    cands
+        .into_iter()
+        .max_by(|a, b| {
+            let score = |w: &crate::niri::Win| {
+                let t = w.title.to_lowercase();
+                words.iter().filter(|k| t.contains(k.as_str())).count()
+            };
+            score(a).cmp(&score(b)).then(a.ts.total_cmp(&b.ts))
+        })
+        .map(|w| w.id)
 }
 
 /// места карточек уведомлений (notifPos) и OSD (osdPos) по кругу в настройках: значение, подпись
@@ -1057,22 +1249,35 @@ impl App {
             let p = self.st.set.osd_pos.clone();
             let mut anchor = Anchor::empty();
             let (mut mt, mut mr, mut mb, mut ml) = (0, 0, 0, 0);
-            if p.starts_with("top") {
+            let side_osd = crate::island::side(&self.st) && (kind == "media" || self.st.set.island_osd);
+            let side_rect = if side_osd { self.bar_rect(&out) } else { None };
+            let mut size = (308, 64 + 8);
+            if let Some(brect) = side_rect {
+                // beside a vertical rail: the capsule on the middle of the rail, flush on its inner edge
+                size = crate::osd::side_size(&self.st);
+                let (ow, oh) = self.output_size(&out);
+                let left = self.st.set.bar_pos == "left";
+                let (top, inset) = crate::island::side_place(brect, left, (ow, oh), size, true);
+                anchor = Anchor::TOP | if left { Anchor::LEFT } else { Anchor::RIGHT };
+                (mt, mr, ml) = (top, if left { 0 } else { inset }, if left { inset } else { 0 });
+            } else if p.starts_with("top") {
                 anchor |= Anchor::TOP;
                 mt = bt + o;
             } else if p.starts_with("bottom") {
                 anchor |= Anchor::BOTTOM;
                 mb = bb + o;
             }
-            if p.ends_with("left") {
-                anchor |= Anchor::LEFT;
-                ml = bl + 12;
-            } else if p.ends_with("right") {
-                anchor |= Anchor::RIGHT;
-                mr = br + 12;
+            if side_rect.is_none() {
+                if p.ends_with("left") {
+                    anchor |= Anchor::LEFT;
+                    ml = bl + 12;
+                } else if p.ends_with("right") {
+                    anchor |= Anchor::RIGHT;
+                    mr = br + 12;
+                }
             }
             let margin = (mt, mr, mb, ml);
-            let id = self.mk(SKind::Osd, &out, Layer::Overlay, "neri-osd", anchor, (308, 64 + 8), margin, -1, KeyboardInteractivity::None);
+            let id = self.mk(SKind::Osd, &out, Layer::Overlay, "neri-osd", anchor, size, margin, -1, KeyboardInteractivity::None);
             if let Some(s) = self.surfs.get(&id) {
                 if let Ok(r) = smithay_client_toolkit::compositor::Region::new(&self.compositor) {
                     s.layer.wl_surface().set_input_region(Some(r.wl_region()));
@@ -1112,6 +1317,30 @@ mod pill_tests {
 
 #[cfg(test)]
 mod dup_tests {
+    fn win(id: u64, app_id: &str, title: &str, ts: f64) -> crate::niri::Win {
+        crate::niri::Win { id, title: title.into(), app_id: app_id.into(), ts, ..Default::default() }
+    }
+
+    #[test]
+    fn a_clicked_notification_finds_the_window_of_its_app() {
+        let wins = vec![win(1, "firefox", "Inbox - Gmail - Mozilla Firefox", 5.0), win(2, "firefox", "(3) WhatsApp - Mozilla Firefox", 3.0), win(3, "kitty", "~", 9.0), win(4, "org.chromium.Chromium", "Docs", 1.0)];
+        // (app name, desktop entry, summary, body, window)
+        let table: [(&str, &str, &str, &str, Option<u64>); 8] = [
+            ("Firefox", "", "Anna", "web.whatsapp.com", Some(2)),
+            ("Firefox", "firefox", "New mail", "mail.google.com Gmail", Some(1)),
+            ("Firefox", "firefox.desktop", "Something", "no site named", Some(1)),
+            ("kitty", "", "done", "", Some(3)),
+            ("Chromium", "org.chromium.Chromium", "Docs", "", Some(4)),
+            ("Telegram", "org.telegram.desktop", "Bob", "hi", None),
+            ("", "", "x", "y", None),
+            ("Mail", "", "hi", "", None),
+        ];
+        for (app, entry, s, b, want) in table {
+            assert_eq!(pick_window(&wins, app, entry, s, b), want, "{app} / {entry} / {s}");
+        }
+        assert_eq!(pick_window(&[], "Firefox", "firefox", "a", "b"), None, "no windows at all");
+    }
+
     use super::*;
 
     #[test]
@@ -1167,7 +1396,7 @@ mod dup_tests {
     }
 
     fn note(id: u32, app: &str, summary: &str, body: &str) -> Note {
-        Note { id, app: app.into(), icon: String::new(), summary: summary.into(), body: body.into(), actions: vec![], critical: false, image: None, born: Instant::now(), time: "12:00".into(), life: 7.0, left: 7.0, count: 1, progress: None }
+        Note { id, app: app.into(), icon: String::new(), summary: summary.into(), body: body.into(), actions: vec![], critical: false, image: None, born: Instant::now(), time: "12:00".into(), life: 7.0, left: 7.0, count: 1, progress: None, entry: String::new(), open: String::new() }
     }
 
     #[test]
@@ -1217,7 +1446,7 @@ mod group_tests {
     use super::*;
 
     fn note(id: u32, app: &str) -> Note {
-        Note { id, app: app.into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None }
+        Note { id, app: app.into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None, entry: String::new(), open: String::new() }
     }
 
     #[test]
@@ -1284,7 +1513,7 @@ mod snooze_tests {
     use super::*;
 
     fn note(id: u32) -> Note {
-        Note { id, app: "mail".into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None }
+        Note { id, app: "mail".into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None, entry: String::new(), open: String::new() }
     }
 
     #[test]
@@ -1373,6 +1602,39 @@ mod snooze_tests {
         ns.add(note(1), 50, true, 5);
         assert!(ns.snooze(1, 120));
         assert_eq!(ns.snoozed.len(), 1);
+    }
+
+    #[test]
+    fn a_card_may_only_open_web_addresses_and_the_persons_own_plain_files() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = std::env::temp_dir().join(format!("neri-open-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home); // ignore-ok: a scratch folder of the test
+        std::fs::create_dir_all(home.join("Pictures")).unwrap();
+        std::fs::create_dir_all(home.join(".config")).unwrap();
+        let w = |rel: &str, mode: u32| {
+            let p = home.join(rel);
+            std::fs::write(&p, b"x").unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).unwrap();
+            p.to_string_lossy().to_string()
+        };
+        let (png, mp4, sh, exe, desk, hid) = (w("Pictures/a.png", 0o644), w("Pictures/b.mp4", 0o644), w("Pictures/run.sh", 0o644), w("Pictures/tool", 0o755), w("Pictures/x.desktop", 0o644), w(".config/c.png", 0o644));
+        let h = home.as_path();
+        assert!(matches!(open_target(&png, h), Some(OpenTarget::Image(_))));
+        assert!(matches!(open_target(&format!("file://{png}"), h), Some(OpenTarget::Image(_))));
+        assert!(matches!(open_target(&mp4, h), Some(OpenTarget::File(_))));
+        assert!(matches!(open_target(&home.join("Pictures").to_string_lossy(), h), Some(OpenTarget::Dir(_))));
+        for bad in [&sh, &exe, &desk, &hid, "/etc/passwd", "/usr/bin/env", "relative.png", "", "ftp://x/y", "javascript:alert(1)", "file:///etc/hostname"] {
+            assert_eq!(open_target(bad, h), None, "{bad} must not open");
+        }
+        assert_eq!(open_target("https://web.whatsapp.com/", h), Some(OpenTarget::Url("https://web.whatsapp.com/".into())));
+        assert_eq!(open_target("https://a\nb", h), None, "a control character is refused");
+        // a link out of the home folder through a symbolic link is followed and refused
+        std::os::unix::fs::symlink("/etc/hostname", home.join("Pictures/link.txt")).unwrap();
+        assert_eq!(open_target(&home.join("Pictures/link.txt").to_string_lossy(), h), None);
+        let _ = std::fs::remove_dir_all(&home); // ignore-ok: a scratch folder of the test
+        assert_eq!(settings_tab_for("neri-update"), Some("updates"));
+        assert_eq!(settings_tab_for("NetworkManager"), Some("network"));
+        assert_eq!(settings_tab_for("firefox"), None);
     }
 }
 

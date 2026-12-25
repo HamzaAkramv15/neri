@@ -6,7 +6,8 @@ use crate::app::*;
 
 use smithay_client_toolkit::{
     compositor::CompositorHandler,
-    delegate_compositor, delegate_keyboard, delegate_layer, delegate_output, delegate_pointer, delegate_registry, delegate_seat,
+    activation::{ActivationHandler, RequestData, RequestDataExt},
+    delegate_activation, delegate_compositor, delegate_keyboard, delegate_layer, delegate_output, delegate_pointer, delegate_registry, delegate_seat,
     delegate_session_lock, delegate_shm,
     output::{OutputHandler, OutputState},
     registry::{ProvidesRegistryState, RegistryState},
@@ -182,11 +183,24 @@ impl SeatHandler for App {
 impl KeyboardHandler for App {
     fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, surface: &wl_surface::WlSurface, _: u32, _: &[u32], _: &[Keysym]) {
         self.kb_surf = self.surf_of(surface);
+        // the keyboard came to a toast card whose reply field is open: the field is live
+        if self.kb_surf.and_then(|s| self.surf_kind(s)) == Some(SKind::Notifs) && self.st.notifs.replying.is_some() {
+            self.st.notifs.reply_focus = true;
+            self.dirty(&SKind::Notifs);
+        }
     }
     fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, surface: &wl_surface::WlSurface, _: u32) {
         let sid = self.surf_of(surface);
         if self.kb_surf == sid {
             self.kb_surf = None;
+            // клавиатура ушла с плашки Alt+Tab (другое окно взяло фокус): отмена
+            if self.st.switcher.as_ref().is_some_and(|s| Some(s.sid) == sid) {
+                self.switcher_cancel();
+            }
+        }
+        // the keyboard went elsewhere: the reply field closes (and the toast gives up asking for the keyboard)
+        if sid.and_then(|s| self.surf_kind(s)) == Some(SKind::Notifs) && self.st.notifs.replying.is_some() {
+            self.reply_inline_close();
         }
         if let Some(sid) = sid {
             if let Some(SKind::Widget(_)) = self.surf_kind(sid) {
@@ -204,6 +218,10 @@ impl KeyboardHandler for App {
     fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
     fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, m: Modifiers, _: RawModifiers, _: u32) {
         self.mods = m;
+        // Alt отпущен — плашка Alt+Tab выбирает карточку (в том числе когда Alt отпустили, пока она ещё открывалась)
+        if !m.alt && self.st.switcher.is_some() && !crate::desk::switcher::test_hold() {
+            self.switcher_commit(None);
+        }
         if self.st.locked && crate::lock::set_mods(m.caps_lock, m.num_lock, m.shift) {
             for l in self.lock_surfs.iter_mut() {
                 l.dirty = true;
@@ -325,3 +343,37 @@ delegate_pointer!(App);
 delegate_layer!(App);
 delegate_session_lock!(App);
 delegate_registry!(App);
+
+/// the data of a token request made for a click on a notification: whose notification and which action it invoked
+pub struct NotifToken {
+    pub base: RequestData,
+    pub id: u32,
+    pub key: String,
+}
+
+impl RequestDataExt for NotifToken {
+    fn app_id(&self) -> Option<&str> {
+        self.base.app_id()
+    }
+    fn seat_and_serial(&self) -> Option<(&smithay_client_toolkit::reexports::client::protocol::wl_seat::WlSeat, u32)> {
+        self.base.seat_and_serial()
+    }
+    fn surface(&self) -> Option<&smithay_client_toolkit::reexports::client::protocol::wl_surface::WlSurface> {
+        self.base.surface()
+    }
+}
+
+impl ActivationHandler for App {
+    type RequestData = NotifToken;
+    /// the compositor issued the token: the program gets it, then the action, then the card is closed (the order the spec describes)
+    fn new_token(&mut self, token: String, data: &NotifToken) {
+        if self.token_wait.iter().any(|w| w.0 == data.id && w.1 == data.key) {
+            self.token_wait.retain(|w| !(w.0 == data.id && w.1 == data.key));
+            crate::dbus::notif_token(data.id, &token);
+            crate::dbus::notif_action(data.id, &data.key);
+            crate::dbus::notif_closed(data.id, 2);
+        }
+    }
+}
+
+delegate_activation!(App, NotifToken);

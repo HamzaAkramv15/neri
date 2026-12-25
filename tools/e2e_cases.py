@@ -675,6 +675,46 @@ def case_deckperf(e):
     e.check(m5 - m0 < 25, "closing gives the memory back (within 25 MB)")
 
 
+def case_idlemotion(e):
+    print("idle motion: nothing animates while a popup is hidden or open and still")
+    pid = None
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            if open(f"/proc/{d}/comm").read().strip() == "neri-shell" and e.RUN.encode() in open(f"/proc/{d}/environ", "rb").read():
+                pid = d
+        except OSError:
+            pass
+    e.check(pid is not None, "the nested shell is found")
+    if pid is None:
+        return
+    tick = os.sysconf("SC_CLK_TCK")
+    def cpu():
+        f = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()
+        return (int(f[11]) + int(f[12])) / tick
+    def wake():
+        return sum(int(l.split()[1]) for t in os.listdir(f"/proc/{pid}/task") for l in open(f"/proc/{pid}/task/{t}/status") if l.startswith(("voluntary_ctxt", "nonvoluntary_ctxt")))
+    e.send("t:close", 1.0)
+    time.sleep(2)
+    c0, w0 = cpu(), wake()
+    time.sleep(8)
+    c1, w1 = cpu(), wake()
+    print(f"    hidden, 8 s: CPU {c1 - c0:.2f} s, wakeups {(w1 - w0) / 8:.1f}/s")
+    e.check(c1 - c0 < 0.25, "with everything hidden the shell uses (almost) no CPU")
+    e.send("popup control", 1.5)
+    c2, w2 = cpu(), wake()
+    time.sleep(8)
+    c3, w3 = cpu(), wake()
+    print(f"    control center open and still, 8 s: CPU {c3 - c2:.2f} s, wakeups {(w3 - w2) / 8:.1f}/s")
+    e.check(c3 - c2 < 0.25, "an open, still popup does not animate")
+    e.send("t:close", 1.5)
+    c4, w4 = cpu(), wake()
+    time.sleep(8)
+    c5 = cpu()
+    e.check(c5 - c4 < 0.25, "after the close finished nothing animates")
+
+
 def island_state(e):
     e.send("t:island", 0.02)
     r = e.out().split()
@@ -790,6 +830,244 @@ def case_snooze(e):
     e.check("Snooze proof" in info["titles"], f"after the time the same message is shown again ({info})")
     e.check(info["snoozed"] == "0", f"nothing is waiting any more ({info})")
     e.send("t:clearnotifs", 0.3)
+
+
+def case_notifclick(e):
+    print("notifclick: clicking a notification that carries a default action tells the sending app (ActionInvoked) and clears the message")
+    known_bar(e)
+    e.send("t:clearnotifs", 0.5)
+    env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    p = subprocess.Popen(["notify-send", "-a", "Firefox", "-t", "20000", "--hint=string:desktop-entry:firefox", "--action=default=Open", "--wait", "Anna", "web.whatsapp.com"], env=env, stdout=subprocess.PIPE, text=True)
+    time.sleep(1.5)
+    e.send("t:hover bar", 0.6)
+    zs = e.zones("bar")
+    e.check("NotifClick(" in zs, "the pill is clickable")
+    if "NotifClick(" in zs:
+        e.click("bar", "NotifClick(")
+        try:
+            out, _ = p.communicate(timeout=6)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            out = ""
+        e.check(out.strip() == "default", f"the app got ActionInvoked default ({out.strip()!r})")
+    else:
+        p.kill()
+    e.send("t:hover none", 0.8)
+    e.check("NotifClick(" not in e.zones("bar"), "the message is gone after the click")
+    e.send("t:clearnotifs", 0.3)
+
+
+def case_notifopen(e):
+    print("notifopen: a card with no window opens what its x-neri-open hint names (a picture of the person's own), and refuses a program")
+    known_bar(e)
+    e.send("t:clearnotifs", 0.5)
+    env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    nested = os.path.dirname(e.HOME)
+    log = os.path.join(nested, "xdg-open.log")
+    bindir = os.path.join(nested, "bin")
+    fake = os.path.join(bindir, "xdg-open")
+    with open(fake, "w") as f:
+        f.write('#!/bin/sh\necho "$@" >> "%s"\n' % log)
+    os.chmod(fake, 0o755)
+    pics = os.path.join(e.HOME, "Pictures")
+    os.makedirs(pics, exist_ok=True)
+    png = os.path.join(pics, "shot.png")
+    sh = os.path.join(pics, "run.sh")
+    for path in (png, sh):
+        with open(path, "wb") as f:
+            f.write(b"x")
+    if os.path.exists(log):
+        os.remove(log)
+    for hint, want in ((png, True), (sh, False)):
+        e.send("t:clearnotifs", 0.5)
+        p = subprocess.Popen(["notify-send", "-a", "Saver", "-t", "20000", "--hint=string:x-neri-open:" + hint, "saved", "a picture"], env=env, stdout=subprocess.PIPE, text=True)
+        time.sleep(1.5)
+        e.send("t:hover bar", 0.6)
+        zs = e.zones("bar")
+        e.check("NotifClick(" in zs, "the pill is clickable")
+        if "NotifClick(" in zs:
+            e.click("bar", "NotifClick(")
+        time.sleep(1.2)
+        seen = open(log).read() if os.path.exists(log) else ""
+        if want:
+            e.check(png in seen, f"the picture was opened ({seen.strip()!r})")
+        else:
+            e.check(sh not in seen, "a script named by the hint is never opened")
+        p.kill()
+        e.send("t:hover none", 0.5)
+    e.send("t:clearnotifs", 0.3)
+
+
+def notif_signals(e, seconds, fn):
+    """run fn() while dbus-monitor records the notification signals on the nested bus; returns the monitor's text"""
+    env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    m = subprocess.Popen(["dbus-monitor", "--session", "type='signal',interface='org.freedesktop.Notifications'"], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    time.sleep(0.6)
+    fn()
+    time.sleep(seconds)
+    m.terminate()
+    try:
+        return m.communicate(timeout=3)[0]
+    except subprocess.TimeoutExpired:
+        m.kill()
+        return ""
+
+
+def case_notifreply(e):
+    print("notifreply: the reply field opens inside a toast card; the text goes out as NotificationReplied (the keys are fed to the field directly: a nested session has no real keyboard focus to hand to the toast, so the compositor's focus grant is not tested here)")
+    known_bar(e)
+    e.send("t:clearnotifs", 0.5)
+    env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    e.send("t:close", 0.5)
+    # the reply field is part of the Orbit card (the older looks keep the small reply window)
+    e.send("t:look orbit", 1.5)
+    try:
+        notifreply_body(e, env)
+    finally:
+        e.send("t:look hybrid", 1.0)
+
+
+def notifreply_body(e, env):
+    # the island is a pill for a short note; a card with a button shows as a card
+    notify = lambda: subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify", "Chat", "0", "", "Rina", "are you coming tonight? we keep a table by the window", "['inline-reply','Reply','mute','Mute']", "{}", "30000"], env=env, capture_output=True)
+    notify()
+    time.sleep(1.2)
+    print("   after notify:", notifinfo(e), e.zones("bar").split(chr(10))[:5], flush=True)
+    # the island shows the pill first: the pointer on it drops the card
+    e.send("t:hover bar", 0.8)
+    for _ in range(8):
+        zs = e.zones("notifs")
+        if "inline-reply" in zs:
+            break
+        e.send("t:hover bar", 0.5)
+    if "inline-reply" not in zs:
+        e.shot("notif-reply-nocard")
+    pat = [l.split(None, 5)[-1] for l in zs.splitlines() if "NotifAction(" in l and "inline-reply" in l]
+    e.check(bool(pat), f"the card has a reply button (notifs zones {zs.split(chr(10))[:3]}; bar zones {e.zones('bar').split(chr(10))[:6]}; {notifinfo(e)})")
+    if not pat:
+        return
+    e.send("t:replyinfo", 0.3)
+    e.check("replying 0" in e.out() and "kb None" in e.out(), f"before the click nothing asks for the keyboard ({e.out().strip()})")
+    e.click("notifs", "inline-reply")
+    time.sleep(0.8)
+    e.send("t:replyinfo", 0.3)
+    e.check("replying 0" not in e.out() and "kb OnDemand" in e.out(), f"the button opens the field and the surface asks for the keyboard on demand ({e.out().strip()})")
+    e.check("NotifReplyField(" in e.zones("notifs"), "the card has the field")
+    e.shot("notif-reply-open")
+    def type_and_send():
+        e.send("t:replykey On my way", 0.4)
+        e.send("t:replyinfo", 0.3)
+        e.check("text On my way" in e.out(), f"typed text lands in the field ({e.out().strip()})")
+        e.send("t:replykey \\n", 0.6)
+    sig = notif_signals(e, 1.0, type_and_send)
+    e.check("NotificationReplied" in sig and "On my way" in sig, "the text went out as NotificationReplied")
+    e.send("t:replyinfo", 0.3)
+    e.check("replying 0" in e.out() and "kb None" in e.out(), f"after sending the field is closed and the keyboard is given back ({e.out().strip()})")
+    e.send("t:clearnotifs", 0.3)
+    # Escape closes without sending
+    notify()
+    time.sleep(1.2)
+    e.send("t:hover bar", 0.8)
+    for _ in range(8):
+        if "inline-reply" in e.zones("notifs"):
+            break
+        e.send("t:hover bar", 0.5)
+    e.click("notifs", "inline-reply")
+    time.sleep(0.5)
+    sig = notif_signals(e, 0.8, lambda: (e.send("t:replykey xyz", 0.3), e.send("t:replykey \\x1b", 0.3)))
+    e.send("t:replyinfo", 0.3)
+    e.check("NotificationReplied" not in sig, "Escape sends nothing")
+    e.send("t:clearnotifs", 0.3)
+
+
+def case_notiffocus(e):
+    print("notiffocus: clicking a notification from an app that has a window raises that window, and the app gets an xdg-activation token before ActionInvoked (nested niri, real windows)")
+    known_bar(e)
+    e.send("t:clearnotifs", 0.5)
+    env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    wl = {**os.environ, "WAYLAND_DISPLAY": os.path.join(e.RUN, e.WL)}
+    wins = [subprocess.Popen(["kitty", "--class", cls, "-e", "sleep", "60"], env=wl, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for cls in ("sender-app", "other-app")]
+    try:
+        time.sleep(4.0)
+        def focused():
+            sock = [f for f in os.listdir(e.RUN) if f.startswith("niri.") and f.endswith(".sock")]
+            if not sock:
+                return ""
+            r = subprocess.run(["niri", "msg", "--json", "focused-window"], env={**os.environ, "NIRI_SOCKET": os.path.join(e.RUN, sock[0])}, capture_output=True, text=True)
+            try:
+                return json.loads(r.stdout or "null").get("app_id", "") if r.stdout.strip() != "null" else ""
+            except Exception:
+                return ""
+        e.check(focused() == "other-app", f"the other window has the focus first ({focused()!r})")
+        subprocess.Popen(["notify-send", "-a", "sender-app", "-t", "20000", "--action=default=Open", "Anna", "hello"], env=env, stdout=subprocess.DEVNULL)
+        time.sleep(1.5)
+        e.send("t:hover bar", 0.6)
+        zs = e.zones("bar")
+        e.check("NotifClick(" in zs, "the pill is clickable")
+        if "NotifClick(" in zs:
+            sig = notif_signals(e, 1.5, lambda: e.click("bar", "NotifClick("))
+            e.check(focused() == "sender-app", f"the click took the person to the sender's window ({focused()!r})")
+            e.check("ActivationToken" in sig, "the app was sent an ActivationToken (xdg-activation-v1)")
+            if "ActivationToken" in sig and "ActionInvoked" in sig:
+                e.check(sig.index("ActivationToken") < sig.index("ActionInvoked"), "the token comes before ActionInvoked")
+    finally:
+        for w in wins:
+            w.terminate()
+        e.send("t:hover none", 0.3)
+        e.send("t:clearnotifs", 0.3)
+
+
+def case_music(e):
+    print("music: a player and sound on a PRIVATE pulse/pipewire server (tools/music-path.sh starts it; the live audio is never touched): the island shows the track, the equaliser measures real samples")
+    if not os.environ.get("E2E_MUSIC"):
+        print("  skip (run tools/music-path.sh: it starts the private server this case needs)")
+        return
+    known_bar(e)
+    e.send("t:clearnotifs", 0.5)
+    env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    e.send("t:close", 0.5)
+    # the equaliser is captured only while something shows it: the media module on the bar
+    e.send('t:setjson {"barCenter":["media"],"island":true,"islandMedia":true}', 1.0)
+    pa = subprocess.run(["pactl", "info"], env={**os.environ, "PULSE_SERVER": os.environ["E2E_MUSIC"]}, capture_output=True, text=True)
+    e.check("neri_test" in pa.stdout or "Default Sink" in pa.stdout, "the private server is the one answering (not the live one)")
+    live = os.path.join("/run/user", str(os.getuid()), "pulse", "native")
+    e.check(os.environ["E2E_MUSIC"] != "unix:" + live, "its socket is not the live desktop's")
+    player = subprocess.Popen([os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock-mpris.py"), "Midnight City", "M83"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        seen = ""
+        for _ in range(16):
+            time.sleep(0.5)
+            e.send("t:vizinfo", 0.2)
+            seen = e.out()
+            if "status Playing" in seen:
+                break
+        e.check("status Playing" in seen and "Midnight City" in seen, f"the shell sees the player ({seen.strip()})")
+        # the island pill for a new track shows for a moment; sample while it can still be up
+        e.send("t:vizinfo", 0.2)
+        e.check(True, f"island state right after the track appeared: {e.out().strip()}")
+        # real sound into the private sink: a looping chord, so the monitor source has samples
+        tone = os.environ["E2E_TONE"]
+        sink_env = {**os.environ, "PULSE_SERVER": os.environ["E2E_MUSIC"]}
+        snd = subprocess.Popen(["paplay", "--device=neri_test", tone], env=sink_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        peak = 0.0
+        bands = 0
+        for _ in range(20):
+            time.sleep(0.25)
+            e.send("t:vizinfo", 0.1)
+            r = e.out().split()
+            if len(r) > 3:
+                bands, peak = int(r[1]), max(peak, float(r[3]))
+        snd.terminate()
+        e.check(bands > 0 and peak > 0.05, f"the equaliser moves with real samples from the private monitor ({bands} bands, strongest {peak:.2f})")
+        time.sleep(2.0)
+        e.send("t:vizinfo", 0.2)
+        r = e.out().split()
+        quiet = float(r[3]) if len(r) > 3 else 1.0
+        e.check(quiet < peak * 0.5 or quiet < 0.05, f"and falls back when the sound stops ({quiet:.2f})")
+        e.shot("music-island")
+    finally:
+        player.terminate()
+        e.send('t:setjson {"barCenter":[]}', 0.5)
 
 
 def lockinfo(e):
@@ -1223,7 +1501,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifopen": case_notifopen, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk, "desk3": case_desk3, "games": case_games}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which
@@ -1291,3 +1569,288 @@ def case_keyapp(e):
     e.check(e.zones("modal").count("KeyRec") < before, "folding a group hides its rows")
     e.shot("keys-tree-folded")
 
+
+
+def desk_wins(e):
+    """the shell's view of the windows: {id: dict(app, x, y, w, h, focused, minimized, floating)}"""
+    e.send("t:wins", 0.4)
+    d = {}
+    for l in e.out().splitlines():
+        p = l.split()
+        if len(p) == 9:
+            d[int(p[0])] = dict(app=p[1], x=int(p[2]), y=int(p[3]), w=int(p[4]), h=int(p[5]), focused=p[6] == "1", minimized=p[7] == "1", floating=p[8] == "1")
+    return d
+
+
+def case_desk(e):
+    print("desk mode: off it changes nothing; on, title bars, taskbar and snapping work, and off again it is all gone")
+    known_bar(e, island=False)
+    e.send("t:close", 0.5)
+    # the mode is off by default: no taskbar, no title strips
+    e.check(not e.zones("taskbar").strip(), "desk mode off: there is no taskbar")
+    env = {**os.environ, "WAYLAND_DISPLAY": os.path.join(e.RUN, e.WL), "XDG_RUNTIME_DIR": e.RUN, "HOME": e.HOME, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    procs = [subprocess.Popen([os.path.expanduser("~/.local/bin/neri-files")], env=env, stdout=subprocess.DEVNULL, stderr=open(os.path.join(e.OUT, f"desk-files-{n}.log"), "w")) for n in range(2)]
+    try:
+        for _ in range(70):
+            ws = desk_wins(e)
+            if len(ws) >= 2:
+                break
+            time.sleep(0.5)
+        e.check(len(ws) >= 2, f"two windows opened ({len(ws)}; exit codes {[p.poll() for p in procs]})")
+        e.check(not any(w["floating"] for w in ws.values()), "desk mode off: new windows are tiled, as always")
+        order0 = sorted(ws, key=lambda i: ws[i]["x"])
+        e.send("stacking", 2.0)
+        ws = desk_wins(e)
+        ids = sorted(ws)
+        e.check(all(w["floating"] for w in ws.values()), "desk mode on: every window floats")
+        tb = e.zones("taskbar")
+        e.check(all(f"TbWin({i})" in tb for i in ids), "the taskbar has one entry per window")
+        for i in ids:
+            e.check("TMax" in e.zones(f"title:{i}"), f"window {i} has its title bar with window buttons")
+        e.shot("desk-on")
+        # snapping: drag a title bar to the left edge, the hint shows, the window takes the left half
+        a = ids[0]
+        before = desk_wins(e)[a]
+        e.send(f"t:titledrag {a} 3 300", 0.8)
+        e.send("t:snaphint", 0.3)
+        import re
+        hint = [int(n) for n in re.findall(r"-?\d+", e.out())]  # x y w h of the hint rectangle
+        e.check("Left" in e.out(), f"at the left edge the hint shows the left half ({e.out().strip()})")
+        e.shot("desk-snap-hint")
+        e.send(f"t:titledrop {a}", 1.5)
+        e.send("t:snaphint", 0.3)
+        e.check("None" in e.out(), "the hint is gone after the drop")
+        w = desk_wins(e)[a]
+        # the Files window has a minimum width of its own, so only the left edge and the top are exact
+        e.check(len(hint) == 4 and abs(w["x"] - hint[0]) <= 3 and abs(w["y"] - (hint[1] + 30)) <= 3 and abs(w["w"] - hint[2]) <= 40 and w["w"] < desk_wins(e)[ids[1]]["x"] + desk_wins(e)[ids[1]]["w"], f"the window took the left half of the screen (hint {hint}, window x {w['x']}, y {w['y']}, width {w['w']})")
+        e.shot("desk-snapped")
+        # dragging a snapped window away gives it its old size back
+        e.send(f"t:titledrag {a} 600 300", 1.0)
+        e.send(f"t:titledrop {a}", 1.5)
+        w2 = desk_wins(e)[a]
+        e.check(abs(w2["w"] - before["w"]) <= 4 and abs(w2["h"] - before["h"]) <= 4, f"dragged away from the edge the window has its old size back ({before['w']}x{before['h']} -> {w2['w']}x{w2['h']})")
+        # the layout flyout: the middle third of the thirds layout (layout 1, zone 1) puts the window in the middle of the work area
+        e.send(f"t:flypick {a} 1 1", 1.5)
+        wf = desk_wins(e)[a]
+        e.check(wf["w"] > 100 and wf["x"] > 40 and abs(wf["w"] - 600) < 300, f"flyout: the middle third took the window ({wf['x']}, {wf['y']}, {wf['w']}x{wf['h']})")
+        # the taskbar: a click on an entry focuses it, another click on the focused one minimizes it, a third brings it back
+        b = ids[1]
+        if not desk_wins(e)[b]["focused"]:
+            e.click("taskbar", f"TbWin({b})")
+            e.settle(1.0)
+        e.check(desk_wins(e)[b]["focused"], "a click on a taskbar entry focuses its window")
+        e.click("taskbar", f"TbWin({b})")
+        e.settle(1.2)
+        e.check(desk_wins(e)[b]["minimized"], "a click on the focused entry minimizes the window")
+        e.click("taskbar", f"TbWin({b})")
+        e.settle(1.2)
+        wb = desk_wins(e)[b]
+        e.check(not wb["minimized"] and wb["focused"], "a click on a minimized entry brings the window back")
+        # off again: the taskbar and the strips go, the windows tile
+        e.send("stacking", 2.0)
+        e.check(not e.zones("taskbar").strip(), "desk mode off again: the taskbar is gone")
+        e.check(not e.zones(f"title:{ids[0]}").strip(), "desk mode off again: the title bars are gone")
+        # per workspace: the global mode stays off, this workspace alone becomes a desk, and back to the strip in the same column order
+        e.send("deskmode", 2.0)
+        ws = desk_wins(e)
+        e.check(all(w["floating"] for w in ws.values()), "deskmode: this workspace's windows float")
+        e.check(all(f"TbWin({i})" in e.zones("taskbar") for i in ids), "deskmode: the taskbar shows up for this workspace")
+        e.send("deskmode", 2.5)
+        ws = desk_wins(e)
+        e.check(not any(w["floating"] for w in ws.values()), "deskmode again: the windows are tiled")
+        e.check(not e.zones("taskbar").strip(), "deskmode again: the taskbar is gone")
+        e.check(sorted(ws, key=lambda i: ws[i]["x"]) == order0, f"back in the strip the columns keep their old order ({order0})")
+    finally:
+        for p in procs:
+            p.terminate()
+        e.send("t:close", 0.3)
+
+
+def sw_state(e):
+    """the shell's Alt+Tab: (open?, selected card, apps view?, window ids in card order)"""
+    e.send("t:swstate", 0.3)
+    p = e.out().split()
+    if not p or p[0] != "open":
+        return (False, 0, False, [])
+    return (True, int(p[1]), p[2] == "1", [int(x) for x in p[3].split(",") if x])
+
+
+def case_desk3(e):
+    print("desk mode 3: the shell's Alt+Tab (off by default, keys, mouse), the taskbar start button, minimize on a named workspace")
+    known_bar(e, island=False)
+    e.send("t:close", 0.5)
+    # off by default: niri's own switcher stays, the shell binds and disables nothing
+    kdl = lambda n: open(os.path.join(e.HOME, ".config/neri/niri", n)).read()
+    e.check("switcher" not in kdl("binds.kdl") and "recent-windows" not in kdl("rules.kdl"), "switcher off: no bind and niri's own Alt+Tab is not disabled")
+    e.send("switcher next", 0.5)
+    e.check(not sw_state(e)[0], "switcher off: the command opens nothing")
+    path = os.path.join(e.HOME, ".config/neri/shell.json")
+    j = json.load(open(path))
+    j["deskSwitcher"] = True
+    json.dump(j, open(path, "w"))
+    e.send("reload", 3.0)
+    e.check("switcher" in kdl("binds.kdl") and "Alt+Tab" in kdl("binds.kdl"), "switcher on: Alt+Tab calls the shell")
+    e.check("recent-windows { off; }" in kdl("rules.kdl"), "switcher on: niri's own switcher is off")
+    env = {**os.environ, "WAYLAND_DISPLAY": os.path.join(e.RUN, e.WL), "XDG_RUNTIME_DIR": e.RUN, "HOME": e.HOME, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    procs = [subprocess.Popen([os.path.expanduser("~/.local/bin/neri-files")], env=env, stdout=subprocess.DEVNULL, stderr=open(os.path.join(e.OUT, f"desk3-files-{n}.log"), "w")) for n in range(3)]
+    try:
+        for _ in range(140):
+            ws = desk_wins(e)
+            if len(ws) >= 3:
+                break
+            time.sleep(0.5)
+        e.check(len(ws) >= 3, f"three windows opened ({len(ws)})")
+        e.send("switcher next", 0.6)
+        up, sel, apps, ids = sw_state(e)
+        e.check(up and len(ids) >= 3 and sel == 1, f"Tab opens the switcher on the previous window ({up}, {sel}, {ids})")
+        e.check("SwPick(0)" in e.zones("switcher") and "SwMode" in e.zones("switcher"), "the cards and the view tabs are clickable")
+        e.shot("desk3-switcher")
+        e.send("switcher next", 0.3)
+        e.check(sw_state(e)[1] == 2, "a second Tab goes on, it does not reopen")
+        e.send("switcher prev", 0.3)
+        e.send("t:swnav right", 0.3)
+        e.send("t:swnav left", 0.3)
+        e.check(sw_state(e)[1] == 1, "Shift+Tab, arrows: back and forth")
+        e.send("t:swnav g", 0.3)
+        up, sel, apps, items = sw_state(e)
+        e.check(apps and len(items) == 1, f"apps view folds the windows of one program into one card ({items})")
+        e.send("t:swnav g", 0.3)
+        e.send("t:swnav esc", 0.4)
+        e.check(not sw_state(e)[0] and not e.zones("switcher").strip(), "Esc closes it and the surface is gone")
+        # Alt released: the selected window comes forward
+        e.send("switcher next", 0.5)
+        want = sw_state(e)[3][1]
+        e.send("t:swalt", 1.0)
+        e.check(not sw_state(e)[0], "Alt released: closed")
+        e.check(desk_wins(e).get(want, {}).get("focused"), f"Alt released: the previous window {want} has the focus")
+        # mouse: a click on a card picks it
+        e.send("switcher next", 0.5)
+        ids = sw_state(e)[3]
+        e.click("switcher", "SwPick(2)")
+        e.settle(1.0)
+        e.check(not sw_state(e)[0] and desk_wins(e).get(ids[2], {}).get("focused"), f"a click on card 2 focuses window {ids[2]}")
+        # desk mode on: the start button opens the list, a right click the search; minimize parks the window on a named workspace
+        e.send("stacking", 2.0)
+        e.click("taskbar", "TbStart")
+        e.settle(0.8)
+        e.send("t:lmode", 0.3)
+        e.check(e.out().strip() == "list", f"start button, left click: the list of all apps ({e.out().strip()})")
+        e.send("t:close", 0.5)
+        e.click("taskbar", "TbStart", right=True)
+        e.settle(0.8)
+        e.send("t:lmode", 0.3)
+        e.check(e.out().strip() == "search", f"start button, right click: the search launcher ({e.out().strip()})")
+        e.send("t:close", 0.5)
+        ws = desk_wins(e)
+        b = sorted(ws)[0]
+        home = [w for w in (e.niri_json("windows") or []) if w["id"] == b][0]["workspace_id"]
+        if not ws[b]["focused"]:
+            e.click("taskbar", f"TbWin({b})")
+            e.settle(1.0)
+        e.click("taskbar", f"TbWin({b})")
+        e.settle(1.5)
+        now = [w for w in (e.niri_json("windows") or []) if w["id"] == b][0]["workspace_id"]
+        wss = {w["id"]: w for w in (e.niri_json("workspaces") or [])}
+        e.check(now != home and str(wss.get(now, {}).get("name", "")).startswith("~min-"), f"minimize parks the window on the named workspace ({wss.get(now, {}).get('name')})")
+        e.check(desk_wins(e)[b]["minimized"], "the shell shows it as minimized")
+        e.click("taskbar", f"TbWin({b})")
+        e.settle(1.5)
+        back = [w for w in (e.niri_json("windows") or []) if w["id"] == b][0]["workspace_id"]
+        e.check(back == home, f"restore returns it to its own workspace ({home} -> {back})")
+        # the window list over a taskbar entry: titles of the entry's windows, a click on a row brings that window
+        e.send(f"t:tbopen {b}", 0.6)
+        why = e.out().strip()
+        e.send("t:tbstate", 0.3)
+        e.check(e.out().startswith("open") and str(b) in e.out(), f"the window list opens over an entry ({e.out().strip()}; opening said {why})")
+        e.check(f"TbPick({b})" in e.zones("tbhover"), "its rows are clickable")
+        e.shot("desk3-tbhover")
+        e.click("taskbar", f"TbWin({b})", right=True)
+        e.settle(0.5)
+        e.send("t:tbstate", 0.3)
+        e.check(e.out().startswith("closed"), "a click on the taskbar closes the list")
+        e.send("t:close", 0.5)
+        e.send("stacking", 2.0)
+    finally:
+        for p in procs:
+            p.terminate()
+        j = json.load(open(path))
+        j["deskSwitcher"] = False
+        json.dump(j, open(path, "w"))
+        e.send("reload", 1.0)
+        e.send("t:close", 0.3)
+
+
+def case_games(e):
+    print("games: the hub opens, a fixture game is picked with the keys, its drawer and the performance page draw, nothing is written outside the throwaway home")
+    home = e.HOME
+    real = os.path.expanduser("~")
+    e.check(os.path.realpath(home) != os.path.realpath(real), "the shell runs in a throwaway home")
+    marker = os.path.join(home, "..", "games-case-marker")
+    open(marker, "w").close()
+    gid = "e2e-fixture-game"
+    env = {**os.environ, "HOME": home, "XDG_CONFIG_HOME": os.path.join(home, ".config"), "XDG_DATA_HOME": os.path.join(home, ".local/share")}
+    r = subprocess.run(["neri-game", "add", "E2E Fixture Game", "/bin/true"], env=env, capture_output=True, text=True)
+    e.check(r.returncode == 0, f"a fixture game is added to the throwaway home ({(r.stdout + r.stderr).strip()[:80]})")
+    reg = os.path.join(home, ".local/share/neri/games")
+    files = [f for f in os.listdir(reg)] if os.path.isdir(reg) else []
+    e.check(any("fixture" in f.lower() for f in files), f"its file is under the throwaway home ({files})")
+    gfile = next((os.path.join(reg, f) for f in files if "fixture" in f.lower()), None)
+    gid = os.path.basename(gfile)[:-5] if gfile else gid
+    before = open(gfile).read() if gfile else ""
+    e.send("t:close", 0.2)
+    wait_zones(e, lambda t: not t.strip())
+    e.send("games", 0.5)
+    e.check(wait_zones(e, lambda t: "Hub(0, " in t, tries=40), "neri msg games opens the window: the shelf has game zones")
+    z = e.zones("modal")
+    e.check("Hub(4, 1)" in z and "Hub(9, 0)" in z, "the rail has Performance and Couch mode")
+    e.check("Hub(12, 0)" not in z, "no drawer yet")
+    # the keys: / goes to the search, the name narrows the shelf, Enter hands the keys to the shelf, p opens the profile
+    e.send("t:type /", 0.3)
+    e.send("t:type E2E Fixture", 0.4)
+    e.send("t:key Enter", 0.3)
+    e.send("t:type p", 0.8)
+    e.check(wait_zones(e, lambda t: "Hub(12, 0)" in t), "p opens the drawer of the chosen game")
+    z = e.zones("modal")
+    e.check(z.count("Hub(0, ") == 1, f"the search left exactly the fixture game on the shelf ({z.count('Hub(0, ')} tiles)")
+    e.check(wait_zones(e, lambda t: "Hub(5, " in t or "Hub(6, " in t), "the drawer shows the profile rows of neri-game show")
+    e.shot("games-drawer")
+    # in the drawer: Down moves off the Play button, Enter changes the row; the throwaway game file changes
+    e.send("t:key Down", 0.3)
+    e.send("t:key Enter", 1.2)
+    after = open(gfile).read() if gfile else ""
+    e.check(after != before, "Enter on a profile row changed the fixture game's file in the throwaway home")
+    # Esc closes the drawer and gives the keys back to the shelf; f is the performance page, a second f is the shelf again
+    e.send("t:key Esc", 0.6)
+    wait_zones(e, lambda t: "Hub(12, 0)" not in t)
+    e.check("Hub(12, 0)" not in e.zones("modal"), "Esc closes the drawer")
+    e.send("t:type f", 0.8)
+    wait_zones(e, lambda t: "Hub(0, " not in t)
+    z = e.zones("modal")
+    e.check("Hub(0, " not in z and "Hub(4, 1)" in z, "f shows the performance page: no game tiles, the rail stays")
+    e.shot("games-perf")
+    e.send("t:key Esc", 0.8)
+    e.check(wait_zones(e, lambda t: "Hub(0, " in t), "Esc on the performance page goes back to the games")
+    # Tab goes to the rail, Down + Enter picks a source
+    e.send("t:key Tab", 0.4)
+    e.send("t:key Down", 0.4)
+    e.send("t:key Enter", 0.8)
+    wait_zones(e, lambda t: "Hub(0, " not in t)
+    zz = e.zones("modal")
+    e.check("Hub(4, 1)" in zz and "Hub(0, " not in zz, "Enter on the rail's second row (Recently played) filtered the shelf: the fixture game was never played")
+    # Esc until the window is gone
+    for _ in range(6):
+        e.send("t:key Esc", 0.4)
+        if not e.zones("modal").strip():
+            break
+    e.check(wait_zones(e, lambda t: not t.strip()), "Esc closes the window")
+    # nothing about the fixture appeared outside the throwaway home
+    stray = []
+    for root in (".config", ".local/share", ".cache"):
+        base = os.path.join(real, root)
+        r = subprocess.run(["find", base, "-maxdepth", "4", "-iname", "*e2e*fixture*"], capture_output=True, text=True)
+        stray += r.stdout.split()
+    e.check(not stray, f"no file of the fixture game exists in the real home ({stray[:3]})")
+    try:
+        os.remove(marker)
+    except OSError:
+        pass

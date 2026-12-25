@@ -48,8 +48,8 @@ pub fn grid_h(n: i32, w: i32) -> i32 {
 
 pub fn card(ui: &mut Ui, r: R, s: &Spec) {
     let t = ui.t;
-    // hover lifts the card by 2 px and brightens its plate and rim (shared motion: FAST, out-cubic)
-    let (h, run) = neri_px::motion::follow((r.x, r.y), if ui.hover(r) { 1.0 } else { 0.0 });
+    // hover lifts the card by 2 px and brightens its plate and rim (shared motion: FOLLOW_MS, out-cubic)
+    let (h, run) = neri_px::motion::follow_hover((r.x, r.y), if ui.hover(r) { 1.0 } else { 0.0 });
     ui.anim |= run;
     let r = R::new(r.x, r.y - (h * LIFT as f32).round() as i32, r.w, r.h);
     ui.cv.pxbox(r, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface.alpha(0.6 + 0.2 * h), t.border.alpha(0.45 + 0.1 * h).lerp(t.red.alpha(0.6), h)) });
@@ -82,7 +82,7 @@ pub fn theme_tile(ui: &mut Ui, r: R, accent: u32, light: bool, name: &str, sel: 
     let t = ui.t;
     let th = neri_px::theme::Theme::new(accent, 1.0, 1.0, 0.0, 1.0, light);
     let ac = C(0xff000000 | accent);
-    let (h, run) = neri_px::motion::follow((r.x, r.y), if ui.hover(r) { 1.0 } else { 0.0 });
+    let (h, run) = neri_px::motion::follow_hover((r.x, r.y), if ui.hover(r) { 1.0 } else { 0.0 });
     ui.anim |= run;
     let r = R::new(r.x, r.y - (h * LIFT as f32).round() as i32, r.w, r.h);
     let line = if sel { ac } else { t.border.alpha(0.5).lerp(ac.alpha(0.7), h) };
@@ -146,7 +146,7 @@ pub fn radio_list(ui: &mut Ui, at: (i32, i32, i32), title: &str, rows: &[(String
         let on = name == cur;
         let r = R::new(x, y, w, RADIO_H - 4);
         let hov = ui.hover(r);
-        let (hk, run) = neri_px::motion::follow((r.x, r.y + 3_000_000), if hov { 1.0 } else { 0.0 });
+        let (hk, run) = neri_px::motion::follow_hover((r.x, r.y + 3_000_000), if hov { 1.0 } else { 0.0 });
         ui.anim |= run;
         let fill = if on { t.red.alpha(0.14) } else { t.surface_hi.alpha(0.18 + 0.3 * hk) };
         let line = if on { t.red.alpha(0.6) } else { t.border.alpha(0.35 + 0.3 * hk) };

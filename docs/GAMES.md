@@ -124,3 +124,41 @@ code, the sentence, the fix and the notification, and that the shell still answe
 ## What Neri does not do
 No cracks, no key generators, no patched executables, and no help with taking a repacked installer apart. A game you own runs through Steam or its
 own installer.
+
+## The Games hub
+`neri msg games` opens one window for all of it: your games as covers, a profile drawer per game (the settings above), a performance page and a
+couch layout (F1). It only reads libraries and starts programs. A launcher that does not say when or how long you played shows "Not available";
+nothing is shown as 0 when it is only unknown. Esc closes the drawer, then the window (keys below). Design and screens: the Orbit look; the same window
+draws in the other looks without a change of layout.
+
+### Keys
+The whole hub works without a mouse, and a line of key caps at the foot of the window always shows the keys of the pane that has the keyboard.
+Four panes: the rail (left), the shelf of covers, the profile drawer and the search box. `Tab` / `Shift+Tab` walk the rail, the shelf and the
+drawer; `/` (or `Ctrl+F`) goes to the search, `p` opens the profile of the chosen game and moves into it, `f` is the performance page (and back),
+`c` or `F1` the couch layout. On the shelf the arrows move (`Left` on the first column goes to the rail, `Home`/`End`/`PageUp`/`PageDown` jump),
+`Enter` plays, `Ctrl+Enter` plays from any pane. On the rail the arrows skip a launcher that is not on this machine and `Enter` opens the row. In the
+drawer the first stop is the Play button, then each profile row (a row Steam owns is skipped); `Enter` or `Space` changes it, a text row opens for
+typing (`Enter` saves, `Esc` drops). `Esc` is always one step back: the text, the search, the couch layout, the drawer, the performance page, then the window.
+
+### Motion
+The window opens and closes with the shared window reveal. The profile drawer slides in from the right and a page switch fades the new page in
+(the shared "side" and "page" tokens of `shell/px/src/motion.rs`, scaled by the Animations page); with reduce motion or lite mode there is none.
+Nothing animates while the window is shut or still: a frame is asked for only until the move is over.
+
+### More in the hub
+* **Libraries.** Steam, native games, the games you added, and (read from their own files, read-only) Heroic (Epic, GOG, sideloaded), Lutris and
+  Bottles. None of the three launchers was installed where this was written, so those readers are tested on made-up home folders built from the
+  formats they document (Heroic's JSON stores, Lutris's `pga.db`, Bottles' `bottle.yml`); if a launcher changes its files, its games simply do not
+  show. Heroic's play times are read from `store/timestamp.json` when it exists (unverified against a real install). Games of these three start
+  through the launcher's own command (`heroic://launch`, `lutris:rungameid`, `bottles-cli run`); their settings stay in the launcher.
+* **Profile rows.** Beside the older ones: notifications while it runs (as set / silent / shown), the keyboard light style while it runs
+  (as set or one of the five styles), launch options and the Proton version. Launch options are words, never a shell: leading `NAME=value` words
+  are variables, the rest are arguments after the program's own; `$ ; | & > ( ) * ? ~` and backticks are refused outside quotes with the reason.
+  A Steam game's launch options and Proton version belong to Steam ("Set in Steam"). The notification and keyboard choices apply to games that
+  `neri-game run` keeps going (a Steam game started through its steam:// address has no Neri process around it, so they do not apply to it). The
+  keyboard style only matters when the adaptive keyboard light is on. A game Neri has not listed yet shows what to do instead of an empty drawer.
+* **Frame rate.** With "In-game stats" on, Neri starts MangoHud with a log in the runtime folder (memory, not disk; removed when the game ends) and
+  the Performance page reads it every two seconds while it is open: the newest value, the average and the slowest 1%. `neri-game fps` prints the
+  same line. Nothing is read when the page is closed.
+* **Recording.** The switch starts the instant replay (last 30 seconds; it asks which screen or window), "Save the replay" needs
+  gpu-screen-recorder, the screenshot button needs the neri-shot module. A missing piece is greyed and says "Not available".

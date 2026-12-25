@@ -49,7 +49,7 @@ def cfg():
 
 
 def check(ok, what):
-    print(("  ok   " if ok else "  FAIL ") + what)
+    print(("  ok   " if ok else "  FAIL ") + what, flush=True)
     if not ok:
         fails.append(what)
 
@@ -58,6 +58,18 @@ def niri(*a):
     sock = [f for f in os.listdir(RUN) if f.startswith("niri.") and f.endswith(".sock")]
     if sock:
         subprocess.run(["niri", "msg", *a], env={**os.environ, "NIRI_SOCKET": os.path.join(RUN, sock[0])}, capture_output=True)
+
+
+def niri_json(*a):
+    """what `niri msg --json ...` prints, parsed (None when there is no answer)"""
+    sock = [f for f in os.listdir(RUN) if f.startswith("niri.") and f.endswith(".sock")]
+    if not sock:
+        return None
+    r = subprocess.run(["niri", "msg", "--json", *a], env={**os.environ, "NIRI_SOCKET": os.path.join(RUN, sock[0])}, capture_output=True, text=True)
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return None
 
 
 def shot(name):

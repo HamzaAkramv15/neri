@@ -1,0 +1,21 @@
+{
+  "format": "neri-bundle",
+  "version": 1,
+  "kind": "theme",
+  "neri": "3.0.0",
+  "name": "Wasteland",
+  "keepWallpaper": true,
+  "settings": {
+    "corners": "square",
+    "radius": 0,
+    "shadow": "hard",
+    "glass": 1.0,
+    "lift": 0.12,
+    "tint": 1.2,
+    "light": false,
+    "scanlines": false,
+    "wallAccent": true,
+    "wallScheme": "muted",
+    "widgetPanel": "solid"
+  }
+}
