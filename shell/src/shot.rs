@@ -37,6 +37,7 @@ const TARGETS: &[&str] = &[
     "bar:notch-open0",
     "bar:notch-open1",
     "bar:notch-open2",
+    "bar:notch-open2-hijri",
     "bar:notch-open3",
     "bar:notch-open4",
     "bar:notch-open4-detail",
@@ -135,6 +136,7 @@ const TARGETS: &[&str] = &[
     "settings:color",
     "settings:bar",
     "settings:bar-look",
+    "settings:bar-mods",
     "settings:bar-icons",
     "settings:bar-notch",
     "settings:bar-designs",
@@ -1103,6 +1105,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.bar_shape = "notch".into();
                 st.set.bar_notch_mods = notch_mods.clone();
             }
+            st.set.hijri = arg.ends_with("-hijri");
             if arg.contains("music") || arg.contains("open") || arg.contains("frame") {
                 st.media.title = "Midnight City".into();
                 st.media.artist = "M83".into();
@@ -1513,7 +1516,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.sel_widget = st.set.widgets.first().map(|w| w.id).unwrap_or(0);
             }
             // вкладка «бар», раздел «вид»: форма бара, отступы
-            st.bar_ed.look = arg == "bar-look" || arg == "bar-clock" || arg == "bar-icons";
+            st.bar_ed.look = arg == "bar-look" || arg == "bar-clock" || arg == "bar-icons" || arg == "bar-mods";
             st.bar_ed.notch = arg == "bar-notch";
             st.bar_ed.designs = arg.starts_with("bar-designs");
             crate::bartab::shot_hover(if arg == "bar-designs-hover" { Some(8) } else { None });
@@ -1587,6 +1590,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.week_start = "sun".into();
                 st.sscroll = (0, "bar");
                 st.sscroll_h.set(1200);
+            }
+            if arg == "bar-mods" {
+                // the bar page scrolled to the module options: battery number, switches
+                st.stab = "bar";
+                st.sscroll = (1500, "bar");
+                st.sscroll_h.set(4000);
             }
             if arg == "bar-icons" {
                 // раздел «вид», пролистанный до значков модулей: у бара вид «на круге», у звука свой

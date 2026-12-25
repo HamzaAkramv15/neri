@@ -202,6 +202,9 @@ impl App {
                     "clock_seconds" => s.clock_seconds = !s.clock_seconds,
                     "tray_pixel" => s.tray_pixel = !s.tray_pixel,
                     "bat_hide_full" => s.bat_hide_full = !s.bat_hide_full,
+                    "bar_bat_sign" => s.bar_bat_sign = !s.bar_bat_sign,
+                    "bar_bat_pct_color" => s.bar_bat_pct_color = !s.bar_bat_pct_color,
+                    "bar_ring" => s.bar_ring = !s.bar_ring,
                     "privacy_mic" => s.privacy_mic = !s.privacy_mic,
                     "privacy_cam" => s.privacy_cam = !s.privacy_cam,
                     "privacy_screen" => s.privacy_screen = !s.privacy_screen,
@@ -535,6 +538,10 @@ impl App {
                 }
                 "bar_ws_style" => {
                     s.bar_ws_style = cycle(&[("boxes", ""), ("dots", ""), ("orbs", ""), ("numbers", ""), ("circles", "")], &s.bar_ws_style).into();
+                    self.settings_changed();
+                }
+                "bar_bat_pct" => {
+                    s.bar_bat_pct = cycle(&[("always", ""), ("unplugged", ""), ("low", ""), ("never", "")], &s.bar_bat_pct).into();
                     self.settings_changed();
                 }
                 "bar_hover" => {
