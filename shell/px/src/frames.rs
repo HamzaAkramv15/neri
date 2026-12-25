@@ -165,6 +165,11 @@ pub fn kind_icons(kind: &str, big: bool) -> bool {
     current().resolve(my_app(), kind_ix(kind), big)
 }
 
+/// a shell surface (`app` an id of `APPS`) that shows a kind of alert (`kind` an id of `KINDS`): the kind beats the surface; `auto` is the surface's own preference
+pub fn scoped(app: &str, kind: &str, auto: bool) -> bool {
+    current().resolve(app_ix(app), kind_ix(kind), auto)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

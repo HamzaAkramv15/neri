@@ -870,6 +870,9 @@ impl App {
                 k if k.starts_with("bar_icon") && crate::baricons::click(s, k) => {
                     self.settings_changed();
                 }
+                k if k.starts_with("icon_frames:") && crate::iconsets::frame_click(s, &k["icon_frames:".len()..]) => {
+                    self.settings_changed();
+                }
                 "icon_style" => {
                     s.icon_style = cycle(&[("", ""), ("line", ""), ("pixel", "")], &s.icon_style).into();
                     self.settings_changed();

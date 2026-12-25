@@ -369,7 +369,9 @@ pub fn side_pill(ui: &mut Ui, st: &State, n: &Note, r: R) {
     let side = side_tile(r.h);
     let tile = R::new(r.x + pad, r.y + (r.h - side) / 2, side, side);
     if n.icon.is_empty() {
-        crate::widgetpanel::round_fill(ui, tile, side / 4 + 2, accent.alpha(if n.critical { 0.22 } else { 0.14 }));
+        if neri_px::frames::scoped("notif", if n.critical { "critical" } else { "info" }, true) {
+            crate::widgetpanel::round_fill(ui, tile, side / 4 + 2, accent.alpha(if n.critical { 0.22 } else { 0.14 }));
+        }
         let name = if crate::gfx::vector_icons() || neri_px::gfx::icon7(crate::notif::kind_icon(n)).is_some() { crate::notif::kind_icon(n) } else { "bell" };
         crate::orbitkit::glyph(ui, name, tile, side - 8, accent);
     } else {
@@ -511,7 +513,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
                 // the kind of message on a small rounded tile (a faint accent tint for an urgent one): mail, chat, download, calendar, bell
                 let side = metrics(bar_h).tile.min(ph - 4);
                 let tile = R::new(x - 3, py + (ph - side) / 2, side, side);
-                crate::widgetpanel::round_fill(ui, tile, side / 4 + 2, accent.alpha(if n.critical { 0.22 } else { 0.14 }));
+                if neri_px::frames::scoped("notif", if n.critical { "critical" } else { "info" }, true) {
+                        crate::widgetpanel::round_fill(ui, tile, side / 4 + 2, accent.alpha(if n.critical { 0.22 } else { 0.14 }));
+                }
                 let name = if crate::gfx::vector_icons() || neri_px::gfx::icon7(crate::notif::kind_icon(n)).is_some() { crate::notif::kind_icon(n) } else { "bell" };
                 crate::orbitkit::glyph(ui, name, tile, side - 8, accent);
             } else {

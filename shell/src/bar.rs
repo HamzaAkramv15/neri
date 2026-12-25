@@ -1947,7 +1947,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
     let t = ui.t;
     let cy = bar_h() / 2;
     // every clickable item answers the pointer: one wash under it, hover and press through the shared motion (Orbit; the ring style has its own)
-    if !measure && crate::orbitkit::on(st) && !st.set.bar_ring && !matches!(m, "sep" | "spacer" | "workspaces" | "tasks" | "notch" | "notchdyn") {
+    if !measure && crate::orbitkit::on(st) && !(st.set.bar_ring && crate::baricons::framed()) && !matches!(m, "sep" | "spacer" | "workspaces" | "tasks" | "notch" | "notchdyn") {
         let w = module(ui, st, out, m, x, true);
         if w > 0 {
             crate::panel_look::touch(ui, st, R::new(x - 6, cy - 13, w + 12, 26), t.text);
@@ -2059,7 +2059,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let off = !st.sys.online;
             // по маршруту по умолчанию (sys.rs), а не по списку nmcli: тот есть, только пока открыта всплывашка
             let wifi = st.sys.wifi;
-            let ring = st.set.bar_ring;
+            let ring = st.set.bar_ring && crate::baricons::framed();
             let w = if off { 14 + 6 + ui.w(PX, "нет сети") } else { 14 };
             let w = if ring { crate::panel_look::RING + if off { 6 + ui.w(PX, "нет сети") } else { 0 } } else { w };
             if !measure {
@@ -2096,7 +2096,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             }
             let n = st.bt.devices.iter().filter(|d| d.connected).count();
             let label = if n > 0 { n.to_string() } else { String::new() };
-            let ring = st.set.bar_ring;
+            let ring = st.set.bar_ring && crate::baricons::framed();
             let w = if ring { crate::panel_look::RING } else { 14 + if n > 0 { 4 + ui.w(PX, &label) } else { 0 } };
             if !measure {
                 let r = R::new(x - 2, 0, w + 4, bar_h() - 1);
@@ -2239,7 +2239,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
         "vol" => {
             let a = &st.audio;
             let s = if a.muted { "—".to_string() } else { format!("{}", (a.volume * 100.0).round()) };
-            let ring = st.set.bar_ring;
+            let ring = st.set.bar_ring && crate::baricons::framed();
             // a fixed slot for the number ("00"; "000" only from 100 %), so a volume step or a mute never moves the modules after it: a width
             // that followed the text re-laid the whole bar on every step
             let slot = ui.w(PX, if (a.volume * 100.0).round() >= 100.0 && !a.muted { "000" } else { "00" });

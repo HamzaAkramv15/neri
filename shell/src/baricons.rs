@@ -219,12 +219,24 @@ impl Drop for Scope {
     }
 }
 
+/// does the bar draw frames behind its icons (the ring buttons of Wi-Fi, Bluetooth and sound, the container shapes and fills, the disc and
+/// tile designs)? The one answer of the icon-frames setting for the bar (`iconFrames.bar`): off removes every one of them for every module
+pub fn framed() -> bool {
+    neri_px::frames::app_icons("bar")
+}
+
 /// the scope of one module of the bar
 pub fn scope(s: &Settings, module: &str, accent: neri_px::gfx::C) -> Scope {
     // a script's module ("x:name") has the bar's design
-    let shape = SHAPES.iter().position(|i| *i == shape_of(s, module)).unwrap_or(0);
-    let fill = FILLS.iter().position(|i| *i == fill_of(s, module)).unwrap_or(0);
-    enter_with(pick(s, module), s.light, (shape, fill), accent)
+    let framed = framed();
+    let shape = if framed { SHAPES.iter().position(|i| *i == shape_of(s, module)).unwrap_or(0) } else { 0 };
+    let fill = if framed { FILLS.iter().position(|i| *i == fill_of(s, module)).unwrap_or(0) } else { 0 };
+    let p = match pick(s, module) {
+        // the designs that draw their glyph inside a disc, ring or square are frames too
+        Pick::Design(d) if !framed && d.grows() => Pick::Design(neri_px::vicon::Design::Line),
+        p => p,
+    };
+    enter_with(p, s.light, (shape, fill), accent)
 }
 
 #[cfg(test)]
