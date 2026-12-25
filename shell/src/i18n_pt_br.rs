@@ -1255,7 +1255,6 @@ const PT_BR: &[(&str, &str)] = &[
     ("recolour now", "recolorir agora"),
     ("GTK and Qt: write now", "GTK e Qt: gravar agora"),
     ("write to GTK and Qt", "gravar no GTK e no Qt"),
-    ("put it back as it was", "voltar como estava"),
     ("on the button: the palette colours (light or dark, accent) into GTK 3/4, libadwaita, Qt 5/6 and KDE; the old files are kept and “put it back as it was” returns them", "no botão: as cores da paleta (claro ou escuro, destaque) no GTK 3/4, libadwaita, Qt 5/6 e KDE; os arquivos antigos são guardados e “voltar como estava” os devolve"),
     ("redrawn when the colour changes", "redesenhado quando a cor muda"),
     ("refresh rate", "taxa de atualização"),

@@ -249,6 +249,7 @@ impl Cx {
         Cx { home, cfg, state, data, st, apps, screen: OnceCell::new() }
     }
 
+    #[cfg(test)]
     /// a context rooted in one folder (tests, scratch runs): nothing is read from the environment
     pub fn at(home: &Path, st: Map<String, Value>) -> Cx {
         let apps = APPS.iter().map(|a| a.to_string()).collect();
