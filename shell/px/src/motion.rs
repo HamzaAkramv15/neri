@@ -35,6 +35,10 @@ pub const DECK_RISE_W: f32 = 13.0;
 pub const ISLAND_MORPH_RATE: f32 = 10.7;
 /// the volume OSD fades in over 4 frames (about 135 ms) with a small settle, from the QOL video; a bar slider steps 4 % per press
 pub const OSD_OPEN_MS: f32 = 135.0;
+/// the wallpaper deck leaves (hand down, header up, the screen's own wallpaper comes back) in this long; not in the video, kept from the first design
+pub const DECK_LEAVE_MS: f32 = 300.0;
+/// the celebration of a wallpaper that was just set (rings, light sweep) before the deck closes; the video has only the cross-fade (230 ms), kept
+pub const SET_FX_MS: f32 = 700.0;
 /// the on-screen display holds this long; a toast this long
 pub const OSD_HOLD: f32 = 1800.0;
 pub const TOAST_HOLD: f32 = 5000.0;
@@ -696,6 +700,9 @@ mod tests {
             assert_eq!(progress(0.0, 0.0), 1.0, "a zero duration is done");
         }
         assert_eq!(m.deck_rise(5.0), 1.0);
+        assert_eq!((DECK_LEAVE_MS, SET_FX_MS), (300.0, 700.0));
+        // a slower speed setting stretches the rise
+        assert!(Motion::new(true, 2.0, false).deck_rise(0.2) < m.deck_rise(0.2));
         // a control that was only scrolled into view never asks for frames; a settled one stops after FAST; one that moves asks until FAST is over
         let mut f = Follower::default();
         assert_eq!(f.step((1, 1), 0.0, 1000.0, true), (0.0, false));
