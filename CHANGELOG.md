@@ -8,6 +8,8 @@ offers (from CHANGELOG.ru.md when the interface is Russian); `tools/release.sh X
 has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
+- Settings: the window now has the Orbit design in every look (sidebar sections, cards, Orbit controls); a new setting «settings design» (Orbit, follow the look, classic) is under Appearance → Effects. The first-run wizard keeps its own look.
+- The default look is now Orbit for new settings files and for old files that never customised the look (a customised look stays; Hybrid is still selectable under Appearance → Effects).
 - Bar: the battery number can be always, only on battery, only when low, or hidden, with or without the % sign and in the state colour (Settings → Bar). The «ring buttons» switch (circles around Wi-Fi, Bluetooth and sound) now has a switch in Settings → Bar; before it was only in the config file. The calendar in the bar's panel now shows the Hijri month when the Hijri date is on (before it showed only in the old popup).
 - Unlocking is one smooth hand-over: on a right password the lock screen's veil and scan lines fade away with the clock and card, so the last lock frame is the bare wallpaper, and the bar, dock and widgets then fade in over the same wallpaper (it no longer dips to black and fades in again). Ctrl+Space shows or hides the typed password on the lock screen.
 - The lock screen has the login screen's eye button: look at what you typed before you press Enter. `neri-game prepare` no longer fails on the second run (the release page was appended to the old one instead of replaced).

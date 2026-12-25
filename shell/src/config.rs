@@ -1037,10 +1037,10 @@ pub struct Settings {
     pub override_shadow: String,
 }
 
-/// the look a NEW settings file starts with, and the one an old file moves to when its owner never customised the look. It stays "hybrid"
-/// until the surface jobs of the Orbit look (bar, popups, widgets, settings, notifications, launcher) have landed; then this one word is
-/// changed to "orbit" and the golden pictures are updated (docs/DESIGN-TOKENS.md, "Switching the default")
-pub const DEFAULT_LOOK: &str = "hybrid";
+/// the look a NEW settings file starts with, and the one an old file moves to when its owner never customised the look. It is "orbit" since the surface
+/// jobs of the Orbit look (bar, popups, widgets, settings, notifications, launcher) have landed (switched on 2026-12-26; docs/DESIGN-TOKENS.md, "Switching the default");
+/// "hybrid" stays selectable and a person who customised the look keeps it
+pub const DEFAULT_LOOK: &str = "orbit";
 
 /// the keys that mean "this person made the look their own": a file with none of them has only ever seen the default look
 const LOOK_CUSTOM_KEYS: [&str; 24] = [

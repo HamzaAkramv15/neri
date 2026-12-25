@@ -10,7 +10,7 @@ The setting `look` is `orbit`, `hybrid`, `pixel` or `plain`. `Look::id` tells a 
 
 A changed default never reaches an existing settings file by itself. At the first start with this version a file that has no `look` is checked once (`Settings::migrate_look`): if it contains none of the look keys (`preset`, `palette`, `accent`, `colors`, `tint`, `glass`, `lift`, `inner`, `light`, `corners`, `radius`, `shadow`, `iconPixel`, `iconTint`, `iconStyle`, `fontShell`, `fontFiles`, `fontView`, `font`, `blurShell`, `reveal`, `revealGrain`, `highContrast`, `wallAccent`) the person never chose a look and moves to the shipped default; otherwise they keep what they see (`hybrid`, or `plain` when their `preset` was `plain`). The version is saved as `lookV`. Settings → look → «go back to the previous look» returns to `hybrid` at any time.
 
-The shipped default is one constant, `DEFAULT_LOOK` in `config.rs`. It stays `hybrid` until the bar, popups, widgets, settings and the other surfaces have been restyled; then it is changed to `orbit` and the golden pictures are updated (see "Switching the default").
+The shipped default is one constant, `DEFAULT_LOOK` in `config.rs`. It has been `orbit` since 2026-12-26, when the bar, popups, widgets, settings and the other surfaces were restyled; `hybrid` stays selectable (see "Switching the default").
 
 ## Colour roles
 
@@ -62,4 +62,4 @@ let f = m.reveal(neri_px::motion::Reveal::Pop, elapsed_ms, dur, true, 0.0);
 
 ## Switching the default
 
-When the surface jobs have landed: change `DEFAULT_LOOK` to `"orbit"` in `shell/src/config.rs` and `look` in `shell/data/defaults.json`, run `tools/golden.sh`, look at every changed picture, then `--update`.
+Done on 2026-12-26 (the steps, for the next switch): change `DEFAULT_LOOK` to `"orbit"` in `shell/src/config.rs` and `look` in `shell/data/defaults.json`, run `tools/golden.sh`, look at every changed picture, then `--update`.
