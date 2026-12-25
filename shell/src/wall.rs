@@ -1118,4 +1118,22 @@ mod orientation_tests {
         assert_eq!(orientation_of(&d.join("plain.jpg")), image::metadata::Orientation::NoTransforms);
         crate::config::rm_dir(&d);
     }
+
+    #[test]
+    fn the_orbit_fade_is_smooth_and_the_pixel_one_keeps_its_steps() {
+        let mut st = crate::app::State::new(crate::config::Settings::default(), Default::default());
+        st.wall_changed = std::time::Instant::now();
+        // not Orbit: the sixteen steps of the dither
+        assert_eq!(crate::wall::phase(&st).1, crate::wall::STEPS);
+        st.set.set_look("orbit");
+        let (k, total) = crate::wall::phase(&st);
+        assert!(total > crate::wall::STEPS, "one picture per frame: {total}");
+        assert!(k <= 1, "just begun");
+        // long after: finished, and with animations off the first picture is the finished one
+        st.wall_changed = std::time::Instant::now() - std::time::Duration::from_secs(5);
+        let (k, total) = crate::wall::phase(&st);
+        assert_eq!(k, total);
+        st.set.animations = false;
+        assert_eq!(crate::wall::phase(&st), (1, 1));
+    }
 }

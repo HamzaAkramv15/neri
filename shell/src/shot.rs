@@ -578,6 +578,7 @@ const TARGETS: &[&str] = &[
     "clip:orbit-select",
     "clip:orbit-empty",
     "walls:orbit",
+    "walls:orbit-loading",
     "wall-transition:orbit",
     "cheat:orbit",
     "displays:orbit",
@@ -1960,6 +1961,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.wall_accent = true;
             }
             crate::walls::mock(st);
+            // the pictures of the cards after the third are still being made: the Orbit skeletons
+            if arg == "loading" {
+                st.walls.thumbs.retain(|i, _| *i <= 3);
+            }
             // K-11: a folder of 620 pictures with 7 in formats the shell does not read: the header says what is not in the deck and why
             if kind == "walls-skipped" {
                 st.walls.more = 120;

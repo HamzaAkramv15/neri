@@ -1716,7 +1716,9 @@ pub fn mock(st: &mut State) {
         }
         thumbs.insert(i, if i == 7 { None } else { Some(Rc::new(img)) });
     }
-    st.walls = Walls { gen: 1, dir, tiles, thumbs, cur: 2, back: true, pick: true, pals, ..Default::default() };
+    // NERI_SHOT_MOTION=MS: the deck was opened MS ms ago (the opening strip of tools/motion-strip.py)
+    let opened = std::env::var("NERI_SHOT_MOTION").ok().and_then(|v| v.split(':').next()?.parse::<u64>().ok()).and_then(|ms| std::time::Instant::now().checked_sub(std::time::Duration::from_millis(ms)));
+    st.walls = Walls { gen: 1, dir, tiles, thumbs, cur: 2, back: true, pick: true, pals, opened, ..Default::default() };
 }
 
 #[cfg(test)]
@@ -1859,5 +1861,36 @@ mod tests {
         // the speed is continuous across a retarget that changes only the distance
         let (_, v2) = spring(x1, v1, 0.001, w);
         assert!((v2 - v1).abs() < 1.0, "speed jumps: {v1} -> {v2}");
+    }
+
+    #[test]
+    fn the_orbit_row_is_flat_symmetric_and_the_front_card_leads() {
+        let (w, h, bh) = (1920, 1080, O_CARD_H);
+        let (f, kf) = flat(0.0, w, h, 1.0, bh);
+        let (l, kl) = flat(-1.0, w, h, 1.0, bh);
+        let (r, kr) = flat(1.0, w, h, 1.0, bh);
+        assert_eq!(f.angle, 0.0, "no turning in the Orbit row");
+        assert_eq!(f.cx, w / 2);
+        assert_eq!(w - r.cx, l.cx + (w - 2 * (w / 2)), "mirror image about the middle");
+        assert!(f.scale > l.scale && f.cy < l.cy, "the front card is larger and lifted");
+        assert!(kf > kl && (kl - kr).abs() < 1e-6, "farther cards are fainter, both sides the same");
+        // while the hand slides the card moves continuously
+        let (a, _) = flat(0.5, w, h, 1.0, bh);
+        assert!(a.cx > f.cx && a.cx < r.cx);
+        // the bottoms of all cards of the row are on one line (up to the lift of the front card)
+        let bottom = |g: &Fan| g.cy as f32 + bh as f32 * g.scale / 2.0;
+        assert!(bottom(&f) <= bottom(&l) + 1.0);
+    }
+
+    #[test]
+    fn rounding_a_card_fades_the_corner_and_keeps_the_middle() {
+        let (w, h) = (40, 30);
+        let mut px = vec![0xff80_8080u32; (w * h) as usize];
+        round_mask(&mut px, w, R::new(0, 0, w, h), 10);
+        assert_eq!(px[0] >> 24, 0, "the corner pixel is gone");
+        assert_eq!(px[(15 * w + 20) as usize], 0xff80_8080, "the middle is untouched");
+        assert_eq!(px[(h * w - 1) as usize] >> 24, 0, "all four corners");
+        let edge = px[(5 * w) as usize] >> 24;
+        assert!(edge > 0 && edge < 255 || edge == 255, "the arc is anti-aliased");
     }
 }

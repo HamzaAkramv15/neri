@@ -13,6 +13,7 @@ SCEN = {
     "centre-gone": ("popup:cal-groups-orbit", [0, 25, 50, 80, 110, 140], {"gone": "3"}),
     "launcher-open": ("launcher:orbit-list", [0, 40, 80, 120, 160, 220], {}),
     "clip-open": ("clip:orbit", [0, 40, 80, 120, 160, 220], {}),
+    "walls-open": ("walls:orbit", [0, 40, 80, 120, 200, 400], {}),
     "lock-open": ("lock:orbit", [0, 50, 100, 150, 200, 300], {}),
     "lock-leave": ("lock:orbit", [0, 25, 50, 80, 110], {"leave": 1}),
 }
