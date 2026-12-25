@@ -295,6 +295,12 @@ const TARGETS: &[&str] = &[
     "widget:sky-custom-150x64",
     "widget:weather-custom-160x230",
     "widget:media-custom-520x300",
+    "widget:media-play-custom-360x96",
+    "widget:media-play-custom-520x300",
+    "widget:weather-custom-200x300",
+    "widget:sky-custom-300x130",
+    "widget:vitals-lines-custom-360x90",
+    "widget:vitals-custom-200x300",
     "widget:clock-serif",
     "widget:graph-custom",
     "widget:quote-custom",
@@ -2042,7 +2048,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 (w.cw, w.ch) = (320, 96);
             }
             // custom-ШИРИНАxВЫСОТА: любой прямоугольник (проверка, как виджеты подстраиваются под ручки размера)
-            if let Some(dim) = var.strip_prefix("custom-") {
+            if let Some(dim) = var.find("custom-").map(|i| &var[i + 7..]) {
                 if let Some((a, b)) = dim.split_once('x') {
                     if let (Ok(a), Ok(b)) = (a.parse::<i32>(), b.parse::<i32>()) {
                         (w.cw, w.ch) = (a, b);

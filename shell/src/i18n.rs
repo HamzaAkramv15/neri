@@ -407,6 +407,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("микшер", "mixer"),
     ("микшер pavucontrol", "pavucontrol mixer"),
     ("тишина — ничего не играет", "silence — nothing playing"),
+    ("Новый год", "New Year"),
     ("сеть", "network"),
     ("нет сети", "offline"),
     ("не подключено", "not connected"),
