@@ -1003,6 +1003,12 @@ pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
     y += 50;
     crate::schema::slider(ui, st, R::new(b.x, y, b.w, 40), "dock_margin");
     y += 50;
+    for f in ["dock_radius", "dock_border", "dock_shadow", "dock_alpha"] {
+        crate::schema::slider(ui, st, R::new(b.x, y, b.w, 40), f);
+        y += 50;
+    }
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "dock_blur", None);
+    y += 50;
     y = title(ui, b.x, y, b.w, "закреплённые");
     let mut x = b.x;
     for id in s.dock_pins.iter() {

@@ -126,7 +126,8 @@ impl App {
             if let Some((f, _)) = orbit {
                 if (f.scale - 1.0).abs() > 0.002 {
                     let c = if s.kind == SKind::Osd { crate::osd::place(st, s.w, s.h) } else { R::new(0, 0, s.w, s.h) };
-                    post = Some((f.scale, c.x + c.w / 2, c.y + c.h / 2));
+                    let py = crate::orbitkit::pivot_y(st, s.kind == SKind::Dock, s.kind == SKind::Modal && st.modal == Some(Modal::Launcher), c);
+                    post = Some((f.scale, c.x + c.w / 2, py));
                 }
             }
             if !finished {
@@ -365,12 +366,23 @@ fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
     if !crate::orbitkit::on(st) {
         return None;
     }
-    let osd = match s.kind {
-        SKind::Osd => true,
-        SKind::Modal if st.modal == Some(Modal::Power) => false,
+    use crate::orbitkit::Rv;
+    let rv = match s.kind {
+        SKind::Osd => Rv::Osd,
+        SKind::Dock => Rv::Dock,
+        SKind::Modal => match st.modal {
+            Some(Modal::Power) => Rv::Power,
+            Some(Modal::Launcher | Modal::Clipboard) => Rv::Pop,
+            Some(Modal::Walls) => Rv::Fade,
+            _ => return None,
+        },
         _ => return None,
     };
-    Some(crate::orbitkit::reveal_frame(st, osd, s.closing, s.born.elapsed().as_secs_f32() * 1000.0))
+    // a pixel pattern chosen for the group keeps its dissolve
+    if matches!(rv, Rv::Dock | Rv::Pop) && st.set.reveal_for(anim_group(&s.kind), s.closing) != "fade" {
+        return None;
+    }
+    Some(crate::orbitkit::reveal_frame(st, rv, s.closing, s.born.elapsed().as_secs_f32() * 1000.0))
 }
 
 /// the finished picture scaled by `scale` about the physical point (px, py): the zoom of a Pop or Window reveal

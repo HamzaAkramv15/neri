@@ -34,6 +34,7 @@ TARGETS = [
     "bar", "bar:float", "bar:split", "bar:pills", "bar:hug", "bar:notch", "dock",
     "widget:clock", "widget:cal", "widget:media", "widget:weather", "widget:vitals", "widget:note", "widget:quote",
     "settings:color", "settings:power", "settings:updates",
+    "launcher:orbit-groups", "clip:orbit", "dock:orbit-badges",
 ]
 W, H = 1920, 1080
 

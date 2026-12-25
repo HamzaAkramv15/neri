@@ -505,6 +505,20 @@ const TARGETS: &[&str] = &[
     "launcher:pick-actions",
     "launcher:pick-none",
     "notif:orbit",
+    "dock:orbit",
+    "dock:orbit-badges",
+    "dock:orbit-hover",
+    "launcher:orbit",
+    "launcher:orbit-groups",
+    "launcher:orbit-grow",
+    "launcher:orbit-calc",
+    "launcher:orbit-r0",
+    "launcher:orbit-pick",
+    "clip:orbit",
+    "clip:orbit-search",
+    "clip:orbit-select",
+    "clip:orbit-empty",
+    "walls:orbit",
     "notif:orbit-actions",
     "notif:orbit-progress",
     "notif:orbit-island-mix",
@@ -1063,6 +1077,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         // обои — как у шелла, только без нити
         st.wall = crate::wall::prepare(&crate::wall::Job::new(&st.set, &st.t, 1920, 1080, crate::wall::source(st))).0.map(std::rc::Rc::new);
     }
+    // `dock:hover`: the pointer over the third icon, hovered for NERI_SHOT_REVEAL=open:MS ms (the strip of the magnification)
+    let mut dock_ptr: Option<(f64, f64)> = None;
     let (w, h) = match kind {
         // бар как на мониторе 1920: с отступом и тенью, если он плашкой
         "bar" if crate::bar::vert(&st.set) => {
@@ -1542,7 +1558,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 "setting" => "?caffeine",
                 "all" => "firefox",
                 "search" => "cargo rel",
-                "groups" => "fi",
+                "groups" | "grow" => "fi",
                 "r0" => "",
                 "r1" | "r5" | "r10" => "fi",
                 _ => "",
@@ -1558,6 +1574,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     st.launcher.items.truncate(n);
                     st.launcher.heads.retain(|h| h.0 < n);
                 }
+            }
+            // `launcher:orbit-grow`: typed "fi" a moment ago, the window on its way from the bar alone to the ten results (NERI_SHOT_REVEAL=open:MS)
+            if arg == "grow" {
+                let ms = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| v.split_once(':').and_then(|x| x.1.parse::<u64>().ok())).unwrap_or(100);
+                let g = crate::search::geom::Geo::of(&st.set);
+                st.launcher.h_tw.set((g.box_h(0) as f32, g.box_h(st.launcher.items.len()) as f32, Some(Instant::now() - std::time::Duration::from_millis(ms))));
             }
             crate::launcher::size(&st.set, st.launcher.pick)
         }
@@ -2057,7 +2079,15 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.launcher_entries.insert("firefox".into(), e(142, Some(0.6)));
                 st.launcher_entries.insert("steam".into(), e(0, Some(0.25)));
             }
-            crate::dock::size(st)
+            let (w, h) = crate::dock::size(st);
+            if arg == "hover" {
+                let ms = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| v.split_once(':').and_then(|x| x.1.parse::<u64>().ok())).unwrap_or(400);
+                st.dock_hov.set((Some(2), None, std::time::Instant::now() - std::time::Duration::from_millis(ms)));
+                let p = crate::dock::panel(st, w, h);
+                let x = p.x + crate::dock::ROOM + 8 + if st.set.dock_launcher { st.set.dock_size + 12 + 9 } else { 0 } + 2 * (st.set.dock_size + 12) + (st.set.dock_size + 12) / 2;
+                dock_ptr = Some((x as f64, p.cy() as f64));
+            }
+            (w, h)
         }
         _ => (300, 200),
     };
@@ -2068,7 +2098,17 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     let reveal = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| {
         let (m, ms) = v.split_once(':')?;
         let ms: f32 = ms.parse().ok()?;
-        (crate::orbitkit::on(st) && matches!(kind, "osd" | "power")).then(|| crate::orbitkit::reveal_frame(st, kind == "osd", m == "close", ms).0)
+        use crate::orbitkit::Rv;
+        let rv = match kind {
+            "osd" => Rv::Osd,
+            "power" => Rv::Power,
+            "dock" if arg != "hover" => Rv::Dock,
+            "launcher" if arg != "grow" => Rv::Pop,
+            "clip" => Rv::Pop,
+            "walls" => Rv::Fade,
+            _ => return None,
+        };
+        crate::orbitkit::on(st).then(|| crate::orbitkit::reveal_frame(st, rv, m == "close", ms).0)
     });
     {
         let mut ui = Ui {
@@ -2077,7 +2117,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             ic: &mut res.icons,
             t: st.t,
             zones: vec![],
-            ptr: if hover_ptr { Some((w as f64 / 2.0, 20.0)) } else { None },
+            ptr: if hover_ptr { Some((w as f64 / 2.0, 20.0)) } else { dock_ptr },
             down: false,
             anim: false,
             blink: true,
@@ -2094,6 +2134,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         {
             use crate::bar::PlateClass::{Glass, Panel, Window};
             let class = match kind {
+                "launcher" | "clip" if crate::orbitkit::on(st) => Some(Panel),
                 "launcher" | "clip" | "power" | "power-armed" | "cheat" => Some(Window),
                 "popup" | "tip" | "menu" | "notif" | "osd" => Some(Panel),
                 "settings" | "welcome" | "reply" | "displays" => Some(Glass),
@@ -2250,7 +2291,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     }
     if let Some(f) = reveal.filter(|f| (f.scale - 1.0).abs() > 0.002) {
         let c = if kind == "osd" { crate::osd::place(st, w, h) } else { crate::gfx::R::new(0, 0, w, h) };
-        crate::render::zoom_about(&mut buf, pw, ph, f.scale, (c.x + c.w / 2) * pw / w, (c.y + c.h / 2) * ph / h);
+        let py = crate::orbitkit::pivot_y(st, kind == "dock", kind == "launcher", c);
+        crate::render::zoom_about(&mut buf, pw, ph, f.scale, (c.x + c.w / 2) * pw / w, py * ph / h);
     }
     save_png(&buf, pw, ph, path);
 }
