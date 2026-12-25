@@ -447,6 +447,11 @@ pub fn kdl(set: &crate::config::Settings) -> String {
         // neri-files не выбран при установке: домашняя папка в файловом менеджере по умолчанию
         let act = match b.id {
             _ if desk_max => "maximize-window-to-edges;",
+            // «стол» с прилипанием: Mod+стрелки ставят окно на половину, четверть или во весь экран (Mod+H/J/K/L двигают фокус, как раньше)
+            "focus-left" if set.stacking && set.desk_snap => r#"spawn "neri-shell" "msg" "snap" "left";"#,
+            "focus-right" if set.stacking && set.desk_snap => r#"spawn "neri-shell" "msg" "snap" "right";"#,
+            "focus-up" if set.stacking && set.desk_snap => r#"spawn "neri-shell" "msg" "snap" "up";"#,
+            "focus-down" if set.stacking && set.desk_snap => r#"spawn "neri-shell" "msg" "snap" "down";"#,
             "files" if !crate::proc::have("neri-files") => r#"spawn-sh "xdg-open ~";"#,
             _ => b.act,
         };

@@ -192,6 +192,7 @@ mod shot;
 mod shotcfg;
 mod sys;
 mod tick;
+mod desk;
 mod titles;
 mod ui;
 mod stability;

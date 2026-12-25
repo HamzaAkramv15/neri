@@ -235,6 +235,7 @@ impl App {
                 SKind::Widget(wid) => crate::widgets::draw(&mut ui, st, *wid, w, h),
                 SKind::Title(win) => crate::titles::draw(&mut ui, st, *win, w, h),
                 SKind::Grip(win) => crate::titles::draw_grip(&mut ui, st, *win, w, h),
+                SKind::Snap => crate::desk::hint::draw(&mut ui, st, w, h),
                 SKind::EditBar => crate::widgets::draw_editbar(&mut ui, st, w, h),
                 SKind::EditGrid => crate::widgets::draw_grid(&mut ui, st, w, h),
                 SKind::Dock => crate::dock::draw(&mut ui, st, w, h),
@@ -370,6 +371,7 @@ fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
     let rv = match s.kind {
         SKind::Osd => Rv::Osd,
         SKind::Dock => Rv::Dock,
+        SKind::Snap => Rv::Fade,
         SKind::Modal => match st.modal {
             Some(Modal::Power | Modal::Settings) => Rv::Power,
             Some(Modal::Launcher | Modal::Clipboard) => Rv::Pop,

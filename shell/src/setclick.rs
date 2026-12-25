@@ -144,6 +144,10 @@ impl App {
                         s.titlebars = !s.titlebars;
                         self.sync_titles();
                     }
+                    "desk_snap" => {
+                        s.desk_snap = !s.desk_snap;
+                        crate::keys::write(s);
+                    }
                     "wall_kanji" => s.wall_kanji = !s.wall_kanji,
                     "theme_gtk4" => {
                         s.theme_gtk4 = !s.theme_gtk4;

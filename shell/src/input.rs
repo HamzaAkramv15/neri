@@ -241,7 +241,10 @@ impl App {
             }
             Act::TDrag(win) => {
                 if p.moved {
+                    self.snap_drag_begin(win);
                     self.title_drag(win, sid, start, dx, dy);
+                    let out = self.surfs.get(&sid).map(|s| s.output.clone()).unwrap_or_default();
+                    self.snap_update(win, &out, ax, ay);
                 }
                 return;
             }
@@ -405,7 +408,12 @@ impl App {
 
     pub(crate) fn on_drag_end(&mut self, p: &Press) {
         if let Act::TDrag(win) | Act::TSize(win) = p.act {
-            self.title_drag_end(win);
+            if matches!(p.act, Act::TDrag(_)) && self.snap_commit(win) {
+                self.sync_titles();
+            } else {
+                self.title_drag_end(win);
+            }
+            self.snap_cancel();
         }
         if let Act::MDrag = p.act {
             self.mdrag = None;

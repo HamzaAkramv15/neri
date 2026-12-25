@@ -129,6 +129,7 @@ fn help_msg(y: &Sty) {
         ("screenshot [area|window|screen|pick] [s]", "скриншот (pick — пипетка), задержка в секундах", "screenshot (pick is the colour picker), delay in seconds"),
         (&format!("popup {}", crate::popups::KINDS.join("|")), "всплывашка бара", "a bar popup"),
         ("bar | edit | stacking", "бар / правка виджетов / режим «стол»", "bar / edit widgets / desk mode"),
+        ("snap left|right|up|down", "окно на половину, четверть или весь экран (режим «стол»)", "snap the window to half, a quarter or the whole screen (desk mode)"),
         ("minimize | restore", "свернуть / вернуть окно", "minimize / restore a window"),
         ("wallpaper [path] | curtain [on|off]", "обои / шторка для трансляций", "wallpaper / privacy curtain"),
         ("cast-hide", "щелчком по окну спрятать программу из трансляций (или вернуть)", "click a window to hide its app from screen sharing (or show it again)"),
@@ -181,6 +182,7 @@ pub fn msg_ok(cmd: &str) -> bool {
         // лаунчер с набранным текстом: любые слова
         "launcher" => true,
         "clipboard" | "cheat" | "gallery" | "power" | "lock" | "bar" | "stacking" | "minimize" | "restore" | "edit" | "reload" | "quit" | "ping" | "restart" | "profile" | "walls" | "cast-hide" | "displays" | "kbd-repaint" => one(&mut w),
+        "snap" => matches!(w.next(), Some("left" | "right" | "up" | "down")) && one(&mut w),
         "undo" => w.next().is_none_or(|n| n.parse::<u64>().is_ok()) && one(&mut w),
         // an application shortcut: the desktop id, and optionally one of its own desktop actions (letters, digits, . _ - only)
         "launch" => {

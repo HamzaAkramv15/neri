@@ -186,6 +186,7 @@ impl crate::app::App {
                 self.sync_titles();
                 self.dirty_all();
             }
+            c if c.starts_with("snap ") => self.snap_key(c["snap ".len()..].trim()),
             "minimize" => {
                 if let Some(id) = self.st.niri.focused_win().map(|w| w.id) {
                     self.st.niri.minimize(id);

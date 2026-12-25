@@ -192,6 +192,7 @@
   "dnd": false,
   "stacking": false,
   "titlebars": true,
+  "deskSnap": true,
   "floatMedia": true,
   "floatPip": true,
   "floatApps": "",

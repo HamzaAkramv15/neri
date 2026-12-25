@@ -1502,6 +1502,8 @@ const PT_BR: &[(&str, &str)] = &[
     ("window button", "botão de janela"),
     ("window gap", "espaço entre janelas"),
     ("window title bars", "barras de título das janelas"),
+    ("snap to edges", "encaixar nas bordas"),
+    ("drag a title bar to an edge: the window takes half, a quarter or the whole screen", "arraste a barra de título até a borda: a janela ocupa metade, um quarto ou a tela inteira"),
     ("windows", "janelas"),
     ("windows: gaps at the edges and between, corners, border", "janelas: espaço nas bordas e entre elas, cantos e borda"),
     ("with a thumbnail and buttons", "com miniatura e botões"),

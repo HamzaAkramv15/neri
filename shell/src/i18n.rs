@@ -717,6 +717,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("Super+Shift+Space — назад к ленте", "Super+Shift+Space: back to the strip"),
     ("полоса с кнопками над окном", "a bar with buttons above the window"),
     ("заголовки окон", "window title bars"),
+    ("прилипание к краям", "snap to edges"),
+    ("тащишь заголовок к краю: окно встаёт на половину, четверть или во весь экран", "drag a title bar to an edge: the window takes half, a quarter or the whole screen"),
 
     ("знак Neri на обоях", "Neri mark on wallpaper"),
     ("скорость анимаций (меньше — быстрее)", "animation speed (lower — faster)"),

@@ -83,6 +83,8 @@ pub enum SKind {
     /// ручка размера в правом нижнем углу плавающего окна (titles.rs)
     Grip(u64),
     EditBar,
+    /// подсказка прилипания окна к краю (desk/hint.rs)
+    Snap,
     /// сетка под виджетами, пока их расставляют (widgets.rs)
     EditGrid,
     /// шторка для трансляций и значок «скрыто» (curtain.rs)
@@ -650,6 +652,11 @@ pub struct App {
     pub tray_anchor: Option<(String, i32, i32)>,
     /// окно, которое тянут за заголовок или угол, и сколько сдвига (размера) niri уже отправлено
     pub tdrag: Option<(u64, (f64, f64))>,
+    /// подсказка прилипания, пока тащат заголовок к краю, и где окно стояло в начале перетаскивания
+    pub snap: Option<crate::desk::hint::SnapHint>,
+    /// размер окна до прилипания: Super+стрелка вниз возвращает его
+    pub pre_snap: std::collections::HashMap<u64, (i32, i32)>,
+    pub drag_base: Option<(u64, (f64, f64))>,
     /// окно настроек сдвинуто за заголовок: его поверхность и левый верхний угол; mdrag —
     /// угол в начале текущего перетаскивания
     pub modal_at: Option<(u32, (i32, i32))>,
@@ -980,6 +987,9 @@ pub fn run() {
         restart: false,
         tray_anchor: None,
         tdrag: None,
+        snap: None,
+        drag_base: None,
+        pre_snap: Default::default(),
         look_pending: (false, false),
         modal_at: None,
         keep_dim: false,

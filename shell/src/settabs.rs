@@ -1071,6 +1071,8 @@ pub(crate) fn tab_windows(ui: &mut Ui, st: &State, b: R) {
     y = title(ui, b.x, y, b.w, "режим «стол»");
     ui.toggle(R::new(b.x, y, half, 40), "окна плавают, как в DE", "Super+Shift+Space — назад к ленте", s.stacking, Act::SBool("stacking"));
     ui.toggle(R::new(b.x + half + 20, y, half, 40), "заголовки окон", "полоса с кнопками над окном", s.titlebars, Act::SBool("titlebars"));
+    y += 52;
+    ui.toggle(R::new(b.x, y, half, 40), "прилипание к краям", "тащишь заголовок к краю: окно встаёт на половину, четверть или во весь экран", s.desk_snap, Act::SBool("desk_snap"));
 }
 
 pub(crate) fn tab_shots(ui: &mut Ui, st: &State, b: R) {
