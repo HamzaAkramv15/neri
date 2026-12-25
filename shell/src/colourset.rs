@@ -82,7 +82,7 @@ pub fn with_texts<R2>(name: &str, f: impl FnOnce(&Texts) -> R2) -> R2 {
     let fix = crate::tf!("исправить", "fix", "corrigir");
     let recent = crate::tf!("недавние", "recent", "recentes");
     let saved = crate::tf!("свои", "saved", "salvas");
-    let wall = crate::tf!("обои", "wallpaper", "papel de parede");
+    let wall = crate::tf!("обои", "wallpaper", "fundos");
     let save = crate::tf!("в свои", "save", "salvar");
     let copy = crate::tf!("копировать", "copy as", "copiar como");
     let harmony = crate::tf!("сочетания", "harmony", "harmonia");

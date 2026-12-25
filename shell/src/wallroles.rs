@@ -476,7 +476,7 @@ impl App {
             }
             RoleAct::Swap => {
                 let Some(p) = self.st.walls.pals.get(&i) else { return };
-                let engine = (p.accent.map(|c| pack_rgb(c)), p.secondary.map(|c| pack_rgb(c)));
+                let engine = (p.accent.map(pack_rgb), p.secondary.map(pack_rgb));
                 let new = entry.swapped(engine);
                 if new == entry {
                     return;
@@ -548,7 +548,7 @@ impl App {
 }
 
 fn p_engine(wl: &crate::walls::Walls, i: usize) -> Option<Colours> {
-    wl.pals.get(&i).and_then(|p| p.accent.map(|a| (pack_rgb(a) & 0xff_ffff, p.secondary.map(|s| pack_rgb(s)))))
+    wl.pals.get(&i).and_then(|p| p.accent.map(|a| (pack_rgb(a), p.secondary.map(pack_rgb))))
 }
 
 #[cfg(test)]

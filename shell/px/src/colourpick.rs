@@ -418,7 +418,7 @@ impl Picker {
             }
             self.square = Some((want, img));
         }
-        &self.square.as_ref().map(|s| &s.1).unwrap_or_else(|| unreachable!("the square was just built"))
+        self.square.as_ref().map(|s| &s.1).unwrap_or_else(|| unreachable!("the square was just built"))
     }
 }
 
@@ -500,8 +500,8 @@ impl Layout {
         l.model = R::new(r.x, y, 150, 30);
         l.hex = R::new(r.x + lw - 128, y, 128, 30);
         y += 30 + 14;
-        for i in 0..3 {
-            l.chans[i] = R::new(r.x, y, lw, STRIP_ROW + 4);
+        for c in l.chans.iter_mut() {
+            *c = R::new(r.x, y, lw, STRIP_ROW + 4);
             y += STRIP_ROW + 4;
         }
         y += 10;
@@ -517,13 +517,13 @@ impl Layout {
         y2 += 52 + 8;
         l.name = R::new(rx, y2, rw, 20);
         y2 += 20 + 10;
-        for i in 0..2 {
-            l.contrast[i] = R::new(rx, y2, rw, 40);
+        for c in l.contrast.iter_mut() {
+            *c = R::new(rx, y2, rw, 40);
             y2 += 40;
         }
         y2 += 12;
-        for i in 0..3 {
-            l.rows[i] = R::new(rx, y2, rw, SW_STEP);
+        for c in l.rows.iter_mut() {
+            *c = R::new(rx, y2, rw, SW_STEP);
             y2 += SW_STEP;
         }
         y2 += 8;
@@ -686,7 +686,7 @@ fn pill<A: Action>(ui: &mut Ui<A>, r: R, label: &str, on: bool, act: A) {
     let rad = radius(ui, r.h / 2);
     let (fill, line) = if on { (tk.tile_on_fill, tk.tile_on_border) } else if hov { (t.surface_hi, t.border) } else { (t.surface, t.border.alpha(0.55)) };
     plate(ui, r, rad, fill, line);
-    ui.cv.text_center(ui.f, SMALL, r, label, if on { t.text_hi } else if hov { t.text_hi } else { t.text });
+    ui.cv.text_center(ui.f, SMALL, r, label, if on || hov { t.text_hi } else { t.text });
     ui.note(crate::a11y::Role::Button, label, "", r, on, on, true, 0.0);
     ui.zone(r, act, Cur::Pointer);
 }

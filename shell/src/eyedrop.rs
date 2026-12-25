@@ -35,7 +35,7 @@ fn capture(output: &str, logical: (i32, i32), scale: f64) -> Option<(Img, f32)> 
     if let Some(c) = cap.as_mut() {
         if let Ok(crate::kbdcap::Got::Frame(f)) = c.grab(&crate::kbdcap::Look { output, cols, damage: false, wait_ms: 1500, region: None }, &|| false) {
             let rows = f.rgb.len() / 3 / f.cols.max(1);
-            let px = f.rgb.chunks_exact(3).map(|p| 0xff00_0000 | (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32).collect();
+            let px = f.rgb.as_chunks::<3>().0.iter().map(|p| 0xff00_0000 | (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32).collect();
             return Some((Img { w: f.cols as i32, h: rows as i32, px }, (f.cols as f32 / logical.0.max(1) as f32).max(1.0)));
         }
     }

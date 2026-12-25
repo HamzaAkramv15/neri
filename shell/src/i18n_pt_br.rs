@@ -1801,6 +1801,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("held by you", "retido por você"),
     ("packages", "pacotes"),
     ("Key cheat sheet", "Guia de teclas"),
+    ("Colour picker", "Seletor de cor"),
     ("hotkeys", "atalhos"),
     ("search: wallpaper, super+t, screenshot", "buscar: papel de parede, super+t, captura"),
     ("Esc closes · arrows scroll · to rebind: settings → keys", "Esc fecha · setas rolam · reatribuir: configurações → teclas"),
