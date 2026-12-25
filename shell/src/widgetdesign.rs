@@ -696,3 +696,59 @@ mod tests {
         }
     }
 }
+
+/// «кольцо»: тонкое кольцо часа с точкой на конце дуги, время внутри, справа дата и тонкая шкала года («год на N % вокруг солнца»).
+/// Дуга — минуты текущего часа (идёт по часовой, перерисовка раз в минуту: простоя нет); входит плавно при появлении.
+pub(crate) fn ring_clock(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
+    let t = ui.t;
+    let tm = local_now();
+    let pad = if w.frame { PAD_CARD } else { 4 };
+    let p = progress(ui, st, w.id, 0, tm.min, neri_px::motion::SLOW);
+    let ro = ((r.h - 2 * pad) / 2).min((r.w - 2 * pad) / 2).clamp(20, 70);
+    let th = (ro / 9).clamp(2, 5);
+    let side = r.w - 2 * pad - 2 * ro >= 96;
+    let cx = if side { pad + ro } else { centre_x(0, r.w, 2 * ro) + ro };
+    let cy = centre(0, r.h, 2 * ro) + ro;
+    let frac = (tm.min as f32 / 60.0 * p).clamp(0.0, 1.0);
+    ring(ui, (cx, cy), ro, th, frac, c, t.text_faint.alpha(0.28));
+    // the dot at the head of the arc
+    let a = (frac - 0.25) * std::f32::consts::TAU;
+    let mid = ro as f32 - th as f32 / 2.0;
+    let (dx, dy) = (cx + (a.cos() * mid).round() as i32, cy + (a.sin() * mid).round() as i32);
+    ring(ui, (dx, dy), th + 1, th + 1, 1.0, t.text, t.text);
+    let hm = format!("{}:{:02}", crate::clock::hour_text(&tm), tm.min);
+    let inner = 2 * ro - 6 * th;
+    let face = [56u16, 48, 40, 34, 30, 26, 22, 18, 16, 14].iter().map(|z| font::px(*z)).find(|f| ui.f.width(*f, &hm) <= inner).unwrap_or(font::px(12));
+    let (tw, lh) = (ui.f.width(face, &hm), ui.f.line(face));
+    ui.text(face, cx - tw / 2, centre(cy - ro, 2 * ro, lh), &hm, t.text.alpha(p));
+    if !side {
+        return;
+    }
+    let x = pad + 2 * ro + 2 * GAP_INNER + 4;
+    let room = r.w - x - pad;
+    let leap = (tm.year % 4 == 0 && tm.year % 100 != 0) || tm.year % 400 == 0;
+    let pct = (yday(&tm) * 100 / if leap { 366 } else { 365 }).min(100);
+    let mut day = neri_px::i18n::long_date(crate::i18n::tr(RU_DAY_FULL[tm.wday as usize]), tm.day, (tm.mon - 1) as usize, crate::i18n::tr(RU_MON[(tm.mon - 1) as usize]));
+    let mut year = crate::tf!("год: {}% пути вокруг солнца", "year: {}% round the sun", "ano: {}% ao redor do sol", pct);
+    if ui.w(PX, &year) > room {
+        year = crate::tf!("год: {}%", "year: {}%", "ano: {}%", pct);
+    }
+    let (hh, lh2) = (ui.f.line(font::px(16)), ui.f.line(PX));
+    let block = if w.date { hh + GAP_INNER + lh2 + GAP_INNER + 4 } else { lh2 + GAP_INNER + 4 };
+    let mut y = centre(0, r.h, block);
+    if w.date {
+        // a long name that fits at no size: the day and the month only
+        if ui.w(font::px(12), &day) > room {
+            day = format!("{} {}", tm.day, crate::i18n::tr(RU_MON[(tm.mon - 1) as usize]));
+        }
+        let face = [16u16, 14, 12].iter().map(|z| font::px(*z)).find(|f| ui.f.width(*f, &day) <= room).unwrap_or(font::px(12));
+        ui.text(face, x, y, &day, t.text);
+        y += hh + GAP_INNER;
+    }
+    ui.text(PX, x, y, &year, t.text_dim);
+    y += lh2 + GAP_INNER;
+    // the year as a thin bar, as long as the text column
+    let bar = R::new(x, y, ui.w(PX, &year).min(room).max(60), 2);
+    ui.cv.fill(bar, t.text_faint.alpha(0.28));
+    ui.cv.fill(R::new(bar.x, bar.y, bar.w * pct as i32 / 100, bar.h), c);
+}

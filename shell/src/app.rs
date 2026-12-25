@@ -227,6 +227,8 @@ pub enum Msg {
     Weather(crate::weather::Weather),
     /// свои темы (themetab.rs): список, что сделано, применена ли тема (перечитать настройки)
     Themes(Vec<crate::bundle::Card>, String, bool),
+    /// the swatches of the five palette kinds for the wallpaper in use (schemeprev.rs)
+    SchemePrev(crate::schemeprev::Kinds),
     /// neri подключён к конфигу niri или убран из него (нить кнопки во вкладке «система»)
     NiriLink(crate::niricfg::Status, String),
     /// ход установки модулей из первой настройки (wizinst.rs)
@@ -413,6 +415,8 @@ pub struct State {
     pub sets_note: String,
     pub themes: Vec<crate::bundle::Card>,
     pub theme_note: String,
+    /// swatches of each palette kind on the wallpaper in use (schemeprev.rs); empty until read
+    pub scheme_prev: crate::schemeprev::Kinds,
     pub viz: Vec<f32>,
     /// what the last equaliser redraw of the bar showed (bar heights, or all bands quantised while the notch card is open), and when
     pub viz_sig: Vec<i32>,
@@ -765,6 +769,7 @@ impl State {
             sets_note: String::new(),
             themes: vec![],
             theme_note: String::new(),
+            scheme_prev: Vec::new(),
             viz: vec![],
             viz_sig: vec![],
             viz_bar_at: Instant::now(),

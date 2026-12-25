@@ -88,6 +88,7 @@ impl App {
             Msg::Media(m) => self.media_got(m),
             Msg::Players(l) => self.media_players(l),
             Msg::Themes(l, note, applied) => self.themes_listed(l, note, applied),
+            Msg::SchemePrev(k) => self.scheme_prev_ready(k),
             Msg::Weather(w) => self.weather_got(w),
             Msg::Lyrics(l) => {
                 // ответ на прошлый трек — мимо

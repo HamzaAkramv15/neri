@@ -87,9 +87,14 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     y += 50;
     // схема (#31): какой тон картинки брать и насколько его довести
     if s.wall_accent && !(s.wall_skwd && s.wall_skwd_colors) {
-        let name = crate::wall::SCHEMES.iter().find(|x| x.0 == s.wall_scheme).map_or("тональная", |x| x.1);
-        opt_btn(ui, R::new(b.x, y, b.w, 26), "схема палитры из обоев", name, Act::SWall("scheme"));
-        y += 34;
+        let used = crate::schemeprev::tiles(ui, st, R::new(b.x, y, b.w, 0), y);
+        if used > 0 {
+            y += used;
+        } else {
+            let name = crate::wall::SCHEMES.iter().find(|x| x.0 == s.wall_scheme).map_or("тональная", |x| x.1);
+            opt_btn(ui, R::new(b.x, y, b.w, 26), "схема палитры из обоев", name, Act::SWall("scheme"));
+            y += 34;
+        }
     }
     y = title(ui, b.x, y, b.w, "свой цвет");
     let ok = parse_hex(&st.hex.text).is_some();
