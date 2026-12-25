@@ -154,8 +154,15 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
         ui.button(R::new(fr.right() - pad - 252, by, 120, 28), "вернуть", "reboot", Tone::Plain, false, true, Act::Disp("revert"));
         ui.button(R::new(fr.right() - pad - 124, by, 124, 28), "оставить", "check", Tone::Primary, false, true, Act::Disp("keep"));
     } else {
-        let hint = if dm.outs.len() < 2 { "второй экран не подключён" } else { "1–4 или стрелки · Enter · Esc" };
-        ui.text_in(ok::small(), R::new(fr.x + pad, by, fr.w - 240, 28), hint, tk.roles.text_sub);
+        // what is missing is a state of the shared kit (a quiet one for the second screen, a warning for the tool): never a bare grey line
+        let room = R::new(fr.x + pad, by - 6, fr.w - 240, 40);
+        if dm.outs.len() < 2 {
+            neri_px::states::show(ui, room, neri_px::states::State::<Act>::unavailable("screen", "второй экран не подключён", "режимы со вторым экраном включатся, когда он появится").size(neri_px::states::Size::Compact));
+        } else if !dm.mirror_ok {
+            neri_px::states::show(ui, room, neri_px::states::State::<Act>::warn("screen", "повтор экрана: нужен wl-mirror", "поставьте пакет wl-mirror").size(neri_px::states::Size::Compact));
+        } else {
+            ui.text_in(ok::small(), R::new(fr.x + pad, by, fr.w - 240, 28), "1–4 или стрелки · Enter · Esc", tk.roles.text_sub);
+        }
         ui.button(R::new(fr.right() - pad - 188, by, 188, 28), "настройки экранов", "screen", Tone::Ghost, false, true, Act::Disp("mode-settings"));
     }
 }

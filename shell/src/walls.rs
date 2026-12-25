@@ -419,9 +419,16 @@ fn card_bmp_orbit(wl: &Walls, i: usize, f: &mut crate::font::Fonts, tr: fn(&str)
         match thumb {
             Some(Some(img)) => cv.image_scaled(img, all, 1.0),
             Some(None) => {
+                // the states kit's anatomy in small: a tinted round tile with a line glyph, the sentence under it
                 cv.fill(all, th.bg);
-                cv.icon_in("image", R::new(0, 0, pic.w, pic.h - 20), 2, th.text_faint);
-                cv.text_in(f, PX, R::new(4, pic.h - 22, pic.w - 8, 20), tr("не читается"), th.warn);
+                let side = 40;
+                let tile = R::new((pic.w - side) / 2, (pic.h - side - 26) / 2, side, side);
+                cv.rounded(tile, side / 3, th.warn.alpha(0.15));
+                cv.round_outline(tile, side / 3, th.warn.alpha(0.5));
+                if !cv.icon_st("warning", tile, 22, th.warn, neri_px::vicon::St::FULL) {
+                    cv.icon_in("warning", tile, 2, th.warn);
+                }
+                cv.text_center(f, PX, R::new(4, tile.bottom() + 8, pic.w - 8, 20), tr("не читается"), th.text_dim);
             }
             None => cv.fill(all, th.bg),
         }
@@ -466,8 +473,8 @@ fn card_bmp_orbit(wl: &Walls, i: usize, f: &mut crate::font::Fonts, tr: fn(&str)
             cv.text_in(f, PX, R::new(pic.right() - ew, y, ew + 2, 18), &ext, th.text_dim);
             for (k, c) in [th.bg, th.surface, th.red, th.ember, th.text].into_iter().enumerate() {
                 let d = R::new(pic.x + k as i32 * (O_DOT + 6), y + 18 + 8, O_DOT, O_DOT);
-                cv.fill(d, crate::gfx::C(0xff00_0000 | c.0 & 0xff_ffff));
-                cv.outline(d, th.border, 1);
+                cv.rounded(d, O_DOT / 2, crate::gfx::C(0xff00_0000 | c.0 & 0xff_ffff));
+                cv.round_outline(d, O_DOT / 2, th.border);
             }
         }
     }
@@ -818,7 +825,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let face = crate::font::px(20);
     let tw = ui.f.width(face, &title);
     ui.cv.text_in(ui.f, face, R::new(64, 16, tw + 6, 30), &title, t.text_hi);
-    let sub = format!("{count}  ·  {}", neri_px::paths::pretty(&wl.dir));
+    let sub = if count.is_empty() { neri_px::paths::pretty(&wl.dir).to_string() } else { format!("{count}  ·  {}", neri_px::paths::pretty(&wl.dir)) };
     let sub = ui.f.elide(PX, &sub, 360);
     ui.cv.text_in(ui.f, PX, R::new(64, 44, 380, 18), &sub, t.text_dim);
     // K-11 (W-3, W-6): what is not in the deck is said, with the reason: «+120» alone explained nothing
@@ -1134,19 +1141,27 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         } else {
             (crate::tf!("в папке {} нет картинок, которые шелл читает", "no readable pictures in {}", "nenhuma imagem legível em {}", neri_px::paths::pretty(&wl.dir)), (ui.tr)("выберите другую папку кнопкой «папка…»").to_string())
         };
-        let mw = (ui.f.width(PX, &title).max(ui.f.width(PX, &sub)) + 40).min(w - 40);
-        let mh = if sub.is_empty() { 36 } else { 56 };
-        let mr = R::new((w - mw) / 2, h / 2 - 90, mw, mh);
         if orb {
-            crate::popkit::fill(ui, mr, tk.radii.md, tk.glass.popup_solid);
-            crate::popkit::ring(ui, mr, tk.radii.md, tk.border.glass);
+            // the shared states kit: a tile with its halo, a title, one calm line; the folder button where another folder is the way out
+            use neri_px::states::State;
+            let area = R::new((w - 460) / 2, (h / 2 - 170).max(120), 460, 240);
+            if n == 0 {
+                neri_px::states::loading_state(ui, area, &title);
+            } else if wl.query.is_empty() && !wl.favs_only {
+                neri_px::states::show(ui, area, State::<Act>::warn("image", &title, &sub).action("папка…", Act::WallsDir));
+            } else {
+                neri_px::states::show(ui, area, State::<Act>::empty(if wl.query.is_empty() { "star" } else { "search" }, &title, &sub));
+            }
         } else {
+            let mw = (ui.f.width(PX, &title).max(ui.f.width(PX, &sub)) + 40).min(w - 40);
+            let mh = if sub.is_empty() { 36 } else { 56 };
+            let mr = R::new((w - mw) / 2, h / 2 - 90, mw, mh);
             ui.cv.fill(mr, t.bg.alpha(0.88));
             ui.cv.outline(mr, t.border, 1);
-        }
-        ui.cv.text_in(ui.f, PX, R::new(mr.x + 20, mr.y + 6, mw - 24, 22), &title, t.text_hi);
-        if !sub.is_empty() {
-            ui.cv.text_in(ui.f, PX, R::new(mr.x + 20, mr.y + 30, mw - 24, 20), &sub, t.text_dim);
+            ui.cv.text_in(ui.f, PX, R::new(mr.x + 20, mr.y + 6, mw - 24, 22), &title, t.text_hi);
+            if !sub.is_empty() {
+                ui.cv.text_in(ui.f, PX, R::new(mr.x + 20, mr.y + 30, mw - 24, 20), &sub, t.text_dim);
+            }
         }
     }
     let _ = (Tone::Danger, MAX);

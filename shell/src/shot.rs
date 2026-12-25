@@ -594,9 +594,15 @@ const TARGETS: &[&str] = &[
     "clip:orbit-empty",
     "walls:orbit",
     "walls:orbit-loading",
+    "walls:orbit-reading",
+    "walls:orbit-empty",
+    "walls:orbit-search",
+    "walls:orbit-favs",
     "wall-transition:orbit",
     "cheat:orbit",
     "displays:orbit",
+    "displays:orbit-single",
+    "displays:orbit-ready",
     "reply:orbit",
     "welcome:orbit-hello",
     "welcome:orbit-wall",
@@ -1954,6 +1960,15 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         "displays" => {
             st.modal = Some(Modal::Displays);
             st.dm = crate::displaymode::mock();
+            // one screen only: the second-screen state; mirror ready: the plain key hint
+            if arg == "single" {
+                st.dm.outs.truncate(1);
+                st.dm.now = Some(crate::displays::DMode::Pc);
+                st.dm.cur = 0;
+            }
+            if arg == "ready" {
+                st.dm.mirror_ok = true;
+            }
             crate::displaymode::size(&st.set)
         }
         "gallery-window" => {
@@ -1990,6 +2005,19 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             // the pictures of the cards after the third are still being made: the Orbit skeletons
             if arg == "loading" {
                 st.walls.thumbs.retain(|i, _| *i <= 3);
+            }
+            // the deck states of the kit: the folder is being read, nothing in it, no match for the search, no favourites yet
+            if matches!(arg, "reading" | "empty" | "search" | "favs") {
+                let first: Vec<std::path::PathBuf> = if arg == "reading" { vec![] } else { st.walls.tiles.iter().take(1).cloned().collect() };
+                st.walls.tiles = first.into();
+                st.walls.thumbs.retain(|i, _| *i == 0);
+                st.walls.pals.retain(|i, _| *i == 0);
+                st.walls.cur = 0;
+                st.walls.top = 0;
+                if arg == "search" {
+                    st.walls.query = "zzzqq".into();
+                }
+                st.walls.favs_only = arg == "favs";
             }
             // K-11: a folder of 620 pictures with 7 in formats the shell does not read: the header says what is not in the deck and why
             if kind == "walls-skipped" {
