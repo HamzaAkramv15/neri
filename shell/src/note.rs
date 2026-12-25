@@ -83,7 +83,14 @@ pub(crate) fn draw(ui: &mut Ui, st: &crate::app::State, w: &Widget, r: R, c: C) 
     let lh = ui.f.line(PX);
     let max = (((r.h - 2 * pad) / lh).max(1)) as usize;
     let ls = lines(ui, &body, width, max);
+    // the first line leads: one step larger and bright, the rest set quieter under it
+    let head = if ls.len() > 1 && !ls[0].is_empty() { crate::font::px(16) } else { PX };
+    let hh = ui.f.line(head).max(lh);
     for (i, l) in ls.iter().enumerate() {
-        ui.text_in(PX, R::new(pad, pad + i as i32 * lh, width, lh), l, t.text);
+        if i == 0 {
+            ui.cv.text_in(ui.f, head, R::new(pad, pad, width, hh), l, t.text);
+        } else {
+            ui.text_in(PX, R::new(pad, pad + hh + 2 + (i as i32 - 1) * lh, width, lh), l, t.text);
+        }
     }
 }

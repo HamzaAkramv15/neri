@@ -306,12 +306,14 @@ pub(crate) fn draw(ui: &mut Ui, st: &crate::app::State, w: &Widget, r: R, c: C) 
             // кавычки пиксельными блоками (шрифт рисует «“» косыми чёрточками), текст и автор по высоте посередине карточки
             let tx = pad + 30;
             let tw = r.w - tx - pad;
-            let lh = ui.f.line(PX);
-            // автору нужна своя строка: текст получает остальное (не меньше одной строки)
+            // the quote one step larger than the author line (hierarchy), the author under it, left, quieter, with a short accent rule
+            let face = if w.size == "s" { PX } else { font::px(18) };
+            let lh = ui.f.line(face);
+            let alh = ui.f.line(PX);
             let avail = r.h - 2 * pad;
-            let who_h = if q.who.is_empty() { 0 } else { 6 + lh };
+            let who_h = if q.who.is_empty() { 0 } else { 8 + alh };
             let max_lines = (((avail - who_h) / lh).max(1) as usize).min(lines as usize);
-            let ls = lines_of(ui, PX, &q.text, tw, max_lines);
+            let ls = lines_of(ui, face, &q.text, tw, max_lines);
             let probe = ls.len() as i32 * lh;
             let block = probe + who_h;
             let top = (pad + 4).max((r.h - block) / 2).min(r.h - pad - block);
@@ -319,10 +321,11 @@ pub(crate) fn draw(ui: &mut Ui, st: &crate::app::State, w: &Widget, r: R, c: C) 
                 ui.cv.fill(R::new(pad + dx, top + 2, 7, 6), c);
                 ui.cv.fill(R::new(pad + dx, top + 8, 3, 4), c);
             }
-            let h = draw_lines(ui, PX, tx, top, tw, &ls, t.text);
+            let h = draw_lines(ui, face, tx, top, tw, &ls, t.text);
             if !q.who.is_empty() {
-                let who = ui.f.elide(PX, &format!("— {}", q.who), tw);
-                ui.text_right(PX, R::new(tx, top + h + 6, tw, lh), &who, t.text_dim);
+                let who = ui.f.elide(PX, &q.who, tw - 20);
+                ui.cv.fill(R::new(tx, top + h + 8 + alh / 2, 12, 1), c);
+                ui.text_in(PX, R::new(tx + 18, top + h + 8, tw - 18, alh), &who, t.text_dim);
             }
         }
     }
