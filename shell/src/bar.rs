@@ -628,7 +628,7 @@ pub(crate) fn take_drawn() -> Vec<String> {
 
 /// how long the bar wants to be along its edge to show every module at its own size (the sample in settings fits it to its room by scaling,
 /// it never drops a module): the width of a top or bottom bar, the height of a side bar
-pub(crate) fn natural_len(ui: &mut Ui, st: &State, out: &str) -> i32 {
+pub(crate) fn natural_len(ui: &mut Ui, st: &State, out: &str, notch_clear: bool) -> i32 {
     let set = &st.set;
     set_height(set);
     if vert(set) {
@@ -651,7 +651,15 @@ pub(crate) fn natural_len(ui: &mut Ui, st: &State, out: &str) -> i32 {
         g[i] = row(ui, st, out, &mut l.iter(), Flow { from: 0, dir: 1, draw: false, room });
     }
     let mids = mid * ((g[0] > 0 && (g[1] > 0 || g[2] > 0)) as i32 + (g[1] > 0 && g[2] > 0) as i32);
-    g.iter().sum::<i32>() + mids + set.num("bar_pad_l") + set.num("bar_pad_r") + 2 * ins + plate_edge(set, "bar_pad_l") + plate_edge(set, "bar_pad_r") + shade(set)
+    let sum = g.iter().sum::<i32>() + mids + set.num("bar_pad_l") + set.num("bar_pad_r") + 2 * ins + plate_edge(set, "bar_pad_l") + plate_edge(set, "bar_pad_r") + shade(set);
+    if !notch_clear || !embedded(set) {
+        return sum;
+    }
+    // a design tile: an embedded notch sits in the middle of the bar, so the sample is long enough for it to clear the longer side group on both sides
+    let cw = row(ui, st, out, &mut set.bar_notch_mods.iter(), Flow { from: 0, dir: 1, draw: false, room: 0 });
+    let pw = (cw + 2 * set.num("bar_notch_pad")).max(set.num("bar_notch_width"));
+    let side = g[0].max(g[2]) + mid;
+    sum.max(2 * side + pw + set.num("bar_pad_l") + set.num("bar_pad_r") + 2 * ins + shade(set))
 }
 
 /// свои цвета и шрифт бара (настройки → бар → вид): на всё, что бар рисует

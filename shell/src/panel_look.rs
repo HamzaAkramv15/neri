@@ -39,13 +39,22 @@ thread_local! {
     static PREVIEW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+thread_local! {
+    /// the sample is a design tile (a few dozen px high): rails and notches get the room they need to read
+    static TILE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn is_tile() -> bool {
+    TILE.with(|t| t.get())
+}
+
 pub fn previewing() -> bool {
     PREVIEW.with(|p| p.get())
 }
 
 /// a live sample of the bar with the current settings, drawn by the same code as the real one over a two-tone backdrop (so transparency shows).
 /// Every module of the real bar is in it (a bar too long for the room is scaled down whole, never cut). Clicks on it do nothing; hover and
-/// workspace styles react to the pointer like the real bar. Only the notch shape is left to the pictures: it is a surface of its own
+/// workspace styles react to the pointer like the real bar. The notch shape is drawn as its slab (`sample_set`)
 fn preview_body(ui: &mut Ui, st: &State, r: R) {
     let s = &st.set;
     let t = ui.t;
@@ -59,11 +68,7 @@ fn preview_body(ui: &mut Ui, st: &State, r: R) {
         ui.cv.fill(R::new(r.x + x, r.y, step.min(r.w - x), r.h), left.lerp(right, k));
         x += step;
     }
-    // the notch shape is a surface of its own (its card opens downwards over the desktop): the pictures show it
-    if crate::bar::shape(s) == "notch" {
-        ui.text_center(crate::font::PX, r, "образец — на картинках: выемка рисуется отдельной поверхностью", t.text_faint);
-        return;
-    }
+    // the notch shape never gets here: `sample_set` turns it into its slab
     let (m, side, th) = crate::bar::geo(s, r.w);
     let vertical = crate::bar::vert(s);
     let out = st.niri.ws.first().map(|w| w.output.clone()).unwrap_or_default();
@@ -74,7 +79,7 @@ fn preview_body(ui: &mut Ui, st: &State, r: R) {
     // the sample is a picture: the texts it draws are not part of the page's layout (the fit check would find them overlapping)
     let laid = neri_px::gfx::laid_len();
     // every module of the real bar is drawn: at its own size when it fits, else the whole bar is scaled down evenly (never a module dropped)
-    let nat = crate::bar::natural_len(ui, st, &out);
+    let nat = crate::bar::natural_len(ui, st, &out, is_tile());
     let room = if vertical { r.h - 8 } else { r.w - 2 * side.min(8) - 8 };
     if !vertical && nat <= r.w - 2 * side {
         let sw = (r.w - 2 * side).max(40);
@@ -89,7 +94,10 @@ fn preview_body(ui: &mut Ui, st: &State, r: R) {
         // the bar at its natural size in a buffer of its own, then one smooth scaling onto the sample
         // (the room an embedded notch keeps under the bar for its open card is not part of the sample)
         let seen = if crate::bar::embedded(s) { th - crate::bar::EXP } else { th };
-        let (bw, bh) = if vertical { (crate::bar::bar_h(), nat) } else { (nat, m + seen) };
+        // a rail on a tile (a picture a few dozen px high): the top of the rail at a size that can be read, cut off at the picture's edge,
+        // instead of the whole rail shrunk to a thread
+        let tile = vertical && is_tile();
+        let (bw, bh) = if vertical { (crate::bar::bar_h(), if tile { nat.min(((r.h - 4) as f32 / 0.8) as i32) } else { nat }) } else { (nat, m + seen) };
         let mut tmp = vec![0u32; (bw * bh) as usize];
         // SAFETY: `tmp` lives to the end of this block; the canvas on it replaces the window's only while the bar is drawn and is dropped before `tmp`.
         let slice: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(tmp.as_mut_ptr(), tmp.len()) };
@@ -101,9 +109,9 @@ fn preview_body(ui: &mut Ui, st: &State, r: R) {
         ui.cv.oy += oy;
         crate::bar::draw_preview(ui, st, &out, if vertical { bw } else { nat }, if vertical { nat } else { th });
         drop(std::mem::replace(&mut ui.cv, saved));
-        let k = (room as f32 / if vertical { bh } else { bw } as f32).min(1.0);
+        let k = if tile { 0.8 } else { (room as f32 / if vertical { bh } else { bw } as f32).min(1.0) };
         let (dw, dh) = (((bw as f32 * k).round() as i32).max(1), ((bh as f32 * k).round() as i32).max(1));
-        let (dx, dy) = (r.x + if vertical { 8 } else { (r.w - dw) / 2 }, r.y + (r.h - dh) / 2);
+        let (dx, dy) = (if vertical && s.bar_pos == "right" { r.right() - 8 - dw } else if vertical { r.x + 8 } else { r.x + (r.w - dw) / 2 }, r.y + (r.h - dh) / 2);
         ui.cv.image_smooth(&tmp, bw, bh, R::new(dx, dy, dw, dh));
     }
     ui.zones.truncate(n);
@@ -224,7 +232,13 @@ pub fn frame_budget(n: u32) {
 
 /// a sample of the bar of this State's settings
 pub fn preview(ui: &mut Ui, st: &State, r: R) {
-    let _ = cached(ui, set_hash(&st.set), st.niri.ws.len(), r, false, &mut |ui, rr| preview_body(ui, st, rr));
+    let _ = cached(ui, set_hash(&st.set), st.niri.ws.len(), r, false, &mut |ui, rr| {
+        if crate::bar::shape(&st.set) == "notch" {
+            with_scratch(st.set.clone(), |st2| preview_body(ui, st2, rr));
+        } else {
+            preview_body(ui, st, rr);
+        }
+    });
 }
 
 thread_local! {
@@ -232,10 +246,32 @@ thread_local! {
     static SCRATCH: std::cell::RefCell<Option<State>> = const { std::cell::RefCell::new(None) };
 }
 
+/// the notch shape is a surface of its own; a sample draws its slab as a floating plate hanging from the top edge
+pub fn sample_set(s: &Settings) -> Settings {
+    let mut n = s.clone();
+    if crate::bar::shape(&n) == "notch" {
+        // the notch's slab: one plate hanging from the top edge in the middle, with the modules of the notch (its dynamic part is the clock)
+        let mods: Vec<String> = n.bar_notch_mods.iter().filter(|m| m.as_str() != "sep").map(|m| if m == "notchdyn" { "clock".to_string() } else { m.clone() }).collect();
+        n.bar_shape = String::new();
+        n.bar_float = true;
+        n.bar_split = true;
+        n.bar_pills = false;
+        n.bar_margin = 0;
+        n.bar_left.clear();
+        n.bar_right.clear();
+        n.bar_center = mods;
+    }
+    n
+}
+
 fn with_scratch(set: Settings, f: impl FnOnce(&State)) {
+    let set = sample_set(&set);
     let mut st = SCRATCH.with(|s| s.borrow_mut().take()).unwrap_or_else(|| State::new(set.clone(), crate::niri::Niri::default()));
     st.t = set.theme().apply();
     st.set = set;
+    if crate::shot::ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        crate::shot::mock_sys(&mut st.sys);
+    }
     f(&st);
     SCRATCH.with(|s| *s.borrow_mut() = Some(st));
 }
@@ -252,7 +288,9 @@ pub fn preview_set(ui: &mut Ui, set: &Settings, r: R) {
 pub fn preview_derived(ui: &mut Ui, base: u64, salt: u64, r: R, lazy: bool, make: &dyn Fn() -> Settings) -> bool {
     let key = base.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ salt;
     cached(ui, key, 0, r, lazy, &mut |ui, rr| {
+        TILE.with(|t| t.set(lazy));
         with_scratch(make(), |st2| preview_body(ui, st2, rr));
+        TILE.with(|t| t.set(false));
     })
 }
 
