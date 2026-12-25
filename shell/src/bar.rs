@@ -1661,7 +1661,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
             plates.push(R::new(rs - pad_in, 0, w - rs + pad_in, bar_h()));
         }
         // середину не рисуем плашкой, пока над ней остров: таблетка сама плашка
-        if gw > 0 && !island_covers(st) && !(embedded(set) && set.bar_notch_plate == "never") {
+        if gw > 0 && !island_covers(st) && !(embedded(set) && (set.bar_notch_plate == "never" || notch_is_open())) {
             let c = R::new(scx - pad_in, 0, gw + 2 * pad_in, bar_h());
             // не залезать на соседей: между плашками просвет не меньше выбранного (bar_split_gap)
             let gap = set.bar_split_gap;
@@ -1677,7 +1677,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
             for (a, b) in spans(ui, st, out, &mut set.bar_left.iter(), pad_l, 1, tw(0, tw_now)).into_iter().chain(spans(ui, st, out, &mut set.bar_right.iter().rev(), w - pad_r, -1, tw(2, tw_now))) {
                 plates.push(R::new(a - pad_in, 0, b - a + 2 * pad_in, bar_h()));
             }
-            if gw > 0 && !island_covers(st) && !(embedded(set) && set.bar_notch_plate == "never") {
+            if gw > 0 && !island_covers(st) && !(embedded(set) && (set.bar_notch_plate == "never" || notch_is_open())) {
                 let (lo, hi) = (sx0 - mid + set.bar_split_gap, sx1 + mid - set.bar_split_gap);
                 for (a, b) in spans(ui, st, out, &mut set.bar_center.iter(), scx, 1, tw(1, tw_now)) {
                     let (x0, x1) = ((a - pad_in).max(lo), (b + pad_in).min(hi));
