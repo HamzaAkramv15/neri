@@ -89,7 +89,7 @@ pub fn reveal_frame(st: &State, rv: Rv, closing: bool, el: f32) -> (neri_px::mot
         Rv::Fade => ("windows", Group::Window, Reveal::Fade),
     };
     let m = motion(st, anim, group);
-    let dur = if closing { m.close(group) } else { m.normal(group) };
+    let dur = if closing { m.close(group) } else if kind == Reveal::Window { m.reveal_ms(Reveal::Window, true, group) } else { m.normal(group) };
     let mut f = m.reveal(kind, el, dur, !closing, 0.0);
     if rv == Rv::Dock {
         // the dock comes out of the edge it sits on: from below for a bottom dock, from above for a top one, in place at the sides
