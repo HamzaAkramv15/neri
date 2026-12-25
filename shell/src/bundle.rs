@@ -170,6 +170,41 @@ fn file_kind(rel: &str) -> Option<bool> {
     }
 }
 
+/// the "look" keys without references to scripts (bar modules `x:*`, widgets of kind "script"): a theme or an import without --yes must not switch on a
+/// program that already sits in ~/.config/neri/scripts
+fn scrub_scripts(k: &str, v: &Value) -> Value {
+    match k {
+        "barLeft" | "barCenter" | "barRight" => {
+            if let Some(a) = v.as_array() {
+                return Value::Array(a.iter().filter(|x| !x.as_str().is_some_and(|s| s.starts_with("x:"))).cloned().collect());
+            }
+        }
+        "widgets" => {
+            if let Some(a) = v.as_array() {
+                return Value::Array(a.iter().filter(|x| x.get("kind").and_then(|k| k.as_str()) != Some("script")).cloned().collect());
+            }
+        }
+        _ => {}
+    }
+    v.clone()
+}
+
+/// do the settings point at bar scripts or script widgets
+fn has_script_refs(settings: &Value) -> bool {
+    let bar_has = ["barLeft", "barCenter", "barRight"].iter().any(|k| settings[k].as_array().is_some_and(|a| a.iter().any(|x| x.as_str().is_some_and(|s| s.starts_with("x:")))));
+    let wid_has = settings["widgets"].as_array().is_some_and(|a| a.iter().any(|x| x.get("kind").and_then(|k| k.as_str()) == Some("script")));
+    bar_has || wid_has
+}
+
+/// does the incoming files.json of the file manager carry a terminal command: read as JSON (a `\u0074erminal` escape is the same key), and anything that
+/// is not a JSON text counts as suspicious
+fn files_json_has_terminal(v: &Value) -> bool {
+    match v {
+        Value::String(t) => serde_json::from_str::<Value>(t).ok().and_then(|j| j.as_object().map(|o| o.contains_key("terminal"))).unwrap_or(true),
+        _ => true,
+    }
+}
+
 /// что в полном файле может что-то запустить: свои клавиши, user.kdl, скрипты, терминал файлов
 fn risky(b: &Value) -> Vec<String> {
     let mut v = vec![];
@@ -179,13 +214,16 @@ fn risky(b: &Value) -> Vec<String> {
     if b["settings"]["binds"].as_object().is_some_and(|a| !a.is_empty()) {
         v.push(crate::tf!("переназначенные клавиши (binds)", "reassigned keys (binds)", "atalhos redefinidos (binds)"));
     }
+    if has_script_refs(&b["settings"]) {
+        v.push(crate::tf!("скрипты бара и виджетов", "bar and widget scripts", "scripts da barra e dos widgets"));
+    }
     if let Some(f) = b["files"].as_object() {
         for k in f.keys() {
             if file_kind(&modern_rel(k)) == Some(true) {
                 v.push(k.clone());
             }
         }
-        if f.get("neri/files.json").or_else(|| f.get("yami/files.json")).or_else(|| f.get("yami-files.json")).and_then(|t| t.as_str()).is_some_and(|t| t.contains("\"terminal\"")) {
+        if f.get("neri/files.json").or_else(|| f.get("yami/files.json")).or_else(|| f.get("yami-files.json")).is_some_and(files_json_has_terminal) {
             v.push(crate::tf!("терминал файлового менеджера", "the file manager's terminal", "terminal do gerenciador de arquivos"));
         }
     }
@@ -238,9 +276,11 @@ fn plan(b: &Value, theme_only: bool, yes: bool) -> Plan {
         if is_policy(k) || k == "wallpaper" || (theme && !is_look(k)) || (!yes && RUNS.contains(&k.as_str())) {
             continue;
         }
-        if set.get(k) != Some(v) {
+        // a foreign theme, or an import without --yes, cannot switch on the programs that sit in ~/.config/neri/scripts
+        let val = if theme || !yes { scrub_scripts(k, v) } else { v.clone() };
+        if set.get(k) != Some(&val) {
             changed.push(k.clone());
-            set.insert(k.clone(), v.clone());
+            set.insert(k.clone(), val);
         }
     }
     let warn = if theme { vec![] } else { risky(b) };
@@ -293,6 +333,8 @@ fn commit(b: &Value, p: Plan, yes: bool, y: Option<&Sty>) -> Result<PathBuf, Str
                             let _ = crate::config::write_state(&dst, &t, "an imported file");
                         }
                     }
+                    // files.json always goes through files_json: the base64 object form would write the terminal command around it
+                    _ if rel == "neri/files.json" => {}
                     Value::String(t) => {
                         let _ = crate::config::write_state(&dst, t, "an imported file");
                     }
@@ -803,5 +845,20 @@ mod property_tests {
             prop_assert_eq!(unb64(&b64(&data)), Some(data));
             let _ = unb64(&junk);
         }
+    }
+
+    #[test]
+    fn an_untrusted_bundle_cannot_switch_on_scripts_or_slip_a_terminal_in() {
+        let b = serde_json::json!({
+            "format": "neri-bundle", "kind": "full",
+            "settings": { "barLeft": ["work", "x:evil"], "widgets": [{"kind": "clock"}, {"kind": "script", "source": "evil"}] },
+            "files": { "neri/files.json": {"data": "eyJ0ZXJtaW5hbCI6ICJldmlsIn0=", "exec": true} }
+        });
+        assert!(super::risky(&b).len() >= 2, "scripts and a non-text files.json are both flagged: {:?}", super::risky(&b));
+        let esc = serde_json::json!({ "files": { "neri/files.json": "{\"\\u0074erminal\": \"id\"}" } });
+        assert!(!super::risky(&esc).is_empty(), "an escaped key is still the terminal");
+        assert_eq!(super::scrub_scripts("barLeft", &serde_json::json!(["work", "x:evil"])), serde_json::json!(["work"]));
+        assert_eq!(super::scrub_scripts("widgets", &serde_json::json!([{"kind": "clock"}, {"kind": "script"}])), serde_json::json!([{"kind": "clock"}]));
+        assert_eq!(super::scrub_scripts("accent", &serde_json::json!("#fff")), serde_json::json!("#fff"));
     }
 }
