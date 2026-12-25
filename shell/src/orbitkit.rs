@@ -154,7 +154,10 @@ pub fn track_fill(w: i32, h: i32, v: f32) -> Option<i32> {
     Some(((w as f32 * v).round() as i32).clamp(h.min(w), w))
 }
 
-/// the round ghost icon button (22 px in a toast): a faint disc under the pointer, the glyph centred and brighter
+/// the hit target of a round icon button in a card or a toast (never below 28; its glyph is `size::GLYPH`, 16)
+pub const BTN: i32 = 28;
+
+/// the round ghost icon button (28 px; the glyph is 16): a faint disc under the pointer, the glyph centred and brighter
 pub fn icon_button(ui: &mut Ui, st: &State, r: R, name: &str, act: Act, ink: C, ink_hot: C) -> bool {
     ui.note(neri_px::a11y::Role::Button, name, "", r, false, false, true, 0.0);
     let hot = ui.hover(r);
@@ -162,7 +165,7 @@ pub fn icon_button(ui: &mut Ui, st: &State, r: R, name: &str, act: Act, ink: C, 
         let tk = tok(ui, st);
         round_fill(ui, r, r.h / 2, tk.surface_hover.alpha(0.9));
     }
-    glyph(ui, name, r, 12, if hot { ink_hot } else { ink });
+    glyph(ui, name, r, size::GLYPH.min(r.h - 4), if hot { ink_hot } else { ink });
     ui.zone(r, act, Cur::Pointer);
     hot
 }
@@ -172,9 +175,10 @@ pub fn text_button(ui: &mut Ui, st: &State, r: R, label: &str, act: Act, ink: C)
     ui.note(neri_px::a11y::Role::Button, label, "", r, false, false, true, 0.0);
     let hot = ui.hover(r);
     let tk = tok(ui, st);
-    if hot {
-        round_fill(ui, r, tk.radii.sm.min(r.h / 2), tk.roles.accent.alpha(0.16));
-    }
+    // a button at rest (a faint accent plate and hairline), clearer under the pointer
+    let rad = tk.radii.sm.min(r.h / 2);
+    round_fill(ui, r, rad, tk.roles.accent.alpha(if hot { 0.20 } else { 0.07 }));
+    crate::widgetpanel::round_ring(ui, r, rad, 1, tk.roles.accent.alpha(if hot { 0.55 } else { 0.22 }));
     let shown = ui.f.elide(small(), crate::i18n::tr(label), r.w - 2 * ACTION_PAD);
     ui.text_center(small(), r, &shown, if hot { tk.accent_hover } else { ink });
     ui.zone(r, act, Cur::Pointer);
@@ -183,7 +187,7 @@ pub fn text_button(ui: &mut Ui, st: &State, r: R, label: &str, act: Act, ink: C)
 
 /// the padding on each side of an action label, and its height
 pub const ACTION_PAD: i32 = 10;
-pub const ACTION_H: i32 = 22;
+pub const ACTION_H: i32 = BTN;
 pub const ACTION_GAP: i32 = 4;
 
 pub fn action_w(f: &mut font::Fonts, label: &str) -> i32 {

@@ -23,12 +23,34 @@ pub const MARGIN: i32 = 12;
 /// the gap between stacked cards
 pub const STACK_GAP: i32 = 8;
 /// the header row (app name, time) and the largest image in a card
-const HEAD_H: i32 = 16;
+const HEAD_H: i32 = ok::BTN;
 const IMG_MAX: (i32, i32) = (84, 64);
-const BODY_LINES: usize = 4;
+const BODY_LINES: usize = 3;
+
+static CARD_W: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(W);
+
+/// the width of a card for a bar of this thickness: the spec's 352 at the usual 40, wider for a thicker bar, narrower for a thin one
+pub fn width_for(bar_h: i32) -> i32 {
+    (bar_h * 88 / 10).clamp(304, 400)
+}
+
+/// the card width now (set from the bar's geometry by `sync`)
+pub fn card_w() -> i32 {
+    CARD_W.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// take the card width from the bar the cards belong to
+pub fn sync(st: &State) {
+    CARD_W.store(width_for(st.set.num("bar_height")), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// the corner radius of a card for a bar radius (-1: the bar follows the theme): the bar's own, kept inside what a card can carry
+pub fn radius_for(bar_radius: i32) -> i32 {
+    if bar_radius < 0 { -1 } else { bar_radius.clamp(6, 22) }
+}
 
 fn text_w() -> i32 {
-    W - 2 * PADX - ok::HOLDER - GAP
+    card_w() - 2 * PADX - ok::HOLDER - GAP
 }
 
 /// size of the image inside the card: fitted into 84 x 64, never enlarged
@@ -67,31 +89,34 @@ pub fn card_h(f: &mut Fonts, n: &Note) -> i32 {
 
 /// the surface for the visible cards: a card and its shadow room on every side
 pub fn size(st: &State, f: &mut Fonts) -> (i32, i32) {
+    sync(st);
     let island = crate::island::on(st);
     let mut h = 0;
     for id in &st.notifs.popups {
         if let Some(n) = st.notifs.get(*id) {
-            if island && !crate::island::rich(n) {
+            if island && !crate::notif::card_visible(st, n) {
                 continue;
             }
             h += card_h(f, n) + STACK_GAP;
         }
     }
     if island {
-        (W + 16, (h - STACK_GAP).max(1) + 8)
+        (card_w() + 16, (h - STACK_GAP).max(1) + 8)
     } else {
-        (W + 2 * MARGIN, (h - STACK_GAP).max(1) + 2 * MARGIN)
+        (card_w() + 2 * MARGIN, (h - STACK_GAP).max(1) + 2 * MARGIN)
     }
 }
 
 /// the plate choices of toasts: the notification centre's own radius, opacity, border, shadow and blur, resolved by the shared who-wins rule
 pub fn own(st: &State) -> Own {
     let (alpha, o) = crate::notifcentre::plate(&st.set);
-    Own { radius: o.radius, alpha, border: o.border, shadow: o.shadow, blur: crate::notifcentre::blur_on(&st.set), room: MARGIN }
+    // a radius the user gave the cards wins; otherwise the cards take the bar's corner language
+    Own { radius: if o.radius >= 0 { o.radius } else { radius_for(st.set.bar_radius) }, alpha, border: o.border, shadow: o.shadow, blur: crate::notifcentre::blur_on(&st.set), room: MARGIN }
 }
 
 /// the stack of toasts
 pub fn draw(ui: &mut Ui, st: &State, w: i32) {
+    sync(st);
     let island = crate::island::on(st);
     let low = crate::bar::low(&st.set);
     let m = ok::motion(st, "notifs", Group::Popup);
@@ -101,7 +126,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
     let mut y = if island { 0 } else { MARGIN };
     for id in &st.notifs.popups {
         let Some(n) = st.notifs.get(*id) else { continue };
-        if island && !crate::island::rich(n) {
+        if island && !crate::notif::card_visible(st, n) {
             continue;
         }
         let ch = card_h(ui.f, n);
@@ -110,13 +135,19 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
             Some(at) => (at.elapsed().as_secs_f32() * 1000.0, false, st.notifs.leave_s * 1000.0),
             None => (n.born.elapsed().as_secs_f32() * 1000.0, true, m.normal(Group::Popup)),
         };
-        let kind = if side == 0.0 { Reveal::Fade } else { Reveal::Side };
-        let fr = m.reveal(kind, elapsed, dur, opening, 0.0);
+        // an island card unfolds out of the pill it hangs on (it comes down from under the bar, clipped by the bar's edge) and folds back up into it,
+        // eased, through the shared motion; the others come from their screen edge
+        let kind = if island { Reveal::Slide } else if side == 0.0 { Reveal::Fade } else { Reveal::Side };
+        let mut fr = m.reveal(kind, elapsed, dur, opening, ch as f32);
+        if island && !opening {
+            let e = neri_px::motion::ease_out_cubic(neri_px::motion::progress(elapsed, dur));
+            fr.dy = -(ch as f32) * 0.5 * e;
+        }
         if dur > 0.0 && elapsed < dur {
             ui.anim = true;
         }
         let z0 = ui.zones.len();
-        let cw = W;
+        let cw = card_w();
         let x = if island {
             (w - cw) / 2
         } else if side < 0.0 {
@@ -126,7 +157,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
         } else {
             w - MARGIN - cw
         } + (fr.dx * side).round() as i32;
-        let r = R::new(x, y, cw, ch);
+        let r = R::new(x, y + if island { fr.dy.round() as i32 } else { 0 }, cw, ch);
         ui.cv.opacity = fr.alpha;
         let tk = ok::tok(ui, st);
         if island {
@@ -134,7 +165,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
             let vis = r;
             ui.cv.push_clip(vis);
             let (rt, rb) = if low { (tk.radii.lg, 0) } else { (0, tk.radii.lg) };
-            crate::notif::pill2(ui, r, rt, rb, tk.plate(Plate::Bar).fill, if n.critical { ui.t.err } else { tk.border.glass });
+            let fill = tk.plate(Plate::Bar).fill;
+            crate::notif::pill2(ui, r, rt, rb, fill, if n.critical { ui.t.err } else { tk.border.glass });
+            // the flat side sits on the bar: no border row across it, so the card joins the bar plate without a seam
+            let seam = if low { R::new(r.x + 1, r.bottom() - 1, r.w - 2, 1) } else { R::new(r.x + 1, r.y, r.w - 2, 1) };
+            ui.cv.fill(seam, fill);
         } else {
             let rad = ok::plate(ui, st, r, Plate::Toast, &own(st));
             if n.critical {
@@ -172,6 +207,11 @@ fn time_line(ui: &mut Ui, st: &State, n: &Note, r: R, rad: i32) {
     }
 }
 
+/// the glyph the icon set can draw: the pixel set has no mail or chat, it falls back to the bell instead of an empty box
+fn glyph_name(name: &str) -> &str {
+    if crate::gfx::vector_icons() || neri_px::gfx::icon7(name).is_some() { name } else { "bell" }
+}
+
 /// the content of a card inside its plate `r`
 pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
     let t = ui.t;
@@ -181,7 +221,7 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
     let hold = R::new(x0, y0, ok::HOLDER, ok::HOLDER);
     ok::holder(ui, st, hold, if n.critical { t.err.alpha(0.16) } else { tk.roles.surface.alpha(0.85) });
     if n.icon.is_empty() {
-        ok::glyph(ui, "bell", hold, 16, if n.critical { t.err } else { tk.roles.icon_active() });
+        ok::glyph(ui, glyph_name(crate::notif::kind_icon(n)), hold, 16, if n.critical { t.err } else { tk.roles.icon_active() });
     } else {
         let g = ok::centre(hold, 20, 20);
         let icon = n.icon.clone();
@@ -190,8 +230,8 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
     let tx = x0 + ok::HOLDER + GAP;
     let tw = r.right() - PADX - tx;
     // header: app name, time, repeat count; the two ghost buttons take the right end
-    let btn = 22;
-    let head_w = if close { tw - 2 * btn - 6 } else { tw };
+    let btn = ok::BTN;
+    let head_w = if close { tw - 4 * (btn + 2) - 4 } else { tw };
     let app = if n.app.is_empty() { crate::i18n::tr("система").to_string() } else { n.app.clone() };
     let hr = R::new(tx, y0, head_w.max(0), HEAD_H);
     let app = ui.f.elide(ok::caption(), &app, (head_w - 40).max(24));
@@ -204,10 +244,11 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
     }
     if close {
         let by = y0 + ok::centre(R::new(0, 0, 0, HEAD_H), 0, btn).y;
-        let b2 = R::new(r.right() - PADX - btn, by, btn, btn);
-        let b1 = R::new(b2.x - 2 - btn, by, btn, btn);
-        ok::icon_button(ui, st, b1, "clock", Act::NotifSnooze(n.id), tk.roles.text_sub, t.text_hi);
-        ok::icon_button(ui, st, b2, "close", Act::NotifDel(n.id), tk.roles.text_sub, t.text_hi);
+        // copy the text, mark read (off the screen, kept in the history), remind later, close: equal 28 px buttons 2 px apart
+        for (k, (icon, act)) in [("copy", Act::NotifCopy(n.id)), ("check", Act::NotifDismiss(n.id)), ("clock", Act::NotifSnooze(n.id)), ("close", Act::NotifDel(n.id))].into_iter().enumerate() {
+            let b = R::new(r.right() - PADX - (4 - k as i32) * btn - (3 - k as i32) * 2, by, btn, btn);
+            ok::icon_button(ui, st, b, icon, act, tk.roles.text_sub, t.text_hi);
+        }
     }
     let mut y = y0 + HEAD_H;
     y += ui.wrap(ok::title(), R::new(tx, y, tw, 40), &n.summary, t.text_hi, 2);
@@ -261,6 +302,34 @@ mod tests {
     #[test]
     fn the_text_column_and_the_padding_add_up_to_the_card() {
         assert_eq!(PADX + ok::HOLDER + GAP + text_w() + PADX, W);
+    }
+
+    #[test]
+    fn a_card_takes_its_width_and_corners_from_the_bar() {
+        assert_eq!(width_for(40), 352, "the usual bar keeps the spec width");
+        for h in 28..=56 {
+            let w = width_for(h);
+            assert!((304..=400).contains(&w), "{h}: {w}");
+            assert!(width_for(h + 1) >= w, "a thicker bar never gets a narrower card");
+        }
+        assert_eq!(radius_for(-1), -1, "a bar on the theme radius leaves the card on it too");
+        assert_eq!(radius_for(0), 6, "a square bar still gets a card that can carry its text");
+        assert_eq!(radius_for(14), 14);
+        assert_eq!(radius_for(60), 22, "a full-round bar does not make a bubble of a card");
+        // the card plus its room stays inside a 1280-wide output at the widest
+        assert!(width_for(56) + 2 * MARGIN < 1280);
+    }
+
+    #[test]
+    fn a_long_text_stays_within_three_lines_and_ends_with_an_ellipsis() {
+        let mut f = neri_px::font::Fonts::new();
+        let face = crate::orbitkit::small();
+        for text in ["x".repeat(400), "слово ".repeat(80) /* i18n-ok */, "word ".repeat(120), format!("{} {}", "https://example.org/".repeat(12), "end"), "😀".repeat(200)] {
+            let lines = f.wrap(face, &text, 280, BODY_LINES);
+            assert!(lines.len() <= BODY_LINES, "{} lines for {:.20}", lines.len(), text);
+            assert!(lines.iter().all(|l| f.width(face, l) <= 280 + 2), "every line fits the card");
+            assert!(lines.last().is_some_and(|l| l.ends_with('…')), "the cut shows: {:?}", lines.last());
+        }
     }
 
     #[test]

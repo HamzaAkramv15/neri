@@ -51,12 +51,8 @@ pub struct BDrag {
     pub at: std::time::Instant,
 }
 
-pub(crate) fn mod_name(m: &str) -> &str {
-    // модуль-скрипт — по имени файла
-    if let Some(n) = m.strip_prefix("x:") {
-        return n;
-    }
-    crate::barmods::name(m)
+pub(crate) fn mod_name(m: &str) -> String {
+    crate::barmods::shown(m)
 }
 
 pub(crate) fn chip_w(ui: &mut Ui, m: &str) -> i32 {
@@ -64,7 +60,7 @@ pub(crate) fn chip_w(ui: &mut Ui, m: &str) -> i32 {
     if m == "sep" {
         16 + 12 + 20
     } else {
-        16 + ui.w(PX, mod_name(m)) + 4 + 20
+        16 + ui.w(PX, &mod_name(m)) + 4 + 20
     }
 }
 
@@ -99,7 +95,7 @@ pub(crate) fn chip(ui: &mut Ui, r: R, m: &str, lifted: bool) {
     if m == "sep" {
         ui.cv.sep(r.x + 20, r.cy(), t.text_dim);
     } else {
-        ui.text_in(PX, R::new(r.x + 16, r.y, r.w - 36, r.h), mod_name(m), t.text);
+        ui.text_in(PX, R::new(r.x + 16, r.y, r.w - 36, r.h), &mod_name(m), t.text);
     }
 }
 
@@ -134,6 +130,8 @@ pub(crate) fn tab_bar(ui: &mut Ui, st: &State, b: R) {
         return;
     }
     let mut y = title(ui, b.x, b.y + 24, b.w, "модули бара — тащи мышкой, × убрать");
+    crate::schema::toggle(ui, st, R::new(b.x, y, b.w, 40), "bar_sort_alpha", None);
+    y += 46;
     // четвёртая строка — свои модули выемки; показывается, когда выемка нужна (внутри бара или как форма бара)
     let notch_on = s.bar_notch || s.bar_shape == "notch";
     let sides = [&s.bar_left, &s.bar_center, &s.bar_right, &s.bar_notch_mods];
@@ -204,7 +202,9 @@ pub(crate) fn tab_bar(ui: &mut Ui, st: &State, b: R) {
     let plugs = crate::plugins::available();
     let mut free: Vec<&str> = crate::barmods::ids().collect();
     free.extend(plugs.iter().map(|p| p.as_str()));
-    let free: Vec<&str> = free.into_iter().filter(|id| *id == "sep" || !all.iter().any(|m| m == id)).collect();
+    let mut free: Vec<&str> = free.into_iter().filter(|id| *id == "sep" || !all.iter().any(|m| m == id)).collect();
+    // the list of what can be added is always alphabetical by the shown name, whatever was dropped where
+    crate::barmods::sort_by_name(&mut free);
     let ws: Vec<i32> = free.iter().map(|m| chip_w(ui, m)).collect();
     let rs = flow(&ws, R::new(b.x - 4, y - 4, b.w + 8, 0));
     for (r, id) in rs.iter().zip(&free) {
@@ -359,6 +359,10 @@ fn tab_bar_notch(ui: &mut Ui, st: &State, b: R) {
     ui.slider(R::new(b.x, y - 7, half, 40), "прозрачность выемки", frac, &alpha, 20, Act::SSlider("bar_notch_alpha", 0.0, 1.0, 20));
     y += 34;
     num_btn(ui, R::new(right, y, half, 26), "скругление выемки", s.num("bar_notch_radius"), "bar_notch_radius");
+    y += 34;
+    // one way back: every override of the notch's own look is dropped and the notch follows the bar again
+    let own = !(s.bar_notch_color.is_empty() && s.bar_notch_panel.is_empty() && s.bar_notch_ink.is_empty() && s.bar_notch_accent.is_empty() && s.bar_notch_alpha == 0.0 && s.num("bar_notch_radius") == 9);
+    ui.button(R::new(b.x, y, half, 26), "сбросить выемку к бару", "reset", Tone::Ghost, false, own, Act::SCycle("bar_notch_reset"));
     y += 44;
     ui.toggle(R::new(b.x, y - 7, half, 40), "размытие под выемкой", "если композитор его даёт", s.bar_notch_blur, Act::SCycle("bar_notch_blur"));
     y += 44;
@@ -561,15 +565,8 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
         y += 32;
     }
     y += 6;
-    // значки бара: пиксельные или обычные (то же, что в настройках → вид)
-    y = title(ui, b.x, y, b.w, "значки бара и панелей");
-    let istyle = match s.icon_style.as_str() {
-        "line" | "normal" => "линейные",
-        "pixel" => "пиксельные",
-        _ => "по стилю",
-    };
-    opt_btn(ui, R::new(b.x, y, b.w, 26), "стиль", istyle, Act::SCycle("icon_style"));
-    y += 38;
+    y = module_designs(ui, st, b, y);
+    y = icon_designs(ui, st, b, y);
     // переключатели — в два столбца, они короче
     let toggles: [(&str, bool, &'static str); 5] = [
         ("трей клетками", s.tray_pixel, "tray_pixel"),
@@ -653,4 +650,288 @@ impl App {
         }
         self.dirty(&SKind::Modal);
     }
+}
+
+/// icon designs of the bar: a tile per design (the bar's own icons in it, drawn by the real code), and a design for one module
+fn icon_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
+    let t = ui.t;
+    let s = &st.set;
+    y = title(ui, b.x, y, b.w, "значки модулей бара");
+    // a tile per design: the bar's own glyphs in it (Wi-Fi, speaker, Bluetooth, bell) on the bar's ink; click to take it for the whole bar
+    let ids: Vec<&str> = std::iter::once("").chain(crate::baricons::IDS).collect();
+    let (cols, tgap, th) = (3, 8, 56);
+    let tw = (b.w - (cols - 1) * tgap) / cols;
+    for (i, id) in ids.iter().enumerate() {
+        let r = R::new(b.x + (i as i32 % cols) * (tw + tgap), y + (i as i32 / cols) * (th + tgap), tw, th);
+        let on = s.bar_icon_style == *id;
+        let hov = ui.hover(r);
+        ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+        let pick = if id.is_empty() { crate::baricons::follow(s) } else { crate::baricons::Pick::from_id(id).unwrap_or(crate::baricons::Pick::Pixel) };
+        {
+            let _g = crate::baricons::enter(pick, s.light);
+            let ink = if on || hov { t.text_hi } else { t.text };
+            let names: [(&str, f32); 4] = [("wifi", 0.66), ("speaker", 0.66), ("bt", 1.0), ("bell", 1.0)];
+            let step = 24;
+            let x0 = r.x + neri_px::vicon::centre(r.w, step * 3 + 16);
+            for (j, (n, lv)) in names.iter().enumerate() {
+                crate::iconmotion::draw(ui, n, R::new(x0 + j as i32 * step, r.y + 8, 14, 14), ink, neri_px::vicon::St { level: *lv, swing: 0.0 });
+            }
+        }
+        let name = if id.is_empty() { "как у панелей" } else { crate::baricons::label(id) };
+        ui.text_center(PX, R::new(r.x + 2, r.y + 32, r.w - 4, 20), name, if on { t.text_hi } else { t.text_dim });
+        ui.zone(r, Act::SCycle(crate::baricons::pick_key(id)), Cur::Pointer);
+    }
+    y += (ids.len() as i32 + cols - 1) / cols * (th + tgap) + 4;
+    let adv = adv_open();
+    y = icon_containers(ui, st, b, y, adv);
+    // the fold: icon by icon, packs and the real-bar gallery
+    let fold = R::new(b.x, y, b.w, 28);
+    opt_btn(ui, fold, "дополнительно: значок за значком, наборы", if adv { "скрыть" } else { "показать" }, Act::SCycle("bar_adv"));
+    y += 36;
+    if !adv {
+        return y + 4;
+    }
+    // a row per pack: your own bar drawn whole in that pack (the same code as the real bar); click one to take it for the whole bar
+    let ids: Vec<&str> = std::iter::once("").chain(crate::baricons::IDS).collect();
+    let rh = 54;
+    for id in ids.iter() {
+        if offscreen(ui, R::new(b.x, y, b.w, rh)) {
+            y += rh + 6;
+            continue;
+        }
+        let r = R::new(b.x, y, b.w, rh);
+        let on = s.bar_icon_style == *id;
+        let hov = ui.hover(r);
+        ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+        let name = if id.is_empty() { "как у панелей" } else { crate::baricons::label(id) };
+        ui.text_in(PX, R::new(r.x + 10, r.y, 150, rh), name, if on { t.text_hi } else { t.text });
+        let mut set = s.clone();
+        set.bar_icon_style = id.to_string();
+        set.bar_icon_styles.clear();
+        set.bar_width_pc = 100;
+        crate::panel_look::preview_set(ui, &set, R::new(r.x + 166, r.y + 3, r.w - 170, rh - 6));
+        ui.zone(r, Act::SCycle(crate::baricons::pick_key(id)), Cur::Pointer);
+        y += rh + 6;
+    }
+    y += 4;
+
+    // icon by icon: every icon of the bar with a preview of it in every pack; click the one you want (the first cell follows the bar)
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "значок за значком", t.text_dim);
+    y += 24;
+    // the result of the mix on your own bar
+    crate::panel_look::preview(ui, st, R::new(b.x, y, b.w, 50));
+    y += 58;
+    let label_w = 170;
+    let cells = crate::baricons::IDS.len() as i32 + 1;
+    let cw = ((b.w - label_w) / cells).clamp(26, 44);
+    let row_h = 30;
+    for m in crate::baricons::MODULES {
+        if offscreen(ui, R::new(b.x, y, b.w, row_h)) {
+            y += row_h;
+            continue;
+        }
+        ui.text_in(PX, R::new(b.x, y, label_w - 6, row_h), crate::barmods::name(m), t.text);
+        let own = s.bar_icon_styles.get(m).map(String::as_str).unwrap_or("");
+        for (j, id) in std::iter::once("").chain(crate::baricons::IDS).enumerate() {
+            let r = R::new(b.x + label_w + j as i32 * cw, y, cw - 2, row_h - 2);
+            let on = own == id;
+            let hov = ui.hover(r);
+            ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+            let pick = if id.is_empty() { crate::baricons::inherited(s) } else { crate::baricons::Pick::from_id(id).unwrap_or(crate::baricons::Pick::Pixel) };
+            {
+                let _g = crate::baricons::enter(pick, s.light);
+                let lv = if m == "vol" || m == "net" { 0.66 } else { 1.0 };
+                crate::iconmotion::draw(ui, crate::baricons::glyph_of(m), R::new(r.x + (r.w - 14) / 2, r.y + (r.h - 14) / 2, 14, 14), if on || hov { t.text_hi } else { t.text }, neri_px::vicon::St { level: lv, swing: 0.0 });
+            }
+            ui.zone(r, Act::SCycle(crate::modchip::key("bar_icon_pick:", &format!("{m}:{id}"))), Cur::Pointer);
+        }
+        y += row_h;
+    }
+    y += 6;
+    // my pack: the mix above, saved under a name, kept as a file that can be sent to a friend
+    let half = (b.w - 12) / 2;
+    ui.button(R::new(b.x, y, half, 28), "сохранить как мой набор", "plus", Tone::Primary, false, true, Act::SCycle("icon_pack_save"));
+    ui.button(R::new(b.x + half + 12, y, half, 28), "сбросить все значки", "reboot", Tone::Plain, false, !s.bar_icon_styles.is_empty() || !s.bar_icon_style.is_empty(), Act::SCycle("bar_icon_reset"));
+    y += 34;
+    for p in crate::iconpack::list_in(&crate::iconpack::dir()) {
+        let row = R::new(b.x, y, b.w, 28);
+        ui.cv.fill(row, t.surface.alpha(0.5));
+        let mut bx = row.right() - 4;
+        bx -= 24;
+        ui.button(R::new(bx, y + 2, 24, 24), "", "close", Tone::Ghost, false, true, Act::SCycle(crate::modchip::key("icon_pack_del:", &p.name)));
+        bx -= 100;
+        ui.button(R::new(bx, y + 2, 96, 24), "применить", "check", Tone::Plain, false, true, Act::SCycle(crate::modchip::key("icon_pack_apply:", &p.name)));
+        ui.text_in(PX, R::new(row.x + 8, y, bx - row.x - 12, 28), &p.name, t.text);
+        y += 30;
+    }
+    ui.wrap(PX, R::new(b.x, y, b.w, 40), "наборы — файлы в ~/.config/neri/iconpacks: отправь файл другу или положи чужой в эту папку, и он появится здесь", t.text_faint, 2);
+    y += 46;
+    let istyle = match s.icon_style.as_str() {
+        "line" | "normal" => "линейные",
+        "pixel" => "пиксельные",
+        _ => "по стилю",
+    };
+    opt_btn(ui, R::new(b.x, y, b.w, 26), "значки панелей и всего остального", istyle, Act::SCycle("icon_style"));
+    y + 38
+}
+
+/// module designs of the bar: a tile per design (a sample module on it, in rest and hover), the density, and a design for one module
+fn module_designs(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
+    let t = ui.t;
+    let s = &st.set;
+    y = title(ui, b.x, y, b.w, "плашки модулей бара");
+    let cols = 4;
+    let gap = 8;
+    let tw = (b.w - (cols - 1) * gap) / cols;
+    let th = 58;
+    for (i, id) in crate::modchip::IDS.iter().enumerate() {
+        let r = R::new(b.x + (i as i32 % cols) * (tw + gap), y + (i as i32 / cols) * (th + gap), tw, th);
+        let on = (s.bar_module_style.is_empty() && *id == "none") || s.bar_module_style == *id;
+        let hov = ui.hover(r);
+        ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+        // the sample module: the sound glyph and a value, on the design (the tile's hover shows the hover state)
+        let w = ui.w(PX, "63%") + 14 + 6 + 8;
+        let chip = R::new(r.x + neri_px::vicon::centre(r.w, w), r.y + 7, w, 24);
+        crate::modchip::draw(ui, st, id, chip, hov, false, (6500 + i as i32, r.x));
+        crate::iconmotion::draw(ui, "speaker", R::new(chip.x + 4, chip.y + 5, 14, 14), if on || hov { t.text_hi } else { t.text }, neri_px::vicon::St { level: 0.66, swing: 0.0 });
+        ui.text_in(PX, R::new(chip.x + 4 + 14 + 6, chip.y, w, chip.h), "63%", t.text);
+        ui.text_center(PX, R::new(r.x + 2, r.y + 34, r.w - 4, 20), crate::modchip::label(id), if on { t.text_hi } else { t.text_dim });
+        ui.zone(r, Act::SCycle(crate::modchip::key("bar_mod:", id)), Cur::Pointer);
+    }
+    y += ((crate::modchip::IDS.len() as i32 + cols - 1) / cols) * (th + gap) + 4;
+    opt_btn(ui, R::new(b.x, y, b.w, 26), "расстояние между модулями", crate::modchip::density_label(&s.bar_density), Act::SCycle("bar_density"));
+    y += 34;
+    if !adv_open() {
+        return y;
+    }
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "своя плашка у отдельного модуля (клик — следующая):", t.text_dim);
+    y += 24;
+    let mut mods: Vec<&str> = crate::barmods::ids().filter(|m| !matches!(*m, "sep" | "tasks")).collect();
+    crate::barmods::sort_by_name(&mut mods);
+    let hw = (b.w - 12) / 2;
+    for (i, m) in mods.iter().enumerate() {
+        let r = R::new(b.x + (i as i32 % 2) * (hw + 12), y + (i as i32 / 2) * 32, hw, 26);
+        let val = match s.bar_module_styles.get(*m) {
+            Some(id) => crate::modchip::label(id),
+            None => "как у бара",
+        };
+        opt_btn(ui, r, crate::barmods::name(m), val, Act::SCycle(crate::modchip::key("bar_mod_of:", m)));
+    }
+    y + ((mods.len() as i32 + 1) / 2) * 32 + 10
+}
+
+/// the container of an icon: shape and fill for the whole bar, and a shape for each icon; every cell draws its icon the way the bar will
+fn icon_containers(ui: &mut Ui, st: &State, b: R, mut y: i32, adv: bool) -> i32 {
+    let t = ui.t;
+    let s = &st.set;
+    y = title(ui, b.x, y, b.w, "контейнер значка");
+    let shape_now = if crate::baricons::SHAPES.contains(&s.bar_icon_shape.as_str()) { s.bar_icon_shape.as_str() } else { "none" };
+    let fill_now = if crate::baricons::FILLS.contains(&s.bar_icon_fill.as_str()) { s.bar_icon_fill.as_str() } else { "none" };
+    let fill_i = crate::baricons::FILLS.iter().position(|f| *f == fill_now).unwrap_or(0);
+    let pick = match crate::baricons::inherited(s) {
+        crate::baricons::Pick::Design(d) if d.grows() => crate::baricons::Pick::Design(neri_px::vicon::Design::Line),
+        p => p,
+    };
+    // the sample cell: the sound icon in a shape and fill, with room for the container around it
+    let sample = |ui: &mut Ui, r: R, shape: usize, fill: usize, glyph: &str, hot: bool| {
+        let _g = crate::baricons::enter_with(pick, s.light, (shape, fill), t.red);
+        let ink = if hot { t.text_hi } else { t.text };
+        crate::iconmotion::draw(ui, glyph, R::new(r.x + (r.w - 14) / 2, r.y + (r.h - 14) / 2, 14, 14), ink, neri_px::vicon::St { level: 0.66, swing: 0.0 });
+    };
+    let gap = 6;
+    let n = 4;
+    let tw = (b.w - (n - 1) * gap) / n;
+    for (i, id) in crate::baricons::SHAPES.iter().enumerate() {
+        let r = R::new(b.x + (i as i32 % n) * (tw + gap), y + (i as i32 / n) * 60, tw, 54);
+        let on = shape_now == *id;
+        let hov = ui.hover(r);
+        ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+        sample(ui, R::new(r.x, r.y + 2, r.w, 30), i, fill_i, "speaker", on || hov);
+        ui.text_center(PX, R::new(r.x + 2, r.y + 32, r.w - 4, 20), crate::baricons::shape_label(id), if on { t.text_hi } else { t.text_dim });
+        ui.zone(r, Act::SCycle(crate::modchip::key("bar_icon_shape:", id)), Cur::Pointer);
+    }
+    y += 120;
+    let shape_i = crate::baricons::SHAPES.iter().position(|f| *f == shape_now).unwrap_or(0).max(1);
+    let m = crate::baricons::FILLS.len() as i32;
+    let fw = (b.w - (m - 1) * gap) / m;
+    for (i, id) in crate::baricons::FILLS.iter().enumerate() {
+        let r = R::new(b.x + i as i32 * (fw + gap), y, fw, 54);
+        let on = fill_now == *id;
+        let hov = ui.hover(r);
+        ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+        sample(ui, R::new(r.x, r.y + 2, r.w, 30), shape_i, i, "speaker", on || hov);
+        ui.text_center(PX, R::new(r.x + 2, r.y + 32, r.w - 4, 20), crate::baricons::fill_label(id), if on { t.text_hi } else { t.text_dim });
+        ui.zone(r, Act::SCycle(crate::modchip::key("bar_icon_fill:", id)), Cur::Pointer);
+    }
+    y += 62;
+    if !adv {
+        return y + 8;
+    }
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "контейнер у каждого значка (первая клетка — как у бара)", t.text_dim);
+    y += 24;
+    let label_w = 170;
+    let cells = crate::baricons::SHAPES.len() as i32 + 1;
+    let cw = ((b.w - label_w) / cells).clamp(30, 52);
+    for mod_id in crate::baricons::MODULES {
+        if offscreen(ui, R::new(b.x, y, b.w, 34)) {
+            y += 34;
+            continue;
+        }
+        ui.text_in(PX, R::new(b.x, y, label_w - 6, 34), crate::barmods::name(mod_id), t.text);
+        let own = s.bar_icon_shapes.get(mod_id).map(String::as_str).unwrap_or("");
+        for (j, id) in std::iter::once("").chain(crate::baricons::SHAPES).enumerate() {
+            let r = R::new(b.x + label_w + j as i32 * cw, y, cw - 2, 32);
+            let on = own == id;
+            let hov = ui.hover(r);
+            ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+            let shape = if id.is_empty() { crate::baricons::SHAPES.iter().position(|f| *f == shape_now).unwrap_or(0) } else { crate::baricons::SHAPES.iter().position(|f| *f == id).unwrap_or(0) };
+            sample(ui, r, shape, fill_i, crate::baricons::glyph_of(mod_id), on || hov);
+            ui.zone(r, Act::SCycle(crate::modchip::key("bar_icon_shapepick:", &format!("{mod_id}:{id}"))), Cur::Pointer);
+        }
+        y += 34;
+    }
+    y += 6;
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "рамка у каждого значка (первая клетка — как у бара)", t.text_dim);
+    y += 24;
+    let fcells = crate::baricons::FILLS.len() as i32 + 1;
+    let fcw = ((b.w - label_w) / fcells).clamp(30, 52);
+    for mod_id in crate::baricons::MODULES {
+        if offscreen(ui, R::new(b.x, y, b.w, 34)) {
+            y += 34;
+            continue;
+        }
+        ui.text_in(PX, R::new(b.x, y, label_w - 6, 34), crate::barmods::name(mod_id), t.text);
+        let own = s.bar_icon_fills.get(mod_id).map(String::as_str).unwrap_or("");
+        for (j, id) in std::iter::once("").chain(crate::baricons::FILLS).enumerate() {
+            let r = R::new(b.x + label_w + j as i32 * fcw, y, fcw - 2, 32);
+            let on = own == id;
+            let hov = ui.hover(r);
+            ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.text_faint } else { t.border }));
+            let fi = if id.is_empty() { fill_i } else { crate::baricons::FILLS.iter().position(|f| *f == id).unwrap_or(0) };
+            let sh = crate::baricons::SHAPES.iter().position(|f| *f == crate::baricons::shape_of(s, mod_id)).unwrap_or(0).max(1);
+            sample(ui, r, sh, fi, crate::baricons::glyph_of(mod_id), on || hov);
+            ui.zone(r, Act::SCycle(crate::modchip::key("bar_icon_fillpick:", &format!("{mod_id}:{id}"))), Cur::Pointer);
+        }
+        y += 34;
+    }
+    y + 8
+}
+
+/// a row that is wholly outside what the window shows (a long page scrolled): its drawing is skipped, the layout goes on
+fn offscreen(ui: &Ui, r: R) -> bool {
+    let c = ui.cv.clip_rect();
+    let k = ui.cv.s.max(1.0);
+    let (top, bottom) = (((r.y + ui.cv.oy) as f32 * k) as i32, ((r.bottom() + ui.cv.oy) as f32 * k) as i32);
+    bottom < c.y - 4 || top > c.bottom() + 4
+}
+
+static ADV: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// the "advanced" fold of the bar look page (icon by icon, packs, a plate for one module): closed on every start
+pub fn adv_open() -> bool {
+    ADV.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn toggle_adv() {
+    ADV.fetch_xor(true, std::sync::atomic::Ordering::Relaxed);
 }

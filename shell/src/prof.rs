@@ -70,3 +70,10 @@ pub fn record(kind: &str, t: Option<Instant>, px: u64) {
         s.since = Instant::now();
     }
 }
+
+/// one line of a memory finding (a pool created, a pool grown) when NERI_PROFILE is on
+pub fn note(l: &str) {
+    if on() {
+        line(&format!("{l}\n"));
+    }
+}

@@ -255,8 +255,12 @@ const O_W: i32 = 480;
 const O_HERO: i32 = 72;
 const O_TILE_H: i32 = tokens::size::TILE_H;
 const O_GAP: i32 = tokens::GAP_ROW;
-const O_ROW: i32 = 30;
-const O_TABS: i32 = 44;
+const O_ROW: i32 = 32;
+const O_TABS: i32 = 52;
+/// the bar-position row of the Orbit control panel: round 32 px buttons around 16 px glyphs
+const O_FOOT: i32 = 32;
+/// the settings row
+const O_SET: i32 = tokens::size::ROW_H;
 
 pub(crate) fn tiles_of(st: &State) -> Vec<&'static (&'static str, &'static str, &'static str)> {
     st.set.control_tiles.iter().filter_map(|k| TILES.iter().find(|x| x.0 == k)).take(MAX).collect()
@@ -267,7 +271,7 @@ fn orbit_size(st: &State) -> (i32, i32) {
     let media = if st.media.title.is_empty() { 0 } else { MEDIA_H + O_GAP };
     let tiles = if rows > 0 { rows * O_TILE_H + (rows - 1) * O_GAP + O_GAP } else { 0 };
     // the body: caption, hero, media, tiles, two slider rows, the bar row, the tab bar (each block separated by one gap)
-    let body = 22 + O_HERO + O_GAP + media + tiles + 2 * O_ROW + 6 + O_GAP + 34 + O_GAP + O_GAP + FOOT_H + O_GAP + O_TABS;
+    let body = 22 + O_HERO + O_GAP + media + tiles + 2 * O_ROW + 6 + O_GAP + O_SET + O_GAP + O_GAP + O_FOOT + O_GAP + O_TABS;
     (O_W, 6 + 24 + body)
 }
 
@@ -312,7 +316,7 @@ fn orbit_draw(ui: &mut Ui, st: &State, b: R) {
     let t = crate::popkit::tokens(ui, &st.set);
     let c = t.roles;
     // caption and the uptime
-    ui.text_in(font::px(12), R::new(b.x, b.y, b.w, 18), &crate::i18n::tr("центр управления").to_uppercase(), t.roles.text_sub);
+    ui.text_in(font::px(14), R::new(b.x, b.y, b.w, 20), &crate::i18n::tr("центр управления").to_uppercase(), t.roles.text_sub);
     ui.text_right(PX, R::new(b.x, b.y, b.w, 18), &uptime(), t.roles.text_sub);
     let mut y = b.y + 22;
     // hero: the time and the date over the wallpaper; a click opens the wallpaper picker
@@ -397,11 +401,11 @@ fn orbit_draw(ui: &mut Ui, st: &State, b: R) {
     y += O_ROW + 6;
     hslider(ui, st, R::new(b.x, y, b.w, O_ROW), "sun", (st.bright.unwrap_or(0.0), st.bright.is_none()), Act::Block, if st.bright.is_some() { Act::CtlBrightH } else { Act::Block });
     y += O_ROW + O_GAP;
-    crate::popkit::row(ui, st, R::new(b.x, y, b.w, 34), "gear", crate::i18n::tr("настройки"), "", false, true, Act::Settings);
-    crate::popkit::icon_in(ui, "right", R::new(b.right() - 30, y, 20, 34), 14, t.roles.text_sub);
-    y += 34 + O_GAP;
-    orbit_bar_row(ui, st, R::new(b.x, y, b.w, FOOT_H));
-    y += FOOT_H + O_GAP;
+    crate::popkit::row(ui, st, R::new(b.x, y, b.w, O_SET), "gear", crate::i18n::tr("настройки"), "", false, true, Act::Settings);
+    crate::popkit::icon_in(ui, "right", R::new(b.right() - 32, y, 24, O_SET), tokens::size::GLYPH, t.roles.text_sub);
+    y += O_SET + O_GAP;
+    orbit_bar_row(ui, st, R::new(b.x, y, b.w, O_FOOT));
+    y += O_FOOT + O_GAP;
     orbit_tabs(ui, st, R::new(b.x, y, b.w, O_TABS));
 }
 
@@ -455,7 +459,7 @@ fn orbit_bar_row(ui: &mut Ui, st: &State, r: R) {
         let h = ui.hover(br);
         crate::popkit::fill(ui, br, r.h / 2, if on { t.tile_on_fill } else if h { t.glass.card_hover } else { t.glass.card });
         crate::popkit::ring(ui, br, r.h / 2, if on { t.tile_on_border } else { t.border.soft });
-        crate::popkit::icon_in(ui, icon, br, 14, if on { c.accent } else { c.text });
+        crate::popkit::icon_in(ui, icon, br, tokens::size::GLYPH, if on { c.accent } else { c.text });
         ui.zone(br, if on { Act::Block } else { Act::SPlace("bar_pos", k) }, Cur::Pointer);
         if h {
             ui.text_in(PX, R::new(r.x + lw + 4 * (r.h + 4) + 4, r.y, 120, r.h), name, t.roles.text_sub);
@@ -487,11 +491,11 @@ fn orbit_tabs(ui: &mut Ui, st: &State, r: R) {
         }
         // the icon and the label as one block, centred in the cell
         let ink = if on { crate::popkit::safe(ui, st, c.accent) } else { c.text_sub };
-        let (ih, gap, lh) = (15, 3, 12);
+        let (ih, gap, lh) = (tokens::size::GLYPH, 4, 18);
         let top = cell.y + neri_px::vicon::centre(cell.h, ih + gap + lh);
         crate::popkit::icon_in(ui, icon, R::new(cell.x, top, cell.w, ih), ih, ink);
         let l = crate::i18n::tr(label);
-        ui.text_center(font::px(11), R::new(cell.x, top + ih + gap, cell.w, lh), l, ink);
+        ui.text_center(font::px(14), R::new(cell.x, top + ih + gap, cell.w, lh), l, ink);
         if !on {
             ui.zone(cell, act, Cur::Pointer);
         }

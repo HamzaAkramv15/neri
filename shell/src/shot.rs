@@ -27,6 +27,7 @@ const TARGETS: &[&str] = &[
     "bar:notch",
     "bar:notch-wide",
     "bar:notch-music",
+    "bar:notch-music-long",
     "bar:notch-event",
     "bar:notch-note",
     "bar:emb-float-note",
@@ -56,6 +57,18 @@ const TARGETS: &[&str] = &[
     "popup:net-bar",
     "bar:emb-hug-pixel-open0",
     "bar:emb-float-solid-open2",
+    "bar:emb-float-clk-open0",
+    "bar:emb-float-clk-open1",
+    "bar:emb-float-clk-open2",
+    "bar:emb-float-clk-open3",
+    "bar:emb-float-clk-open4",
+    "bar:emb-float-clk",
+    "bar:emb-float-clk-music",
+    "bar:emb-float-open0",
+    "bar:emb-float-open1",
+    "bar:emb-float-open2",
+    "bar:emb-float-open3",
+    "bar:emb-float-open4",
     "bar:emb-pills-dark-open1",
     "bar:emb-hug-a60-open0",
     "bar:styled",
@@ -119,6 +132,7 @@ const TARGETS: &[&str] = &[
     "settings:color",
     "settings:bar",
     "settings:bar-look",
+    "settings:bar-icons",
     "settings:bar-notch",
     "settings:bar-clock",
     "settings:color-themes",
@@ -467,6 +481,10 @@ const TARGETS: &[&str] = &[
     "dock",
     "dock:badges",
     "icons",
+    "barsheet:modules",
+    "barsheet:icons",
+    "barsheet:shapes",
+    "barsheet:heights",
     "gallery",
     "gallery:light",
     "gallery:sakura",
@@ -496,6 +514,9 @@ const TARGETS: &[&str] = &[
     "lock:orbit-all",
     "lock:orbit-broken",
     "popup:orbit-cal-groups",
+    "clip:orbit",
+    "clip:orbit-select",
+    "clip:orbit-search",
     "bar:orbit-island-vol",
     "bar:orbit-island-note",
 ];
@@ -591,13 +612,24 @@ pub fn run(args: &[String]) -> i32 {
     for t in &targets {
         let path = out.join(format!("{}.png", t.replace(':', "-")));
         // свой снимок может поменять настройку (walls-accent включает акцент из обоев): следующие снимки — с прежней
+        // the bar-icon picture sets icon choices of its own: the pictures after it must not inherit them
+        let icons_before = (st.set.bar_icon_style.clone(), st.set.bar_icon_styles.clone(), st.set.bar_icon_shape.clone(), st.set.bar_icon_shapes.clone(), st.set.bar_icon_fill.clone());
         let accent_before = st.set.wall_accent;
         let (wall_before, kanji_before) = (st.wall.clone(), st.set.wall_kanji);
         let orbit_pic = t.starts_with("popup:") || t.starts_with("tip:") || t.starts_with("menu:");
         let orbit_pic = orbit_pic && t.ends_with("-orbit");
         let (style_before, theme_before) = (neri_px::style::current(), st.t);
         let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel);
-        shoot(&mut st, &mut res, t, &path);
+        // NERI_SHOT_REPEAT=N draws the target N times and reports the time of each frame (how heavy a page is when it is redrawn)
+        let repeat = std::env::var("NERI_SHOT_REPEAT").ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(1).max(1);
+        for k in 0..repeat {
+            let t0 = std::time::Instant::now();
+            shoot(&mut st, &mut res, t, &path);
+            if repeat > 1 {
+                eprintln!("shot-repeat {t} frame {k}: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
+        (st.set.bar_icon_style, st.set.bar_icon_styles, st.set.bar_icon_shape, st.set.bar_icon_shapes, st.set.bar_icon_fill) = icons_before;
         if orbit_pic {
             (st.set.look, st.set.preset, st.set.reveal, st.set.glass, st.set.icon_pixel) = look_before;
             neri_px::gfx::set_vector_icons(st.set.vector_icons());
@@ -734,6 +766,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 for part in rest.split('-').skip(1) {
                     match part {
                         "pixel" | "solid" | "frost" | "outline" | "glow" => st.set.bar_panel = part.into(),
+                        "clk" => st.set.bar_right.push("clock".into()),
                         "dark" => st.set.bar_notch_color = "dark".into(),
                         "a60" => st.set.bar_notch_alpha = 0.6,
                         "teal" => st.set.bar_notch_color = "#4dd0c8".into(),
@@ -754,6 +787,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.media.artist = "M83".into();
                 st.media.status = "Playing".into();
                 st.viz = vec![0.3, 0.6, 0.4, 0.8, 0.5, 0.9, 0.35, 0.7, 0.45, 0.6, 0.3, 0.5, 0.8, 0.4, 0.6];
+                // a 120-character title: it must end with an ellipsis, not push the notch or the modules
+                if arg.contains("long") {
+                    st.media.title = "Doja Cat - Woman (Official Video) with a very long extra part that nobody needs to read in a one line bar title".into();
+                }
             }
             if arg.contains("event") {
                 st.set.island = true;
@@ -1110,7 +1147,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.sel_widget = st.set.widgets.first().map(|w| w.id).unwrap_or(0);
             }
             // вкладка «бар», раздел «вид»: форма бара, отступы
-            st.bar_ed.look = arg == "bar-look" || arg == "bar-clock";
+            st.bar_ed.look = arg == "bar-look" || arg == "bar-clock" || arg == "bar-icons";
             st.bar_ed.notch = arg == "bar-notch";
             // вкладка «цвет», раздел «темы» (#8): свои темы карточками
             st.color_page = match arg {
@@ -1166,6 +1203,18 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.week_start = "sun".into();
                 st.sscroll = (480, "bar");
                 st.sscroll_h.set(1200);
+            }
+            if arg == "bar-icons" {
+                // раздел «вид», пролистанный до значков модулей: у бара вид «на круге», у звука свой
+                st.stab = "bar";
+                st.set.bar_icon_style = "line".into();
+                st.set.bar_icon_shape = "circle".into();
+                st.set.bar_icon_fill = "soft".into();
+                st.set.bar_icon_shapes.insert("power".into(), "squircle".into());
+                st.set.bar_icon_shapes.insert("bat".into(), "capsule".into());
+                st.set.bar_icon_styles.insert("vol".into(), "bold".into());
+                st.sscroll = (1380, "bar");
+                st.sscroll_h.set(3000);
             }
             if arg == "bar-drag" {
                 // фишка «часы» в руке над правым рядом, щель раскрыта
@@ -1660,7 +1709,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         "menu" => {
             let w = Widget::new(900, "graph");
             st.menu = Some(crate::menu::MenuState::new("", 0, 0, &crate::tf!("виджет: {}", "widget: {}", "widget: {}", crate::i18n::tr("график")), crate::widgets::widget_menu(&w)));
-            crate::menu::size(st.menu.as_ref().unwrap(), &mut res.fonts)
+            crate::menu::size(st.menu.as_ref().unwrap(), &mut res.fonts, crate::popkit::on(st))
         }
         "widget" => {
             st.set.widgets.retain(|w| w.id != 900);
@@ -1943,6 +1992,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         "icons" if arg.starts_with("line") => (crate::icongallery::W, crate::icongallery::height()),
         "icons" => (16 + 96 + ICON_APPS.len() as i32 * 56, 16 + 9 * 56),
         // every component in every state (gallery.rs)
+        "barsheet" => crate::modchip::sheet_size(arg),
         "gallery" => (crate::gallery::W, crate::gallery::H),
         "tokens" => (crate::tokgallery::W, crate::tokgallery::H),
         "dock" => {
@@ -2109,9 +2159,16 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "icons" if arg.starts_with("scales") => crate::icongallery::draw_scales(&mut ui, st, arg.strip_prefix("scales-").unwrap_or("")),
             "icons" if arg.starts_with("line") => crate::icongallery::draw(&mut ui, st, arg.strip_prefix("line-").unwrap_or(""), w, h),
             "icons" => icons_grid(&mut ui, st),
+            "barsheet" => crate::modchip::sheet(&mut ui, st, arg),
             "gallery" => crate::gallery::draw(&mut ui, st, arg, w, h),
             "tokens" => crate::tokgallery::draw(&mut ui, st, arg, w, h),
             _ => {}
+        }
+        // the CRT effect, as render.rs puts it on a surface (off unless the settings turn `scanlines` on, so the pictures of the defaults do not change)
+        if matches!(kind, "clip" | "launcher" | "popup" | "power" | "power-armed" | "notif" | "settings" | "cheat" | "bar" | "osd") {
+            if let Some(crt) = st.set.crt(st.t.light, kind == "bar") {
+                ui.cv.crt_in(crate::gfx::R::new(0, 0, w, h), &crt);
+            }
         }
         }
     }

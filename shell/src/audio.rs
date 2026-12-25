@@ -418,7 +418,8 @@ fn viz_thread(tx: Sender<Msg>) {
             // границы полос: логарифмически от 40 Гц до 14 кГц
             let edges: Vec<usize> = (0..=BANDS).map(|i| ((40.0f32 * (14000.0f32 / 40.0).powf(i as f32 / BANDS as f32)) / RATE * N as f32).round() as usize).collect();
             let win: Vec<f32> = (0..N).map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / (N - 1) as f32).cos()).collect();
-            const CHUNK: usize = 512;
+            // 1024 samples (23 ms) per read: half the wakeups of 512; the spectrum is taken every 40 ms, the pace the bar redraws at
+            const CHUNK: usize = 1024;
             let (mut ring, mut re, mut im) = (vec![0f32; N], vec![0f32; N], vec![0f32; N]);
             let mut buf = vec![0u8; CHUNK * 2];
             loop {
@@ -428,7 +429,7 @@ fn viz_thread(tx: Sender<Msg>) {
                 }
                 let Ok(mut c) = crate::proc::owned(
                     Command::new("parec")
-                        .args(["--raw", "--format=s16le", "--rate=44100", "--channels=1", "--latency-msec=20", "-d", "@DEFAULT_MONITOR@"])
+                        .args(["--raw", "--format=s16le", "--rate=44100", "--channels=1", "--latency-msec=40", "-d", "@DEFAULT_MONITOR@"])
                         .stdout(Stdio::piped())
                         .stderr(Stdio::null()),
                 )
@@ -456,7 +457,7 @@ fn viz_thread(tx: Sender<Msg>) {
                         *d = i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0;
                     }
                     // спектр — раз в кадр (~30 мс), а не на каждый кусок: втрое меньше работы
-                    if last_send.elapsed().as_millis() < 30 {
+                    if last_send.elapsed().as_millis() < 38 {
                         continue;
                     }
                     last_send = std::time::Instant::now();

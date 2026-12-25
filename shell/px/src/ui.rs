@@ -520,12 +520,18 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         let face = font::PX;
         let tw = if text.is_empty() { 0 } else { self.w(face, text) };
         // длинная надпись (другой язык) важнее значка: значок уступает ей место
-        let iw = if icon.is_empty() || (tw > 0 && tw + 21 + 8 > r.w) { 0 } else { 14 };
+        // the flat looks draw a 16 px line glyph (the floor of the dropdown icons); the pixel looks keep the 7 px grid at 2x
+        let isz = if self.flat() { crate::tokens::size::GLYPH } else { 14 };
+        let iw = if icon.is_empty() || (tw > 0 && tw + isz + 15 > r.w) { 0 } else { isz };
         let gap = if tw > 0 && iw > 0 { 7 } else { 0 };
         let total = tw + iw + gap;
         let mut x = (r.x + (r.w - total) / 2).max(r.x + 4) + d;
         if iw > 0 {
-            self.cv.icon(icon, x, r.y + (r.h - 14) / 2 + d, 2, fg);
+            if isz == 14 {
+                self.cv.icon(icon, x, r.y + (r.h - 14) / 2 + d, 2, fg);
+            } else {
+                self.cv.icon_px(icon, x, r.y + (r.h - isz) / 2 + d, isz, fg);
+            }
             x += iw + gap;
         }
         if tw > 0 {
@@ -725,8 +731,18 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
 /// затереть строку нулями и очистить (пароли не остаются в отпущенной памяти)
 pub fn wipe(s: &mut String) {
     // SAFETY: нули — допустимый UTF-8
-    unsafe { std::ptr::write_bytes(s.as_mut_vec().as_mut_ptr(), 0, s.len()) };
+    wipe_bytes(unsafe { s.as_mut_vec() });
     s.clear();
+}
+
+/// затереть байты нулями так, что компилятор не выбросит запись: память дальше никто не читает,
+/// и обычная запись (write_bytes) перед освобождением — «мёртвая», её вправе убрать оптимизатор
+pub fn wipe_bytes(b: &mut [u8]) {
+    for p in b.iter_mut() {
+        // SAFETY: p — ссылка на живой байт среза
+        unsafe { std::ptr::write_volatile(p, 0) };
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
 }
 
 /// текст из буфера обмена для поля ввода: не дольше секунды и не больше 64 КБ — зависшая
@@ -745,6 +761,21 @@ pub fn paste() -> Option<String> {
     let _ = ch.kill();
     let _ = ch.wait();
     r.map(|b| String::from_utf8_lossy(&b).replace(['\n', '\r'], " "))
+}
+
+#[cfg(test)]
+mod wipe_tests {
+    #[test]
+    fn wiping_zeroes_every_byte_and_empties_the_string() {
+        let mut b = *b"hunter2 secret";
+        super::wipe_bytes(&mut b);
+        assert!(b.iter().all(|&x| x == 0));
+        let mut s = String::from("пароль-123");
+        super::wipe(&mut s);
+        assert!(s.is_empty());
+        let mut z: Vec<u8> = vec![];
+        super::wipe_bytes(&mut z);
+    }
 }
 
 #[cfg(test)]

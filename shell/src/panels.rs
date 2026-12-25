@@ -27,6 +27,24 @@ impl App {
         self.dirty(&SKind::Modal);
     }
 
+    /// Super+V: closed -> opens at the pointer. Already open and the pointer is OUTSIDE the window -> it comes to the pointer again at once
+    /// (it is never "killed" by the second press); the pointer inside the window -> the press closes it, as a toggle should
+    pub fn clip_summon(&mut self) {
+        if self.st.modal == Some(Modal::Clipboard) && !self.st.locked {
+            if let (Some(p), Some((_, (x, y)))) = (crate::clipui::pointer_now(&self.st.set), self.modal_at) {
+                let (w, h) = crate::clipui::size(&self.st.set);
+                let inside = p.1 >= x as f64 && p.1 < (x + w) as f64 && p.2 >= y as f64 && p.2 < (y + h) as f64;
+                if !inside {
+                    self.close_all();
+                    self.st.modal = None;
+                    self.toggle_modal(Modal::Clipboard, false);
+                    return;
+                }
+            }
+        }
+        self.toggle_modal(Modal::Clipboard, false);
+    }
+
     /// `clip`: the clipboard flavour of the launcher button (right click, old shortcut): it opens the clipboard window
     pub fn toggle_modal(&mut self, m: Modal, clip: bool) {
         if self.st.locked {
@@ -328,7 +346,7 @@ impl App {
     pub fn open_menu(&mut self, m: menu::MenuState) {
         self.close_menu();
         let out = m.output.clone();
-        let (w, h) = menu::size(&m, &mut self.res.fonts);
+        let (w, h) = menu::size(&m, &mut self.res.fonts, crate::popkit::on(&self.st));
         let (ow, oh) = self.output_size(&out);
         // бар не закрываем, у какого бы края он ни был: меню из него встаёт рядом
         let (bt, br, bb, bl) = self.bar_reserve(&out);
