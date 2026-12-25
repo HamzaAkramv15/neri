@@ -27,6 +27,9 @@ impl App {
                 if *id == "screens" {
                     self.disp_open();
                 }
+                if *id == "color" {
+                    self.scheme_prev_load();
+                }
                 self.tab_probe();
             }
             Act::SPreset(i) => {
@@ -431,6 +434,9 @@ impl App {
                         "color_page_apps" => 2,
                         _ => 0,
                     };
+                    if self.st.color_page == 0 {
+                        self.scheme_prev_load();
+                    }
                     if self.st.color_page == 1 {
                         self.theme_do("list", 0);
                     }

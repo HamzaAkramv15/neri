@@ -86,6 +86,8 @@ pub struct Incoming {
     pub progress: Option<u8>,
     /// the `desktop-entry` hint: which application sent it (finds its window when the card is clicked)
     pub entry: String,
+    /// the `x-neri-open` hint: what a click on the card opens (checked again when it is clicked)
+    pub open: String,
 }
 
 struct Notif {
@@ -205,6 +207,7 @@ impl Notif {
             image,
             timeout: expire_timeout,
             progress,
+            open: cap(match hints.get("x-neri-open").map(|v| &**v) { Some(Value::Str(s)) => s.as_str().to_string(), _ => String::new() }, 1024),
             entry: cap(match hints.get("desktop-entry").map(|v| &**v) { Some(Value::Str(s)) => s.as_str().to_string(), _ => String::new() }, 128),
         }));
         id
@@ -1050,7 +1053,8 @@ mod lifecycle_tests {
     }
 
     fn wait_for(what: &str, mut f: impl FnMut() -> bool) {
-        for _ in 0..60 {
+        // 30 s: the gate runs next to builds of other work, and a loaded machine took more than the old 6 s (a flaky red, not a bug)
+        for _ in 0..300 {
             if f() {
                 return;
             }

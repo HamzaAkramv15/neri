@@ -88,6 +88,7 @@ impl App {
             Msg::Media(m) => self.media_got(m),
             Msg::Players(l) => self.media_players(l),
             Msg::Themes(l, note, applied) => self.themes_listed(l, note, applied),
+            Msg::SchemePrev(k) => self.scheme_prev_ready(k),
             Msg::Weather(w) => self.weather_got(w),
             Msg::Lyrics(l) => {
                 // ответ на прошлый трек — мимо
@@ -131,6 +132,9 @@ impl App {
                 }
             }
             Msg::HubLib(rows, covers) => self.hub_lib(rows, covers),
+            Msg::HubSet(id, key, err, items) => self.hub_set(&id, &key, err, &items),
+            Msg::HubRec(on_) => self.hub_rec(on_),
+            Msg::HubFps(r) => self.hub_fps(r),
             Msg::GameList(l) => {
                 if self.st.game_list != l {
                     self.hub_rows(&l);

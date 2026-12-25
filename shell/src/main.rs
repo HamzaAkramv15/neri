@@ -133,6 +133,7 @@ mod recolor_apps;
 mod diagtab;
 mod widgetdesign;
 mod widgetmore;
+mod widgetfit;
 mod widgetchrome;
 mod widgetkind;
 mod widgetlib;
@@ -144,6 +145,7 @@ mod kbdgeo;
 mod kbdlab;
 mod wallcolour;
 mod wallpal;
+mod schemeprev;
 #[cfg(test)]
 mod wallstudy;
 #[cfg(test)]

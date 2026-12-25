@@ -71,6 +71,8 @@ pub(crate) fn draw(ui: &mut Ui, st: &crate::app::State, w: &Widget, r: R, c: C) 
     crate::widgets::panel(ui, st, w, r);
     let t = ui.t;
     let (today, year, all) = state();
+    // nothing of your own: the count runs to the next New Year, and it is called so (not by the bare date)
+    let fallback = all.iter().all(|e| e.day < today);
     let list = upcoming(all, today, year);
     let pad = if w.frame { 14 } else { 4 };
     let rows = match w.size.as_str() {
@@ -101,7 +103,13 @@ pub(crate) fn draw(ui: &mut Ui, st: &crate::app::State, w: &Widget, r: R, c: C) 
         let uf = if washi { font::jp(32) } else { PX };
         ui.text(uf, x, top + bh - if washi { 38 } else { 24 }, &unit, c);
     }
-    let label = if washi && first.label.ends_with("-01-01") && first.label.len() == 10 { "元日".to_string() } else { first.label.clone() };
+    let label = if washi && first.label.ends_with("-01-01") && first.label.len() == 10 {
+        "元日".to_string()
+    } else if fallback {
+        crate::i18n::tr("Новый год").to_string()
+    } else {
+        first.label.clone()
+    };
     if !label.is_empty() {
         let lf = if washi && !label.is_ascii() { jf } else { PX };
         let l = ui.f.elide(lf, &label, r.w - 2 * pad);

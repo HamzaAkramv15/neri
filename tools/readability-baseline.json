@@ -432,12 +432,20 @@
   "worst": 1.01
  },
  "widget:media": {
-  "failing": 1,
-  "worst": 3.98
+  "failing": 0,
+  "worst": 5.49
+ },
+ "widget:media-play": {
+  "failing": 0,
+  "worst": 5.74
+ },
+ "widget:media-play@low": {
+  "failing": 0,
+  "worst": 5.74
  },
  "widget:media@low": {
-  "failing": 1,
-  "worst": 3.98
+  "failing": 0,
+  "worst": 5.49
  },
  "widget:note": {
   "failing": 0,
@@ -449,19 +457,19 @@
  },
  "widget:quote": {
   "failing": 1,
-  "worst": 4.19
+  "worst": 4.23
  },
  "widget:quote@low": {
   "failing": 1,
-  "worst": 4.19
+  "worst": 4.23
  },
  "widget:vitals": {
-  "failing": 4,
-  "worst": 3.91
+  "failing": 1,
+  "worst": 3.9
  },
  "widget:vitals@low": {
-  "failing": 4,
-  "worst": 3.91
+  "failing": 1,
+  "worst": 3.9
  },
  "widget:weather": {
   "failing": 10,

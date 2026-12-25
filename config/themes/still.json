@@ -1,0 +1,21 @@
+{
+  "format": "neri-bundle",
+  "version": 1,
+  "kind": "theme",
+  "neri": "3.0.0",
+  "name": "Still",
+  "keepWallpaper": true,
+  "settings": {
+    "corners": "round",
+    "radius": 18,
+    "shadow": "soft",
+    "glass": 0.86,
+    "lift": 0.1,
+    "tint": 0.4,
+    "light": false,
+    "scanlines": false,
+    "wallAccent": true,
+    "wallScheme": "muted",
+    "widgetPanel": "glass"
+  }
+}

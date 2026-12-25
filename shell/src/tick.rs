@@ -47,6 +47,7 @@ impl App {
 
     pub(crate) fn tick(&mut self) {
         self.kbd_adapt();
+        self.hub_fps_tick();
         self.walls_set_tick();
         // переход обоев закончился: прежняя картинка больше не нужна (до 33 МБ на 4K)
         if self.st.wall_prev.is_some() && self.st.wall_changed.elapsed() > crate::wall::TRANSITION {
@@ -250,7 +251,7 @@ impl App {
             paused,
             battery: self.st.sys.bat.is_some_and(|b| !b.charging && !b.plugged),
             focus,
-            profile: &self.st.set.kbd_adapt_profile,
+            profile: crate::games::kbd_style(&self.st.set.kbd_adapt_profile, self.st.game.game, self.st.game.now.as_ref()),
             out_size: self.output_size(&output),
             gamma: self.st.set.kbd_adapt_gamma,
             tune: (self.st.set.kbd_adapt_saturation, self.st.set.kbd_adapt_brightness),

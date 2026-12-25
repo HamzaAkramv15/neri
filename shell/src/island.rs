@@ -738,7 +738,7 @@ mod tests {
     use std::time::Instant;
 
     fn note(app: &str, summary: &str, body: &str) -> Note {
-        Note { id: 1, app: app.into(), icon: String::new(), summary: summary.into(), body: body.into(), actions: vec![], critical: false, image: None, born: Instant::now(), time: "12:00".into(), life: 7.0, left: 7.0, count: 1, progress: None, entry: String::new() }
+        Note { id: 1, app: app.into(), icon: String::new(), summary: summary.into(), body: body.into(), actions: vec![], critical: false, image: None, born: Instant::now(), time: "12:00".into(), life: 7.0, left: 7.0, count: 1, progress: None, entry: String::new(), open: String::new() }
     }
 
     #[test]

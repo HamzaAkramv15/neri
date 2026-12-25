@@ -3,7 +3,7 @@
 //   Steam     appmanifest_*.acf (installed), userdata/*/config/localconfig.vdf (LastPlayed, Playtime in minutes), appcache/librarycache (covers)
 //   Added     the games of neri-game's own registry (not Steam)
 //   Native    .desktop files whose Categories hold Game
-// What a source does not say stays None: the hub shows "Not available", never 0. Heroic, Lutris and Bottles come in a later slice.
+// What a source does not say stays None: the hub shows "Not available", never 0. Heroic, Lutris and Bottles: launchers.rs.
 
 use crate::registry;
 use crate::Kind;
@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 pub struct Entry {
     pub id: String,
     pub name: String,
-    /// steam | added | native
+    /// steam | heroic | lutris | bottles | added | native
     pub source: &'static str,
     /// unix seconds of the last start, when the launcher says
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -253,6 +253,10 @@ pub fn all(home: &Path) -> Vec<Entry> {
             continue;
         }
         v.push(Entry { id: g.id.clone(), name: g.name.clone(), source: "added", launch: vec!["neri-game".into(), "run".into(), g.id], ..Entry::default() });
+    }
+    // the other launchers' libraries (read from their files; none of them is needed)
+    for e in crate::launchers::heroic(home).into_iter().chain(crate::launchers::lutris(home)).chain(crate::launchers::bottles(home)) {
+        v.push(e);
     }
     let have: Vec<String> = v.iter().map(|e| e.name.to_lowercase()).collect();
     v.extend(native(home).into_iter().filter(|e| !have.contains(&e.name.to_lowercase())));

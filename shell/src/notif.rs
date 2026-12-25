@@ -48,6 +48,8 @@ pub struct Note {
     pub progress: Option<u8>,
     /// desktop entry of the sender (the `desktop-entry` hint), empty when it gave none
     pub entry: String,
+    /// where a click goes when the sender is gone (the `x-neri-open` hint): a web address or a file of the person's own
+    pub open: String,
 }
 
 /// how long a snooze lasts for the button that was pressed: left 10 minutes, right 1 hour, middle until 9:00 tomorrow (`hour`, `min`, `sec`
@@ -707,6 +709,7 @@ impl App {
             count: 1,
             progress: n.progress,
             entry: n.entry,
+            open: n.open,
         };
         let quiet = self.quiet();
         let muted = is_muted(&self.st.set.notif_muted, &note.app);
@@ -974,7 +977,7 @@ impl App {
     /// не встал — человек должен узнать сразу)
     pub fn toast_alert(&mut self, summary: &str, body: &str) {
         let id = 9_500_000 + 499_999;
-        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: crate::i18n::tr(body).into(), actions: vec![], urgency: 2, image: None, timeout: -1, progress: None, entry: String::new() };
+        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: crate::i18n::tr(body).into(), actions: vec![], urgency: 2, image: None, timeout: -1, progress: None, entry: String::new(), open: String::new() };
         self.on_notif(n);
     }
 
@@ -983,7 +986,7 @@ impl App {
         // свои номера по кругу 9 500 000…9 999 999: не совпадают друг с другом и с карточкой обновления (update.rs NOTE_ID)
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let id = 9_500_000 + NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 500_000;
-        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: match quip { Some(q) => format!("{}\n{q}", crate::i18n::tr(body)), None => crate::i18n::tr(body).into() }, actions: vec![], urgency: 1, image: None, timeout: -1, progress: None, entry: String::new() };
+        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: match quip { Some(q) => format!("{}\n{q}", crate::i18n::tr(body)), None => crate::i18n::tr(body).into() }, actions: vec![], urgency: 1, image: None, timeout: -1, progress: None, entry: String::new(), open: String::new() };
         self.on_notif(n);
     }
 
@@ -1055,17 +1058,37 @@ impl App {
         }
     }
 
+    /// open what a card named: the picture in the viewer, a folder in the file manager, anything else by its default program
+    fn open_note_target(t: OpenTarget) {
+        match t {
+            OpenTarget::Url(u) => App::spawn(&["xdg-open".into(), u]),
+            OpenTarget::Image(p) if crate::proc::have("neri-view") => App::spawn(&["neri-view".into(), p.to_string_lossy().to_string()]),
+            OpenTarget::Image(p) | OpenTarget::File(p) => App::spawn(&["xdg-open".into(), p.to_string_lossy().to_string()]),
+            OpenTarget::Dir(p) => App::open_dir(p.to_string_lossy().to_string()),
+        }
+    }
+
     pub fn notif_click(&mut self, id: u32, default: bool) {
         let mut deferred = false;
         if default {
-            let target = self.st.notifs.get(id).map(|n| (n.actions.iter().any(|a| a.0 == "default"), n.app.clone(), n.entry.clone(), n.summary.clone(), n.body.clone()));
-            if let Some((has_default, app, entry, summary, body)) = target {
+            let target = self.st.notifs.get(id).map(|n| (n.actions.iter().any(|a| a.0 == "default"), n.app.clone(), n.entry.clone(), n.summary.clone(), n.body.clone(), n.open.clone()));
+            if let Some((has_default, app, entry, summary, body, open)) = target {
+                let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
                 // take the person to the app: its window (and with it its workspace and monitor), or the app itself when it has none open
                 match pick_window(&self.st.niri.wins, &app, &entry, &summary, &body) {
                     Some(win) => self.st.niri.act(serde_json::json!({"FocusWindow": {"id": win}})),
+                    // the sender named what the card is about (a saved picture, a recording, a page): open that, not the sender again
+                    None if open_target(&open, &home).is_some() => {
+                        if let Some(t) = open_target(&open, &home) {
+                            Self::open_note_target(t);
+                        }
+                    }
                     None => {
                         let id = if entry.is_empty() { app.to_lowercase() } else { entry.trim_end_matches(".desktop").to_string() };
-                        if self.st.apps.iter().any(|a| a.id.trim_end_matches(".desktop").eq_ignore_ascii_case(&id)) {
+                        if let Some(tab) = settings_tab_for(&id) {
+                            // a system message with no window of its own: the Settings page that deals with it
+                            self.open_settings_tab(tab);
+                        } else if self.st.apps.iter().any(|a| a.id.trim_end_matches(".desktop").eq_ignore_ascii_case(&id)) {
                             self.launch_by_id(&id, None);
                         }
                     }
@@ -1082,6 +1105,65 @@ impl App {
         }
         self.sync_notifs();
     }
+}
+
+/// what a click on a card may open (the `x-neri-open` hint)
+#[derive(Debug, PartialEq)]
+pub enum OpenTarget {
+    Url(String),
+    Image(std::path::PathBuf),
+    File(std::path::PathBuf),
+    Dir(std::path::PathBuf),
+}
+
+/// the hint is only believed when it is a web address or mail link, or a file or folder inside the person's own home that is not a program,
+/// not a launcher entry and not in a hidden folder (`~/.config`, `~/.local`): a program that sends cards must not start things by them
+pub fn open_target(hint: &str, home: &std::path::Path) -> Option<OpenTarget> {
+    let t = hint.trim();
+    if t.is_empty() || t.chars().any(|c| c.is_control()) {
+        return None;
+    }
+    let low = t.to_lowercase();
+    if low.starts_with("https://") || low.starts_with("http://") || low.starts_with("mailto:") {
+        return Some(OpenTarget::Url(t.to_string()));
+    }
+    let raw = t.strip_prefix("file://").unwrap_or(t);
+    if !raw.starts_with('/') || home.as_os_str().is_empty() {
+        return None;
+    }
+    let p = std::fs::canonicalize(raw).ok()?;
+    let home = std::fs::canonicalize(home).ok()?;
+    let rel = p.strip_prefix(&home).ok()?;
+    if rel.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) {
+        return None;
+    }
+    let md = std::fs::metadata(&p).ok()?;
+    if md.is_dir() {
+        return Some(OpenTarget::Dir(p));
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    const PROGRAMS: &[&str] = &["desktop", "sh", "bash", "zsh", "fish", "py", "pl", "rb", "js", "appimage", "run", "bin", "exe", "jar", "so", "service", "timer", "socket", "path", "mount", "automount", "swap", "target", "scope", "slice", "rs", "lua", "php", "bat", "cmd", "command", "ps1", "vbs", "lnk", "dll", "msi", "deb", "rpm", "flatpakref", "flatpakrepo", "pkla"];
+    if !md.is_file() || md.permissions().mode() & 0o111 != 0 || PROGRAMS.contains(&ext.as_str()) {
+        return None;
+    }
+    if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp") {
+        Some(OpenTarget::Image(p))
+    } else {
+        Some(OpenTarget::File(p))
+    }
+}
+
+/// the Settings page for a message from a part of the system that has no window of its own
+pub fn settings_tab_for(app: &str) -> Option<&'static str> {
+    let a = app.trim().trim_end_matches(".desktop").to_lowercase();
+    Some(match a.as_str() {
+        "neri-update" | "neri-updates" | "packagekit" | "gnome-software" | "org.gnome.software" | "fwupd" | "org.freedesktop.packagekit" => "updates",
+        "networkmanager" | "nm-applet" | "network" | "nm-connection-editor" => "network",
+        "bluetooth" | "bluez" | "blueman" | "blueman-applet" => "bt",
+        "power" | "upower" | "battery" | "power-profiles-daemon" => "power",
+        _ => return None,
+    })
 }
 
 /// the window a clicked notification belongs to: the windows of the sending application (by desktop entry, then by the application name) and,
@@ -1305,7 +1387,7 @@ mod dup_tests {
     }
 
     fn note(id: u32, app: &str, summary: &str, body: &str) -> Note {
-        Note { id, app: app.into(), icon: String::new(), summary: summary.into(), body: body.into(), actions: vec![], critical: false, image: None, born: Instant::now(), time: "12:00".into(), life: 7.0, left: 7.0, count: 1, progress: None, entry: String::new() }
+        Note { id, app: app.into(), icon: String::new(), summary: summary.into(), body: body.into(), actions: vec![], critical: false, image: None, born: Instant::now(), time: "12:00".into(), life: 7.0, left: 7.0, count: 1, progress: None, entry: String::new(), open: String::new() }
     }
 
     #[test]
@@ -1355,7 +1437,7 @@ mod group_tests {
     use super::*;
 
     fn note(id: u32, app: &str) -> Note {
-        Note { id, app: app.into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None, entry: String::new() }
+        Note { id, app: app.into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None, entry: String::new(), open: String::new() }
     }
 
     #[test]
@@ -1422,7 +1504,7 @@ mod snooze_tests {
     use super::*;
 
     fn note(id: u32) -> Note {
-        Note { id, app: "mail".into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None, entry: String::new() }
+        Note { id, app: "mail".into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None, entry: String::new(), open: String::new() }
     }
 
     #[test]
@@ -1511,6 +1593,39 @@ mod snooze_tests {
         ns.add(note(1), 50, true, 5);
         assert!(ns.snooze(1, 120));
         assert_eq!(ns.snoozed.len(), 1);
+    }
+
+    #[test]
+    fn a_card_may_only_open_web_addresses_and_the_persons_own_plain_files() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = std::env::temp_dir().join(format!("neri-open-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home); // ignore-ok: a scratch folder of the test
+        std::fs::create_dir_all(home.join("Pictures")).unwrap();
+        std::fs::create_dir_all(home.join(".config")).unwrap();
+        let w = |rel: &str, mode: u32| {
+            let p = home.join(rel);
+            std::fs::write(&p, b"x").unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).unwrap();
+            p.to_string_lossy().to_string()
+        };
+        let (png, mp4, sh, exe, desk, hid) = (w("Pictures/a.png", 0o644), w("Pictures/b.mp4", 0o644), w("Pictures/run.sh", 0o644), w("Pictures/tool", 0o755), w("Pictures/x.desktop", 0o644), w(".config/c.png", 0o644));
+        let h = home.as_path();
+        assert!(matches!(open_target(&png, h), Some(OpenTarget::Image(_))));
+        assert!(matches!(open_target(&format!("file://{png}"), h), Some(OpenTarget::Image(_))));
+        assert!(matches!(open_target(&mp4, h), Some(OpenTarget::File(_))));
+        assert!(matches!(open_target(&home.join("Pictures").to_string_lossy(), h), Some(OpenTarget::Dir(_))));
+        for bad in [&sh, &exe, &desk, &hid, "/etc/passwd", "/usr/bin/env", "relative.png", "", "ftp://x/y", "javascript:alert(1)", "file:///etc/hostname"] {
+            assert_eq!(open_target(bad, h), None, "{bad} must not open");
+        }
+        assert_eq!(open_target("https://web.whatsapp.com/", h), Some(OpenTarget::Url("https://web.whatsapp.com/".into())));
+        assert_eq!(open_target("https://a\nb", h), None, "a control character is refused");
+        // a link out of the home folder through a symbolic link is followed and refused
+        std::os::unix::fs::symlink("/etc/hostname", home.join("Pictures/link.txt")).unwrap();
+        assert_eq!(open_target(&home.join("Pictures/link.txt").to_string_lossy(), h), None);
+        let _ = std::fs::remove_dir_all(&home); // ignore-ok: a scratch folder of the test
+        assert_eq!(settings_tab_for("neri-update"), Some("updates"));
+        assert_eq!(settings_tab_for("NetworkManager"), Some("network"));
+        assert_eq!(settings_tab_for("firefox"), None);
     }
 }
 

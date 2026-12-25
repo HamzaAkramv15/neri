@@ -554,8 +554,7 @@ pub(crate) fn lyrics(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     };
     let lh = ui.f.line(PX);
     if title.is_empty() {
-        let top = centre(r.y, r.h, lh * 2 + GAP_INNER);
-        ui.text_center(PX, R::new(r.x, top, r.w, lh), "тишина — ничего не играет", t.text_dim);
+        crate::widgets::empty_state(ui, r, "music", "тишина — ничего не играет", "", c);
         return;
     }
     let head = r.y + p;

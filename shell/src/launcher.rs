@@ -114,6 +114,8 @@ pub struct LState {
     pub actions_of: Option<String>,
     /// the list is open to pick an application for a shortcut: only applications (and their actions) are listed, no clipboard, no modes
     pub pick: bool,
+    /// "the list" (bar and dock button): every application A-Z with the search on top; it is the pick window, but Enter starts the app
+    pub list: bool,
     /// рабочие столы niri (id, номер) на момент набора: для «workspace 2»
     pub ws_idx: Vec<(u64, u32)>,
     /// поиск v2: перед какой строкой стоит название группы (номер строки, название); пусто — обычный плоский список
@@ -220,6 +222,7 @@ impl LState {
         self.cur = 0;
         self.scroll = 0;
         self.pick = false;
+        self.list = false;
         self.h_anim.set((0.0, None));
         self.h_tw.set((0.0, 0.0, None));
         self.counts = std::fs::read_to_string(config::state_dir().join("launch.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
@@ -286,6 +289,9 @@ impl LState {
                 }
             }
             scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then(apps[a.1].name.cmp(&apps[b.1].name)));
+            if self.list && q.is_empty() {
+                scored.sort_by_key(|x| apps[x.1].name.to_lowercase());
+            }
             // «workspace 2»: окна этого рабочего стола, и только они
             if let Some(n) = ws_query(&q).filter(|_| !self.pick) {
                 let ids: Vec<u64> = self.ws_idx.iter().filter(|w| w.1 == n).map(|w| w.0).collect();
@@ -1100,16 +1106,20 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let title = if let Some(n) = &l.actions_of {
             crate::tf!("Что запускать: {}", "What to start: {}", "O que abrir: {}", n)
         } else {
-            crate::tf!("Выбери программу для сочетания", "Pick an app for the shortcut", "Escolha um app para o atalho")
+            if l.list { crate::tf!("Все программы", "All apps", "Todos os apps") } else { crate::tf!("Выбери программу для сочетания", "Pick an app for the shortcut", "Escolha um app para o atalho") }
         };
         top = pk::head(ui, st, R::new(fx, top, fr.w - 2 * fx, pk::TILE), "search", &title, &l.items.len().to_string());
         let close = R::new(fr.right() - fx - ok::HOLDER, fx, ok::HOLDER, pk::TILE);
         ok::icon_button(ui, st, close, "close", Act::CloseModal, c_.text_sub, c_.text);
-        let bw = ok::action_w(ui.f, "назад");
-        ok::text_button(ui, st, R::new(close.x - 4 - bw, fx + (pk::TILE - ok::ACTION_H) / 2, bw, ok::ACTION_H), "назад", Act::LBack, c_.text_sub);
+        // the list has nothing to go back to: only the close button
+        if !l.list || l.actions_of.is_some() {
+            let bw = ok::action_w(ui.f, "назад");
+            ok::text_button(ui, st, R::new(close.x - 4 - bw, fx + (pk::TILE - ok::ACTION_H) / 2, bw, ok::ACTION_H), "назад", Act::LBack, c_.text_sub);
+        }
     }
     let field = R::new(fx, top, fr.w - 2 * fx, crate::search::geom::FIELD_H);
-    pk::search(ui, st, field, &l.field, if l.pick { "название программы… Enter — выбрать" } else { "напиши… Enter — запустить" }, "", Act::Block);
+    let placeholder = list_placeholder(l);
+    pk::search(ui, st, field, &l.field, &placeholder, "", Act::Block);
     let typed = l.field.text.trim();
     let mark_q = match typed.chars().next() {
         Some('=') | Some('>') => String::new(),
@@ -1214,12 +1224,25 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
     let hint = if l.pick && l.actions_of.is_some() {
         "Enter — выбрать · Esc — назад к программам"
+    } else if l.list {
+        "Enter — запуск · стрелки — выбор · Esc — закрыть"
     } else if l.pick {
         "Enter — выбрать · стрелки — выбор · Esc — назад к сочетаниям"
     } else {
         "Enter — запуск · Alt+Enter — действия · Alt+1..9 — строка · = > / ? : — режимы"
     };
     ui.text_in(ok::small(), R::new(fx, fr.h - 30, fr.w - 2 * fx, 20), hint, c_.text_sub);
+}
+
+/// the search box hint: the list, the pick for a shortcut, or the launcher
+fn list_placeholder(l: &LState) -> String {
+    if l.list {
+        crate::tf!("найти программу…", "find an app…", "buscar um app…")
+    } else if l.pick {
+        "название программы… Enter — выбрать".into()
+    } else {
+        "напиши… Enter — запустить".into()
+    }
 }
 
 fn vicon_centre(outer: i32, inner: i32) -> i32 {
@@ -1253,7 +1276,7 @@ fn draw_pixel(ui: &mut Ui, st: &State, w: i32, h: i32) {
     } else if let Some(n) = &l.actions_of {
         crate::tf!("Что запускать: {}", "What to start: {}", "O que abrir: {}", n)
     } else {
-        crate::tf!("Выбери программу для сочетания", "Pick an app for the shortcut", "Escolha um app para o atalho")
+        if l.list { crate::tf!("Все программы", "All apps", "Todos os apps") } else { crate::tf!("Выбери программу для сочетания", "Pick an app for the shortcut", "Escolha um app para o atalho") }
     };
     let count = l.items.len().to_string();
     if l.pick {
@@ -1269,13 +1292,16 @@ fn draw_pixel(ui: &mut Ui, st: &State, w: i32, h: i32) {
     if l.pick {
         btn(ui, "", "close", Tone::Danger, false, Act::CloseModal);
         // the way back is a button, not a hidden key: from the actions to the list, from the list to the shortcuts page
-        btn(ui, "назад", "", Tone::Plain, false, Act::LBack);
+        if !l.list || l.actions_of.is_some() {
+            btn(ui, "назад", "", Tone::Plain, false, Act::LBack);
+        }
     }
 
     // поиск
     let fx = if compact { crate::search::geom::PAD } else { 14 };
     let field = if compact { R::new(fx, crate::search::geom::PAD, fr.w - 2 * fx, crate::search::geom::FIELD_H) } else { R::new(fx, head.bottom() + 13, fr.w - 28, 32) };
-    ui.field(field, &l.field, if l.pick { "название программы… Enter — выбрать" } else { "напиши… Enter — запустить" }, true, false, Act::Block);
+    let placeholder = list_placeholder(l);
+    ui.field(field, &l.field, &placeholder, true, false, Act::Block);
 
     // what to mark in the rows: the typed words without the mode letter; none for = and > (a sum or a command is not searched in the list)
     let typed = l.field.text.trim();
@@ -1396,6 +1422,8 @@ fn draw_pixel(ui: &mut Ui, st: &State, w: i32, h: i32) {
     // строка подсказок внизу
     let hint = if l.pick && l.actions_of.is_some() {
         "Enter — выбрать · Esc — назад к программам"
+    } else if l.list {
+        "Enter — запуск · стрелки — выбор · Esc — закрыть"
     } else if l.pick {
         "Enter — выбрать · стрелки — выбор · Esc — назад к сочетаниям"
     } else if l.actions_of.is_some() {
@@ -1606,6 +1634,24 @@ mod file_search_tests {
         n.field.set("сон");
         n.refresh(&apps, &[]);
         assert!(n.items.iter().any(|i| matches!(i.kind, Kind::Sys("sleep"))));
+    }
+
+    #[test]
+    fn the_list_shows_every_application_a_to_z_and_the_launcher_stays_a_search_box() {
+        let app = |id: &str, name: &str| DApp { id: id.into(), name: name.into(), ..Default::default() };
+        let apps = vec![app("z.desktop", "Zed"), app("b.desktop", "Blender"), app("a.desktop", "alpha"), app("k.desktop", "Krita")];
+        let mut l = LState { pick: true, list: true, ..Default::default() };
+        l.refresh(&apps, &[]);
+        let names: Vec<&str> = l.items.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["alpha", "Blender", "Krita", "Zed"], "nothing typed: all of them, A to Z, ignoring case");
+        l.field.set("kr");
+        l.refresh(&apps, &[]);
+        assert_eq!(l.items.first().map(|i| i.name.as_str()), Some("Krita"));
+        // the search launcher (Super+Space) shows nothing until something is typed, and `open` leaves the list mode
+        let mut n = LState { list: true, pick: true, ..Default::default() };
+        n.open(&apps, &[]);
+        assert!(!n.list && !n.pick);
+        assert!(n.items.is_empty());
     }
 }
 

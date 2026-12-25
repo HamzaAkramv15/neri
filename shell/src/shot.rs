@@ -146,6 +146,7 @@ const TARGETS: &[&str] = &[
     "settings:bar-clock",
     "settings:color-themes",
     "settings:color-studio",
+    "settings:color-scheme",
     "settings:color-apps",
     "settings:color-apps-scroll",
     "settings:color-catalog",
@@ -295,6 +296,12 @@ const TARGETS: &[&str] = &[
     "widget:sky-custom-150x64",
     "widget:weather-custom-160x230",
     "widget:media-custom-520x300",
+    "widget:media-play-custom-360x96",
+    "widget:media-play-custom-520x300",
+    "widget:weather-custom-200x300",
+    "widget:sky-custom-300x130",
+    "widget:vitals-lines-custom-360x90",
+    "widget:vitals-custom-200x300",
     "widget:clock-serif",
     "widget:graph-custom",
     "widget:quote-custom",
@@ -354,6 +361,9 @@ const TARGETS: &[&str] = &[
     "widget:quote-editorial-s",
     "widget:quote-editorial-l",
     "widget:media-idle",
+    "widget:media-play",
+    "widget:media-play-s",
+    "widget:media-play-l",
     "widget:cal-washi",
     "widget:cal-washi-s",
     "widget:cal-washi-l",
@@ -390,6 +400,9 @@ const TARGETS: &[&str] = &[
     "widget:clock-slab",
     "widget:clock-bigdate",
     "widget:clock-hud",
+    "widget:clock-ring",
+    "widget:clock-ring-s",
+    "widget:clock-ring-l",
     "widget:clock-terminal",
     "widget:clock-wasteland",
     "widget:vitals-rings",
@@ -438,7 +451,14 @@ const TARGETS: &[&str] = &[
     "settings:clipboard",
     "games:orbit-library",
     "games:orbit-detail",
+    "games:orbit-detail-custom",
+    "games:orbit-detail-options",
+    "games:orbit-detail-steam",
+    "games:orbit-detail-unlisted",
     "games:orbit-perf",
+    "games:orbit-perf-rec-replay",
+    "games:orbit-perf-wf",
+    "games:orbit-perf-rec-fps",
     "games:orbit-couch",
     "games:orbit-empty",
     "games:library",
@@ -514,6 +534,8 @@ const TARGETS: &[&str] = &[
     "settings:keys-app",
     "settings:keys-applied",
     "launcher:pick",
+    "launcher:list",
+    "launcher:list-search",
     "launcher:pick-actions",
     "launcher:pick-none",
     "notif:orbit",
@@ -536,6 +558,8 @@ const TARGETS: &[&str] = &[
     "desk:orbit-taskbar-top",
     "desk:taskbar",
     "launcher:orbit",
+    "launcher:orbit-list",
+    "launcher:orbit-list-search",
     "launcher:orbit-groups",
     "launcher:orbit-grow",
     "launcher:orbit-calc",
@@ -634,8 +658,8 @@ pub fn run(args: &[String]) -> i32 {
             }
             // widget:КИНД-СУФФИКС — любой вид любого размера (s, m, l) с подложкой (f): `widget:graph-lf`; для проверки всех видов подряд
             // games:orbit-live: the real library of this machine (for looking at it; never in the recorded pictures)
-            t if TARGETS.contains(&t) || t == "games:orbit-live" || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.split('-').next().unwrap_or("")).is_some()) || t.strip_prefix("bar:orbit-hang-").is_some_and(|r| matches!(r, "split" | "strip" | "hug" | "notch" | "pills" | "float")) || t.strip_prefix("bar:orbit-side-").is_some_and(|r| side_kind(r.split_once('@').map_or(r, |x| x.0)).is_some()) => targets.push(t.to_string()),
-            t if TARGETS.contains(&t) || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.split('-').next().unwrap_or("")).is_some()) || t.strip_prefix("bar:orbit-side-").is_some_and(|r| side_kind(r.split_once('@').map_or(r, |x| x.0)).is_some()) => targets.push(t.to_string()),
+            t if TARGETS.contains(&t) || t == "games:orbit-live" || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.strip_prefix("orbit-").unwrap_or(r).split('-').next().unwrap_or("")).is_some()) || t.strip_prefix("bar:orbit-hang-").is_some_and(|r| matches!(r, "split" | "strip" | "hug" | "notch" | "pills" | "float")) || t.strip_prefix("bar:orbit-side-").is_some_and(|r| side_kind(r.split_once('@').map_or(r, |x| x.0)).is_some()) => targets.push(t.to_string()),
+            t if TARGETS.contains(&t) || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.strip_prefix("orbit-").unwrap_or(r).split('-').next().unwrap_or("")).is_some()) || t.strip_prefix("bar:orbit-side-").is_some_and(|r| side_kind(r.split_once('@').map_or(r, |x| x.0)).is_some()) => targets.push(t.to_string()),
             t => {
                 eprintln!("shot: unknown target {t}; `neri-shell shot list`");
                 return 2;
@@ -853,6 +877,16 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             shoot(st, res, &inner, path);
             (st.set, st.t) = saved;
             return;
+        }
+    }
+    // the playing-track mock of `widget:media-play` must not leak into the pictures after it
+    static MEDIA_SAVED: std::sync::Mutex<Option<crate::media::MediaState>> = std::sync::Mutex::new(None);
+    if let Some(m) = MEDIA_SAVED.lock().ok().and_then(|mut g| g.take()) {
+        st.media = m;
+    }
+    if target.starts_with("widget:media-play") {
+        if let Ok(mut g) = MEDIA_SAVED.lock() {
+            *g = Some(st.media.clone());
         }
     }
     neri_px::motion::reset_follow();
@@ -1412,6 +1446,17 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 "color-studio" => 3,
                 _ => 0,
             };
+            // the five palette kinds as tiles with swatches (schemeprev.rs): fixed swatches, the real ones come from the wallpaper in use
+            if arg == "color-scheme" {
+                st.set.wall_accent = true;
+                st.scheme_prev = vec![
+                    vec![[22, 28, 46], [52, 70, 120], [96, 126, 196], [150, 176, 232], [220, 226, 244]],
+                    vec![[20, 24, 52], [40, 66, 170], [96, 150, 255], [255, 120, 150], [255, 214, 120]],
+                    vec![[34, 24, 22], [92, 64, 48], [168, 118, 84], [214, 176, 132], [238, 224, 204]],
+                    vec![[30, 32, 38], [66, 74, 92], [108, 120, 142], [150, 160, 178], [200, 206, 216]],
+                    vec![[18, 18, 22], [52, 52, 60], [100, 100, 112], [160, 160, 172], [226, 226, 234]],
+                ];
+            }
             // #27: итог перекраски — свой fastfetch, своя палитра starship, шаблоны с разным итогом
             if st.color_page == 2 {
                 let tpl = |file: &str, output: &str, state: &str, keys: &[&str]| crate::restyle::Tpl { file: file.into(), output: output.into(), state: state.into(), keys: keys.iter().map(|k| k.to_string()).collect() };
@@ -1734,6 +1779,16 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.launcher.pick = false;
             st.launcher.actions_of = None;
             st.launcher.open(&st.apps, &st.niri.wins);
+            if arg == "list" || arg == "list-search" {
+                // "the list": the button on the bar and the dock, every application A-Z (and a search typed into it)
+                st.launcher.pick = true;
+                st.launcher.list = true;
+                st.launcher.field.clear();
+                if arg == "list-search" {
+                    st.launcher.field.set("fi");
+                }
+                st.launcher.refresh(&st.apps, &st.niri.wins);
+            }
             if let Some(step) = arg.strip_prefix("pick") {
                 // "add an application" in the shortcuts page: the list of applications, its second step and an empty search
                 st.keys.pick_app = true;
@@ -2045,6 +2100,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.media.title.clear();
                 st.media.artist.clear();
             }
+            // music: a track is playing (the card with art, buttons and the position bar)
+            if k == "media" && var.contains("play") {
+                st.media.title = "Midnight City".into();
+                st.media.artist = "M83".into();
+                st.media.status = "Playing".into();
+                st.media.length = 243.0;
+                st.media.pos = 96.0;
+            }
             if k == "year" {
                 crate::yearbar::set_mock(Some((2026, 12, 9)));
                 if var.contains("washi") {
@@ -2087,7 +2150,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 (w.cw, w.ch) = (320, 96);
             }
             // custom-ШИРИНАxВЫСОТА: любой прямоугольник (проверка, как виджеты подстраиваются под ручки размера)
-            if let Some(dim) = var.strip_prefix("custom-") {
+            if let Some(dim) = var.find("custom-").map(|i| &var[i + 7..]) {
                 if let Some((a, b)) = dim.split_once('x') {
                     if let (Ok(a), Ok(b)) = (a.parse::<i32>(), b.parse::<i32>()) {
                         (w.cw, w.ch) = (a, b);
@@ -2840,7 +2903,7 @@ fn mock_note() -> crate::notif::Note {
         left: 7.0,
         count: 1,
         progress: None,
-        entry: String::new(),
+        entry: String::new(), open: String::new(),
     }
 }
 

@@ -1,0 +1,21 @@
+{
+  "format": "neri-bundle",
+  "version": 1,
+  "kind": "theme",
+  "neri": "3.0.0",
+  "name": "Astral",
+  "keepWallpaper": true,
+  "settings": {
+    "corners": "round",
+    "radius": 14,
+    "shadow": "soft",
+    "glass": 0.86,
+    "lift": 0,
+    "tint": 1.4,
+    "light": false,
+    "scanlines": false,
+    "wallAccent": true,
+    "wallScheme": "vibrant",
+    "widgetPanel": "glow"
+  }
+}

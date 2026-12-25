@@ -616,7 +616,7 @@ impl App {
             if let Some(q) = self.quip_for(crate::personality::Event::UpdateReady) {
                 body = if body.is_empty() { q } else { format!("{body}\n{q}") };
             }
-            let n = crate::dbus::Incoming { entry: String::new(),
+            let n = crate::dbus::Incoming { entry: String::new(), open: String::new(),
                 id: NOTE_ID,
                 app: "neri-update".into(),
                 icon: String::new(),
