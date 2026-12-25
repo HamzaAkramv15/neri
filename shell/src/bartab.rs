@@ -840,6 +840,13 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     opt_btn(ui, cell(&mut y), "столы", ws, Act::SCycle("bar_ws_style"));
     opt_btn(ui, cell(&mut y), "наведение", hover, Act::SCycle("bar_hover"));
     opt_btn(ui, cell(&mut y), "трей", if s.tray_mode == "arrow" { "стрелкой" } else { "значки" }, Act::SCycle("tray_mode"));
+    let bp = match s.bar_bat_pct.as_str() {
+        "never" => "скрыт",
+        "unplugged" => "от батареи",
+        "low" => "когда мало",
+        _ => "всегда",
+    };
+    opt_btn(ui, cell(&mut y), "процент батареи", bp, Act::SCycle("bar_bat_pct"));
     opt_btn(ui, cell(&mut y), "температура", if s.temp_style == "compact" { "коротко" } else { "как цп" }, Act::SCycle("temp_style"));
     let eq = if s.media_viz == "off" { "выкл" } else { crate::widgets::name_of(crate::widgets::STYLES, &s.media_viz) };
     opt_btn(ui, cell(&mut y), "эквалайзер", eq, Act::SCycle("media_viz"));
@@ -849,9 +856,12 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     }
     y += 8;
     y = sub_caption(ui, b, y, "переключатели");
-    let toggles: [(&str, bool, &'static str); 5] = [
+    let toggles: [(&str, bool, &'static str); 8] = [
         ("трей клетками", s.tray_pixel, "tray_pixel"),
         ("прятать полную батарею", s.bat_hide_full, "bat_hide_full"),
+        ("знак % у батареи", s.bar_bat_sign, "bar_bat_sign"),
+        ("цвет состояния у цифр батареи", s.bar_bat_pct_color, "bar_bat_pct_color"),
+        ("кольца у значков", s.bar_ring, "bar_ring"),
         ("приватность: микрофон", s.privacy_mic, "privacy_mic"),
         ("камера", s.privacy_cam, "privacy_cam"),
         ("показ экрана", s.privacy_screen, "privacy_screen"),
@@ -859,7 +869,7 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     for (j, (label, on, k)) in toggles.into_iter().enumerate() {
         ui.toggle(R::new(b.x + (j as i32 % 2) * (hw + 20), y + (j as i32 / 2) * 34, hw, 26), label, "", on, Act::SBool(k));
     }
-    y += 3 * 34 + 14;
+    y += 4 * 34 + 14;
 
     crate::prof::record("part:bl-modules", tp, 0);
     let tp = crate::prof::start();

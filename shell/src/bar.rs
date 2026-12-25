@@ -2132,9 +2132,9 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             if st.set.bat_hide_full && bat.plugged && !bat.charging {
                 return 0;
             }
-            let txt = format!("{}%", bat.pct);
+            let txt = bat_pct_text(&st.set, bat.pct, bat.plugged, bat.charging);
             let bw = if bat.charging { 16 } else { 0 };
-            let w = bw + 22 + 6 + ui.w(PX, &txt);
+            let w = bw + 22 + if txt.is_empty() { 0 } else { 6 + ui.w(PX, &txt) };
             if measure {
                 return w;
             }
@@ -2149,7 +2149,10 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             }
             let body = if low { t.ember } else if hov { t.text_hi } else { t.text_dim };
             ui.cv.battery(x + bw, cy - 7, 2, bat.pct as f32 / 100.0, crate::gfx::BatteryColors { body, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
-            ui.text_in(PX, R::new(x + bw + 28, 0, w, bar_h() - 1), &txt, if low { t.ember } else if hov { t.text } else { t.text_dim });
+            if !txt.is_empty() {
+                let tc = if low { t.ember } else if st.set.bar_bat_pct_color && (bat.charging || bat.plugged) { t.ok } else if hov { t.text } else { t.text_dim };
+                ui.text_in(PX, R::new(x + bw + 28, 0, w, bar_h() - 1), &txt, tc);
+            }
             ui.zone(r, Act::Popup("profile"), Cur::Pointer);
             ui.tip(r, "battery");
             w
@@ -2812,7 +2815,8 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
                 return 0;
             }
             let bh = if bat.charging { 16 } else { 0 };
-            let h = bh + 14 + 2 + 14;
+            let shown = !bat_pct_text(&st.set, bat.pct, bat.plugged, bat.charging).is_empty();
+            let h = bh + 14 + if shown { 2 + 14 } else { 0 };
             if measure {
                 return h;
             }
@@ -2825,7 +2829,9 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
             }
             let body = if low { t.ember } else if hov { t.text_hi } else { t.text_dim };
             ui.cv.battery(cx - 11, y + bh, 2, bat.pct as f32 / 100.0, crate::gfx::BatteryColors { body, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
-            vtext(ui, st, y + bh + 16, &bat.pct.to_string(), if low { t.ember } else if hov { t.text } else { t.text_dim });
+            if st.set.bar_bat_pct != "never" && bat_pct_text(&st.set, bat.pct, bat.plugged, bat.charging).len() > 0 {
+                vtext(ui, st, y + bh + 16, &bat.pct.to_string(), if low { t.ember } else if st.set.bar_bat_pct_color && (bat.charging || bat.plugged) { t.ok } else if hov { t.text } else { t.text_dim });
+            }
             ui.zone(r, Act::Popup("profile"), Cur::Pointer);
             ui.tip(r, "battery");
             h
@@ -3427,5 +3433,20 @@ mod ink_tests {
             assert!(crate::bar::text_module(m), "{m}");
         }
         assert!(!crate::bar::text_module("power") && !crate::bar::text_module("vol"));
+    }
+}
+
+/// the battery number of the bar as the settings ask: "" when it is hidden for now (never; or only on battery / only when low and the state is not that)
+fn bat_pct_text(set: &crate::config::Settings, pct: u8, plugged: bool, charging: bool) -> String {
+    let show = match set.bar_bat_pct.as_str() {
+        "never" => false,
+        "unplugged" => !plugged && !charging,
+        "low" => pct <= 20 && !charging && !plugged,
+        _ => true,
+    };
+    match (show, set.bar_bat_sign) {
+        (false, _) => String::new(),
+        (true, true) => format!("{pct}%"),
+        (true, false) => pct.to_string(),
     }
 }

@@ -476,6 +476,12 @@ pub struct Settings {
     pub tray_pixel: bool,
     /// модуль bat прячется от сети без зарядки: полная или держит порог заряда (#21)
     pub bat_hide_full: bool,
+    /// the battery percentage in the bar: "always", "never", "unplugged" (only while on the battery) or "low" (only when it is 20 % or less)
+    pub bar_bat_pct: String,
+    /// the % sign after the number
+    pub bar_bat_sign: bool,
+    /// the number is drawn in the state colour (green charging, red low) instead of the plain text colour
+    pub bar_bat_pct_color: bool,
     /// модуль privacy (privacy.rs): что из трёх он показывает
     pub privacy_mic: bool,
     pub privacy_cam: bool,
@@ -1369,6 +1375,9 @@ impl Default for Settings {
             tray_mode: "icons".into(),
             tray_pixel: false,
             bat_hide_full: false,
+            bar_bat_pct: "always".into(),
+            bar_bat_sign: true,
+            bar_bat_pct_color: false,
             privacy_mic: true,
             privacy_cam: true,
             privacy_screen: true,
@@ -1981,6 +1990,7 @@ impl Settings {
             (&mut self.bar_pill_unit, &["group", "module"][..], "group"),
             (&mut self.bar_ws_style, &["boxes", "dots", "orbs", "numbers", "circles"][..], "boxes"),
             (&mut self.bar_hover, &["module", "soft", "line", "none"][..], "module"),
+            (&mut self.bar_bat_pct, &["always", "never", "unplugged", "low"][..], "always"),
         ] {
             if !ok.contains(&v.as_str()) {
                 *v = d.into();
