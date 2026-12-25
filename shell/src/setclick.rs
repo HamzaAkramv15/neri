@@ -11,7 +11,7 @@ use crate::widgets;
 impl App {
     /// клики внутри настроек; true — обработано
     pub fn settings_click(&mut self, a: &Act) -> bool {
-        if self.welcome_click(a) || self.anim_click(a) {
+        if self.ask_click(a) || self.welcome_click(a) || self.anim_click(a) {
             return true;
         }
         let s = &mut self.st.set;
@@ -202,6 +202,9 @@ impl App {
                     "clock_seconds" => s.clock_seconds = !s.clock_seconds,
                     "tray_pixel" => s.tray_pixel = !s.tray_pixel,
                     "bat_hide_full" => s.bat_hide_full = !s.bat_hide_full,
+                    "bar_bat_sign" => s.bar_bat_sign = !s.bar_bat_sign,
+                    "bar_bat_pct_color" => s.bar_bat_pct_color = !s.bar_bat_pct_color,
+                    "bar_ring" => s.bar_ring = !s.bar_ring,
                     "privacy_mic" => s.privacy_mic = !s.privacy_mic,
                     "privacy_cam" => s.privacy_cam = !s.privacy_cam,
                     "privacy_screen" => s.privacy_screen = !s.privacy_screen,
@@ -458,7 +461,6 @@ impl App {
                         "net_page_wired" => 4,
                         _ => 0,
                     };
-                    self.st.net_forget.clear();
                     self.dirty(&SKind::Modal);
                 }
                 "theme_rerun" => self.theme_rerun(),
@@ -538,6 +540,10 @@ impl App {
                     s.bar_ws_style = cycle(&[("boxes", ""), ("dots", ""), ("orbs", ""), ("numbers", ""), ("circles", "")], &s.bar_ws_style).into();
                     self.settings_changed();
                 }
+                "bar_bat_pct" => {
+                    s.bar_bat_pct = cycle(&[("always", ""), ("unplugged", ""), ("low", ""), ("never", "")], &s.bar_bat_pct).into();
+                    self.settings_changed();
+                }
                 "bar_hover" => {
                     s.bar_hover = cycle(&[("module", ""), ("soft", ""), ("line", ""), ("none", "")], &s.bar_hover).into();
                     self.settings_changed();
@@ -548,6 +554,10 @@ impl App {
                 }
                 "bar_sep_color" => {
                     s.bar_sep_color = cycle(&[("border", ""), ("accent", ""), ("dim", "")], &s.bar_sep_color).into();
+                    self.settings_changed();
+                }
+                "window_anim" => {
+                    s.window_anim = cycle(&[("look", ""), ("dissolve", ""), ("fade", ""), ("off", "")], &s.window_anim).into();
                     self.settings_changed();
                 }
                 "reveal" => {
@@ -709,13 +719,18 @@ impl App {
                     self.dirty(&SKind::Modal);
                 }
                 "ups_reboot" => {
-                    // второй щелчок в течение пяти секунд — перезапуск; первый только спрашивает
-                    if self.st.ups.confirm_reboot.is_some_and(|t| t.elapsed().as_secs() < 5) {
-                        self.st.ups.confirm_reboot = None;
-                        App::spawn(&["systemctl".into(), "reboot".into()]);
-                    } else {
-                        self.st.ups.confirm_reboot = Some(std::time::Instant::now());
-                    }
+                    // the first click only asks (the confirm card); the card's red button is "ups_reboot_do"
+                    self.ask_open(crate::ask::AskReq::new(
+                        "reboot",
+                        "перезапустить сейчас?",
+                        "все открытые окна закроются, несохранённое пропадёт. Обновления системы поставятся при перезапуске",
+                        "перезапустить",
+                        "не сейчас",
+                        Act::SCycle("ups_reboot_do"),
+                    ));
+                }
+                "ups_reboot_do" => {
+                    App::spawn(&["systemctl".into(), "reboot".into()]);
                     self.dirty(&SKind::Modal);
                 }
                 "ups_advanced" => {
@@ -809,22 +824,26 @@ impl App {
                     self.dirty(&SKind::Modal);
                 }
                 "reset_page" => {
+                    self.ask_open(crate::ask::AskReq::new(
+                        "refresh",
+                        "сбросить эту страницу?",
+                        "её настройки вернутся к значениям по умолчанию. Вернуть всё назад можно кнопкой «отменить» вверху окна",
+                        "сбросить",
+                        "оставить",
+                        Act::SCycle("reset_page_do"),
+                    ));
+                }
+                "reset_page_do" => {
                     let tab = self.st.stab;
-                    let armed = self.st.reset_armed.is_some_and(|(t, at)| t == tab && at.elapsed().as_secs() < 5);
-                    if !armed {
-                        self.st.reset_armed = Some((tab, std::time::Instant::now()));
-                    } else {
-                        self.st.reset_armed = None;
-                        let n = self.st.set.reset_page(tab);
-                        self.settings_changed();
-                        self.save_now();
-                        // шрифты программ и курсор перекрашивает recolor: только если ключи страницы их касаются
-                        if tab == "fonts" || tab == "look" {
-                            self.apply_fonts();
-                            self.apply_cursor();
-                        }
-                        self.toast_note("настройки", if n == 0 { "на этой странице всё и так по умолчанию" } else { "страница возвращена к значениям по умолчанию" });
+                    let n = self.st.set.reset_page(tab);
+                    self.settings_changed();
+                    self.save_now();
+                    // шрифты программ и курсор перекрашивает recolor: только если ключи страницы их касаются
+                    if tab == "fonts" || tab == "look" {
+                        self.apply_fonts();
+                        self.apply_cursor();
                     }
+                    self.toast_note("настройки", if n == 0 { "на этой странице всё и так по умолчанию" } else { "страница возвращена к значениям по умолчанию" });
                     self.dirty(&SKind::Modal);
                 }
                 "scripts_add" => {

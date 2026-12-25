@@ -174,6 +174,7 @@ bar and widget scripts left out, the file untouched.
 | `reveal` | `"dither"` | how panels appear: `dither` (Bayer 4×4), `scan` (interlaced lines), `noise`, `wipe` (diagonal with a dithered edge), `blocks` (Bayer, double cells) |
 | `revealGrain` | `1` | cell size of the reveal, 1–4 |
 | `animClose` | `true` | panels close with the reveal backwards; off: they vanish at once |
+| `windowAnim` | `"look"` | how niri opens and closes windows: `look` (the look decides: Orbit fades in while growing from 93 % over 270 ms and fades out over 165 ms; hybrid and pixel keep the 4 px Bayer dissolve; plain fades), `dissolve`, `fade`, `off`. Animations off, lite mode and reduce-motion also mean no window animation |
 | `anims` | `{}` | each group of panels its own animation (settings → animations): keys `windows`, `popups`, `menus`, `notifs`, `widgets`, `dock`, each `{"open": "", "close": "", "speed": 1.0, "motion": true}`; `open`/`close` = a `reveal` pattern or `none`, empty = as everywhere |
 | `scanlines` | `false` | every second line of the shell's panels a little darker, like an old monitor |
 | `crtStrength` | `22` | CRT: how dark the lines are, 5-60 percent (the classic look is 22; on a light theme it is scaled down) |
@@ -277,6 +278,9 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `trayMode` | `"icons"` | `icons`: every tray icon on the bar; `arrow`: one arrow that opens them as a list (clicks work as on the bar; a dot when an app asks for attention). A network applet (`nm-applet` and the like) is left out while the bar has `net` |
 | `trayPixel` | `false` | tray icons (on the bar and in the arrow's list) redrawn in pixel cells like the dock and the launcher with `iconPixel`: own colours, or palette tones with `iconTint` (#19) |
 | `batHideFull` | `false` | the `bat` module hides while the laptop is on power and not charging: full, or held at a charge limit (#21) |
+| `barBatPct` | `"always"` | the battery number in the bar: `always`, `never`, `unplugged` (only while on battery) or `low` (20 % or less, not charging) |
+| `barBatSign` | `true` | the % sign after the battery number |
+| `barBatPctColor` | `false` | the battery number takes the state colour while charging or plugged in |
 | `controlTiles` | `["wifi", "bt", "dnd", "night", "mic", "theme"]` | the tiles of the control panel (right-click an empty spot on the bar, `neri msg popup control`), in order, up to 6: `wifi` `bt` `dnd` `night` `mic` `mute` `theme` `curtain` `settings` `lock` `power`. The panel also has the clock on the wallpaper (click: the wallpaper picker), upright volume and brightness sliders, what is playing (with back, play and next) and a bar row: the screen edge in one click and «bar settings» |
 | `privacyMic`, `privacyCam`, `privacyScreen` | `true` | what the `privacy` module watches: the microphone (PulseAudio/PipeWire recordings that are not of a sound output), the camera (who holds `/dev/video*`), screen sharing (niri's casts; the shell's own screenshots do not count); watched only while the module is on the bar |
 | `mediaViz` | `"bars"` | the equalizer of the `media` module and the music popup: `bars` `line` `blocks` `wave` `dots`, or `off` (no equalizer, and no audio capture for it) |

@@ -56,6 +56,8 @@ pub fn prepare(runners: &Path, tmp: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(runners).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(tmp).map_err(|e| e.to_string())?;
     let rel = tmp.join("release.json");
+    // the release page is fetched fresh each time: a resumed download would append the new page to the old one (two JSON documents in one file)
+    let _ = std::fs::remove_file(&rel); // ignore-ok: none from before
     curl("https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/latest", &rel, 4 << 20)?;
     let (tag, name, url, size, sum_url) = pick_asset(&std::fs::read_to_string(&rel).map_err(|e| e.to_string())?).ok_or("the release page has no Proton-GE archive for x86_64")?;
     let dest = runners.join(&tag);
@@ -64,6 +66,7 @@ pub fn prepare(runners: &Path, tmp: &Path) -> Result<PathBuf, String> {
     }
     eprintln!("neri-game: {tag}, {} MB, from github.com/GloriousEggroll/proton-ge-custom", size / 1_000_000);
     let sum = tmp.join(format!("{name}.sha512sum"));
+    let _ = std::fs::remove_file(&sum); // ignore-ok: none from before; a checksum file is tiny, never resumed
     curl(&sum_url, &sum, 1 << 20)?;
     let want = checksum_for(&std::fs::read_to_string(&sum).map_err(|e| e.to_string())?, &name).ok_or("the checksum file does not name the archive")?;
     let tar = tmp.join(&name);

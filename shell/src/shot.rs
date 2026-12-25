@@ -37,8 +37,10 @@ const TARGETS: &[&str] = &[
     "bar:notch-open0",
     "bar:notch-open1",
     "bar:notch-open2",
+    "bar:notch-open2-hijri",
     "bar:notch-open3",
     "bar:notch-open4",
+    "bar:notch-open4-detail",
     "bar:notch-frame20",
     "bar:notch-frame50",
     "bar:emb-hug",
@@ -134,6 +136,7 @@ const TARGETS: &[&str] = &[
     "settings:color",
     "settings:bar",
     "settings:bar-look",
+    "settings:bar-mods",
     "settings:bar-icons",
     "settings:bar-notch",
     "settings:bar-designs",
@@ -463,6 +466,9 @@ const TARGETS: &[&str] = &[
     "games:orbit-perf-wf",
     "games:orbit-perf-rec-fps",
     "games:orbit-couch",
+    "games:orbit-keys-rail",
+    "games:orbit-keys-drawer",
+    "games:orbit-keys-search",
     "games:orbit-empty",
     "games:library",
     "settings:games",
@@ -524,6 +530,15 @@ const TARGETS: &[&str] = &[
     "barsheet:icons",
     "barsheet:shapes",
     "barsheet:heights",
+    "states:empty",
+    "states:error",
+    "states:offline",
+    "states:unavailable",
+    "states:success",
+    "states:hint",
+    "states:loading",
+    "states:danger",
+    "states:sheet",
     "gallery",
     "gallery:light",
     "gallery:sakura",
@@ -732,7 +747,7 @@ pub fn run(args: &[String]) -> i32 {
         let orbit_pic = t.starts_with("popup:") || t.starts_with("tip:") || t.starts_with("menu:");
         let orbit_pic = orbit_pic && t.ends_with("-orbit");
         // the games window draws in the Orbit look with its icons and style: whatever it set is put back for the next picture
-        let orbit_pic = orbit_pic || ["games:", "cheat:orbit", "displays:orbit", "reply:orbit", "welcome:orbit"].iter().any(|p| t.starts_with(p));
+        let orbit_pic = orbit_pic || ["games:", "cheat:orbit", "displays:orbit", "reply:orbit", "welcome:orbit", "states:"].iter().any(|p| t.starts_with(p));
         let (style_before, theme_before) = (neri_px::style::current(), st.t);
         let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel);
         // NERI_SHOT_REPEAT=N draws the target N times and reports the time of each frame (how heavy a page is when it is redrawn)
@@ -962,10 +977,11 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     }
     // кадр движения знака Neri для проверки петли: NERI_SHOT_JELLY=0..15
     crate::bar::reset_event_widen();
+    st.ask = None;
     st.jelly = std::env::var("NERI_SHOT_JELLY").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let (kind, arg) = target.split_once(':').unwrap_or((target, ""));
     // `popup:NAME-orbit`: the same picture in the Orbit look (the default look is still hybrid); the loop restores the look afterwards
-    let orbit_pic = matches!(kind, "popup" | "tip" | "menu") && arg.ends_with("-orbit");
+    let orbit_pic = (matches!(kind, "popup" | "tip" | "menu") && arg.ends_with("-orbit")) || kind == "states";
     let arg = arg.strip_suffix("-orbit").unwrap_or(arg);
     if orbit_pic {
         st.set.set_look("orbit");
@@ -1037,8 +1053,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.notifs.history = vec![n];
                 st.notifs.popups = vec![1];
             }
-            if state == "open4" {
+            if state.starts_with("open4") {
                 mock_notes(st);
+                notes_detail(st, state.contains("detail"));
             }
             if state.starts_with("open") {
                 st.media.status = "Playing".into();
@@ -1097,6 +1114,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.bar_shape = "notch".into();
                 st.set.bar_notch_mods = notch_mods.clone();
             }
+            st.set.hijri = arg.ends_with("-hijri");
             if arg.contains("music") || arg.contains("open") || arg.contains("frame") {
                 st.media.title = "Midnight City".into();
                 st.media.artist = "M83".into();
@@ -1124,6 +1142,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             }
             if arg.contains("open4") {
                 mock_notes(st);
+                notes_detail(st, arg.contains("detail"));
             }
             crate::bar::set_notch_frame(None);
             if let Some(i) = arg.find("open") {
@@ -1498,14 +1517,15 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     _ => 0,
                 };
                 if arg == "network-known" {
-                    st.net_forget = "u3".into();
+                    let name = st.net.saved.iter().find(|k| k.uuid == "u3").map(|k| k.name.clone()).unwrap_or_default();
+                    st.ask = Some(crate::ask::AskReq::new("wifi", crate::tf!("забыть сеть «{}»?", "forget the network “{}”?", "esquecer a rede “{}”?", name), "пароль сети будет удалён с этого компьютера: чтобы подключиться снова, его придётся ввести заново", "забыть", "оставить", crate::ui::Act::Net(crate::netx::NetOp::Forget("u3".into()))));
                 }
             }
             if st.sel_widget == 0 {
                 st.sel_widget = st.set.widgets.first().map(|w| w.id).unwrap_or(0);
             }
             // вкладка «бар», раздел «вид»: форма бара, отступы
-            st.bar_ed.look = arg == "bar-look" || arg == "bar-clock" || arg == "bar-icons";
+            st.bar_ed.look = arg == "bar-look" || arg == "bar-clock" || arg == "bar-icons" || arg == "bar-mods";
             st.bar_ed.notch = arg == "bar-notch";
             st.bar_ed.designs = arg.starts_with("bar-designs");
             crate::bartab::shot_hover(if arg == "bar-designs-hover" { Some(8) } else { None });
@@ -1579,6 +1599,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.week_start = "sun".into();
                 st.sscroll = (0, "bar");
                 st.sscroll_h.set(1200);
+            }
+            if arg == "bar-mods" {
+                // the bar page scrolled to the module options: battery number, switches
+                st.stab = "bar";
+                st.sscroll = (1500, "bar");
+                st.sscroll_h.set(4000);
             }
             if arg == "bar-icons" {
                 // раздел «вид», пролистанный до значков модулей: у бара вид «на круге», у звука свой
@@ -2490,6 +2516,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         // every component in every state (gallery.rs)
         "barsheet" => crate::modchip::sheet_size(arg),
         "gallery" => (crate::gallery::W, crate::gallery::H),
+        "states" => crate::statesheet::size(arg),
         "tokens" => (crate::tokgallery::W, crate::tokgallery::H),
         "desk" => {
             st.set.stacking = true;
@@ -2547,7 +2574,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         use crate::orbitkit::Rv;
         let rv = match kind {
             "osd" => Rv::Osd,
-            "power" | "settings" => Rv::Power,
+            "power" | "settings" | "games" => Rv::Power,
             "dock" if arg != "hover" => Rv::Dock,
             "launcher" if arg != "grow" => Rv::Pop,
             "clip" => Rv::Pop,
@@ -2709,7 +2736,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 crate::launcher::draw(&mut ui, st, w, h)
             }
             "clip" => crate::clipui::draw(&mut ui, st, w, h),
-            "games" => crate::gamehub::draw(&mut ui, st, w, h),
+            "games" => {
+                crate::gamehub::draw(&mut ui, st, w, h);
+                // NERI_SHOT_BENCH=N: the window drawn N more times (the covers' pictures are cached by then, as in the live window)
+                bench_draws(target, || {
+                    ui.zones.clear();
+                    crate::gamehub::draw(&mut ui, st, w, h)
+                });
+            }
             "reply" => crate::reply::draw(&mut ui, st, w, h),
             "power" | "power-armed" => crate::power::draw(&mut ui, st, w, h),
             "displays" => crate::displaymode::draw(&mut ui, st, w, h),
@@ -2723,6 +2757,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "wall-transition" => crate::wall::draw(&mut ui, st, w, h),
             "cheat" => crate::cheat::draw(&mut ui, st, w, h),
             "gallery-window" => crate::gallery::window(&mut ui, st, w, h),
+            "states" => crate::statesheet::draw(&mut ui, st, arg, w, h),
             "popup" => {
                 // NERI_SHOT_REVEAL=MS[:close]: the picture at that moment of the open (or close) reveal, from the shared motion module; the dy
                 // (rise) is printed, the strip tool applies it (the picture has no band above the plate)
@@ -2966,6 +3001,17 @@ fn mock_apps() -> Vec<crate::icons::App> {
 }
 
 /// the notifications page fixture: four messages (one urgent), two unread, one snoozed
+/// `-detail` pictures: the first row of the notifications page has its arrow open, with a long message
+fn notes_detail(st: &mut State, on: bool) {
+    if !on {
+        return;
+    }
+    st.notifs.detail = st.notifs.history.last().map(|n| n.id);
+    if let Some(n) = st.notifs.history.last_mut() {
+        n.body = "The battery is at 12 %. Plug in the charger or save your work: the laptop will go to sleep at 5 %.".into();
+    }
+}
+
 fn mock_notes(st: &mut State) {
             // the notifications page with a few messages, one urgent, and one snoozed
             st.notifs.history = ["Sam|New mail|mail", "Rina|Are you coming tonight?|chat", "Downloads|report.pdf finished|files", "System|Battery is low|power"]

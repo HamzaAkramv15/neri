@@ -233,6 +233,60 @@ pub fn cursor_theme(p: &P, d: &Path, name: &str) -> Res {
     write(&d.join("index.theme"), &format!("[Icon Theme]\nName={name}\nComment=neri pixel cursor ({})\nInherits=Adwaita\n", p.g("accent")))
 }
 
+/// the colours of the sage cursor from the palette
+pub fn sage_ink(p: &P, dark: bool) -> crate::cursor_sage::Ink {
+    // the light-bodied cursor (a dark theme: text colour, near-black rim) or, `dark`, the dark-bodied one with a light rim; a light theme turns each round
+    let dark_body = dark != p.light();
+    crate::cursor_sage::Ink {
+        body: argb(&if dark_body { mix(p.g("bg"), "#000000", 0.55) } else { p.g("text").to_string() }),
+        rim: argb(&if dark_body { mix(p.g("text"), "#ffffff", 0.35) } else { mix(p.g("bg"), "#000000", 0.7) }),
+        accent: argb(p.g("accent")),
+        on_accent: argb(p.g("onAccent")),
+        shadow: 0xff000000,
+        stop: argb("#e5484d"),
+    }
+}
+
+/// the «sage» cursor theme in the palette p in the folder d (d/cursors, d/index.theme): smooth shapes, drawn at four sizes
+pub fn sage_theme(p: &P, d: &Path, name: &str, dark: bool) -> Res {
+    if d.join("cursors/default").exists() {
+        return Ok(());
+    }
+    let ink = sage_ink(p, dark);
+    let dir = d.join("cursors");
+    std::fs::create_dir_all(&dir)?;
+    let sizes = [24u32, 32, 48, 64];
+    for sh in crate::cursor_sage::SHAPES.iter() {
+        let imgs: Vec<Cur> = sizes
+            .iter()
+            .map(|&n| {
+                let k = n as f32 / 32.0;
+                Cur { nominal: n, size: n, xhot: (sh.hot.0 * k).round() as u32, yhot: (sh.hot.1 * k).round() as u32, delay: 0, px: crate::cursor_sage::frame(sh.name, 0, n, &ink) }
+            })
+            .collect();
+        std::fs::write(dir.join(sh.name), xcursor(&imgs))?;
+    }
+    // waiting: the ring with its running arc, twelve frames
+    let mut imgs = vec![];
+    for &n in &sizes {
+        for f in 0..crate::cursor_sage::WAIT_FRAMES {
+            imgs.push(Cur { nominal: n, size: n, xhot: n / 2, yhot: n / 2, delay: 80, px: crate::cursor_sage::frame("wait", f, n, &ink) });
+        }
+    }
+    std::fs::write(dir.join("wait"), xcursor(&imgs))?;
+    for (base, names) in CURSOR_ALIASES {
+        for n in names {
+            let l = dir.join(n);
+            if !l.exists() {
+                if let Err(e) = std::os::unix::fs::symlink(base, &l) {
+                    eprintln!("neri: could not link {}: {e}", l.display());
+                }
+            }
+        }
+    }
+    write(&d.join("index.theme"), &format!("[Icon Theme]\nName={name}\nComment=sage, the smooth Orbit cursor ({})\nInherits=Adwaita\n", p.g("accent")))
+}
+
 /// тема neri-<акцент>, niri и программы переключаются на неё (~/.config/neri/niri/cursor.kdl). В
 /// настройках: пиксельный, любой установленный набор или «не трогать», размер
 pub fn cursor(cx: &Cx, p: &P) -> Res {
@@ -249,7 +303,13 @@ pub fn cursor(cx: &Cx, p: &P) -> Res {
         }
         return Ok(());
     }
-    let name = if kind != "neri" && cx.icon_dir(kind, true).is_some() {
+    let name = if kind == "sage" || kind == "sage-dark" {
+        // like the pixel theme the name follows the colour: niri re-reads a cursor only when its name changes
+        let dark = kind == "sage-dark";
+        let n = format!("{}-{}{}", if dark { "sagedark" } else { "sage" }, p.g("accent").trim_start_matches('#').to_lowercase(), if p.light() { "-l" } else { "" });
+        sage_theme(p, &icons.join(&n), &n, dark)?;
+        n
+    } else if kind != "neri" && cx.icon_dir(kind, true).is_some() {
         // свой набор курсоров: как есть, только размер
         kind.to_string()
     } else {
@@ -286,7 +346,7 @@ pub fn cursor(cx: &Cx, p: &P) -> Res {
 
 /// neri-<шесть цифр>[-l]: так мы называем свои темы курсора
 fn is_old_cursor(n: &str) -> bool {
-    let Some(rest) = n.strip_prefix("neri-") else { return false };
+    let Some(rest) = n.strip_prefix("neri-").or_else(|| n.strip_prefix("sage-")).or_else(|| n.strip_prefix("sagedark-")) else { return false };
     let hex = rest.strip_suffix("-l").unwrap_or(rest);
     hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }

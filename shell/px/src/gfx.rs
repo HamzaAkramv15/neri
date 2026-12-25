@@ -1369,6 +1369,34 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// a picture already made in buffer pixels (its size is `scale` times the layout size), put with its top left at the layout point (x, y):
+    /// copied 1:1 instead of resampled on every frame. At scale 1 (and under a mirror) it is `image`
+    pub fn image_px(&mut self, img: &Img, x: i32, y: i32, k: f32) {
+        if self.s <= 1.0 || self.mirror {
+            return self.image(img, x, y, k);
+        }
+        let d = self.dev(R::new(x + self.ox, y + self.oy, 1, 1));
+        let o = R::new(d.x, d.y, img.w, img.h);
+        let dd = o.inter(&self.dclip());
+        if dd.empty() || img.px.len() < (img.w as usize) * (img.h as usize) {
+            return;
+        }
+        let k = k * self.opacity;
+        for yy in dd.y..dd.bottom() {
+            let sy = (yy - o.y) as usize * img.w as usize;
+            let row = yy as usize * self.pw as usize;
+            for xx in dd.x..dd.right() {
+                let p = img.px[sy + (xx - o.x) as usize];
+                if p >> 24 == 0 {
+                    continue;
+                }
+                let p = if k >= 1.0 { p } else { scale_premul(p, k) };
+                let i = row + xx as usize;
+                self.buf[i] = over(self.buf[i], p);
+            }
+        }
+    }
+
     /// картинка в прямоугольник буфера (пиксели буфера, не раскладки): соседом в пиксельном
     /// стиле, сглаженно — в гладком. blend — накладывать, иначе заменить; k — прозрачность
     fn stretch(&mut self, img: &Img, d: R, k: f32, blend: bool) {

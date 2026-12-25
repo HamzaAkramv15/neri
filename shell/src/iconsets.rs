@@ -113,6 +113,9 @@ pub fn build(ramp: [u32; 5], pixel: bool, tint: bool) -> Sets {
     let mut icons = vec![Card { name: String::new(), title: crate::tf!("как в системе: {}", "as the system: {}", "como no sistema: {}", sys), imgs: preview("") }];
     icons.extend(all.iter().filter(|f| f.icons).map(|f| Card { name: f.name.clone(), title: f.title.clone(), imgs: preview(&f.name) }));
     let mut cursors = vec![Card { name: "neri".into(), title: crate::tf!("пиксельный, в цвет палитры", "pixel, in the palette", "pixel, na paleta"), imgs: vec![] }];
+    // sage: the smooth Orbit cursor (its preview is drawn live in the shell's colours, see `cards`)
+    cursors.push(Card { name: "sage".into(), title: crate::tf!("sage: гладкий, Orbit", "sage: smooth, Orbit", "sage: suave, Orbit"), imgs: vec![] });
+    cursors.push(Card { name: "sage-dark".into(), title: crate::tf!("sage тёмный", "sage dark", "sage escuro"), imgs: vec![] });
     cursors.extend(all.iter().filter(|f| f.cursors).map(|f| Card { name: f.name.clone(), title: f.title.clone(), imgs: cursor_img(&f.dir, 32).into_iter().collect() }));
     cursors.push(Card { name: "system".into(), title: crate::tf!("не трогать", "leave alone", "não mexer"), imgs: vec![] });
     Sets { icons, cursors }
@@ -287,6 +290,11 @@ fn cards(ui: &mut Ui, cards: &[Card], sel: &str, b: R, y: i32, act: fn(usize) ->
             ui.cv.pxbox(pr, &BoxStyle::new(t.code_bg, t.border));
             match c.name.as_str() {
                 "neri" => neri_arrow(ui, pr, 3),
+                "sage" | "sage-dark" => {
+                    let ink = crate::cursor_sage::ink_of(t.bg.0, t.text.0, t.red.0, c.name == "sage-dark");
+                    let img = Img { w: 32, h: 32, px: crate::cursor_sage::frame("default", 0, 32, &ink) };
+                    ui.cv.image(&img, pr.x + (pr.w - 32) / 2, pr.y + (pr.h - 32) / 2, 1.0);
+                }
                 "system" => ui.cv.icon("cursor", pr.x + (pr.w - 14) / 2, pr.y + (pr.h - 14) / 2, 2, t.text_faint),
                 _ => {
                     if let Some(img) = c.imgs.first() {
@@ -450,6 +458,8 @@ pub fn cli(y: &crate::cmd::Sty, cursor: bool, args: &[&str]) -> i32 {
                 let cur = if s.cursor.is_empty() { "neri" } else { s.cursor.as_str() };
                 let row = |name: &str, note: &str| println!("   {} {}  {}", if name == cur { y.acc("●") } else { " ".into() }, y.bold(&format!("{name:<24}")), y.dim(note));
                 row("neri", &crate::tf!("пиксельный, в цвет палитры", "pixel, in the palette", "pixel, na paleta"));
+                row("sage-dark", &crate::tf!("sage, тёмный", "sage, dark", "sage, escuro"));
+                row("sage", &crate::tf!("гладкий, в стиле Orbit", "smooth, in the Orbit style", "suave, no estilo Orbit"));
                 for f in all.iter().filter(|f| f.cursors) {
                     row(&f.name, &f.dir.display().to_string());
                 }
@@ -488,7 +498,7 @@ pub fn cli(y: &crate::cmd::Sty, cursor: bool, args: &[&str]) -> i32 {
         },
         [name] => {
             let name = *name;
-            let ok = if cursor { matches!(name, "neri" | "system") || all.iter().any(|f| f.cursors && f.name == name) } else { name == "auto" || all.iter().any(|f| f.icons && f.name == name) };
+            let ok = if cursor { matches!(name, "neri" | "sage" | "sage-dark" | "system") || all.iter().any(|f| f.cursors && f.name == name) } else { name == "auto" || all.iter().any(|f| f.icons && f.name == name) };
             if !ok {
                 eprintln!(" {} {}", y.bad("✕"), crate::tf!("нет такого набора: {} (список — без аргумента)", "no such set: {} (run without arguments for the list)", "conjunto inexistente: {} (sem argumentos mostra a lista)", name));
                 return 1;

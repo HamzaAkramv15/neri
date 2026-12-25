@@ -1501,7 +1501,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifopen": case_notifopen, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk, "desk3": case_desk3}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifopen": case_notifopen, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk, "desk3": case_desk3, "games": case_games}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which
@@ -1778,3 +1778,79 @@ def case_desk3(e):
         json.dump(j, open(path, "w"))
         e.send("reload", 1.0)
         e.send("t:close", 0.3)
+
+
+def case_games(e):
+    print("games: the hub opens, a fixture game is picked with the keys, its drawer and the performance page draw, nothing is written outside the throwaway home")
+    home = e.HOME
+    real = os.path.expanduser("~")
+    e.check(os.path.realpath(home) != os.path.realpath(real), "the shell runs in a throwaway home")
+    marker = os.path.join(home, "..", "games-case-marker")
+    open(marker, "w").close()
+    gid = "e2e-fixture-game"
+    env = {**os.environ, "HOME": home, "XDG_CONFIG_HOME": os.path.join(home, ".config"), "XDG_DATA_HOME": os.path.join(home, ".local/share")}
+    r = subprocess.run(["neri-game", "add", "E2E Fixture Game", "/bin/true"], env=env, capture_output=True, text=True)
+    e.check(r.returncode == 0, f"a fixture game is added to the throwaway home ({(r.stdout + r.stderr).strip()[:80]})")
+    reg = os.path.join(home, ".local/share/neri/games")
+    files = [f for f in os.listdir(reg)] if os.path.isdir(reg) else []
+    e.check(any("fixture" in f.lower() for f in files), f"its file is under the throwaway home ({files})")
+    gfile = next((os.path.join(reg, f) for f in files if "fixture" in f.lower()), None)
+    gid = os.path.basename(gfile)[:-5] if gfile else gid
+    before = open(gfile).read() if gfile else ""
+    e.send("t:close", 0.2)
+    wait_zones(e, lambda t: not t.strip())
+    e.send("games", 0.5)
+    e.check(wait_zones(e, lambda t: "Hub(0, " in t, tries=40), "neri msg games opens the window: the shelf has game zones")
+    z = e.zones("modal")
+    e.check("Hub(4, 1)" in z and "Hub(9, 0)" in z, "the rail has Performance and Couch mode")
+    e.check("Hub(12, 0)" not in z, "no drawer yet")
+    # the keys: / goes to the search, the name narrows the shelf, Enter hands the keys to the shelf, p opens the profile
+    e.send("t:type /", 0.3)
+    e.send("t:type E2E Fixture", 0.4)
+    e.send("t:key Enter", 0.3)
+    e.send("t:type p", 0.8)
+    e.check(wait_zones(e, lambda t: "Hub(12, 0)" in t), "p opens the drawer of the chosen game")
+    z = e.zones("modal")
+    e.check(z.count("Hub(0, ") == 1, f"the search left exactly the fixture game on the shelf ({z.count('Hub(0, ')} tiles)")
+    e.check(wait_zones(e, lambda t: "Hub(5, " in t or "Hub(6, " in t), "the drawer shows the profile rows of neri-game show")
+    e.shot("games-drawer")
+    # in the drawer: Down moves off the Play button, Enter changes the row; the throwaway game file changes
+    e.send("t:key Down", 0.3)
+    e.send("t:key Enter", 1.2)
+    after = open(gfile).read() if gfile else ""
+    e.check(after != before, "Enter on a profile row changed the fixture game's file in the throwaway home")
+    # Esc closes the drawer and gives the keys back to the shelf; f is the performance page, a second f is the shelf again
+    e.send("t:key Esc", 0.6)
+    wait_zones(e, lambda t: "Hub(12, 0)" not in t)
+    e.check("Hub(12, 0)" not in e.zones("modal"), "Esc closes the drawer")
+    e.send("t:type f", 0.8)
+    wait_zones(e, lambda t: "Hub(0, " not in t)
+    z = e.zones("modal")
+    e.check("Hub(0, " not in z and "Hub(4, 1)" in z, "f shows the performance page: no game tiles, the rail stays")
+    e.shot("games-perf")
+    e.send("t:key Esc", 0.8)
+    e.check(wait_zones(e, lambda t: "Hub(0, " in t), "Esc on the performance page goes back to the games")
+    # Tab goes to the rail, Down + Enter picks a source
+    e.send("t:key Tab", 0.4)
+    e.send("t:key Down", 0.4)
+    e.send("t:key Enter", 0.8)
+    wait_zones(e, lambda t: "Hub(0, " not in t)
+    zz = e.zones("modal")
+    e.check("Hub(4, 1)" in zz and "Hub(0, " not in zz, "Enter on the rail's second row (Recently played) filtered the shelf: the fixture game was never played")
+    # Esc until the window is gone
+    for _ in range(6):
+        e.send("t:key Esc", 0.4)
+        if not e.zones("modal").strip():
+            break
+    e.check(wait_zones(e, lambda t: not t.strip()), "Esc closes the window")
+    # nothing about the fixture appeared outside the throwaway home
+    stray = []
+    for root in (".config", ".local/share", ".cache"):
+        base = os.path.join(real, root)
+        r = subprocess.run(["find", base, "-maxdepth", "4", "-iname", "*e2e*fixture*"], capture_output=True, text=True)
+        stray += r.stdout.split()
+    e.check(not stray, f"no file of the fixture game exists in the real home ({stray[:3]})")
+    try:
+        os.remove(marker)
+    except OSError:
+        pass

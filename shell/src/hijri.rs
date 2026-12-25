@@ -26,6 +26,13 @@ pub fn text(days: i64, arabic: bool) -> String {
     }
 }
 
+/// the Hijri month and year of the middle of a Gregorian month (a month shown in a calendar): «Jumada al-awwal 1448»; a month spans two Hijri ones, the middle names the one that holds most of it
+pub fn month_year(days_mid: i64, arabic: bool) -> String {
+    let (y, m, _) = from_days(days_mid);
+    let i = (m - 1) as usize;
+    format!("{} {y}", if arabic { AR[i] } else { EN[i] })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

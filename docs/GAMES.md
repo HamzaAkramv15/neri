@@ -128,8 +128,22 @@ own installer.
 ## The Games hub
 `neri msg games` opens one window for all of it: your games as covers, a profile drawer per game (the settings above), a performance page and a
 couch layout (F1). It only reads libraries and starts programs. A launcher that does not say when or how long you played shows "Not available";
-nothing is shown as 0 when it is only unknown. Esc closes the drawer, then the window. Design and screens: the Orbit look; the same window
+nothing is shown as 0 when it is only unknown. Esc closes the drawer, then the window (keys below). Design and screens: the Orbit look; the same window
 draws in the other looks without a change of layout.
+
+### Keys
+The whole hub works without a mouse, and a line of key caps at the foot of the window always shows the keys of the pane that has the keyboard.
+Four panes: the rail (left), the shelf of covers, the profile drawer and the search box. `Tab` / `Shift+Tab` walk the rail, the shelf and the
+drawer; `/` (or `Ctrl+F`) goes to the search, `p` opens the profile of the chosen game and moves into it, `f` is the performance page (and back),
+`c` or `F1` the couch layout. On the shelf the arrows move (`Left` on the first column goes to the rail, `Home`/`End`/`PageUp`/`PageDown` jump),
+`Enter` plays, `Ctrl+Enter` plays from any pane. On the rail the arrows skip a launcher that is not on this machine and `Enter` opens the row. In the
+drawer the first stop is the Play button, then each profile row (a row Steam owns is skipped); `Enter` or `Space` changes it, a text row opens for
+typing (`Enter` saves, `Esc` drops). `Esc` is always one step back: the text, the search, the couch layout, the drawer, the performance page, then the window.
+
+### Motion
+The window opens and closes with the shared window reveal. The profile drawer slides in from the right and a page switch fades the new page in
+(the shared "side" and "page" tokens of `shell/px/src/motion.rs`, scaled by the Animations page); with reduce motion or lite mode there is none.
+Nothing animates while the window is shut or still: a frame is asked for only until the move is over.
 
 ### More in the hub
 * **Libraries.** Steam, native games, the games you added, and (read from their own files, read-only) Heroic (Epic, GOG, sideloaded), Lutris and

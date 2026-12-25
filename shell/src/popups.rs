@@ -225,7 +225,9 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
     }
     let cr = R::new(b.x, b.y + 66, 290, b.h - 66);
     let acc = if crate::popkit::on(st) { crate::popkit::safe(ui, st, t.red) } else { t.red };
+    widgets::HIJRI_SHOWN.with(|h| h.set(st.set.hijri));
     widgets::calendar(ui, st, cr, st.cal_month, acc, true);
+    widgets::HIJRI_SHOWN.with(|h| h.set(false));
     // уведомления
     let nx = b.x + 310;
     ui.cv.fill(R::new(nx - 10, b.y, 1, b.h), t.border);
@@ -264,8 +266,7 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
             0
         };
         y += held;
-        ui.text_center(PX, R::new(nr.x, y + 60, nr.w, 20), "тихо. ничего нового", t.text_faint);
-        ui.cv.icon_in("bell", R::new(nr.x, y + 20, nr.w, 30), 3, t.border);
+        neri_px::states::show(ui, R::new(nr.x, y, nr.w, (nr.bottom() - y).clamp(120, 220)), neri_px::states::State::<Act>::empty("bell", "всё тихо", "новые уведомления появятся здесь"));
         return;
     }
     ui.cv.push_clip(R::new(nr.x, y, nr.w, nr.bottom() - y));
@@ -666,7 +667,7 @@ fn media(ui: &mut Ui, st: &State, b: R) {
         "lyrics" => lyrics(ui, st, R::new(b.x, y, b.w, LYR_TALL)),
         "both" => lyrics(ui, st, R::new(b.x, y, b.w, LYR_SHORT)),
         _ if lyrics_none(st) => {
-            ui.text_in(PX, R::new(b.x, y, b.w, 20), "текста не нашлось", t.text_faint);
+            neri_px::states::show(ui, R::new(b.x, y, b.w, 56), neri_px::states::State::<Act>::empty("lyrics", "текста не нашлось", "").size(neri_px::states::Size::Compact));
         }
         _ => {}
     }
@@ -763,8 +764,12 @@ fn net(ui: &mut Ui, st: &State, b: R) {
     let sub = if s.online { s.ip.clone() } else { "нет сети".to_string() };
     let mut y = head(ui, st, b, "net", "сеть", &sub);
     if st.net.active.is_empty() {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), if st.net.loaded { "не подключено" } else { "смотрю…" }, if crate::popkit::on(st) { crate::popkit::tokens(ui, &st.set).roles.text_sub } else { t.text_faint });
-        y += 22;
+        if st.net.loaded {
+            neri_px::states::show(ui, R::new(b.x, y, b.w, 56), neri_px::states::State::<Act>::offline("не подключено", "").size(neri_px::states::Size::Compact));
+        } else {
+            neri_px::states::skeleton(ui, R::new(b.x, y, b.w, 48), 1);
+        }
+        y += 60;
     }
     for (name, kind, dev) in &st.net.active {
         if crate::popkit::on(st) {
@@ -870,7 +875,7 @@ fn bt(ui: &mut Ui, st: &State, b: R) {
     let sub = if !s.present { "нет адаптера".to_string() } else if conn > 0 { crate::tf!("подключено {conn}", "{conn} connected", "{conn} conectados") } else { String::new() };
     let mut y = head(ui, st, b, "bt", "bluetooth", &sub);
     if !s.present {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), "адаптер не найден (bluez не запущен?)", t.text_faint);
+        neri_px::states::show(ui, R::new(b.x, y, b.w, (b.bottom() - y).clamp(120, 200)), neri_px::states::State::<Act>::unavailable("bt", "адаптер не найден", "в машине нет bluetooth или не запущена служба bluez"));
         return;
     }
     let orbits = orbit_view(ui, st, b, s.powered);
@@ -891,9 +896,9 @@ fn bt(ui: &mut Ui, st: &State, b: R) {
         return;
     }
     if !s.powered {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), "выключен", t.text_faint);
+        neri_px::states::show(ui, R::new(b.x, y, b.w, 56), neri_px::states::State::<Act>::unavailable("bt", "выключен", "").size(neri_px::states::Size::Compact));
     } else if s.devices.is_empty() {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), "устройств нет — нажми «искать»", t.text_faint);
+        neri_px::states::show(ui, R::new(b.x, y, b.w, 56), neri_px::states::State::<Act>::empty("bt", "устройств нет", "нажми «искать»").size(neri_px::states::Size::Compact));
     }
     if s.powered {
         for d in s.devices.iter().take(8) {

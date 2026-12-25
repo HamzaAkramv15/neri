@@ -11,7 +11,8 @@ use crate::ui::{Act, Cur, Field, Ui};
 use neri_px::font::bold;
 use neri_px::tokens::{self, hsl, Tokens};
 use neri_px::vicon;
-use std::cell::RefCell;
+use crate::gamekeys::{self, Cmd, Ctx, Key, Pane};
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -19,6 +20,8 @@ pub const SIZE: (i32, i32) = (1120, 700);
 /// the room the plate leaves for its shadow
 const EDGE: i32 = 8;
 const HEAD_H: i32 = 56;
+/// the line of keys at the foot of the window
+const HINT_H: i32 = 34;
 const PAD: i32 = 12;
 const RAIL_W: i32 = 184;
 const DRAWER_W: i32 = 324;
@@ -41,6 +44,8 @@ const LABEL_H: i32 = 8 + 18 + 16;
 fn content_w(drawer: bool) -> i32 {
     SIZE.0 - EDGE - PAD - (PAD + RAIL_W + PAD) - if drawer { DRAWER_W + PAD } else { 0 } - SCROLL_W
 }
+/// the rail's rows after the filters: All, Recent and the six sources come first, so Performance is the ninth
+const RAIL_PERF: usize = 8;
 const HERO_H: i32 = 160;
 const POSTER: (i32, i32) = (96, 144);
 
@@ -63,6 +68,8 @@ pub const OP_DRAWER: u8 = 12;
 pub const OP_EDIT: u8 = 13;
 /// the profile of a game Neri has not listed yet: add the Steam library to Neri's list
 pub const OP_ADD: u8 = 14;
+/// a click in the search box: the keyboard goes there
+pub const OP_FOCUS: u8 = 15;
 
 /// where a game comes from
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -230,6 +237,9 @@ pub struct Edit {
     pub err: Option<String>,
 }
 
+/// pictures made for a game: (id, width, height, scale in percent)
+type ArtCache = HashMap<(String, i32, i32, i32), Rc<Img>>;
+
 #[derive(Default)]
 pub struct Hub {
     pub items: Vec<Item>,
@@ -249,7 +259,20 @@ pub struct Hub {
     /// the profile's scroll (px) and what the last drawing found as the most it can go
     pub dscroll: i32,
     pub dmax: std::cell::Cell<i32>,
+    /// the height of the profile's view, as the last drawing found it
+    pub dview: Cell<i32>,
+    /// the game the profile rows belong to (the id `neri-game show` was asked about)
+    pub profile_for: Option<String>,
     pub gmax: std::cell::Cell<i32>,
+    /// the height of the grid's view and the room one row of covers takes, as the last drawing found them (the keys keep the chosen game in view)
+    pub gview: Cell<i32>,
+    /// who has the keyboard; the rail's row, and the drawer's row (-1: the Play button) under the keyboard cursor
+    pub focus: Pane,
+    pub rail: usize,
+    pub prow: i32,
+    /// when the page last changed and when the drawer last opened (the motion of each; None: nothing is moving)
+    pub fx: Cell<Option<(Page, std::time::Instant)>>,
+    pub dfx: Cell<Option<std::time::Instant>>,
     /// a text row being edited (launch options)
     pub edit: Option<Edit>,
     pub couch: bool,
@@ -264,7 +287,7 @@ pub struct Hub {
     pub fake: Option<Reads>,
     /// cover pictures as the launchers keep them, small (decoded once, off the draw path)
     pub covers: HashMap<String, image::RgbaImage>,
-    cache: RefCell<HashMap<(String, i32, i32), Rc<Img>>>,
+    cache: RefCell<ArtCache>,
 }
 
 impl Hub {
@@ -298,6 +321,14 @@ impl Hub {
         }
         v
     }
+    /// the height of a profile row: a switch, a cycling row, or a text row (taller while it is open, with the reason a text was refused)
+    pub fn row_h(&self, k: &str) -> i32 {
+        match self.edit.as_ref().filter(|e| e.key == k) {
+            _ if is_switch(k) => 32,
+            Some(e) => 46 + e.err.as_ref().map_or(0, |_| 34),
+            None => 36,
+        }
+    }
     /// the game played last, if any launcher said when
     pub fn latest(&self) -> Option<usize> {
         (0..self.items.len()).filter(|&i| self.items[i].last.is_some()).max_by_key(|&i| self.items[i].last)
@@ -309,20 +340,31 @@ impl Hub {
             Filter::From(s) => it.src == s,
         }).count()
     }
-    /// the picture of a game at a size: its cover cropped to the shape, or art drawn from its name; corners rounded
-    pub fn art(&self, it: &Item, w: i32, h: i32, rad: i32) -> Rc<Img> {
-        let key = (it.id.clone(), w, h);
+    /// the picture of a game at a size, made in buffer pixels (`s` = the canvas scale): its cover cropped to the shape, or art drawn from its
+    /// name; corners rounded. A scaled canvas copies it 1:1 (resampling a dozen covers on every frame was most of the draw time at 2x and 4x)
+    pub fn art(&self, it: &Item, w: i32, h: i32, rad: i32, s: f32) -> Rc<Img> {
+        let s = if s > 1.0 { s } else { 1.0 };
+        let key = (it.id.clone(), w, h, (s * 100.0).round() as i32);
         if let Some(i) = self.cache.borrow().get(&key) {
             return i.clone();
         }
+        let (pw, ph, pr) = (((w as f32 * s).round() as i32).max(1), ((h as f32 * s).round() as i32).max(1), (rad as f32 * s).round() as i32);
         let rgba = match self.covers.get(&it.id) {
-            Some(c) => from_cover(c, w, h, rad),
-            None => drawn_art(&it.name, w, h, rad),
+            Some(c) => from_cover(c, pw, ph, pr),
+            None => drawn_art(&it.name, pw, ph, pr),
         };
         let img = Rc::new(crate::icons::from_rgba(&rgba));
         self.cache.borrow_mut().insert(key, img.clone());
         img
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+/// a game's picture put at (x, y) in the layout: the one made for this canvas's scale
+fn put_art(ui: &mut Ui, hub: &Hub, it: &Item, x: i32, y: i32, w: i32, h: i32, rad: i32, k: f32) {
+    let s = if ui.cv.mirror { 1.0 } else { ui.cv.s };
+    let art = hub.art(it, w, h, rad, s);
+    ui.cv.image_px(&art, x, y, k);
 }
 
 // ---------------------------------------------------------------- art
@@ -525,21 +567,152 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
     head(ui, st, fr);
     let body_y = HEAD_H;
-    let rail = R::new(PAD, body_y, RAIL_W, fr.h - body_y - PAD);
+    let body_h = fr.h - body_y - HINT_H;
+    let rail = R::new(PAD, body_y, RAIL_W, body_h);
     rail_draw(ui, st, rail);
     let cx = rail.right() + PAD;
     let drawer = st.hub.page() == Page::Library && st.hub.drawer && st.hub.sel.is_some();
     let cw = fr.w - PAD - cx - if drawer { DRAWER_W + PAD } else { 0 };
-    let content = R::new(cx, body_y, cw, fr.h - body_y - PAD);
+    // the page switch: the page fades in from 55 % and rises 4 px (the shared page token); the first drawing and `shot` show it finished
+    let (alpha, dy) = page_fx(ui, st);
+    let was = ui.cv.opacity;
+    ui.cv.opacity = was * alpha;
+    let content = R::new(cx, body_y + dy, cw, body_h - dy);
     match st.hub.page() {
         Page::Library if st.hub.items.is_empty() => empty(ui, st, content),
         Page::Library => library(ui, st, content),
         Page::Perf => perf(ui, st, content),
     }
+    ui.cv.opacity = was;
     if drawer {
-        let d = R::new(fr.w - PAD - DRAWER_W, body_y, DRAWER_W, fr.h - body_y - PAD);
+        // the drawer comes in from the right: it fades in and slides 24 px (the shared side token)
+        let (alpha, dx) = drawer_fx(ui, st);
+        ui.cv.opacity = was * alpha;
+        let d = R::new(fr.w - PAD - DRAWER_W + dx, body_y, DRAWER_W, body_h);
         drawer_draw(ui, st, d);
+        ui.cv.opacity = was;
     }
+    hint_line(ui, st, R::new(0, fr.h - HINT_H, fr.w, HINT_H));
+}
+
+/// the motion tokens of this window: the Animations page's speed for windows, reduce motion and lite mode make it 0
+fn motion(st: &State, g: neri_px::motion::Group) -> neri_px::motion::Motion {
+    crate::orbitkit::motion(st, "windows", g)
+}
+
+/// (alpha, dy) of the page that was just switched to; draws on until it is over
+fn page_fx(ui: &mut Ui, st: &State) -> (f32, i32) {
+    let now = std::time::Instant::now();
+    let page = st.hub.page();
+    let at = match st.hub.fx.get() {
+        Some((p, at)) if p == page => at,
+        // the first drawing: finished (a window that opens has its own reveal)
+        None => now - std::time::Duration::from_secs(1),
+        Some(_) => now,
+    };
+    st.hub.fx.set(Some((page, at)));
+    let m = motion(st, neri_px::motion::Group::Tab);
+    let dur = m.fast(neri_px::motion::Group::Tab);
+    let el = at.elapsed().as_secs_f32() * 1000.0;
+    if dur > 0.0 && el < dur {
+        ui.anim = true;
+    }
+    let f = m.page(el, dur);
+    (f.alpha, f.dy.round() as i32)
+}
+
+/// (alpha, dx) of the drawer that was just opened
+fn drawer_fx(ui: &mut Ui, st: &State) -> (f32, i32) {
+    let Some(at) = st.hub.dfx.get() else { return (1.0, 0) };
+    let g = neri_px::motion::Group::Panel;
+    let m = motion(st, g);
+    let dur = m.reveal_ms(neri_px::motion::Reveal::Side, true, g);
+    let el = at.elapsed().as_secs_f32() * 1000.0;
+    if dur <= 0.0 || el >= dur {
+        st.hub.dfx.set(None);
+        return (1.0, 0);
+    }
+    ui.anim = true;
+    let f = m.reveal(neri_px::motion::Reveal::Side, el, dur, true, 0.0);
+    (f.alpha, f.dx.round() as i32)
+}
+
+/// the keys of the pane that has the keyboard, in one quiet line at the foot of the window
+fn hint_line(ui: &mut Ui, st: &State, r: R) {
+    let t = tk(ui, st);
+    let h = &st.hub;
+    let keys: Vec<(&str, String)> = if h.edit.is_some() {
+        vec![("Enter", crate::tf!("сохранить", "save", "salvar")), ("Esc", crate::tf!("отменить", "cancel", "cancelar"))]
+    } else {
+        match h.focus {
+            Pane::Search => vec![("Enter", crate::tf!("к играм", "to the games", "aos jogos")), ("Esc", crate::tf!("выйти из поиска", "leave search", "sair da busca"))],
+            Pane::Rail => vec![
+                ("↑↓", crate::tf!("выбрать", "choose", "escolher")),
+                ("Enter", crate::tf!("открыть", "open", "abrir")),
+                ("→", crate::tf!("к играм", "to the games", "aos jogos")),
+                ("Tab", crate::tf!("панели", "panes", "painéis")),
+                ("F", if h.page() == Page::Perf { crate::tf!("игры", "games", "jogos") } else { crate::tf!("нагрузка", "performance", "desempenho") }),
+                ("Esc", crate::tf!("назад", "back", "voltar")),
+            ],
+            Pane::Drawer => vec![
+                ("↑↓", crate::tf!("выбрать", "choose", "escolher")),
+                ("Enter", if h.prow < 0 { crate::tf!("играть", "play", "jogar") } else { crate::tf!("изменить", "change", "mudar") }),
+                ("←", crate::tf!("к играм", "to the games", "aos jogos")),
+                ("Tab", crate::tf!("панели", "panes", "painéis")),
+                ("Esc", crate::tf!("закрыть", "close", "fechar")),
+            ],
+            Pane::Shelf => vec![
+                ("←↑↓→", crate::tf!("выбрать", "choose", "escolher")),
+                ("Enter", crate::tf!("играть", "play", "jogar")),
+                ("P", crate::tf!("профиль", "profile", "perfil")),
+                ("/", crate::tf!("поиск", "search", "busca")),
+                ("F", crate::tf!("нагрузка", "performance", "desempenho")),
+                ("Tab", crate::tf!("панели", "panes", "painéis")),
+                ("Esc", crate::tf!("назад", "back", "voltar")),
+            ],
+        }
+    };
+    ui.cv.fill(R::new(PAD, r.y, r.w - 2 * PAD, 1), t.border.soft);
+    let items: Vec<(&str, &str)> = keys.iter().map(|(k, l)| (*k, l.as_str())).collect();
+    keybar(ui, st, PAD + 4, r.y + vicon::centre(r.h, 24), r.right() - PAD, &items);
+}
+
+/// a row of key caps with what each does, from `x`; whatever would run past `x_max` is left out
+fn keybar(ui: &mut Ui, st: &State, x: i32, y: i32, x_max: i32, keys: &[(&str, &str)]) {
+    let t = tk(ui, st);
+    let c = t.roles;
+    let mut x = x;
+    for (k, l) in keys {
+        let kw = (ui.w(small(), k) + 16).max(26);
+        let lw = ui.w(small(), l);
+        if x + kw + 8 + lw > x_max {
+            break;
+        }
+        let cap = R::new(x, y, kw, 24);
+        popkit::fill(ui, cap, 7, t.glass.card_active);
+        popkit::ring(ui, cap, 7, t.border.glass);
+        ui.text_center(small(), cap, k, c.text);
+        ui.text_in(small(), R::new(x + kw + 8, y, lw + 2, 24), l, c.text_sub);
+        x += kw + 8 + lw + 22;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+/// a text box in the Orbit look: card glass, a ring that turns to the focus colour, an optional glyph, the text with a slim cursor
+fn text_box(ui: &mut Ui, st: &State, r: R, f: &Field, hint: &str, focused: bool, icon: &str, act: Act) {
+    let t = tk(ui, st);
+    ui.note(neri_px::a11y::Role::TextInput, hint, &f.text, r, false, focused, true, 0.0);
+    let rad = t.radii.md.min(r.h / 2);
+    popkit::fill(ui, r, rad, t.glass.card);
+    popkit::ring(ui, r, rad, if focused { t.border.focus } else { t.border.soft });
+    let mut x = r.x + popkit::FIELD_PAD;
+    if !icon.is_empty() {
+        popkit::icon_in(ui, icon, R::new(x, r.y, popkit::FIELD_ICON, r.h), popkit::FIELD_ICON, if focused { t.roles.accent } else { t.roles.text_sub });
+        x += popkit::FIELD_ICON + 8;
+    }
+    let right = r.right() - popkit::FIELD_PAD - if !focused && f.text.is_empty() && icon == "search" { 24 } else { 0 };
+    ui.field_text(R::new(x, r.y, (right - x).max(0), r.h), f, hint, focused, false, Some((t.roles.text_sub, t.roles.accent)));
+    ui.zone(r, act, Cur::Text);
 }
 
 fn head(ui: &mut Ui, st: &State, fr: R) {
@@ -566,7 +739,14 @@ fn head(ui: &mut Ui, st: &State, fr: R) {
     bx -= 12 + 280;
     if st.hub.page() == Page::Library {
         let hint = crate::tf!("Найти игру…", "Find a game…", "Procurar um jogo…");
-        ui.field(R::new(bx, (HEAD_H - 30) / 2, 280, 30), &st.hub.field, &hint, !st.hub.couch, false, Act::Block);
+        let foc = st.hub.focus == Pane::Search;
+        let r = R::new(bx, (HEAD_H - 30) / 2, 280, 30);
+        text_box(ui, st, r, &st.hub.field, &hint, foc, "search", Act::Hub(OP_FOCUS, 0));
+        // the key that gets here, until the field is in use
+        if !foc && st.hub.field.text.is_empty() {
+            let kr = R::new(r.right() - 8 - 20, r.y + vicon::centre(r.h, popkit::KEY_H), 20, popkit::KEY_H);
+            popkit::keycap(ui, st, kr, "/");
+        }
     }
     ui.cv.fill(R::new(PAD, HEAD_H - 1, fr.w - 2 * PAD, 1), t.border.soft);
 }
@@ -574,8 +754,15 @@ fn head(ui: &mut Ui, st: &State, fr: R) {
 fn rail_draw(ui: &mut Ui, st: &State, r: R) {
     let hub = &st.hub;
     let mut y = r.y + 8;
+    let n = std::cell::Cell::new(0usize);
     let row = |ui: &mut Ui, y: &mut i32, icon: &str, name: &str, note: String, on_: bool, enabled: bool, act: Act| {
-        popkit::row(ui, st, R::new(r.x, *y, r.w, 36), icon, name, &note, on_, enabled, act);
+        let rr = R::new(r.x, *y, r.w, 36);
+        popkit::row(ui, st, rr, icon, name, &note, on_, enabled, act);
+        // the keyboard cursor: an accent ring round the row it stands on
+        if hub.focus == Pane::Rail && hub.rail == n.get() {
+            popkit::ring(ui, R::new(rr.x - 2, rr.y - 2, rr.w + 4, rr.h + 4), 14, popkit::safe(ui, st, tk(ui, st).roles.accent));
+        }
+        n.set(n.get() + 1);
         *y += 40;
     };
     let lib = hub.page() == Page::Library;
@@ -664,8 +851,8 @@ fn library(ui: &mut Ui, st: &State, r: R) {
         chip(ui, st, R::new(sx, y, cw, 28), l, hub.sort() == *s, Act::Hub(OP_SORT, i));
         sx -= 6;
     }
-    y += 38;
-    // the grid, scrolled
+    // the ring round the chosen cover reaches 4 px past it: the grid starts 6 px lower and its clip is 6 px wider than its covers, so no ring is cut
+    y += 44;
     let grid = R::new(r.x, y, r.w - SCROLL_W, r.bottom() - y);
     if shown.is_empty() {
         let m = crate::tf!("Ничего не нашлось", "Nothing found", "Nada encontrado");
@@ -679,8 +866,9 @@ fn library(ui: &mut Ui, st: &State, r: R) {
     let total = rows * (tile_h + GAP) - GAP;
     let max = (total - grid.h).max(0);
     hub.gmax.set(max);
+    hub.gview.set(grid.h);
     let scroll = hub.scroll.clamp(0, max);
-    ui.cv.push_clip(grid);
+    ui.cv.push_clip(R::new(grid.x - 6, grid.y - 6, grid.w + 12, grid.h + 6));
     for (n, &i) in shown.iter().enumerate() {
         let (col, row) = (n as i32 % cols, n as i32 / cols);
         let tx = x0 + col * (tw + GAP);
@@ -708,16 +896,17 @@ fn game_tile(ui: &mut Ui, st: &State, at: R, it: &Item, idx: usize, sel: bool, n
     let rad = t.radii.md.min(14);
     // the selected one gets an accent ring a few pixels outside, the hovered one a soft one
     if sel {
-        popkit::ring(ui, R::new(x - 4, y - 4, tw + 8, th + 8), rad + 4, c.accent);
-        popkit::ring(ui, R::new(x - 3, y - 3, tw + 6, th + 6), rad + 3, c.accent.alpha(0.45));
+        // the keyboard is in another pane: the ring stays but quietens
+        let k = if st.hub.focus == Pane::Shelf { 1.0 } else { 0.5 };
+        popkit::ring(ui, R::new(x - 4, y - 4, tw + 8, th + 8), rad + 4, c.accent.alpha(k));
+        popkit::ring(ui, R::new(x - 3, y - 3, tw + 6, th + 6), rad + 3, c.accent.alpha(0.45 * k));
     } else if hot {
         popkit::ring(ui, R::new(x - 3, y - 3, tw + 6, th + 6), rad + 3, t.border.glass_hover);
     }
     let lift = if hot { -2 } else { 0 };
     let cover = R::new(cover.x, cover.y + lift, cover.w, cover.h);
     popkit::fill(ui, R::new(cover.x + 2, cover.y + 6, cover.w - 4, cover.h - 4), rad, ink(0.0, 0.0, 0.0, if hot { 0.36 } else { 0.22 }));
-    let art = st.hub.art(it, tw, th, rad);
-    ui.cv.image(&art, cover.x, cover.y, 1.0);
+    put_art(ui, &st.hub, it, cover.x, cover.y, tw, th, rad, 1.0);
     if !it.cover {
         let ini = initials(&it.name);
         let r = R::new(cover.x, cover.y + cover.h * 52 / 100, cover.w, 44);
@@ -773,10 +962,12 @@ fn hero(ui: &mut Ui, st: &State, r: R, it: &Item, idx: usize, now: i64) {
         ui.cv.fill(R::new(x, r.y + 1, x2 - x, r.h - 2), tint.alpha(a));
     }
     popkit::ring(ui, r, rad, t.border.soft);
-    let poster = R::new(r.x + 16, r.y + vicon::centre(r.h, POSTER.1), POSTER.0, POSTER.1);
+    // the poster sits with the same room (14 px) above, below and at the left
+    let ph = r.h - 28;
+    let pw_ = ph * 2 / 3;
+    let poster = R::new(r.x + 14, r.y + 14, pw_, ph);
     popkit::fill(ui, R::new(poster.x + 2, poster.y + 6, poster.w - 4, poster.h - 4), 12, ink(0.0, 0.0, 0.0, 0.30));
-    let art = st.hub.art(it, POSTER.0, POSTER.1, 12);
-    ui.cv.image(&art, poster.x, poster.y, 1.0);
+    put_art(ui, &st.hub, it, poster.x, poster.y, poster.w, poster.h, 12, 1.0);
     if !it.cover {
         ui.text_center(bold(28), R::new(poster.x, poster.y + poster.h * 52 / 100, poster.w, 36), &initials(&it.name), ink(1.0, 1.0, 1.0, 0.92));
     }
@@ -790,7 +981,7 @@ fn hero(ui: &mut Ui, st: &State, r: R, it: &Item, idx: usize, now: i64) {
         meta = format!("{meta}  ·  {}", ago(now, l));
     }
     ui.text_in(small(), R::new(x, r.y + 76, r.w - (x - r.x) - 190, 20), &meta, c.text_sub);
-    let by = r.bottom() - 16 - 38;
+    let by = poster.bottom() - 38;
     let label = crate::tf!("Играть", "Play", "Jogar");
     let pw = (ui.w(body(), &label) + 14 + 8 + 56).max(132);
     play_button(ui, st, R::new(x, by, pw, 38), &label, Act::Hub(OP_PLAY, idx));
@@ -822,7 +1013,7 @@ fn drawer_draw(ui: &mut Ui, st: &State, r: R) {
     icon_button(ui, st, R::new(r.right() - 8 - BTN, r.y + 8, BTN, BTN), "close", Act::Hub(OP_CLOSE_DRAWER, 0), c.text_sub, c.text);
     let poster = R::new(x, r.y + 18, POSTER.0, POSTER.1);
     popkit::fill(ui, R::new(poster.x + 2, poster.y + 6, poster.w - 4, poster.h - 4), 12, ink(0.0, 0.0, 0.0, 0.30));
-    ui.cv.image(&st.hub.art(it, POSTER.0, POSTER.1, 12), poster.x, poster.y, 1.0);
+    put_art(ui, &st.hub, it, poster.x, poster.y, POSTER.0, POSTER.1, 12, 1.0);
     if !it.cover {
         ui.text_center(bold(28), R::new(poster.x, poster.y + poster.h * 52 / 100, poster.w, 36), &initials(&it.name), ink(1.0, 1.0, 1.0, 0.92));
     }
@@ -852,12 +1043,16 @@ fn drawer_draw(ui: &mut Ui, st: &State, r: R) {
     y = poster.bottom().max(y) + 14;
     let label = crate::tf!("Играть", "Play", "Jogar");
     play_button(ui, st, R::new(x, y, wd, 40), &label, Act::Hub(OP_PLAY, idx));
+    if st.hub.focus == Pane::Drawer && st.hub.prow < 0 {
+        popkit::ring(ui, R::new(x - 3, y - 3, wd + 6, 46), 23, popkit::safe(ui, st, c.accent));
+    }
     y += 40 + 10;
     if let Some(p) = &it.problem {
         let hh = ui.wrap(caption(), R::new(x + 2, y, wd - 4, 36), p, popkit::safe(ui, st, c.warning), 2);
         y += hh + 8;
     }
     y = popkit::caption(ui, st, x + 2, y, wd, &crate::tf!("Профиль игры", "Game profile", "Perfil do jogo"));
+    y += 4;
     profile_rows(ui, st, R::new(x, y, wd, (r.bottom() - 8 - y).max(0)), it);
 }
 
@@ -879,30 +1074,32 @@ fn profile_rows(ui: &mut Ui, st: &State, area: R, it: &Item) {
         return;
     }
     // the layout first (heights), then the visible part
-    let h_of = |k: &str| -> i32 {
-        match hub.edit.as_ref().filter(|e| e.key == k) {
-            _ if is_switch(k) => 32,
-            Some(e) => 46 + e.err.as_ref().map_or(0, |_| 34),
-            None => 36,
-        }
-    };
+    let h_of = |k: &str| hub.row_h(k);
     let total: i32 = hub.profile.iter().map(|(k, _)| h_of(k)).sum();
     let max = (total - area.h).max(0);
     hub.dmax.set(max);
+    hub.dview.set(area.h);
     let scroll = hub.dscroll.clamp(0, max);
-    ui.cv.push_clip(area);
+    ui.cv.push_clip(R::new(area.x - 4, area.y - 3, area.w + 8, area.h + 3));
     let mut y = area.y - scroll;
     for (i, (k, v)) in hub.profile.iter().enumerate() {
         let hh = h_of(k);
-        if y + hh >= area.y && y <= area.bottom() {
+        // a row that is only partly in view fades by how much of it shows (and one that is mostly out of view is not drawn): no cut-off sliver under the caption
+        let vis = ((y + hh).min(area.bottom()) - y.max(area.y)) as f32 / hh as f32;
+        let was = ui.cv.opacity;
+        if vis > 0.85 {
+            ui.cv.opacity = was * if vis >= 0.999 { 1.0 } else { ((vis - 0.85) / 0.15).powi(2) };
             let rr = R::new(area.x, y, area.w - if max > 0 { 8 } else { 0 }, 32);
+            if hub.focus == Pane::Drawer && hub.prow == i as i32 {
+                popkit::ring(ui, R::new(rr.x - 2, y - 2, rr.w + 4, 36), 14, popkit::safe(ui, st, c.accent));
+            }
             if is_switch(k) {
                 let on_ = v == "on";
                 popkit::switch(ui, st, R::new(rr.x + 4, y + 2, rr.w - 8, 28), &profile_label(k), on_, Act::Hub(OP_TOGGLE, i));
             } else if let Some(e) = hub.edit.as_ref().filter(|e| e.key == *k) {
                 let hint = crate::tf!("слова через пробел", "words with spaces", "palavras com espaços");
                 ui.text_in(caption(), R::new(rr.x + 2, y, rr.w, 14), &profile_label(k), c.text_sub);
-                ui.field(R::new(rr.x, y + 14, rr.w, 28), &e.field, &hint, true, false, Act::Block);
+                text_box(ui, st, R::new(rr.x, y + 14, rr.w, 28), &e.field, &hint, true, "", Act::Block);
                 if let Some(err) = &e.err {
                     ui.wrap(caption(), R::new(rr.x + 2, y + 46, rr.w - 4, 32), err, popkit::safe(ui, st, c.warning), 2);
                 }
@@ -913,6 +1110,7 @@ fn profile_rows(ui: &mut Ui, st: &State, area: R, it: &Item) {
                 popkit::row(ui, st, R::new(rr.x, y, rr.w, 32), profile_icon(k), &profile_label(k), &profile_value(k, v), false, true, act);
             }
         }
+        ui.cv.opacity = was;
         y += hh;
     }
     ui.cv.pop_clip();
@@ -1008,16 +1206,13 @@ fn spark(ui: &mut Ui, r: R, vals: &[f32], full: f32, ink: C) {
     if n == 0 || full <= 0.0 {
         return;
     }
-    let bw = ((r.w + 1) / n - 1).max(1);
-    let x0 = r.right() - n * (bw + 1) + 1;
+    // the bars share the whole width, flush with the card's text at both ends, 2 px apart
     for (i, v) in vals.iter().enumerate() {
-        let hh = ((v / full).clamp(0.0, 1.0) * r.h as f32).round() as i32;
-        let hh = hh.max(2);
-        let x = x0 + i as i32 * (bw + 1);
-        if x < r.x {
-            continue;
-        }
-        popkit::fill(ui, R::new(x, r.bottom() - hh, bw, hh), (bw / 2).max(1), ink.alpha(0.35 + 0.65 * (i as f32 / n as f32)));
+        let i = i as i32;
+        let x0 = r.x + i * r.w / n;
+        let x1 = r.x + (i + 1) * r.w / n - 2;
+        let hh = (((v / full).clamp(0.0, 1.0) * r.h as f32).round() as i32).max(2);
+        popkit::fill(ui, R::new(x0, r.bottom() - hh, (x1 - x0).max(1), hh), ((x1 - x0) / 2).max(1), ink.alpha(0.35 + 0.65 * (i as f32 / n as f32)));
     }
 }
 
@@ -1202,7 +1397,7 @@ fn couch(ui: &mut Ui, st: &State, fr: R) {
         }
         let item = &hub.items[i];
         popkit::fill(ui, R::new(r.x + 4, r.y + 12, r.w - 8, r.h - 6), 16, ink(0.0, 0.0, 0.0, if d == 0 { 0.45 } else { 0.25 }));
-        ui.cv.image(&hub.art(item, w, h, 16), r.x, r.y, if d == 0 { 1.0 } else { 0.62 });
+        put_art(ui, hub, item, r.x, r.y, w, h, 16, if d == 0 { 1.0 } else { 0.62 });
         if !item.cover && r.x >= 0 && r.right() <= fr.w {
             ui.text_center(bold(if d == 0 { 46 } else { 34 }), R::new(r.x, r.y + h * 52 / 100, w, 56), &initials(&item.name), ink(1.0, 1.0, 1.0, if d == 0 { 0.92 } else { 0.55 }));
         }
@@ -1349,8 +1544,13 @@ impl App {
         let Some(it) = self.st.hub.items.get(i) else { return };
         let id = it.id.clone();
         self.st.hub.sel = Some(i);
-        self.st.hub.drawer = true;
         let h = &mut self.st.hub;
+        if !h.drawer {
+            h.dfx.set(Some(std::time::Instant::now()));
+        }
+        h.drawer = true;
+        h.profile_for = Some(id.clone());
+        h.prow = -1;
         h.profile.clear();
         h.profile_loaded = false;
         h.dscroll = 0;
@@ -1433,7 +1633,11 @@ impl App {
 
     pub fn hub_click(&mut self, op: u8, i: usize) {
         match op {
-            OP_SELECT => self.hub_select(i),
+            OP_SELECT => {
+                self.hub_select(i);
+                self.st.hub.focus = Pane::Shelf;
+            }
+            OP_FOCUS => self.st.hub.focus = Pane::Search,
             OP_PLAY => self.hub_play(i),
             OP_FILTER => {
                 let f = match i {
@@ -1445,13 +1649,27 @@ impl App {
                 h.filter = Some(f);
                 h.page = Some(Page::Library);
                 h.scroll = 0;
+                h.focus = Pane::Rail;
+                h.rail = i;
             }
             OP_SORT => {
                 self.st.hub.sort = Some([Sort::Recent, Sort::Name, Sort::Time][i.min(2)]);
                 self.st.hub.scroll = 0;
             }
-            OP_PAGE => self.st.hub.page = Some(if i == 1 { Page::Perf } else { Page::Library }),
-            OP_CLOSE_DRAWER => self.st.hub.drawer = false,
+            OP_PAGE => {
+                let h = &mut self.st.hub;
+                h.page = Some(if i == 1 { Page::Perf } else { Page::Library });
+                h.focus = Pane::Rail;
+                h.rail = if i == 1 { RAIL_PERF } else { 0 };
+            }
+            OP_CLOSE_DRAWER => {
+                let h = &mut self.st.hub;
+                h.drawer = false;
+                h.dfx.set(None);
+                if h.focus == Pane::Drawer {
+                    h.focus = Pane::Shelf;
+                }
+            }
             OP_COUCH => self.st.hub.couch = true,
             OP_SETTINGS => {
                 self.st.stab = "games";
@@ -1477,7 +1695,7 @@ impl App {
                 // the Steam library into Neri's list (`neri-game scan` only writes Neri's own files); the settings are read again
                 let h = &self.st.hub;
                 if let Some(it) = h.sel.and_then(|s| h.items.get(s)) {
-                    self.hub_neri_game(vec!["scan".into()], it.id.clone(), String::new());
+                    self.hub_neri_game(vec!["scan".into(), "--games".into()], it.id.clone(), String::new());
                 }
             }
             OP_REPLAY => {
@@ -1546,59 +1764,291 @@ impl App {
             self.dirty(&SKind::Modal);
             return;
         }
-        let couch = self.st.hub.couch;
+        let h = &self.st.hub;
+        let cx = Ctx { focus: h.focus, couch: h.couch };
+        let cmd = gamekeys::map(Key::of(e.keysym), self.mods.shift, self.mods.ctrl, cx);
+        if cmd == Cmd::Type {
+            let mods = self.mods;
+            if App::edit_field(&mut self.st.hub.field, e, &mods) {
+                self.st.hub.scroll = 0;
+            }
+        } else if cmd == Cmd::Back && !self.hub_back() {
+            return;
+        } else {
+            self.hub_cmd(cmd);
+        }
+        self.dirty(&SKind::Modal);
+    }
+
+    /// one step back; false when the window itself closed
+    fn hub_back(&mut self) -> bool {
+        let h = &mut self.st.hub;
+        if h.couch {
+            h.couch = false;
+        } else if h.focus == Pane::Search {
+            h.focus = Pane::Shelf;
+        } else if h.focus == Pane::Drawer {
+            h.drawer = false;
+            h.dfx.set(None);
+            h.focus = Pane::Shelf;
+        } else if h.page() == Page::Perf {
+            h.page = Some(Page::Library);
+            h.focus = Pane::Shelf;
+        } else if !h.field.text.is_empty() {
+            h.field.clear();
+            h.scroll = 0;
+        } else if h.drawer && h.page() == Page::Library {
+            h.drawer = false;
+            h.dfx.set(None);
+        } else {
+            self.close_modal();
+            return false;
+        }
+        true
+    }
+
+    /// the row of the rail that shows what is chosen now
+    fn rail_active(&self) -> usize {
+        let h = &self.st.hub;
+        if h.page() == Page::Perf {
+            return RAIL_PERF;
+        }
+        match h.filter() {
+            Filter::All => 0,
+            Filter::Recent => 1,
+            Filter::From(s) => 2 + SRCS.iter().position(|x| *x == s).unwrap_or(0),
+        }
+    }
+
+    /// the rail's rows that can be chosen (a launcher that is not on this machine is greyed out)
+    fn rail_enabled(&self) -> Vec<bool> {
+        let h = &self.st.hub;
+        let mut v = vec![true, true];
+        v.extend(SRCS.iter().map(|s| h.found.0.contains(s) || h.count(Filter::From(*s)) > 0 || matches!(s, Src::Added)));
+        v.extend([true, true, true]);
+        v
+    }
+
+    /// the profile rows the keys can stop on: the Play button first, then every row that is not Steam's own
+    fn drawer_enabled(&self) -> Vec<bool> {
+        let mut v = vec![true];
+        v.extend(self.st.hub.profile.iter().map(|(_, val)| val != "@steam"));
+        v
+    }
+
+    /// the chosen game's place in the shown list; the first game when none is chosen yet
+    fn hub_pos(&mut self, shown: &[usize]) -> Option<usize> {
+        let h = &mut self.st.hub;
+        match h.sel.and_then(|s| shown.iter().position(|&i| i == s)) {
+            Some(p) => Some(p),
+            None => {
+                h.sel = shown.first().copied();
+                None
+            }
+        }
+    }
+
+    /// the shelf scrolls just enough to keep the chosen game in view
+    fn hub_keep_in_view(&mut self) {
         let shown = self.st.hub.shown();
-        let pos = self.st.hub.sel.and_then(|s| shown.iter().position(|&i| i == s));
-        let cols = grid_of(content_w(self.st.hub.drawer)).0 as usize;
-        let go = |hub: &mut Hub, delta: i64| {
-            if shown.is_empty() {
-                return;
+        let h = &mut self.st.hub;
+        let Some(p) = h.sel.and_then(|s| shown.iter().position(|&i| i == s)) else { return };
+        let (cols, _, ch) = grid_of(content_w(h.drawer && h.page() == Page::Library));
+        let row = p as i32 / cols;
+        let tile = ch + LABEL_H;
+        h.scroll = gamekeys::follow(row * (tile + GAP), tile, h.gview.get(), h.scroll).clamp(0, h.gmax.get().max(row * (tile + GAP)));
+    }
+
+    fn hub_cmd(&mut self, cmd: Cmd) {
+        let perf = self.st.hub.page() == Page::Perf;
+        match cmd {
+            Cmd::Search => {
+                let h = &mut self.st.hub;
+                h.page = Some(Page::Library);
+                h.focus = Pane::Search;
             }
-            let p = pos.map_or(0, |p| (p as i64 + delta).clamp(0, shown.len() as i64 - 1) as usize);
-            hub.sel = Some(shown[p]);
-        };
-        let before = self.st.hub.sel;
-        match e.keysym {
-            Keysym::Escape if couch => self.st.hub.couch = false,
-            Keysym::Escape if !self.st.hub.field.text.is_empty() => self.st.hub.field.clear(),
-            Keysym::Escape if self.st.hub.drawer => self.st.hub.drawer = false,
-            Keysym::Escape => {
-                self.close_modal();
-                return;
+            Cmd::Profile => {
+                let shown = self.st.hub.shown();
+                self.hub_pos(&shown);
+                if let Some(s) = self.st.hub.sel.filter(|s| shown.contains(s)) {
+                    let h = &mut self.st.hub;
+                    h.couch = false;
+                    h.page = Some(Page::Library);
+                    self.hub_select(s);
+                    self.st.hub.focus = Pane::Drawer;
+                    self.st.hub.prow = -1;
+                    self.hub_keep_in_view();
+                }
             }
-            Keysym::Left => go(&mut self.st.hub, -1),
-            Keysym::Right => go(&mut self.st.hub, 1),
-            Keysym::Up if !couch => go(&mut self.st.hub, -(cols as i64)),
-            Keysym::Down if !couch => go(&mut self.st.hub, cols as i64),
-            Keysym::Return | Keysym::KP_Enter => {
-                if let Some(s) = self.st.hub.sel.filter(|_| pos.is_some()) {
+            Cmd::Perf => {
+                let h = &mut self.st.hub;
+                h.page = Some(if perf { Page::Library } else { Page::Perf });
+                h.focus = if perf { Pane::Shelf } else { Pane::Rail };
+                h.rail = if perf { 0 } else { RAIL_PERF };
+            }
+            Cmd::Couch => {
+                let h = &mut self.st.hub;
+                h.couch = !h.couch;
+                h.focus = Pane::Shelf;
+            }
+            Cmd::Pane(d) => {
+                let h = &self.st.hub;
+                let to = gamekeys::next_pane(h.focus, d, perf, h.drawer && h.sel.is_some());
+                self.hub_focus(to);
+            }
+            Cmd::Play => {
+                let shown = self.st.hub.shown();
+                if let Some(s) = self.st.hub.sel.filter(|s| shown.contains(s)) {
                     self.hub_play(s);
                 }
             }
-            Keysym::Tab => {
-                let h = &mut self.st.hub;
-                h.page = Some(if h.page() == Page::Library { Page::Perf } else { Page::Library });
-            }
-            Keysym::F1 | Keysym::F11 => self.st.hub.couch = !couch,
-            _ if couch && matches!(e.keysym, Keysym::p | Keysym::P) => {
-                if let Some(s) = self.st.hub.sel {
-                    self.st.hub.couch = false;
-                    self.hub_select(s);
+            Cmd::Activate | Cmd::Left | Cmd::Right | Cmd::Up | Cmd::Down | Cmd::Home | Cmd::End | Cmd::PageUp | Cmd::PageDown => {
+                if self.st.hub.couch {
+                    self.hub_couch_key(cmd);
+                } else {
+                    match self.st.hub.focus {
+                        Pane::Rail => self.hub_rail_key(cmd),
+                        Pane::Drawer => self.hub_drawer_key(cmd),
+                        _ => self.hub_shelf_key(cmd),
+                    }
                 }
             }
-            _ if !couch => {
-                let mods = self.mods;
-                if App::edit_field(&mut self.st.hub.field, e, &mods) {
-                    self.st.hub.scroll = 0;
-                }
+            Cmd::Back | Cmd::Type | Cmd::Nothing => {}
+        }
+    }
+
+    /// the keyboard moves to a pane (its cursor starts where the pane's own state is)
+    fn hub_focus(&mut self, to: Pane) {
+        let active = self.rail_active();
+        let h = &mut self.st.hub;
+        h.focus = to;
+        match to {
+            Pane::Rail => h.rail = active,
+            Pane::Drawer => h.prow = -1,
+            _ => {}
+        }
+    }
+
+    fn hub_couch_key(&mut self, cmd: Cmd) {
+        let shown = self.st.hub.shown();
+        let pos = self.hub_pos(&shown).unwrap_or(0);
+        let n = match cmd {
+            Cmd::Left => pos.saturating_sub(1),
+            Cmd::Right => (pos + 1).min(shown.len().saturating_sub(1)),
+            Cmd::Home => 0,
+            Cmd::End => shown.len().saturating_sub(1),
+            _ => pos,
+        };
+        self.st.hub.sel = shown.get(n).copied();
+    }
+
+    fn hub_shelf_key(&mut self, cmd: Cmd) {
+        let shown = self.st.hub.shown();
+        if shown.is_empty() {
+            return;
+        }
+        let Some(pos) = self.hub_pos(&shown) else {
+            // nothing was chosen: the first key chooses the first game (the drawer, if open, shows it)
+            self.hub_follow_drawer();
+            return;
+        };
+        let (cols, _, _) = grid_of(content_w(self.st.hub.drawer));
+        let cols = cols as usize;
+        let page_rows = ((self.st.hub.gview.get() / (grid_of(content_w(self.st.hub.drawer)).2 + LABEL_H + GAP)).max(1)) as usize;
+        let n = match cmd {
+            Cmd::Left if pos % cols == 0 => {
+                self.hub_focus(Pane::Rail);
+                return;
+            }
+            Cmd::Left => gamekeys::grid_step(pos, shown.len(), cols, -1, 0),
+            Cmd::Right => gamekeys::grid_step(pos, shown.len(), cols, 1, 0),
+            Cmd::Up => gamekeys::grid_step(pos, shown.len(), cols, 0, -1),
+            Cmd::Down => gamekeys::grid_step(pos, shown.len(), cols, 0, 1),
+            Cmd::PageUp => pos.saturating_sub(cols * page_rows),
+            Cmd::PageDown => (pos + cols * page_rows).min(shown.len() - 1),
+            Cmd::Home => 0,
+            Cmd::End => shown.len() - 1,
+            Cmd::Activate => {
+                self.hub_play(shown[pos]);
+                return;
+            }
+            _ => pos,
+        };
+        self.st.hub.sel = Some(shown[n]);
+        self.hub_keep_in_view();
+        self.hub_follow_drawer();
+    }
+
+    /// an open drawer shows the game the keys are on: its settings are the new game's, not the old one's
+    fn hub_follow_drawer(&mut self) {
+        let h = &self.st.hub;
+        if let (true, Some(s)) = (h.drawer, h.sel) {
+            if h.profile_for.as_deref() != h.items.get(s).map(|i| i.id.as_str()) {
+                self.hub_select(s);
+            }
+        }
+    }
+
+    fn hub_rail_key(&mut self, cmd: Cmd) {
+        let en = self.rail_enabled();
+        let cur = self.st.hub.rail.min(en.len() - 1);
+        match cmd {
+            Cmd::Up => self.st.hub.rail = gamekeys::step_enabled(cur, -1, &en),
+            Cmd::Down => self.st.hub.rail = gamekeys::step_enabled(cur, 1, &en),
+            Cmd::Home | Cmd::PageUp => self.st.hub.rail = 0,
+            Cmd::End | Cmd::PageDown => self.st.hub.rail = en.len() - 1,
+            Cmd::Right if self.st.hub.page() == Page::Library => self.hub_focus(Pane::Shelf),
+            Cmd::Activate => {
+                let (op, i) = match cur {
+                    n if n < RAIL_PERF => (OP_FILTER, n),
+                    RAIL_PERF => (OP_PAGE, 1),
+                    n if n == RAIL_PERF + 1 => (OP_COUCH, 0),
+                    _ => (OP_SETTINGS, 0),
+                };
+                self.hub_click(op, i);
+                // the games window has shown the page that was chosen: a game list is for the shelf, the performance page stays on the rail
+                self.st.hub.focus = Pane::Rail;
             }
             _ => {}
         }
-        // the drawer follows the arrow keys: its settings are the new game's, not the old one's
-        if let (true, Some(now), true) = (self.st.hub.drawer && !self.st.hub.couch, self.st.hub.sel, self.st.hub.sel != before) {
-            self.hub_select(now);
+    }
+
+    fn hub_drawer_key(&mut self, cmd: Cmd) {
+        let en = self.drawer_enabled();
+        let cur = (self.st.hub.prow + 1).clamp(0, en.len() as i32 - 1) as usize;
+        let to = match cmd {
+            Cmd::Up => gamekeys::step_enabled(cur, -1, &en),
+            Cmd::Down => gamekeys::step_enabled(cur, 1, &en),
+            Cmd::Home | Cmd::PageUp => 0,
+            Cmd::End | Cmd::PageDown => en.len() - 1,
+            Cmd::Left => {
+                self.st.hub.focus = Pane::Shelf;
+                return;
+            }
+            Cmd::Activate => {
+                let h = &self.st.hub;
+                match (h.prow, h.sel) {
+                    (p, Some(s)) if p < 0 => self.hub_play(s),
+                    (p, _) => {
+                        let k = h.profile.get(p as usize).map(|r| r.0.clone()).unwrap_or_default();
+                        let op = if is_switch(&k) { OP_TOGGLE } else if k == "options" { OP_EDIT } else { OP_CYCLE };
+                        self.hub_click(op, p as usize);
+                    }
+                }
+                return;
+            }
+            _ => cur,
+        };
+        let h = &mut self.st.hub;
+        h.prow = to as i32 - 1;
+        // the profile scrolls to keep the row in view (the Play button is above the scrolled part: back to the top)
+        if h.prow < 0 {
+            h.dscroll = 0;
+        } else {
+            let top: i32 = h.profile.iter().take(h.prow as usize).map(|(k, _)| h.row_h(k)).sum();
+            let hh = h.profile.get(h.prow as usize).map_or(36, |(k, _)| h.row_h(k));
+            h.dscroll = gamekeys::follow(top, hh, h.dview.get(), h.dscroll).clamp(0, h.dmax.get().max(top));
         }
-        self.dirty(&SKind::Modal);
     }
 }
 
@@ -1611,6 +2061,30 @@ fn item(id: &str, name: &str, src: Src, days: Option<i64>, mins: Option<u32>) ->
 
 /// the pictures of `shot`: names of games that do not exist, so no one's art is shown
 pub fn mock(st: &mut State, arg: &str) {
+    mock_base(st, arg);
+    let hub = &mut st.hub;
+    // the keyboard cursor, for the pictures of the keys: `keys-rail`, `keys-drawer`, `keys-search`
+    if arg.contains("keys-rail") {
+        hub.focus = Pane::Rail;
+        hub.rail = 3;
+    } else if arg.contains("keys-drawer") {
+        hub.focus = Pane::Drawer;
+        hub.prow = 3;
+    } else if arg.contains("keys-search") {
+        hub.focus = Pane::Search;
+        hub.field.set("lan");
+    }
+    // NERI_SHOT_FX=MS: the page switch and the drawer opening caught MS ms in (the strips of the motion)
+    if let Some(ms) = std::env::var("NERI_SHOT_FX").ok().and_then(|v| v.parse::<u64>().ok()) {
+        let at = std::time::Instant::now() - std::time::Duration::from_millis(ms);
+        hub.fx.set(Some((hub.page(), at)));
+        if hub.drawer {
+            hub.dfx.set(Some(at));
+        }
+    }
+}
+
+fn mock_base(st: &mut State, arg: &str) {
     let hub = &mut st.hub;
     *hub = Hub::default();
     hub.loaded = true;
@@ -1660,6 +2134,8 @@ pub fn mock(st: &mut State, arg: &str) {
     }
     if arg.contains("perf") {
         hub.page = Some(Page::Perf);
+        hub.focus = Pane::Rail;
+        hub.rail = RAIL_PERF;
         hub.fake = Some(mock_series());
         return;
     }
@@ -1668,7 +2144,7 @@ pub fn mock(st: &mut State, arg: &str) {
         hub.sel = Some(1);
         return;
     }
-    if arg.contains("detail") {
+    if arg.contains("detail") || arg.contains("keys-drawer") {
         hub.sel = Some(0);
         hub.drawer = true;
         let set = |hub: &mut Hub, k: &str, v: &str| {

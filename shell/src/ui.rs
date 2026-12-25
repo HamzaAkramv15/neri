@@ -100,6 +100,9 @@ pub enum Act {
     WallFront(usize),
     CheatScroll,
     GalleryScroll,
+    /// the confirm card (ask.rs): the destructive button, the safe button (and a click outside the card)
+    AskYes,
+    AskNo,
     WallsDir,
     WallsFile,
     WallsBack,
@@ -218,7 +221,6 @@ pub enum Act {
     Net(crate::netx::NetOp),
     /// ask «forget this network?» (its uuid), and take the question back
     NetForgetAsk(String),
-    NetForgetCancel,
     /// the Privacy page: switch one permission of a script (the script's name, "net" / "sys" / "read:PATH" / "write:PATH")
     ScriptGrant(String, String),
     /// the History page: undo this journal entry
@@ -256,6 +258,8 @@ pub enum Act {
     PillExpand,
     /// the island's hover buttons: remind later (10 min) and dismiss
     NotifSnooze(u32),
+    /// the tiny arrow on a history row: show or hide the whole message
+    NotifDetail(u32),
     /// unfold or fold the cards behind the newest ones in a long stack of toasts
     NotifMore,
     /// заглушить программу этой записи (из центра)
@@ -305,6 +309,8 @@ pub enum Act {
     LockField,
     /// the round arrow of the Orbit lock field: the same as Enter
     LockSubmit,
+    /// the eye in the Orbit lock field: show or hide what is typed
+    LockPeek,
     Prof(String),
     Disp(&'static str),
     DispSel(usize),

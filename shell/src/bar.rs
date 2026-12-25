@@ -1382,7 +1382,7 @@ fn orbit_dash(ui: &mut Ui, st: &State, body: R) {
     ui.text_in(PX, R::new(rr.x, hy, rr.w, lh), head.trim_end(), c.text);
     let mut y = hy + lh + 4;
     if hist.is_empty() {
-        ui.text_in(font::px(13), R::new(rr.x, y, rr.w, lh), crate::i18n::tr("тихо. ничего нового"), c.text_sub);
+        neri_px::states::show(ui, R::new(rr.x, y, rr.w, 64), neri_px::states::State::<Act>::empty("bell", "тихо. ничего нового", "").size(neri_px::states::Size::Compact));
     }
     let mut apps: Vec<&str> = vec![];
     for n in &hist {
@@ -1441,41 +1441,65 @@ fn orbit_notifs(ui: &mut Ui, st: &State, body: R) {
     let foot = if snoozed > 0 { lh + 6 } else { 0 };
     let top = body.y + lh + 10;
     if hist.is_empty() {
-        ui.text_in(font::px(13), R::new(body.x + 2, top, body.w, lh), crate::i18n::tr("тихо. ничего нового"), c.text_sub);
+        neri_px::states::show(ui, R::new(body.x, top, body.w, 64), neri_px::states::State::<Act>::empty("bell", "тихо. ничего нового", "").size(neri_px::states::Size::Compact));
     }
     let rh = (m.tile + 16).clamp(36, 52);
     let gap = 4;
-    let rows = (((body.bottom() - foot - top) + gap) / (rh + gap)).max(1) as usize;
     // rows come in and go out through the shared list motion: a new one opens its room and fades up, a removed one leaves its room that closes
     let fxm = crate::orbitkit::motion(st, "notifs", neri_px::motion::Group::Element);
     let ge = neri_px::motion::Group::Element;
     let slot = crate::listfx::SLOT_NOTCH;
     crate::listfx::begin(slot);
     let mut ry = top + crate::listfx::ghosts(ui, slot, None, top, &fxm, ge);
-    for n in hist.iter().take(rows) {
-        let f = crate::listfx::row(slot, n.id as u64, rh + gap, &fxm, ge);
-        let row = R::new(body.x, ry, body.w, rh);
+    for n in hist.iter() {
+        // the row whose arrow is open grows by the message: up to four wrapped lines of the body, then the sender and the time in full
+        let open = st.notifs.detail == Some(n.id);
+        let body_lines = if open && !n.body.trim().is_empty() {
+            let avail = (body.w - (m.tile + 14) - 12).max(40);
+            (ui.w(font::px(13), n.body.trim()) / avail + 1).clamp(1, 4)
+        } else {
+            0
+        };
+        let extra = if open { body_lines * (lh + 1) + if body_lines > 0 { 8 } else { 0 } } else { 0 };
+        let rhx = rh + extra;
+        if ry + rhx > body.bottom() - foot && ry > top {
+            break;
+        }
+        let f = crate::listfx::row(slot, n.id as u64, rhx + gap, &fxm, ge);
+        let row = R::new(body.x, ry, body.w, rhx);
         let (was_op, z0) = (ui.cv.opacity, ui.zones.len());
         let moving = f.grow < 1.0 || f.alpha < 1.0;
         if moving {
             ui.anim = true;
             ui.cv.opacity = was_op * f.alpha;
-            ui.cv.push_clip(R::new(body.x - 2, ry, body.w + 4, (((rh + gap) as f32 * f.grow).round() as i32).min(rh + 2)));
+            ui.cv.push_clip(R::new(body.x - 2, ry, body.w + 4, (((rhx + gap) as f32 * f.grow).round() as i32).min(rhx + 2)));
         }
-        let hv = pk::hot(ui, st, row, true);
+        let hv = pk::hot(ui, st, R::new(row.x, row.y, row.w, rh), true);
         pk::fill(ui, row, rh / 3, pk::card_fill(&t, t.glass.card, hv));
         pk::ring(ui, row, rh / 3, t.border.soft);
         ui.zone(row, Act::NotifClick(n.id), Cur::Pointer);
         let tile = R::new(row.x + 6, row.y + (rh - m.tile) / 2, m.tile, m.tile);
         pk::fill(ui, tile, m.tile / 3, if n.critical { c.accent.alpha(0.30) } else { c.accent.alpha(0.16) });
         pk::icon_in(ui, "bell", tile, tile.w * 6 / 10, c.accent);
-        let bw = (m.tile + 2) * 2 + 10;
+        // the arrow sits left of snooze and close: a small round target, the chevron turns down when the details are open
+        let abw = m.tile - 6;
+        let bw = (m.tile + 2) * 2 + 10 + abw + 4;
         let tx = tile.right() + 8;
         let tw = row.right() - bw - tx;
         let title = ui.f.elide(PX, &n.summary, tw);
         ui.text_in(PX, R::new(tx, row.y + rh / 2 - lh - 1, tw, lh), &title, c.text);
         let sub = ui.f.elide(font::px(12), &format!("{} · {}", n.app, n.time), tw);
         ui.text_in(font::px(12), R::new(tx, row.y + rh / 2 + 1, tw, lh), &sub, c.text_sub);
+        let ar = R::new(row.right() - 6 - 2 * (m.tile + 2) - abw - 2, row.y + (rh - abw) / 2, abw, abw);
+        if ui.hover(ar) || open {
+            pk::fill(ui, ar, ar.h / 2, t.glass.card_active);
+        }
+        pk::icon_in(ui, if open { "up" } else { "down" }, ar, ar.w * 7 / 10, if open { c.accent } else { c.text_sub });
+        ui.zone(ar, Act::NotifDetail(n.id), Cur::Pointer);
+        if open && body_lines > 0 {
+            ui.cv.fill(R::new(tx, row.y + rh + 1, row.w - (tx - row.x) - 12, 1), t.border.soft);
+            ui.wrap(font::px(13), R::new(tx, row.y + rh + 6, row.right() - tx - 12, body_lines * (lh + 1)), &n.body, c.text, body_lines as usize);
+        }
         for (k, (icon, act)) in [("clock", Act::NotifSnooze(n.id)), ("close", Act::NotifDel(n.id))].into_iter().enumerate() {
             let b = R::new(row.right() - 6 - (2 - k as i32) * (m.tile + 2), row.y + (rh - m.tile) / 2, m.tile, m.tile);
             if ui.hover(b) {
@@ -1492,7 +1516,7 @@ fn orbit_notifs(ui: &mut Ui, st: &State, body: R) {
         if !moving && fxm.fast(ge) > 0.0 && row.bottom() <= body.bottom() {
             crate::listfx::remember(ui, slot, n.id as u64, row);
         }
-        let shown = ((rh + gap) as f32 * f.grow).round() as i32;
+        let shown = ((rhx + gap) as f32 * f.grow).round() as i32;
         ry += shown + crate::listfx::ghosts(ui, slot, Some(n.id as u64), ry + shown, &fxm, ge);
     }
     crate::listfx::end(slot, &fxm, ge, &mut ui.anim);
@@ -1578,7 +1602,7 @@ fn notch_tab_body(ui: &mut Ui, st: &State, out: &str, body: R, tab: usize) {
         _ => {
             let list: Vec<&crate::notif::Note> = st.notifs.history.iter().rev().take(4).collect();
             if list.is_empty() {
-                ui.text_in(PX, R::new(body.x, body.y + 8, body.w, 20), "тихо. ничего нового", t.text_faint);
+                neri_px::states::show(ui, R::new(body.x, body.y + 4, body.w, 40), neri_px::states::State::<Act>::empty("bell", "тихо. ничего нового", "").size(neri_px::states::Size::Compact));
             }
             for (i, n) in list.iter().enumerate() {
                 let row_r = R::new(body.x, body.y + i as i32 * 42, body.w, 38);
@@ -1936,10 +1960,19 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let hov = ui.hover(r) || st.modal == Some(crate::app::Modal::Launcher);
                 // the four squares are as big as the bar's other icons (14 px, 16 px on a bar from 36 px), centred in the 26 px slot
                 let k = crate::baricons::px_for_bar(bar_h());
+                if crate::orbitkit::on(st) {
+                    // Orbit: the same four rounded squares as the dock's launcher, on a soft round tile when the pointer is on it
+                    let tile = R::new(x, cy - 13, 26, 26);
+                    if hov {
+                        ui.cv.rounded(tile, 9, t.red.alpha(0.18));
+                    }
+                    crate::orbitkit::glyph(ui, "grid", tile, k + 2, if hov { t.red } else { t.text });
+                } else {
                 let (cell, tot) = ((k - 2) / 2, k);
                 for i in 0..4 {
                     let c = if i == 0 || hov { t.red } else { t.text_faint };
                     ui.cv.fill(R::new(x + (26 - tot) / 2 + (i % 2) * (cell + 2), cy - tot / 2 + (i / 2) * (cell + 2), cell, cell), c);
+                }
                 }
                 ui.zone(r, Act::Launcher, Cur::Pointer);
             }
@@ -2099,9 +2132,9 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             if st.set.bat_hide_full && bat.plugged && !bat.charging {
                 return 0;
             }
-            let txt = format!("{}%", bat.pct);
+            let txt = bat_pct_text(&st.set, bat.pct, bat.plugged, bat.charging);
             let bw = if bat.charging { 16 } else { 0 };
-            let w = bw + 22 + 6 + ui.w(PX, &txt);
+            let w = bw + 22 + if txt.is_empty() { 0 } else { 6 + ui.w(PX, &txt) };
             if measure {
                 return w;
             }
@@ -2116,7 +2149,10 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             }
             let body = if low { t.ember } else if hov { t.text_hi } else { t.text_dim };
             ui.cv.battery(x + bw, cy - 7, 2, bat.pct as f32 / 100.0, crate::gfx::BatteryColors { body, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
-            ui.text_in(PX, R::new(x + bw + 28, 0, w, bar_h() - 1), &txt, if low { t.ember } else if hov { t.text } else { t.text_dim });
+            if !txt.is_empty() {
+                let tc = if low { t.ember } else if st.set.bar_bat_pct_color && (bat.charging || bat.plugged) { t.ok } else if hov { t.text } else { t.text_dim };
+                ui.text_in(PX, R::new(x + bw + 28, 0, w, bar_h() - 1), &txt, tc);
+            }
             ui.zone(r, Act::Popup("profile"), Cur::Pointer);
             ui.tip(r, "battery");
             w
@@ -2656,10 +2692,18 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
                 let r = R::new(x0, y, bar_w(), 26);
                 let hov = ui.hover(r) || st.modal == Some(crate::app::Modal::Launcher);
                 let k = crate::baricons::px_for_bar(bar_h());
+                if crate::orbitkit::on(st) {
+                    let tile = R::new(cx - 13, y, 26, 26);
+                    if hov {
+                        ui.cv.rounded(tile, 9, t.red.alpha(0.18));
+                    }
+                    crate::orbitkit::glyph(ui, "grid", tile, k + 2, if hov { t.red } else { t.text });
+                } else {
                 let (cell, tot) = ((k - 2) / 2, k);
                 for i in 0..4 {
                     let c = if i == 0 || hov { t.red } else { t.text_faint };
                     ui.cv.fill(R::new(cx - tot / 2 + (i % 2) * (cell + 2), y + (26 - tot) / 2 + (i / 2) * (cell + 2), cell, cell), c);
+                }
                 }
                 ui.zone(r, Act::Launcher, Cur::Pointer);
             }
@@ -2771,7 +2815,8 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
                 return 0;
             }
             let bh = if bat.charging { 16 } else { 0 };
-            let h = bh + 14 + 2 + 14;
+            let shown = !bat_pct_text(&st.set, bat.pct, bat.plugged, bat.charging).is_empty();
+            let h = bh + 14 + if shown { 2 + 14 } else { 0 };
             if measure {
                 return h;
             }
@@ -2784,7 +2829,9 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
             }
             let body = if low { t.ember } else if hov { t.text_hi } else { t.text_dim };
             ui.cv.battery(cx - 11, y + bh, 2, bat.pct as f32 / 100.0, crate::gfx::BatteryColors { body, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
-            vtext(ui, st, y + bh + 16, &bat.pct.to_string(), if low { t.ember } else if hov { t.text } else { t.text_dim });
+            if st.set.bar_bat_pct != "never" && !bat_pct_text(&st.set, bat.pct, bat.plugged, bat.charging).is_empty() {
+                vtext(ui, st, y + bh + 16, &bat.pct.to_string(), if low { t.ember } else if st.set.bar_bat_pct_color && (bat.charging || bat.plugged) { t.ok } else if hov { t.text } else { t.text_dim });
+            }
             ui.zone(r, Act::Popup("profile"), Cur::Pointer);
             ui.tip(r, "battery");
             h
@@ -3386,5 +3433,20 @@ mod ink_tests {
             assert!(crate::bar::text_module(m), "{m}");
         }
         assert!(!crate::bar::text_module("power") && !crate::bar::text_module("vol"));
+    }
+}
+
+/// the battery number of the bar as the settings ask: "" when it is hidden for now (never; or only on battery / only when low and the state is not that)
+fn bat_pct_text(set: &crate::config::Settings, pct: u8, plugged: bool, charging: bool) -> String {
+    let show = match set.bar_bat_pct.as_str() {
+        "never" => false,
+        "unplugged" => !plugged && !charging,
+        "low" => pct <= 20 && !charging && !plugged,
+        _ => true,
+    };
+    match (show, set.bar_bat_sign) {
+        (false, _) => String::new(),
+        (true, true) => format!("{pct}%"),
+        (true, false) => pct.to_string(),
     }
 }

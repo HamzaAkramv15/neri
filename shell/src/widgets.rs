@@ -1281,6 +1281,11 @@ pub fn media_card_t(ui: &mut Ui, st: &State, r: R, style: &str, c: C, label: boo
     }
 }
 
+thread_local! {
+    /// the caller shows the Hijri date next to the calendar already (the popup): the month label is left out of the header
+    pub static HIJRI_SHOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// месяц сеткой: сегодня — в акценте, выходные — тусклее
 pub fn calendar(ui: &mut Ui, st: &State, r: R, month_shift: i32, c: C, nav: bool) {
     let t = ui.t;
@@ -1306,7 +1311,22 @@ pub fn calendar(ui: &mut Ui, st: &State, r: R, month_shift: i32, c: C, nav: bool
         let was = ui.cv.opacity;
         ui.cv.opacity = was * palpha;
         ui.cv.push_clip(R::new(head.x + 24, head.y, head.w - 48, head.h));
-        ui.text_center(PX, R::new(head.x + pdx, head.y, head.w, head.h), &title, if month_shift == 0 { t.text } else { c });
+        let tc = if month_shift == 0 { t.text } else { c };
+        // the Hijri month beside the title when the setting is on (it was only in the old popup: the bar's calendar page never showed it)
+        if st.set.hijri && !HIJRI_SHOWN.with(|h| h.get()) {
+            let hj = crate::hijri::month_year(days_from_civil(y, m as u32 + 1, 15), crate::i18n::code() == "ar");
+            let tw = ui.w(PX, &title);
+            let hw = (head.w - 48 - tw - 18).max(0);
+            let hs = ui.f.elide(font::px(12), &hj, hw);
+            let all = tw + 12 + ui.w(font::px(12), &hs);
+            let x0 = head.x + (head.w - all) / 2;
+            ui.text_in(PX, R::new(x0 + pdx, head.y, tw + 4, head.h), &title, tc);
+            if hw > 40 {
+                ui.text_in(font::px(12), R::new(x0 + tw + 12 + pdx, head.y + 2, hw, head.h), &hs, t.text_faint);
+            }
+        } else {
+            ui.text_center(PX, R::new(head.x + pdx, head.y, head.w, head.h), &title, tc);
+        }
         ui.cv.pop_clip();
         ui.cv.opacity = was;
         ui.zone(R::new(head.x + 30, head.y, head.w - 60, head.h), Act::CalMonth(0), Cur::Pointer);
