@@ -935,7 +935,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         let (a, b) = v.split_once(':').unwrap_or((v.as_str(), "1"));
         Some((a.parse::<f32>().ok()?, b.parse::<i32>().ok()?))
     });
-    crate::listfx::force(motion_ms.map(|m| m.0), motion_ms.map_or(1, |m| m.1));
+    // a picture is a settled moment unless a strip asks for another: every clock reads a long time
+    crate::listfx::force(Some(motion_ms.map_or(1.0e6, |m| m.0)), motion_ms.map_or(1, |m| m.1));
     if let Some((ms, dir)) = motion_ms {
         if target.contains("cal") {
             st.cal_month = dir;
