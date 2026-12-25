@@ -65,6 +65,8 @@ pub struct Incoming {
     pub timeout: i32,
     /// подсказка «value» (0–100): полоса хода на карточке; замена по тому же id двигает её на месте
     pub progress: Option<u8>,
+    /// the `desktop-entry` hint: which application sent it (finds its window when the card is clicked)
+    pub entry: String,
 }
 
 struct Notif {
@@ -184,6 +186,7 @@ impl Notif {
             image,
             timeout: expire_timeout,
             progress,
+            entry: cap(match hints.get("desktop-entry").map(|v| &**v) { Some(Value::Str(s)) => s.as_str().to_string(), _ => String::new() }, 128),
         }));
         id
     }
