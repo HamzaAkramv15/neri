@@ -29,9 +29,9 @@ pub fn set_mods(caps: bool, num: bool, shift: bool) -> bool {
 
 /// (opacity, dy) of the clock and of the card at this moment of the lock screen's life: the reveal after locking and the fade-out after a right
 /// password; `ui.anim` is set while either runs. Other looks, or motion off: (1.0, 0) for both
-fn lock_fx(ui: &mut Ui, st: &State) -> ((f32, i32), (f32, i32)) {
+fn lock_fx(ui: &mut Ui, st: &State) -> ((f32, i32), (f32, i32), f32) {
     use neri_px::motion::{ease_out_cubic, progress, Group, Reveal};
-    const STILL: ((f32, i32), (f32, i32)) = ((1.0, 0), (1.0, 0));
+    const STILL: ((f32, i32), (f32, i32), f32) = ((1.0, 0), (1.0, 0), 1.0);
     if !crate::orbitkit::on(st) || !st.set.anim() {
         return STILL;
     }
@@ -50,22 +50,27 @@ fn lock_fx(ui: &mut Ui, st: &State) -> ((f32, i32), (f32, i32)) {
     if age < m.normal(g) + m.stagger(3, g) {
         ui.anim = true;
     }
+    // the veil and the scan lines go with them, so that the last frame is the bare wallpaper the desktop shows under it
+    let mut veil = 1.0;
     if let Some(t) = st.lock_leave {
-        let out = 1.0 - ease_out_cubic(progress(t.elapsed().as_secs_f32() * 1000.0, m.close(g)));
+        let out = 1.0 - ease_out_cubic(progress(t.elapsed().as_secs_f32() * 1000.0, m.normal(g)));
         a.0 *= out;
         b.0 *= out;
+        veil = out;
         ui.anim = true;
     }
-    (a, b)
+    (a, b, veil)
 }
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     let t = ui.t;
     // то же лицо, что у экрана входа (neri-greet): обои под вуалью, часы, дата, 闇
-    neri_px::face::backdrop(ui, st.wall.as_deref(), w, h);
     // the Orbit look: the clock comes up first and the card a little after (the list stagger of the motion module); the right password fades
-    // them out over the window close token. The backdrop stays: the compositor shows only the lock surface until the screen opens
-    let (clock_fx, card_fx) = lock_fx(ui, st);
+    // them out and the veil with them over the normal token: the last frame is the bare wallpaper, which is what the desktop shows the moment
+    // the screen opens (the compositor shows only the lock surface until then), and the bar, dock and widgets then fade in over it
+    let (clock_fx, card_fx, veil_k) = lock_fx(ui, st);
+    let v = neri_px::face::veil(&ui.t, None);
+    neri_px::face::backdrop_k(ui, st.wall.as_deref(), w, h, v, false, veil_k);
     ui.cv.opacity = clock_fx.0;
     ui.cv.oy = clock_fx.1;
     let dy = neri_px::face::clock(ui, w, h) - 30;
@@ -351,6 +356,10 @@ impl App {
         match e.keysym {
             Keysym::Return | Keysym::KP_Enter => self.lock_submit(),
             Keysym::Escape => self.st.lock_field.clear(),
+            // the eye from the keyboard: Ctrl+Space shows or hides what is typed (the same as clicking it)
+            Keysym::space if self.mods.ctrl => {
+                self.st.lock_peek = peek_next(self.st.lock_peek, self.st.lock_field.text.is_empty());
+            }
             _ => {
                 let mods = self.mods;
                 self.st.lock_field.secret = true;
@@ -376,7 +385,7 @@ impl App {
         if v == crate::pam::Verdict::Ok {
             self.st.lock_fails = 0;
             self.st.lock_wait = None;
-            // the Orbit look: the clock and the card fade out over the window close token, then the screen opens (a screen that cannot
+            // the Orbit look: the clock, the card and the veil fade out over the normal token, then the screen opens (a screen that cannot
             // fade, or motion off, opens at once)
             if self.lock_leave_ms() > 0.0 && self.st.locked {
                 self.st.lock_leave = Some(Instant::now());
@@ -450,11 +459,11 @@ impl App {
             self.lock_surfs.push(LockSurf { s: ls, wl: o, output: name, w: 0, h: 0, pool: None, zones: vec![], dirty: false, scale: 1.0, frac, vp });
         }
     }
-    /// how long the lock screen fades out when the right password is typed (0: it does not)
+    /// how long the lock screen fades out (clock, card, veil) when the right password is typed (0: it does not)
     pub(crate) fn lock_leave_ms(&self) -> f32 {
         if crate::orbitkit::on(&self.st) {
             crate::orbitkit::motion(&self.st, "windows", neri_px::motion::Group::Window)
-                .close(neri_px::motion::Group::Window)
+                .normal(neri_px::motion::Group::Window)
         } else {
             0.0
         }
@@ -462,6 +471,8 @@ impl App {
 
     /// the fade-out is over (or there was none): open the screen and bring the desktop back
     pub(crate) fn finish_unlock(&mut self) {
+        // the wallpaper under the lock is already the desktop's: only the bar, dock and widgets fade in (render.rs)
+        self.st.intro_wall = self.st.lock_leave.is_some();
         self.st.lock_leave = None;
         self.st.intro_at = Some(Instant::now());
         self.unlock();
@@ -575,9 +586,26 @@ impl App {
     }
 }
 
+/// the eye after Ctrl+Space: it flips, but with nothing typed there is nothing to show (the eye is not drawn then either)
+fn peek_next(peek: bool, empty: bool) -> bool {
+    if empty {
+        false
+    } else {
+        !peek
+    }
+}
+
 #[cfg(test)]
 mod delay_tests {
-    use super::lock_delay;
+    use super::{lock_delay, peek_next};
+
+    #[test]
+    fn ctrl_space_flips_the_eye_only_with_text() {
+        assert!(peek_next(false, false));
+        assert!(!peek_next(true, false));
+        assert!(!peek_next(false, true), "nothing typed: stays hidden");
+        assert!(!peek_next(true, true), "emptied while shown: hidden again");
+    }
 
     #[test]
     fn wrong_passwords_slow_down_but_never_lock_a_person_out() {

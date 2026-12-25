@@ -42,7 +42,15 @@ pub fn backdrop<A: Action>(ui: &mut Ui<A>, wall: Option<&Img>, w: i32, h: i32) {
 
 /// то же; baked — вуаль уже впечена в картинку (bake). Без картинки — фон темы под вуалью
 pub fn backdrop_with<A: Action>(ui: &mut Ui<A>, wall: Option<&Img>, w: i32, h: i32, veil: C, baked: bool) {
+    backdrop_k(ui, wall, w, h, veil, baked, 1.0);
+}
+
+/// the same with the veil and the scan lines at `k` of their strength (1 = the lock look, 0 = the bare wallpaper, as the desktop shows it):
+/// the lock screen fades them out on a right password so that the desktop's wallpaper takes over without a step
+pub fn backdrop_k<A: Action>(ui: &mut Ui<A>, wall: Option<&Img>, w: i32, h: i32, veil: C, baked: bool, k: f32) {
     let t = ui.t;
+    let k = k.clamp(0.0, 1.0);
+    let veil = if k < 1.0 { veil.fade(k) } else { veil };
     match wall {
         Some(img) => {
             cover(ui, img, w, h);
@@ -52,7 +60,10 @@ pub fn backdrop_with<A: Action>(ui: &mut Ui<A>, wall: Option<&Img>, w: i32, h: i
         }
         None => ui.cv.clear(C(over(t.bg.premul(), veil.premul()))),
     }
-    let line = if t.light { t.text.alpha(0.07) } else { C(0xff000000).alpha(0.18) };
+    if k <= 0.0 {
+        return;
+    }
+    let line = if t.light { t.text.alpha(0.07 * k) } else { C(0xff000000).alpha(0.18 * k) };
     for y in (0..h).step_by(4) {
         ui.cv.fill(R::new(0, y, w, 1), line);
     }
