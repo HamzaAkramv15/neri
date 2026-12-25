@@ -262,6 +262,7 @@ const TARGETS: &[&str] = &[
     "popup:wifi-orbit",
     "popup:bt-orbit",
     "popup:cal-orbit",
+    "popup:cal-groups-orbit",
     "popup:profile-orbit",
     "popup:tray-orbit",
     "popup:privacy-orbit",
@@ -901,6 +902,59 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         }
     }
     neri_px::motion::reset_follow();
+    // NERI_SHOT_MOTION=MS[:DIR]: every clock of the list and page motion (listfx) reads MS ms and the page changed in direction DIR (+1 / -1),
+    // for the animation strips (tools/motion-strip.py); NERI_SHOT_GONE=ID draws the picture, then removes notification ID and draws the closing of its place
+    // NERI_SHOT_GONE draws the picture twice: once as it is (the rows are seen), once after the row left (its place closes, its picture fades)
+    static GONE_PHASE2: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let gone = std::env::var("NERI_SHOT_GONE").ok().and_then(|v| {
+        let (a, _) = v.split_once(':').unwrap_or((v.as_str(), ""));
+        a.parse::<u32>().ok()
+    });
+    if gone.is_some() && !GONE_PHASE2.load(std::sync::atomic::Ordering::Relaxed) {
+        let (saved_ms, saved_gone) = (
+            std::env::var("NERI_SHOT_MOTION").ok(),
+            std::env::var("NERI_SHOT_GONE").ok(),
+        );
+        std::env::remove_var("NERI_SHOT_MOTION");
+        std::env::remove_var("NERI_SHOT_GONE");
+        shoot(
+            st,
+            res,
+            target,
+            &std::env::temp_dir().join("neri-shot-gone-first.png"),
+        );
+        for (k, v) in [
+            ("NERI_SHOT_MOTION", saved_ms),
+            ("NERI_SHOT_GONE", saved_gone),
+        ] {
+            if let Some(v) = v {
+                std::env::set_var(k, v);
+            }
+        }
+        GONE_PHASE2.store(true, std::sync::atomic::Ordering::Relaxed);
+    } else if gone.is_none() {
+        crate::listfx::reset();
+    }
+    let motion_ms = std::env::var("NERI_SHOT_MOTION").ok().and_then(|v| {
+        let (a, b) = v.split_once(':').unwrap_or((v.as_str(), "1"));
+        Some((a.parse::<f32>().ok()?, b.parse::<i32>().ok()?))
+    });
+    // a picture is a settled moment unless a strip asks for another: every clock reads a long time
+    crate::listfx::force(Some(motion_ms.map_or(1.0e6, |m| m.0)), motion_ms.map_or(1, |m| m.1));
+    if let Some((ms, dir)) = motion_ms {
+        if target.contains("cal") {
+            st.cal_month = dir;
+        }
+        if target.starts_with("lock") {
+            let now = std::time::Instant::now();
+            st.locked_at = Some(now - std::time::Duration::from_millis(ms as u64));
+            // NERI_SHOT_LEAVE=1: the same ms is the fade-out after the right password
+            if std::env::var_os("NERI_SHOT_LEAVE").is_some() {
+                st.locked_at = Some(now - std::time::Duration::from_secs(60));
+                st.lock_leave = Some(now - std::time::Duration::from_millis(ms as u64));
+            }
+        }
+    }
     // кадр движения знака Neri для проверки петли: NERI_SHOT_JELLY=0..15
     crate::bar::reset_event_widen();
     st.jelly = std::env::var("NERI_SHOT_JELLY").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -1931,6 +1985,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     st.notifs.history.push(n);
                 }
                 st.notif_open = Some("mail".into());
+                if let Some(id) = gone {
+                    st.notifs.history.retain(|n| n.id != id);
+                    crate::listfx::vanish_now(id as u64);
+                }
             }
             if arg == "profile" {
                 st.prof = crate::profile::Prof { present: true, active: "performance".into(), list: vec!["power-saver".into(), "balanced".into(), "performance".into()], degraded: String::new() };

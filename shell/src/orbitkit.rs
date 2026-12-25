@@ -77,6 +77,8 @@ pub enum Rv {
     Fade,
     /// a tooltip: a quick fade, shorter than a window's
     Tip,
+    /// a desktop widget: the pop of a drop-down, in the widgets group
+    Widget,
 }
 
 /// the frame of an Orbit reveal, `el` ms after it began (closing: the fade-out); the second value is true when it is over. The live renderer
@@ -90,6 +92,7 @@ pub fn reveal_frame(st: &State, rv: Rv, closing: bool, el: f32) -> (neri_px::mot
         Rv::Pop => ("windows", Group::Popup, Reveal::Pop),
         Rv::Fade => ("windows", Group::Window, Reveal::Fade),
         Rv::Tip => ("popups", Group::Popup, Reveal::Fade),
+        Rv::Widget => ("widgets", Group::Panel, Reveal::Pop),
     };
     let m = motion(st, anim, group);
     // the dock at the top or bottom edge: as the video shows it, the opaque finished plate slides in from behind the edge of the screen, and the
@@ -105,6 +108,10 @@ pub fn reveal_frame(st: &State, rv: Rv, closing: bool, el: f32) -> (neri_px::mot
     }
     let dur = if closing { m.close(group) } else if kind == Reveal::Window { m.reveal_ms(Reveal::Window, true, group) } else { m.normal(group) };
     let mut f = m.reveal(kind, el, dur, !closing, 0.0);
+    if rv == Rv::Widget {
+        // a widget lifts into its place from below (the pop of a drop-down falls from above: a card on the desktop is set down, not dropped)
+        f.dy = -f.dy;
+    }
     if rv == Rv::Dock {
         // the dock comes out of the edge it sits on: from below for a bottom dock, from above for a top one, in place at the sides
         f.dy = match st.set.dock_side.as_str() {
@@ -114,6 +121,22 @@ pub fn reveal_frame(st: &State, rv: Rv, closing: bool, el: f32) -> (neri_px::mot
         };
     }
     (f, dur <= 0.0 || el >= dur)
+}
+
+/// the desktop's own hand-over after the login or an unlock: opacity 0..1 and whether it still runs (Orbit look, motion on)
+pub fn intro(st: &State) -> (f32, bool) {
+    use neri_px::motion::{ease_out_cubic, progress};
+    let Some(t) = st.intro_at else { return (1.0, false) };
+    if !on(st) {
+        return (1.0, false);
+    }
+    let m = motion(st, "windows", Group::Window);
+    let dur = m.slow(Group::Window);
+    if dur <= 0.0 {
+        return (1.0, false);
+    }
+    let el = t.elapsed().as_secs_f32() * 1000.0;
+    (ease_out_cubic(progress(el, dur)), el < dur)
 }
 
 /// the y that a reveal's scale holds still: the dock's edge, the search window's top, else the middle of `c`

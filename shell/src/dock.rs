@@ -300,7 +300,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         (prev, cur, at) = (cur, now_hov, Instant::now());
         st.dock_hov.set((cur, prev, at));
     }
-    let dur = if st.set.anim() { 140.0 * st.set.anim_speed.max(0.1) } else { 0.0 };
+    let dur = if st.set.anim() { neri_px::motion::FAST * st.set.anim_speed.max(0.1) } else { 0.0 };
     let k = if dur <= 0.0 { 1.0 } else { (at.elapsed().as_millis() as f32 / dur).min(1.0) };
     if k < 1.0 {
         ui.anim = true;
@@ -520,8 +520,17 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
         }
     };
     let grow_max = s.dock_zoom.clamp(0, 32);
+    // icons that come, go and swap places: each glides to its slot (shared follower, the hover token) and a new one grows in (listfx)
+    crate::listfx::begin(crate::listfx::SLOT_DOCK);
     for (i, it) in list.iter().enumerate() {
-        let r = slot(pos);
+        let fx = crate::listfx::row(crate::listfx::SLOT_DOCK, crate::listfx::key_of(&it.id), c, &m, Group::Hover);
+        let gx = crate::listfx::glide((crate::listfx::ns::DOCK + (crate::listfx::key_of(&it.id) % 4000) as i32, 0), pos as f32, &m, Group::Hover, &mut ui.anim).round() as i32;
+        let r = slot(gx);
+        let was_op = ui.cv.opacity;
+        if fx.alpha < 1.0 {
+            ui.anim = true;
+            ui.cv.opacity = was_op * fx.alpha;
+        }
         let hov = now_hov == Some(i);
         let amount = weight(cur, i) * up_k + weight(prev, i) * down_k;
         let dragged = st.dock_drag.as_deref() == Some(it.id.as_str());
@@ -541,6 +550,8 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let up = bounce(st, &it.id) + (rise * amount).round() as i32;
         // an even size keeps the icon on whole pixels about its centre
         let isz = sz + ((grow * amount / 2.0).round() as i32) * 2;
+        // a new icon grows from 60 % of its size
+        let isz = if fx.grow < 1.0 { (((isz as f32 * (0.6 + 0.4 * fx.grow)) / 2.0).round() as i32) * 2 } else { isz };
         let ic = lift(ok::centre(r, isz, isz), up);
         let dim = !it.wins.is_empty() && it.wins.iter().all(|w| st.niri.is_min(w));
         ui.app_icon(&it.icon, ic.x, ic.y, isz, if dim { 0.5 } else { 1.0 });
@@ -593,8 +604,10 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
             let label = if it.wins.len() == 1 && !it.wins[0].title.is_empty() { it.wins[0].title.clone() } else { it.name.clone() };
             tip = Some((r, label));
         }
+        ui.cv.opacity = was_op;
         pos += c;
     }
+    crate::listfx::end(crate::listfx::SLOT_DOCK, &m, Group::Hover, &mut ui.anim);
     if s.dock_trash {
         sep(ui, pos);
         pos += 9;

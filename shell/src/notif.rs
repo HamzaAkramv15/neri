@@ -175,6 +175,8 @@ impl Notifs {
             for g in &gone {
                 self.popups.retain(|x| *x != g.id);
                 self.leaving.retain(|x| x.0 != g.id);
+                // the lists that showed it close its place instead of snapping shut (listfx)
+                crate::listfx::vanish(g.id as u64);
             }
             // несколько × подряд — одна отмена; давнее убранное остаётся в прошлом
             match &mut self.undo {
@@ -192,6 +194,7 @@ impl Notifs {
     pub fn snooze(&mut self, id: u32, secs: u64) -> bool {
         let Some(i) = self.history.iter().position(|n| n.id == id) else { return false };
         let note = self.history.remove(i);
+        crate::listfx::vanish(id as u64);
         self.popups.retain(|x| *x != id);
         self.leaving.retain(|x| x.0 != id);
         self.snoozed.retain(|(_, n)| n.id != id);
@@ -267,6 +270,7 @@ impl Notifs {
         }
         if from_history {
             self.history.retain(|n| n.id != id);
+            crate::listfx::vanish(id as u64);
         }
     }
     /// с какого мгновения карточка уходит
@@ -996,6 +1000,9 @@ impl App {
     pub fn notif_clear_all(&mut self) {
         for id in self.st.notifs.history.iter().map(|n| n.id).collect::<Vec<_>>() {
             crate::dbus::notif_closed(id, 2);
+        }
+        for k in self.st.notifs.history.iter().map(|n| group_key(&n.app)).collect::<std::collections::HashSet<_>>() {
+            crate::listfx::vanish(crate::listfx::key_of(&k));
         }
         self.st.notifs.take_for_undo(|_| true);
         self.st.notifs.popups.clear();

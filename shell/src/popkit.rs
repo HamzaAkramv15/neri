@@ -60,9 +60,21 @@ pub fn icon_in(ui: &mut Ui, name: &str, cell: R, size: i32, c: C) {
 /// the hover amount of a control, 0..1, gliding over the shared fast token (140 ms; at once with reduce motion), and whether it is pressed
 pub fn hot(ui: &mut Ui, st: &State, r: R, enabled: bool) -> (f32, bool) {
     let hov = enabled && ui.hover(r);
-    let ms = neri_px::motion::Motion::new(true, st.set.anim_speed.max(0.1), false).fast(neri_px::motion::Group::Hover);
-    let k = crate::panel_look::tween(ui, st, (900_000 + r.x, r.y * 8 + r.w), if hov { 1.0 } else { 0.0 }, ms.max(1.0));
+    // a hover fill: the measured hover token, the same as every row and chip of the toolkit
+    let k = crate::panel_look::tween(ui, st, (900_000 + r.x, r.y * 8 + r.w), if hov { 1.0 } else { 0.0 }, crate::panel_look::fill_ms(st));
     (k.clamp(0.0, 1.0), hov && ui.down)
+}
+
+/// the accent capsule behind the active cell of a segmented row or a tab row: it glides from the cell it was on to the one just chosen (the
+/// shared follower, the tab group of the person's settings). Returns how much of each cell it covers, 0..1, so the label ink can change with it
+pub fn capsule(ui: &mut Ui, st: &State, cells: &[R], active: usize) -> Vec<f32> {
+    let Some(a) = cells.get(active).copied() else { return vec![0.0; cells.len()] };
+    let t = tokens(ui, &st.set);
+    let m = crate::orbitkit::motion(st, "popups", neri_px::motion::Group::Tab);
+    let key = (crate::listfx::ns::CAPSULE + cells[0].x.rem_euclid(4000), cells[0].y);
+    let x = crate::listfx::glide(key, a.x as f32, &m, neri_px::motion::Group::Tab, &mut ui.anim).round() as i32;
+    fill(ui, R::new(x, a.y, a.w, a.h), a.h / 2, t.roles.accent);
+    cells.iter().map(|c| ((x + a.w).min(c.right()) - x.max(c.x)).max(0) as f32 / c.w.max(1) as f32).collect()
 }
 
 /// a card fill that follows hover and press
@@ -344,6 +356,18 @@ pub fn list_row(ui: &mut Ui, st: &State, r: R, chosen: bool, hover: bool, bar: b
     }
 }
 
+/// the plate of the chosen row of a list that glides from the row it was on to the one just chosen (the measured hover token, the shared
+/// follower): draw it first, under the rows. `list` tells lists apart, `target` is the chosen row's rectangle (None: nothing is chosen)
+pub fn chosen_glide(ui: &mut Ui, st: &State, list: i32, target: Option<R>, bar: bool) {
+    let Some(r) = target else { return };
+    let key = (crate::listfx::ns::LIST + list, 0);
+    let (y, run) = neri_px::motion::follow_ms(key, r.y as f32, crate::panel_look::fill_ms(st));
+    if run {
+        ui.anim = true;
+    }
+    list_row(ui, st, R::new(r.x, y.round() as i32, r.w, r.h), true, false, bar);
+}
+
 /// the tile of a kind (text, image, link): a rounded holder with the glyph centred
 pub fn kind_tile(ui: &mut Ui, st: &State, r: R, icon: &str, ink: C) {
     let t = tokens(ui, &st.set);
@@ -357,15 +381,15 @@ pub fn segmented(ui: &mut Ui, st: &State, r: R, labels: [&str; 2], active: usize
     let c = t.roles;
     fill(ui, r, r.h / 2, t.glass.card);
     ring(ui, r, r.h / 2, t.border.soft);
-    for (i, cell) in cells(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 2, 0).into_iter().enumerate() {
+    let all = cells(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 2, 0);
+    let cover = capsule(ui, st, &all, active);
+    for (i, cell) in all.into_iter().enumerate() {
         let on_ = i == active;
         let hv = hot(ui, st, cell, !on_);
-        if on_ {
-            fill(ui, cell, cell.h / 2, c.accent);
-        } else if hv.0 > 0.0 {
+        if !on_ && hv.0 > 0.0 {
             fill(ui, cell, cell.h / 2, t.glass.card_hover.alpha(t.glass.card_hover.a() as f32 / 255.0 * hv.0));
         }
-        ui.text_center(font::px(14), cell, crate::i18n::tr(labels[i]), if on_ { t.on_accent } else { c.text });
+        ui.text_center(font::px(14), cell, crate::i18n::tr(labels[i]), c.text.lerp(t.on_accent, cover[i]));
         if !on_ {
             ui.zone(cell, acts[i].clone(), Cur::Pointer);
         }

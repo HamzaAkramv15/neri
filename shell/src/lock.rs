@@ -27,15 +27,54 @@ pub fn set_mods(caps: bool, num: bool, shift: bool) -> bool {
     KEYS.with(|k| k.replace((caps, num, shift))) != (caps, num, shift)
 }
 
+/// (opacity, dy) of the clock and of the card at this moment of the lock screen's life: the reveal after locking and the fade-out after a right
+/// password; `ui.anim` is set while either runs. Other looks, or motion off: (1.0, 0) for both
+fn lock_fx(ui: &mut Ui, st: &State) -> ((f32, i32), (f32, i32)) {
+    use neri_px::motion::{ease_out_cubic, progress, Group, Reveal};
+    const STILL: ((f32, i32), (f32, i32)) = ((1.0, 0), (1.0, 0));
+    if !crate::orbitkit::on(st) || !st.set.anim() {
+        return STILL;
+    }
+    let g = Group::Window;
+    let m = crate::orbitkit::motion(st, "windows", g);
+    let age = st
+        .locked_at
+        .map_or(f32::MAX, |t| t.elapsed().as_secs_f32() * 1000.0);
+    let part = |step: usize| -> (f32, i32) {
+        let el = (age - m.stagger(step, g)).max(0.0);
+        let f = m.reveal(Reveal::Pop, el, m.normal(g), true, 0.0);
+        // the card is set down from a little below, as a widget is
+        (f.alpha, (-f.dy).round() as i32)
+    };
+    let (mut a, mut b) = (part(0), part(3));
+    if age < m.normal(g) + m.stagger(3, g) {
+        ui.anim = true;
+    }
+    if let Some(t) = st.lock_leave {
+        let out = 1.0 - ease_out_cubic(progress(t.elapsed().as_secs_f32() * 1000.0, m.close(g)));
+        a.0 *= out;
+        b.0 *= out;
+        ui.anim = true;
+    }
+    (a, b)
+}
+
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     let t = ui.t;
     // то же лицо, что у экрана входа (neri-greet): обои под вуалью, часы, дата, 闇
     neri_px::face::backdrop(ui, st.wall.as_deref(), w, h);
+    // the Orbit look: the clock comes up first and the card a little after (the list stagger of the motion module); the right password fades
+    // them out over the window close token. The backdrop stays: the compositor shows only the lock surface until the screen opens
+    let (clock_fx, card_fx) = lock_fx(ui, st);
+    ui.cv.opacity = clock_fx.0;
+    ui.cv.oy = clock_fx.1;
     let dy = neri_px::face::clock(ui, w, h) - 30;
     neri_px::face::kanji_frame(ui, w, h, st.set.anim().then_some(st.jelly));
     if !main {
         return;
     }
+    ui.cv.opacity = card_fx.0;
+    ui.cv.oy = card_fx.1;
     // поле пароля
     let fw = 380;
     let mut fx = (w - fw) / 2;
@@ -304,7 +343,7 @@ impl App {
     }
 
     pub fn lock_key(&mut self, e: &KeyEvent) {
-        if self.st.lock_status == "проверяю…" {
+        if self.st.lock_status == "проверяю…" || self.st.lock_leave.is_some() {
             return;
         }
         // a message about a broken check (pam.rs) stays until the next key
@@ -337,13 +376,16 @@ impl App {
         if v == crate::pam::Verdict::Ok {
             self.st.lock_fails = 0;
             self.st.lock_wait = None;
-            self.unlock();
-            self.sync_widgets();
-            self.sync_titles();
-            self.sync_dock();
-            if let Some(q) = self.quip_for(crate::personality::Event::Unlocked) {
-                self.toast_note("Neri", &q);
+            // the Orbit look: the clock and the card fade out over the window close token, then the screen opens (a screen that cannot
+            // fade, or motion off, opens at once)
+            if self.lock_leave_ms() > 0.0 && self.st.locked {
+                self.st.lock_leave = Some(Instant::now());
+                for l in self.lock_surfs.iter_mut() {
+                    l.dirty = true;
+                }
+                return;
             }
+            self.finish_unlock();
         } else {
             self.st.lock_fails += 1;
             let d = lock_delay(self.st.lock_fails);
@@ -375,6 +417,7 @@ impl App {
         self.st.lock_field.wipe();
         self.st.lock_peek = false;
         self.st.lock_status.clear();
+        self.st.lock_leave = None;
         match self.lock_state.lock(&self.qh) {
             Ok(l) => {
                 self.lock = Some(l);
@@ -407,6 +450,38 @@ impl App {
             self.lock_surfs.push(LockSurf { s: ls, wl: o, output: name, w: 0, h: 0, pool: None, zones: vec![], dirty: false, scale: 1.0, frac, vp });
         }
     }
+    /// how long the lock screen fades out when the right password is typed (0: it does not)
+    pub(crate) fn lock_leave_ms(&self) -> f32 {
+        if crate::orbitkit::on(&self.st) {
+            crate::orbitkit::motion(&self.st, "windows", neri_px::motion::Group::Window)
+                .close(neri_px::motion::Group::Window)
+        } else {
+            0.0
+        }
+    }
+
+    /// the fade-out is over (or there was none): open the screen and bring the desktop back
+    pub(crate) fn finish_unlock(&mut self) {
+        self.st.lock_leave = None;
+        self.st.intro_at = Some(Instant::now());
+        self.unlock();
+        self.sync_widgets();
+        self.sync_titles();
+        self.sync_dock();
+        if let Some(q) = self.quip_for(crate::personality::Event::Unlocked) {
+            self.toast_note("Neri", &q);
+        }
+    }
+
+    /// the tick's guard: a fade-out whose frames never came (a monitor that is off) must not keep the screen locked after a right password
+    pub(crate) fn lock_leave_tick(&mut self) {
+        if let Some(t) = self.st.lock_leave {
+            if t.elapsed().as_secs_f32() * 1000.0 >= self.lock_leave_ms() + 150.0 {
+                self.finish_unlock();
+            }
+        }
+    }
+
     pub fn unlock(&mut self) {
         if let Some(l) = self.lock.take() {
             l.unlock();
@@ -490,6 +565,13 @@ impl App {
         }
         let _ = buffer.attach_to(&surf);
         surf.commit();
+        if self
+            .st
+            .lock_leave
+            .is_some_and(|t| t.elapsed().as_secs_f32() * 1000.0 >= self.lock_leave_ms())
+        {
+            self.finish_unlock();
+        }
     }
 }
 

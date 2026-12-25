@@ -12,7 +12,7 @@ impl App {
         let fast = !self.st.notifs.popups.is_empty() || self.st.osd.is_some() || self.st.field_focus.is_some() || matches!(self.st.modal, Some(Modal::Launcher | Modal::Clipboard)) || self.st.walls.set_at.is_some() || self.st.walls.leaving.is_some();
         let fast = fast || self.st.upd.busy.is_some() || self.st.dock_leave.is_some() || !self.st.dock_bounce.is_empty();
         // заблокированный экран: четыре тика в секунду (мигание курсора — раз в полсекунды, часы — раз в секунду), а не десять
-        let ms = if fast { 100 } else if self.jelly_on() { 125 } else if self.st.locked { 250 } else { 1000 };
+        let ms = if fast || self.st.lock_leave.is_some() { 100 } else if self.jelly_on() { 125 } else if self.st.locked { 250 } else { 1000 };
         // текст песни с метками: следующий тик — к смене строки, а не через секунду
         let next = self.lyrics_live().then(|| self.st.lyrics.next_in(self.st.media.now_pos())).flatten().map(|s| (s * 1000.0) as u64 + 20);
         Duration::from_millis(next.map_or(ms, |n| n.clamp(40, ms)))
@@ -46,6 +46,7 @@ impl App {
     }
 
     pub(crate) fn tick(&mut self) {
+        self.lock_leave_tick();
         self.kbd_adapt();
         self.hub_fps_tick();
         self.walls_set_tick();

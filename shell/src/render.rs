@@ -170,6 +170,13 @@ impl App {
             if s.closing && finished {
                 done_closing = true;
             }
+            // the first frames after the shell starts (the login hands over a black screen) and after an unlock: the desktop surfaces fade in
+            // over the window token instead of cutting in
+            if matches!(s.kind, SKind::Wall | SKind::Bar | SKind::Dock | SKind::DockEdge | SKind::Widget(_) | SKind::Taskbar) {
+                let (a, running) = crate::orbitkit::intro(st);
+                ui.cv.opacity *= a;
+                ui.anim |= running;
+            }
             let (w, h) = (s.w, s.h - rise);
             // the readability guard (K-12): text on a see-through panel gets a backing, so the density behind it is what the guard promises
             // two passes when the guard has something to do: the first finds the text, the second draws one soft card behind each block of it
@@ -200,7 +207,7 @@ impl App {
                     let a = if matches!(st.modal, Some(crate::app::Modal::Settings | crate::app::Modal::Walls)) { st.set.dim * 0.7 } else if st.modal == Some(crate::app::Modal::Clipboard) && !st.set.clip_dim { 0.0 } else { st.set.dim };
                     ui.cv.opacity = 1.0;
                     ui.cv.oy = 0;
-                    ui.cv.clear(st.t.bg.alpha(a * k));
+                    ui.cv.clear(st.t.bg.alpha(a * kb));
                 }
                 SKind::Catcher => {}
                 SKind::Modal => match st.modal {
@@ -381,6 +388,9 @@ fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
         // drop-down, the taskbar fades in when the desk mode starts
         SKind::Tip => Rv::Tip,
         SKind::Curtain | SKind::CurtainBadge | SKind::Taskbar => Rv::Fade,
+        // the dimming behind a window and the grid under the widgets fade over the same token as the window that comes with them; a widget pops
+        SKind::Dim | SKind::EditGrid => Rv::Fade,
+        SKind::Widget(_) => Rv::Widget,
         SKind::EditBar => Rv::Pop,
         SKind::Modal => match st.modal {
             // the power menu, settings and the games hub are centred windows: the shared window reveal
@@ -394,7 +404,7 @@ fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
         _ => return None,
     };
     // a pixel pattern chosen for the group keeps its dissolve
-    if matches!(rv, Rv::Dock | Rv::Pop | Rv::Tip) && st.set.reveal_for(anim_group(&s.kind), s.closing) != "fade" {
+    if matches!(rv, Rv::Dock | Rv::Pop | Rv::Tip | Rv::Widget) && st.set.reveal_for(anim_group(&s.kind), s.closing) != "fade" {
         return None;
     }
     let (mut f, fin) = crate::orbitkit::reveal_frame(st, rv, s.closing, s.born.elapsed().as_secs_f32() * 1000.0);

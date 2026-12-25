@@ -1550,6 +1550,26 @@ impl<'a> Canvas<'a> {
         (self.pw, self.ph)
     }
 
+    /// the physical pixels now lying under the layout rectangle `r` (the canvas offset and scale applied): a picture of a row that may leave the
+    /// screen, to be laid back with `blit_dev` while it fades. None when the rectangle is not wholly inside the buffer, or the canvas is mirrored
+    pub fn copy_dev(&self, r: R) -> Option<(Vec<u32>, i32, i32)> {
+        if self.mirror || r.w <= 0 || r.h <= 0 {
+            return None;
+        }
+        let (x0, y0) = (self.dx(r.x + self.ox), self.dx(r.y + self.oy));
+        let (x1, y1) = (self.dx(r.x + self.ox + r.w), self.dx(r.y + self.oy + r.h));
+        if x0 < 0 || y0 < 0 || x1 > self.pw || y1 > self.ph || x1 <= x0 || y1 <= y0 {
+            return None;
+        }
+        let (w, h) = (x1 - x0, y1 - y0);
+        let mut out = Vec::with_capacity((w * h) as usize);
+        for j in y0..y1 {
+            let a = (j * self.pw + x0) as usize;
+            out.extend_from_slice(self.buf.get(a..a + w as usize)?);
+        }
+        Some((out, w, h))
+    }
+
     /// a picture drawn in physical pixels (by a canvas of the same scale) laid on `r` as it is: no resampling, so text stays sharp at 1.25, 1.5, 2
     pub fn blit_dev(&mut self, src: &[u32], sw: i32, sh: i32, r: R) {
         if self.mirror || self.s <= 1.0 {
