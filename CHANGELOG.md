@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Notifications hang on the bar like one shape:** the card under (or over) an island bar now flares into the bar's plate with a small fillet on both sides, so the plate and the card read as one body; the picture runs at 28 and 56 px bars.
 - **Notifications (Orbit look): the stack moves:** cards behind glide down when a new one comes and close up when one goes (the leaving card folds its slot shut while it fades and slips towards its edge); a card brightens under the pointer and darkens while pressed; more than four cards fold behind the newest three under an "and N more" chip with two peeking plates, one click unfolds them ("show fewer" folds back). Nothing animates while the stack is still, and with animations off everything is instant.
 - **Wallpaper picker (Orbit look):** the small picture of the desktop in the middle of the screen is gone: the whole screen behind the cards already is the preview (the wallpaper and the accent follow the front card), as in the wallpaper-engine video. The "set wallpaper" button and the colour swatches now sit under the header.
 - **Control Center slides like the video, Settings opens with the measured window reveal:** the Control Center is an opaque slab that slides down from behind the bar (no fade, no scale), the Settings window fades in over 270 ms with the 0.92 scale, new tokens for the island morph (exponential, 10.7/s) and the volume OSD, a test that settled animations ask for no more frames, and an e2e case `idlemotion`.

@@ -226,6 +226,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
             // the flat side sits on the bar: no border row across it, so the card joins the bar plate without a seam
             let seam = if low { R::new(r.x + 1, r.bottom() - 1, r.w - 2, 1) } else { R::new(r.x + 1, r.y, r.w - 2, 1) };
             ui.cv.fill(seam, fill);
+            ui.cv.pop_clip();
+            ears(ui, r, low, fill);
+            ui.cv.push_clip(r);
             tk.radii.lg
         } else {
             let rad = ok::plate(ui, st, r, Plate::Toast, &own(st));
@@ -264,6 +267,27 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
     ui.cv.opacity = 1.0;
     if cards.len() > FULL + 1 {
         stack_chip(ui, st, w, last_bottom, hidden, cards.len());
+    }
+}
+
+/// the width of the fillet where a hanging card meets its bar: the room the surface leaves on each side of the card
+pub const EAR: i32 = 8;
+
+/// the rows of one fillet, from the bar's edge: how far from the card's side the concave curve reaches (EAR at the bar, 0 at the end)
+pub fn ear_rows(e: i32) -> Vec<i32> {
+    (0..e).map(|dy| e - (((e * e) as f32 - ((e - dy) * (e - dy)) as f32 + 0.0).max(0.0).sqrt().round() as i32).min(e)).collect()
+}
+
+/// the two fillets that make the card grow out of the bar's plate instead of touching it with a straight line
+fn ears(ui: &mut Ui, r: R, low: bool, fill: crate::gfx::C) {
+    let rows = ear_rows(EAR);
+    for (dy, w) in rows.iter().enumerate() {
+        if *w <= 0 {
+            continue;
+        }
+        let y = if low { r.bottom() - 1 - dy as i32 } else { r.y + dy as i32 };
+        ui.cv.fill(R::new(r.x - w, y, *w, 1), fill);
+        ui.cv.fill(R::new(r.right(), y, *w, 1), fill);
     }
 }
 
@@ -444,6 +468,17 @@ mod tests {
         assert_eq!(chip_room(FULL + 1, 0), 0);
         assert_eq!(chip_room(FULL + 4, 4), STACK_GAP + 2 * PEEK + CHIP_H, "two peeking cards at most");
         assert_eq!(chip_room(FULL + 4, 0), STACK_GAP + CHIP_H, "unfolded: only the chip that folds again");
+    }
+
+    #[test]
+    fn the_fillet_is_widest_at_the_bar_and_closes_in_a_curve() {
+        for e in [4, 6, 8] {
+            let rows = ear_rows(e);
+            assert_eq!(rows.len() as i32, e);
+            assert!(rows.windows(2).all(|p| p[0] >= p[1]), "{e}: never widens away from the bar: {rows:?}");
+            assert_eq!(*rows.last().unwrap(), 0, "{e}: it ends on the card's side");
+            assert!(rows[0] >= e - 2, "{e}: it starts wide");
+        }
     }
 
     #[test]

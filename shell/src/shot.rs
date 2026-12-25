@@ -522,6 +522,8 @@ const TARGETS: &[&str] = &[
     "notif:orbit-actions",
     "notif:orbit-progress",
     "notif:orbit-island-mix",
+    "notif:orbit-island-h28",
+    "notif:orbit-island-h56",
     "notif:orbit-stack",
     "notif:orbit-stack-more",
     "notif:orbit-enter",
@@ -1964,6 +1966,20 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         "notif" if arg != "shot" => {
             (st.notifs.leaving, st.notifs.more, st.notifs.leave_s) = (Vec::new(), false, 0.0);
             st.set.island = arg.starts_with("island");
+            // `island-hNN`: the hanging card of a bar NN px high (the card width and the fillets follow the bar)
+            if let Some(h) = arg.strip_prefix("island-h").and_then(|v| v.parse::<i32>().ok()) {
+                st.set.bar_height = h;
+                st.set.notif_style = "card".into();
+                st.notifs.history.clear();
+                st.notifs.popups.clear();
+                let mut n = mock_note();
+                n.app = "mail".into();
+                n.summary = "Weekly report is ready".into();
+                n.body = "Seven days of numbers are in the shared folder.".into();
+                n.actions = vec![("open".into(), "open".into()), ("later".into(), "later".into())];
+                st.notifs.history.push(n);
+                st.notifs.popups.push(1);
+            }
             if st.notifs.history.is_empty() {
                 st.notifs.history.push(mock_note());
                 st.notifs.popups.push(1);
