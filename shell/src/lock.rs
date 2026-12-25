@@ -450,6 +450,7 @@ impl App {
     /// the fade-out is over (or there was none): open the screen and bring the desktop back
     pub(crate) fn finish_unlock(&mut self) {
         self.st.lock_leave = None;
+        self.st.intro_at = Some(Instant::now());
         self.unlock();
         self.sync_widgets();
         self.sync_titles();

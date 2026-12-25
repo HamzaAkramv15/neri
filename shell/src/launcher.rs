@@ -1139,7 +1139,7 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
     // the chosen row's plate glides between rows; the results come in one after another when the window opens, and a new result fades up
     let ge = neri_px::motion::Group::Element;
     let fxm = ok::motion(st, "windows", ge);
-    if l.cur >= scroll && l.cur <= scroll + rows {
+    if l.cur >= scroll && l.cur <= scroll + rows && l.cur < l.items.len() {
         let r = R::new(list.x, list.y + (l.cur - scroll) as i32 * rowh, list.w, rowh);
         crate::listfx::begin(crate::listfx::SLOT_LAUNCH);
         let was_op = ui.cv.opacity;

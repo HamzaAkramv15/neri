@@ -123,6 +123,22 @@ pub fn reveal_frame(st: &State, rv: Rv, closing: bool, el: f32) -> (neri_px::mot
     (f, dur <= 0.0 || el >= dur)
 }
 
+/// the desktop's own hand-over after the login or an unlock: opacity 0..1 and whether it still runs (Orbit look, motion on)
+pub fn intro(st: &State) -> (f32, bool) {
+    use neri_px::motion::{ease_out_cubic, progress};
+    let Some(t) = st.intro_at else { return (1.0, false) };
+    if !on(st) {
+        return (1.0, false);
+    }
+    let m = motion(st, "windows", Group::Window);
+    let dur = m.slow(Group::Window);
+    if dur <= 0.0 {
+        return (1.0, false);
+    }
+    let el = t.elapsed().as_secs_f32() * 1000.0;
+    (ease_out_cubic(progress(el, dur)), el < dur)
+}
+
 /// the y that a reveal's scale holds still: the dock's edge, the search window's top, else the middle of `c`
 pub fn pivot_y(st: &State, dock: bool, top: bool, c: R) -> i32 {
     if dock {

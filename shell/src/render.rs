@@ -170,6 +170,13 @@ impl App {
             if s.closing && finished {
                 done_closing = true;
             }
+            // the first frames after the shell starts (the login hands over a black screen) and after an unlock: the desktop surfaces fade in
+            // over the window token instead of cutting in
+            if matches!(s.kind, SKind::Wall | SKind::Bar | SKind::Dock | SKind::DockEdge | SKind::Widget(_) | SKind::Taskbar) {
+                let (a, running) = crate::orbitkit::intro(st);
+                ui.cv.opacity *= a;
+                ui.anim |= running;
+            }
             let (w, h) = (s.w, s.h - rise);
             // the readability guard (K-12): text on a see-through panel gets a backing, so the density behind it is what the guard promises
             // two passes when the guard has something to do: the first finds the text, the second draws one soft card behind each block of it
