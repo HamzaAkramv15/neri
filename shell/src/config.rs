@@ -2257,9 +2257,17 @@ impl Settings {
             return;
         }
         let custom = LOOK_CUSTOM_KEYS.iter().any(|k| o.contains_key(*k));
-        let keep = if self.preset == "plain" { "plain" } else { "hybrid" };
+        // the old file's own preset decides: a file without the key had the old default "neri", not today's
+        let keep = if o.get("preset").and_then(|p| p.as_str()) == Some("plain") { "plain" } else { "hybrid" };
         if custom {
             self.look = keep.into();
+            if !o.contains_key("preset") {
+                self.preset = if keep == "plain" { "plain" } else { "neri" }.into();
+            }
+            // Neri's icon theme belongs to the Orbit default: a file that never chose one keeps the system's
+            if !o.contains_key("iconTheme") && self.icon_theme == "Neri" {
+                self.icon_theme.clear();
+            }
             // the old default drew smooth vector icons (`iconStyle` "normal"): a file that never chose keeps seeing line icons
             if !o.contains_key("iconStyle") {
                 self.icon_style = "line".into();
