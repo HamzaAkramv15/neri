@@ -46,6 +46,8 @@ pub struct Note {
     pub count: u32,
     /// ход дела, % (подсказка «value»): полоса на карточке
     pub progress: Option<u8>,
+    /// desktop entry of the sender (the `desktop-entry` hint), empty when it gave none
+    pub entry: String,
 }
 
 /// how long a snooze lasts for the button that was pressed: left 10 minutes, right 1 hour, middle until 9:00 tomorrow (`hour`, `min`, `sec`
@@ -695,6 +697,7 @@ impl App {
             left: life,
             count: 1,
             progress: n.progress,
+            entry: n.entry,
         };
         let quiet = self.quiet();
         let muted = is_muted(&self.st.set.notif_muted, &note.app);
@@ -939,7 +942,7 @@ impl App {
     /// не встал — человек должен узнать сразу)
     pub fn toast_alert(&mut self, summary: &str, body: &str) {
         let id = 9_500_000 + 499_999;
-        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: crate::i18n::tr(body).into(), actions: vec![], urgency: 2, image: None, timeout: -1, progress: None };
+        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: crate::i18n::tr(body).into(), actions: vec![], urgency: 2, image: None, timeout: -1, progress: None, entry: String::new() };
         self.on_notif(n);
     }
 
@@ -948,7 +951,7 @@ impl App {
         // свои номера по кругу 9 500 000…9 999 999: не совпадают друг с другом и с карточкой обновления (update.rs NOTE_ID)
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let id = 9_500_000 + NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 500_000;
-        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: match quip { Some(q) => format!("{}\n{q}", crate::i18n::tr(body)), None => crate::i18n::tr(body).into() }, actions: vec![], urgency: 1, image: None, timeout: -1, progress: None };
+        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: match quip { Some(q) => format!("{}\n{q}", crate::i18n::tr(body)), None => crate::i18n::tr(body).into() }, actions: vec![], urgency: 1, image: None, timeout: -1, progress: None, entry: String::new() };
         self.on_notif(n);
     }
 
@@ -996,8 +999,20 @@ impl App {
 
     pub fn notif_click(&mut self, id: u32, default: bool) {
         if default {
-            if let Some(n) = self.st.notifs.get(id) {
-                if n.actions.iter().any(|a| a.0 == "default") {
+            let target = self.st.notifs.get(id).map(|n| (n.actions.iter().any(|a| a.0 == "default"), n.app.clone(), n.entry.clone(), n.summary.clone(), n.body.clone()));
+            if let Some((has_default, app, entry, summary, body)) = target {
+                // take the person to the app: its window (and with it its workspace and monitor), or the app itself when it has none open
+                match pick_window(&self.st.niri.wins, &app, &entry, &summary, &body) {
+                    Some(win) => self.st.niri.act(serde_json::json!({"FocusWindow": {"id": win}})),
+                    None => {
+                        let id = if entry.is_empty() { app.to_lowercase() } else { entry.trim_end_matches(".desktop").to_string() };
+                        if self.st.apps.iter().any(|a| a.id.trim_end_matches(".desktop").eq_ignore_ascii_case(&id)) {
+                            self.launch_by_id(&id, None);
+                        }
+                    }
+                }
+                // the app's own default action (a browser raises the right tab)
+                if has_default {
                     crate::dbus::notif_action(id, "default");
                 }
             }
@@ -1006,6 +1021,31 @@ impl App {
         crate::dbus::notif_closed(id, 2);
         self.sync_notifs();
     }
+}
+
+/// the window a clicked notification belongs to: the windows of the sending application (by desktop entry, then by the application name) and,
+/// when there are several (a browser), the one whose title names the site the message came from (a word of the title or text of the
+/// message), else the most recently focused one
+pub fn pick_window(wins: &[crate::niri::Win], app: &str, entry: &str, summary: &str, body: &str) -> Option<u64> {
+    let norm = |s: &str| s.trim().trim_end_matches(".desktop").to_lowercase();
+    let (app, entry) = (norm(app), norm(entry));
+    let last = |s: &str| s.rsplit('.').next().unwrap_or(s).to_string();
+    let same = |id: &str| {
+        let id = norm(id);
+        !id.is_empty() && ((!entry.is_empty() && (id == entry || last(&id) == last(&entry))) || (!app.is_empty() && (id == app || last(&id) == app || app.contains(&last(&id)) && last(&id).len() >= 3)))
+    };
+    let cands: Vec<&crate::niri::Win> = wins.iter().filter(|w| same(&w.app_id)).collect();
+    let words: Vec<String> = format!("{summary} {body}").to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() >= 4 && *w != app && !["http", "https", "www", "com"].contains(w)).map(str::to_string).collect();
+    cands
+        .into_iter()
+        .max_by(|a, b| {
+            let score = |w: &crate::niri::Win| {
+                let t = w.title.to_lowercase();
+                words.iter().filter(|k| t.contains(k.as_str())).count()
+            };
+            score(a).cmp(&score(b)).then(a.ts.total_cmp(&b.ts))
+        })
+        .map(|w| w.id)
 }
 
 /// места карточек уведомлений (notifPos) и OSD (osdPos) по кругу в настройках: значение, подпись
@@ -1112,6 +1152,30 @@ mod pill_tests {
 
 #[cfg(test)]
 mod dup_tests {
+    fn win(id: u64, app_id: &str, title: &str, ts: f64) -> crate::niri::Win {
+        crate::niri::Win { id, title: title.into(), app_id: app_id.into(), ts, ..Default::default() }
+    }
+
+    #[test]
+    fn a_clicked_notification_finds_the_window_of_its_app() {
+        let wins = vec![win(1, "firefox", "Inbox - Gmail - Mozilla Firefox", 5.0), win(2, "firefox", "(3) WhatsApp - Mozilla Firefox", 3.0), win(3, "kitty", "~", 9.0), win(4, "org.chromium.Chromium", "Docs", 1.0)];
+        // (app name, desktop entry, summary, body, window)
+        let table: [(&str, &str, &str, &str, Option<u64>); 8] = [
+            ("Firefox", "", "Anna", "web.whatsapp.com", Some(2)),
+            ("Firefox", "firefox", "New mail", "mail.google.com Gmail", Some(1)),
+            ("Firefox", "firefox.desktop", "Something", "no site named", Some(1)),
+            ("kitty", "", "done", "", Some(3)),
+            ("Chromium", "org.chromium.Chromium", "Docs", "", Some(4)),
+            ("Telegram", "org.telegram.desktop", "Bob", "hi", None),
+            ("", "", "x", "y", None),
+            ("Mail", "", "hi", "", None),
+        ];
+        for (app, entry, s, b, want) in table {
+            assert_eq!(pick_window(&wins, app, entry, s, b), want, "{app} / {entry} / {s}");
+        }
+        assert_eq!(pick_window(&[], "Firefox", "firefox", "a", "b"), None, "no windows at all");
+    }
+
     use super::*;
 
     #[test]
@@ -1167,7 +1231,7 @@ mod dup_tests {
     }
 
     fn note(id: u32, app: &str, summary: &str, body: &str) -> Note {
-        Note { id, app: app.into(), icon: String::new(), summary: summary.into(), body: body.into(), actions: vec![], critical: false, image: None, born: Instant::now(), time: "12:00".into(), life: 7.0, left: 7.0, count: 1, progress: None }
+        Note { id, app: app.into(), icon: String::new(), summary: summary.into(), body: body.into(), actions: vec![], critical: false, image: None, born: Instant::now(), time: "12:00".into(), life: 7.0, left: 7.0, count: 1, progress: None, entry: String::new() }
     }
 
     #[test]
@@ -1217,7 +1281,7 @@ mod group_tests {
     use super::*;
 
     fn note(id: u32, app: &str) -> Note {
-        Note { id, app: app.into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None }
+        Note { id, app: app.into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None, entry: String::new() }
     }
 
     #[test]
@@ -1284,7 +1348,7 @@ mod snooze_tests {
     use super::*;
 
     fn note(id: u32) -> Note {
-        Note { id, app: "mail".into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None }
+        Note { id, app: "mail".into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None, entry: String::new() }
     }
 
     #[test]

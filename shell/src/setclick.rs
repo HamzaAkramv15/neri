@@ -814,6 +814,19 @@ impl App {
                     s.bar_panel = all[(i + 1) % all.len()].to_string();
                     self.settings_changed();
                 }
+                k if k.starts_with("bar_panel_pick:") => {
+                    s.bar_panel = k["bar_panel_pick:".len()..].to_string();
+                    self.settings_changed();
+                }
+                k if k.starts_with("bar_shape_pick:") => {
+                    s.bar_shape = k["bar_shape_pick:".len()..].to_string();
+                    if s.bar_shape == "notch" && s.bar_notch_mods == ["notchdyn".to_string()] {
+                        s.bar_notch_mods = ["launcher", "workspaces", "sep", "notchdyn", "sep", "net", "vol", "bat", "control"].iter().map(|x| x.to_string()).collect();
+                    }
+                    self.settings_changed();
+                    self.sync_bar();
+                    self.dirty(&SKind::Bar);
+                }
                 "kbd_light" => {
                     s.kbd_light = cycle(&[("idle_battery", ""), ("idle", ""), ("keep", "")], &s.kbd_light).into();
                     self.settings_changed();
