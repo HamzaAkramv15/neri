@@ -1,5 +1,6 @@
 // neri-game: the game list and the launcher.
 //   neri-game list                       the games on the list
+//   neri-game list --json                every game of every launcher it reads (Steam with times and covers, added, native), read-only
 //   neri-game scan                       add the games of Steam's library to the list
 //   neri-game add NAME PROGRAM [--windows|--native]   add a program (default: by its ending: .exe is Windows)
 //   neri-game info ID                    the game's file, the variables it would start with, what is missing
@@ -17,7 +18,7 @@
 //   neri-game diagnose LOGFILE           what the table of failures says about a log
 // The log of each game is ~/.local/state/neri/games/ID.log.
 
-use neri_game::{check, env_for, install, launch, record, registry, rules, run_with_retry, saves, slug, tune, Game, Kind};
+use neri_game::{library, check, env_for, install, launch, record, registry, rules, run_with_retry, saves, slug, tune, Game, Kind};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
@@ -134,6 +135,10 @@ fn main() -> ExitCode {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let h = home();
     match a.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["list", "--json"] => {
+            println!("{}", serde_json::to_string(&library::all(&h)).unwrap_or_else(|_| "[]".into()));
+            ExitCode::SUCCESS
+        }
         ["list"] => {
             for g in registry::load_all(&h) {
                 println!("{:<28}{:<8}{}", g.id, format!("{:?}", g.kind).to_lowercase(), g.name);

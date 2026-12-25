@@ -123,14 +123,17 @@ impl App {
                 dbus::notif_closed(id, 3);
             }
             Msg::GameItems(id, items) => {
+                self.hub_profile(&id, &items);
                 // an answer for a game that was closed meanwhile is dropped
                 if self.st.game_open.as_ref().is_some_and(|(o, _)| *o == id) {
                     self.st.game_open = Some((id, items));
                     self.dirty(&SKind::Modal);
                 }
             }
+            Msg::HubLib(rows, covers) => self.hub_lib(rows, covers),
             Msg::GameList(l) => {
                 if self.st.game_list != l {
+                    self.hub_rows(&l);
                     self.st.game_list = l;
                     self.dirty(&SKind::Modal);
                 }

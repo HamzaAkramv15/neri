@@ -65,6 +65,8 @@ pub enum Modal {
     Displays,
     /// the clipboard history window (clipui.rs): its own surface, not a tab of the launcher
     Clipboard,
+    /// the Games hub (gamehub.rs): library, profile drawer, performance page, couch layout
+    Games,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -191,6 +193,8 @@ pub enum Msg {
     Tray(dbus::TrayEv),
     /// the games of the list, read in a thread (the games page)
     GameList(Vec<crate::games::GameRow>),
+    /// the whole library for the Games hub (`neri-game list --json`) with the covers decoded small, read in a thread
+    HubLib(Vec<crate::gamehub::LibRow>, Vec<(String, image::RgbaImage)>),
     /// the settings of one game, read in a thread
     GameItems(String, Vec<(String, String)>),
     TrayMenu(String, Vec<menu::MItem>),
@@ -283,6 +287,7 @@ pub struct State {
     pub bar_hidden: bool,
     pub launcher: launcher::LState,
     pub clip: crate::clipui::ClipState,
+    pub hub: crate::gamehub::Hub,
     pub power_cur: usize,
     /// панель режимов экранов (Super+P)
     pub dm: crate::displaymode::Dm,
@@ -682,6 +687,7 @@ impl State {
             bar_hidden: false,
             launcher: launcher::LState::default(),
             clip: Default::default(),
+            hub: Default::default(),
             power_cur: 0,
             dm: Default::default(),
             stab: "color",
