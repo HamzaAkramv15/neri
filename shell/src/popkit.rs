@@ -307,7 +307,7 @@ pub fn keycap(ui: &mut Ui, st: &State, r: R, text: &str) {
     ring(ui, r, t.radii.sm.min(r.h / 2), t.border.glass);
     let face = crate::orbitkit::small();
     let tw = ui.w(face, text);
-    ui.text_in(face, crate::orbitkit::centre(r, tw, r.h), text, t.roles.text);
+    ui.text_in(face, crate::orbitkit::centre(r, tw, r.h), text, ui.t.text_hi);
 }
 
 /// the filter chips of a list: "All 99", "Text 81": a pill each, equal gaps, the chosen one in the accent tile colours. `act(i)` is the click
