@@ -257,7 +257,7 @@ pub struct Launch {
 }
 
 /// the command line and variables for a game's settings around `argv` (the program and its arguments). `cache_dir`: where a per-game shader cache lives
-pub fn build_launch(g: &Game, argv: &[String], tools: &Tools, cache_dir: &std::path::Path) -> Launch {
+pub fn build_launch(g: &Game, argv: &[String], tools: &Tools, cache_dir: &std::path::Path, log_dir: &std::path::Path) -> Launch {
     let mut l = Launch::default();
     let mut inner: Vec<String> = argv.to_vec();
     // the person's launch options: arguments after the program's own, variables before everything (a Steam game has none here: Steam owns them)
@@ -284,6 +284,8 @@ pub fn build_launch(g: &Game, argv: &[String], tools: &Tools, cache_dir: &std::p
                 "full" => "full".to_string(),
                 _ => "fps,frametime=0,cpu_stats=0,gpu_stats=0,position=top-left".to_string(),
             };
+            // the log the hub reads the frame rate from (mangolog.rs): in the runtime folder, started with the game, twice a second
+            let cfg = format!("{cfg},output_folder={},autostart_log=1,log_interval=500", log_dir.display());
             let cfg = if g.fps > 0 && !wants_gamescope(g) { format!("{cfg},fps_limit={}", g.fps) } else { cfg };
             l.env.push(("MANGOHUD_CONFIG".into(), cfg));
         } else {
@@ -386,7 +388,7 @@ mod tests {
     fn options_go_after_the_program_and_never_to_a_steam_game() {
         let mut g = game();
         set_field(&mut g, "options", "WINEDEBUG=-all -windowed").unwrap();
-        let l = build_launch(&g, &argv(), &ALL, Path::new("/c"));
+        let l = build_launch(&g, &argv(), &ALL, Path::new("/c"), Path::new("/l"));
         assert_eq!(l.argv, ["umu-run", "/g/game.exe", "-windowed"]);
         assert!(l.env.contains(&("WINEDEBUG".to_string(), "-all".to_string())));
         assert!(set_field(&mut g, "options", "$x").is_err());
@@ -395,7 +397,7 @@ mod tests {
         let mut s = Game::new("S", Kind::Steam);
         assert!(set_field(&mut s, "options", "-x").is_err(), "Steam owns its launch options");
         s.options = "-x".into();
-        assert_eq!(build_launch(&s, &argv(), &ALL, Path::new("/c")).argv, argv());
+        assert_eq!(build_launch(&s, &argv(), &ALL, Path::new("/c"), Path::new("/l")).argv, argv());
     }
 
     #[test]
@@ -414,8 +416,21 @@ mod tests {
     }
 
     #[test]
+    fn the_overlay_writes_a_log_for_the_hub_and_a_cap_alone_does_not() {
+        let mut g = game();
+        set_field(&mut g, "overlay", "fps").unwrap();
+        let l = build_launch(&g, &argv(), &ALL, Path::new("/c"), Path::new("/run/m/t"));
+        let cfg = &l.env.iter().find(|(k, _)| k == "MANGOHUD_CONFIG").unwrap().1;
+        assert!(cfg.contains("output_folder=/run/m/t") && cfg.contains("autostart_log=1") && cfg.contains("log_interval=500"), "{cfg}");
+        let mut c = game();
+        set_field(&mut c, "fps", "60").unwrap();
+        let l = build_launch(&c, &argv(), &ALL, Path::new("/c"), Path::new("/run/m/t"));
+        assert!(!l.env.iter().any(|(_, v)| v.contains("output_folder")), "a hidden cap writes no log");
+    }
+
+    #[test]
     fn a_plain_game_is_not_wrapped_at_all() {
-        let l = build_launch(&game(), &argv(), &ALL, Path::new("/c"));
+        let l = build_launch(&game(), &argv(), &ALL, Path::new("/c"), Path::new("/l"));
         assert_eq!(l, Launch { argv: argv(), env: vec![], notes: vec![] });
     }
 
@@ -423,7 +438,7 @@ mod tests {
     fn performance_wraps_in_gamescope_with_the_scale_and_the_upscaler() {
         let mut g = game();
         apply_preset(&mut g, Preset::Performance);
-        let l = build_launch(&g, &argv(), &ALL, Path::new("/c"));
+        let l = build_launch(&g, &argv(), &ALL, Path::new("/c"), Path::new("/l"));
         assert_eq!(l.argv.join(" "), "gamescope -f -W 1920 -H 1080 -w 1632 -h 918 -F fsr -- gamemoderun umu-run /g/game.exe");
         assert!(l.env.contains(&("PROTON_USE_NTSYNC".to_string(), "1".to_string())));
         assert!(l.env.iter().any(|(k, v)| k == "MESA_SHADER_CACHE_DIR" && v == "/c/t"), "a cache folder of the game's own");
@@ -435,7 +450,7 @@ mod tests {
         apply_preset(&mut g, Preset::Performance);
         apply_preset(&mut g, Preset::Compatibility);
         assert_eq!((g.window.as_str(), g.scale, g.upscale.as_str(), g.sync.as_str(), g.gamemode, g.preset.as_str()), ("windowed", 0, "", "none", false, "compatibility"));
-        let l = build_launch(&g, &argv(), &ALL, Path::new("/c"));
+        let l = build_launch(&g, &argv(), &ALL, Path::new("/c"), Path::new("/l"));
         assert_eq!(l.argv, argv(), "a window needs no gamescope; no GameMode");
         assert!(l.env.contains(&("PROTON_NO_ESYNC".to_string(), "1".to_string())));
     }
@@ -458,17 +473,17 @@ mod tests {
         let mut g = game();
         g.overlay = "fps".into();
         g.fps = 60;
-        let l = build_launch(&g, &argv(), &ALL, Path::new("/c"));
+        let l = build_launch(&g, &argv(), &ALL, Path::new("/c"), Path::new("/l"));
         assert_eq!(l.argv[0], "mangohud");
         assert!(l.env.iter().any(|(k, v)| k == "MANGOHUD_CONFIG" && v.contains("fps_limit=60")), "no gamescope: MangoHud caps");
         g.window = "borderless".into();
-        let l = build_launch(&g, &argv(), &ALL, Path::new("/c"));
+        let l = build_launch(&g, &argv(), &ALL, Path::new("/c"), Path::new("/l"));
         assert!(l.argv.join(" ").starts_with("gamescope -b -W 1920 -H 1080 -r 60 -- mangohud "), "{:?}", l.argv);
         assert!(l.env.iter().all(|(_, v)| !v.contains("fps_limit")), "gamescope caps, MangoHud does not");
         // a cap alone, overlay hidden
         let mut g = game();
         g.fps = 30;
-        let l = build_launch(&g, &argv(), &ALL, Path::new("/c"));
+        let l = build_launch(&g, &argv(), &ALL, Path::new("/c"), Path::new("/l"));
         assert_eq!(l.argv[0], "mangohud");
         assert!(l.env[0].1.contains("no_display") && l.env[0].1.contains("fps_limit=30"));
     }
@@ -479,11 +494,11 @@ mod tests {
         apply_preset(&mut g, Preset::Performance);
         g.overlay = "full".into();
         let none = Tools { out: (1920, 1080), ..Tools::default() };
-        let l = build_launch(&g, &argv(), &none, Path::new("/c"));
+        let l = build_launch(&g, &argv(), &none, Path::new("/c"), Path::new("/l"));
         assert_eq!(l.argv, argv(), "the game still starts, plain");
         assert_eq!(l.notes.len(), 3, "GameMode, MangoHud, gamescope: {:?}", l.notes);
         let unknown = Tools { out: (0, 0), ..ALL };
-        assert!(build_launch(&g, &argv(), &unknown, Path::new("/c")).notes.iter().any(|n| n.contains("screen size")));
+        assert!(build_launch(&g, &argv(), &unknown, Path::new("/c"), Path::new("/l")).notes.iter().any(|n| n.contains("screen size")));
     }
 
     #[test]

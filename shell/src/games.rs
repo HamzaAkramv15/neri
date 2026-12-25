@@ -407,3 +407,34 @@ mod list_tests {
         assert_eq!(next_setting(&g("", "discrete"), true), ["set", "x", "gpu", "auto"]);
     }
 }
+
+#[cfg(test)]
+mod now_tests {
+    use super::*;
+
+    #[test]
+    fn a_games_own_choice_beats_the_global_switch_and_empty_follows_it() {
+        assert!(dnd_for_game(false, "on"));
+        assert!(!dnd_for_game(true, "off"));
+        assert!(dnd_for_game(true, ""));
+        assert!(!dnd_for_game(false, "default"));
+    }
+
+    #[test]
+    fn the_keyboard_style_changes_only_for_a_focused_game_with_a_known_style() {
+        let n = Now { pid: 1, id: "g".into(), dnd: String::new(), kbd: "cinematic".into() };
+        assert_eq!(kbd_style("natural", true, Some(&n)), "cinematic");
+        assert_eq!(kbd_style("natural", false, Some(&n)), "natural", "not in focus: the global style");
+        assert_eq!(kbd_style("natural", true, None), "natural");
+        let bad = Now { kbd: "rainbow".into(), ..n };
+        assert_eq!(kbd_style("natural", true, Some(&bad)), "natural", "an unknown name is ignored");
+    }
+
+    #[test]
+    fn the_line_neri_game_writes_is_read_the_same() {
+        // the same literal as neri-game's now.rs test: pid TAB id TAB dnd TAB kbd
+        let n = Now::parse("42\ttidebreak\ton\t\n").unwrap();
+        assert_eq!((n.pid, n.id.as_str(), n.dnd.as_str(), n.kbd.as_str()), (42, "tidebreak", "on", ""));
+        assert_eq!(Now::parse("junk"), None);
+    }
+}

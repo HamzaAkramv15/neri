@@ -1,6 +1,7 @@
 // neri-game: the game list and the launcher.
 //   neri-game list                       the games on the list
 //   neri-game list --json                every game of every launcher it reads (Steam with times and covers, added, native), read-only
+//   neri-game fps                        the frame rate of the running game, from MangoHud's log (in-game stats on)
 //   neri-game scan                       add the games of Steam's library to the list
 //   neri-game add NAME PROGRAM [--windows|--native]   add a program (default: by its ending: .exe is Windows)
 //   neri-game info ID                    the game's file, the variables it would start with, what is missing
@@ -80,7 +81,7 @@ fn start(mut g: Game, argv: Vec<String>, extra: Vec<(String, String)>, cwd: Opti
     let log = log_of(&g.id);
     // the game's own settings: gamescope, MangoHud, GameMode, the sync and cache variables; a tool that is not there is said, not fatal
     let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".cache")).join("neri/shaders");
-    let l = tune::build_launch(&g, &argv, &tools(), &cache);
+    let l = tune::build_launch(&g, &argv, &tools(), &cache, &neri_game::mangolog::dir_for(&runtime_dir(), &g.id));
     for n in &l.notes {
         eprintln!("neri-game: {n}");
     }
@@ -90,10 +91,14 @@ fn start(mut g: Game, argv: Vec<String>, extra: Vec<(String, String)>, cwd: Opti
     }
     // the memory guard: the game runs in its own cgroup with a hard memory cap that leaves the desktop a reserve (guard.rs)
     let (argv, cap) = neri_game::guard::wrap_here(&l.argv);
+    // the frame-rate logs of this game are one run's: the last run's are cleared before, ours after (tmpfs, but nothing is left behind)
+    let mango = neri_game::mangolog::dir_for(&runtime_dir(), &g.id);
+    let _ = std::fs::remove_dir_all(&mango); // ignore-ok: none yet
     let now = neri_game::now::Now { pid: std::process::id(), id: g.id.clone(), dnd: g.dnd.clone(), kbd: g.kbd.clone() };
     neri_game::now::write(&runtime_dir(), &now);
     let result = run_with_retry(&argv, &env, cwd, &log, Duration::from_secs(25), 2);
     neri_game::now::clear(&runtime_dir(), now.pid);
+    let _ = std::fs::remove_dir_all(&mango); // ignore-ok: none written
     if let Ok(o) = &result {
         launch::Last::from_outcome(o).write(&log);
     }
@@ -138,6 +143,13 @@ fn main() -> ExitCode {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let h = home();
     match a.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        // the frame rate of the game that is running with the in-game stats on: `ID<TAB>now<TAB>avg<TAB>1% low<TAB>samples`, or nothing
+        ["fps"] => {
+            if let Some((id, f)) = neri_game::mangolog::current(&runtime_dir()) {
+                println!("{id}\t{:.0}\t{:.0}\t{:.0}\t{}", f.now, f.avg, f.low1, f.samples);
+            }
+            ExitCode::SUCCESS
+        }
         ["list", "--json"] => {
             println!("{}", serde_json::to_string(&library::all(&h)).unwrap_or_else(|_| "[]".into()));
             ExitCode::SUCCESS
@@ -190,7 +202,7 @@ fn main() -> ExitCode {
             match launch::command_for(&g, &h, &on_path) {
                 Ok((argv, e)) => {
                     let cache = h.join(".cache/neri/shaders");
-                    let l = tune::build_launch(&g, &argv, &tools(), &cache);
+                    let l = tune::build_launch(&g, &argv, &tools(), &cache, &neri_game::mangolog::dir_for(&runtime_dir(), &g.id));
                     println!("command: {}{}", e.iter().chain(l.env.iter()).map(|(k, v)| format!("{k}={v} ")).collect::<String>(), l.argv.join(" "));
                     for n in l.notes {
                         println!("note: {n}");

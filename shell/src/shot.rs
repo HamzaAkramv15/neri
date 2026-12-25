@@ -444,6 +444,7 @@ const TARGETS: &[&str] = &[
     "games:orbit-perf",
     "games:orbit-perf-rec-replay",
     "games:orbit-perf-wf",
+    "games:orbit-perf-rec-fps",
     "games:orbit-couch",
     "games:orbit-empty",
     "games:library",

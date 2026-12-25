@@ -190,6 +190,23 @@ impl Reads {
     }
 }
 
+/// a frame-rate reading: the game, the newest sample, the average and the slowest 1%
+#[derive(Clone, Debug, PartialEq)]
+pub struct FpsRead {
+    pub game: String,
+    pub now: u32,
+    pub avg: u32,
+    pub low1: u32,
+}
+
+impl FpsRead {
+    /// one line of `neri-game fps`
+    pub fn parse(line: &str) -> Option<FpsRead> {
+        let mut f = line.trim().split('\t');
+        Some(FpsRead { game: f.next()?.to_string(), now: f.next()?.parse().ok()?, avg: f.next()?.parse().ok()?, low1: f.next()?.parse().ok()? })
+    }
+}
+
 /// the recording programs found: the recorder at all, one that can keep the last seconds (gpu-screen-recorder), the screenshot module
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rec {
@@ -238,6 +255,9 @@ pub struct Hub {
     pub couch: bool,
     /// instant replay is running (`neri-game record status`)
     pub replay: bool,
+    /// the frame rate of the game running with in-game stats (`neri-game fps`), asked every two seconds while the Performance page is shown
+    pub fps: Option<FpsRead>,
+    pub fps_at: Option<std::time::Instant>,
     /// what can record here: set when the window opens (None for a program that is missing)
     pub rec: Rec,
     /// readings for the pictures (None: the machine's own, from `Sys`)
@@ -920,6 +940,11 @@ fn profile_icon(k: &str) -> &'static str {
         "upscale" => "image",
         "fps" => "gauge",
         "scale" => "screen",
+        "sync" => "timer",
+        "shader_cache" => "disk",
+        "overlay" => "activity",
+        "gamemode" => "zap",
+        "backup_saves" => "download",
         _ => "dot",
     }
 }
@@ -937,7 +962,7 @@ pub fn profile_label(k: &str) -> String {
         "backup_saves" => crate::tf!("Копия сохранений", "Back up saves", "Copiar saves"),
         "scale" => crate::tf!("Масштаб картинки", "Render scale", "Escala"),
         "sync" => crate::tf!("Синхронизация", "Sync", "Sincronização"),
-        "dnd" => crate::tf!("Уведомления в игре", "Notifications in game", "Notificações no jogo"),
+        "dnd" => crate::tf!("Уведомления", "Notifications", "Notificações"),
         "kbd" => crate::tf!("Подсветка клавиатуры", "Keyboard light", "Luz do teclado"),
         "options" => crate::tf!("Параметры запуска", "Launch options", "Opções de início"),
         "runner" => crate::tf!("Версия Proton", "Proton version", "Versão do Proton"),
@@ -949,10 +974,10 @@ pub fn profile_label(k: &str) -> String {
 pub fn profile_value(k: &str, v: &str) -> String {
     let none = crate::tf!("нет", "none", "nenhum");
     match (k, v) {
-        ("dnd", "default") => crate::tf!("как в настройках", "as in settings", "como nas configurações"),
+        ("dnd", "default") => crate::tf!("общие", "as set", "padrão"),
         ("dnd", "on") => crate::tf!("тишина", "silent", "silêncio"),
         ("dnd", "off") => crate::tf!("показывать", "show them", "mostrar"),
-        ("kbd", "default") => crate::tf!("как в настройках", "as in settings", "como nas configurações"),
+        ("kbd", "default") => crate::tf!("общие", "as set", "padrão"),
         ("kbd", "accurate") => crate::tf!("точный", "accurate", "preciso"),
         ("kbd", "natural") => crate::tf!("естественный", "natural", "natural"),
         ("kbd", "vivid") => crate::tf!("яркий", "vivid", "vívido"),
@@ -1020,6 +1045,10 @@ fn reading(ui: &mut Ui, st: &State, r: R, icon: &str, name: &str, value: Option<
     }
 }
 
+fn sys_fps(st: &State) -> Option<FpsRead> {
+    st.hub.fps.clone()
+}
+
 fn perf(ui: &mut Ui, st: &State, r: R) {
     let t = tk(ui, st);
     let c = t.roles;
@@ -1047,8 +1076,11 @@ fn perf(ui: &mut Ui, st: &State, r: R) {
     reading(ui, st, cell(1), "gpu", &crate::tf!("Видеокарта", "Graphics", "Placa de vídeo"), gpu_ok.then(|| format!("{:.0} %", sys.gpu_load * 100.0)), gpu_detail, Some((&gpu_tail, 1.0)));
     let mem_tail = sys.h_mem.clone();
     reading(ui, st, cell(2), "ram", &crate::tf!("Память", "Memory", "Memória"), Some(format!("{:.0} %", sys.mem * 100.0)), crate::tf!("{:.1} из {:.0} ГБ", "{:.1} of {:.0} GB", "{:.1} de {:.0} GB", sys.mem_used, sys.mem_total), Some((&mem_tail, 1.0)));
-    let fps_detail = crate::tf!("включи показатели в профиле игры (MangoHud)", "turn on in-game stats in the game's profile (MangoHud)", "ative os dados no perfil do jogo (MangoHud)");
-    reading(ui, st, cell(3), "activity", &crate::tf!("Кадры/с", "Frame rate", "Quadros/s"), None, fps_detail, None);
+    let (fv, fd) = match &sys_fps(st) {
+        Some(f) => (Some(format!("{}", f.now)), crate::tf!("в среднем {}, худший 1 %: {} · {}", "average {}, slowest 1%: {} · {}", "média {}, 1% mais lento: {} · {}", f.avg, f.low1, f.game)),
+        None => (None, crate::tf!("включи «Показатели в игре» в профиле игры", "turn on In-game stats in the game's profile", "ative «Dados no jogo» no perfil do jogo")),
+    };
+    reading(ui, st, cell(3), "activity", &crate::tf!("Кадры/с", "Frame rate", "Quadros/s"), fv, fd, None);
     y += 166 + 16;
     // recording and what is on while playing
     let half = (r.w - 12) / 2;
@@ -1075,11 +1107,11 @@ fn perf(ui: &mut Ui, st: &State, r: R) {
     let b1 = crate::tf!("Сохранить повтор", "Save the replay", "Salvar o replay");
     let b2 = crate::tf!("Снимок экрана", "Screenshot", "Captura de tela");
     let (w1, w2) = (ui.w(small(), &b1) + 14 + 8 + 28, ui.w(small(), &b2) + 14 + 8 + 28);
-    quiet_button_if(ui, st, R::new(rec.x + 16, rec.y + 134, w1, 36), "play-disc", &b1, Act::Hub(OP_REPLAY, 1), rec_on && rc.replay);
-    quiet_button_if(ui, st, R::new(rec.x + 16 + w1 + 8, rec.y + 134, w2, 36), "image", &b2, Act::Hub(OP_SHOT, 0), rc.shot);
+    quiet_button_if(ui, st, R::new(rec.x + 16, rec.y + 124, w1, 36), "play-disc", &b1, Act::Hub(OP_REPLAY, 1), rec_on && rc.replay);
+    quiet_button_if(ui, st, R::new(rec.x + 16 + w1 + 8, rec.y + 124, w2, 36), "image", &b2, Act::Hub(OP_SHOT, 0), rc.shot);
     if !rc.shot {
         let m = crate::tf!("Снимки: {} (нужен модуль neri-shot)", "Screenshots: {} (the neri-shot module)", "Capturas: {} (módulo neri-shot)", na());
-        ui.text_in(caption(), R::new(rec.x + 16, rec.y + 134 + 36 + 2, rec.w - 32, 14), &m, c.text_sub);
+        ui.text_in(caption(), R::new(rec.x + 16, rec.y + 124 + 36 + 6, rec.w - 32, 14), &m, c.text_sub);
     }
     let own = R::new(r.x + half + 12, y, half, 190);
     popkit::card(ui, st, own, false);
@@ -1324,6 +1356,31 @@ impl App {
         h.dscroll = 0;
         h.edit = None;
         crate::games::items_async(id, self.tx.clone());
+    }
+
+    /// every two seconds while the Performance page is open: ask for the frame rate (a short `neri-game fps` in a thread); nothing runs otherwise
+    pub fn hub_fps_tick(&mut self) {
+        let h = &mut self.st.hub;
+        if self.st.modal != Some(crate::app::Modal::Games) || h.page() != Page::Perf || h.couch {
+            return;
+        }
+        if h.fps_at.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2)) {
+            return;
+        }
+        h.fps_at = Some(std::time::Instant::now());
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let o = std::process::Command::new("neri-game").arg("fps").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
+            let r = o.ok().and_then(|o| FpsRead::parse(&String::from_utf8_lossy(&o.stdout)));
+            let _ = tx.send(crate::app::Msg::HubFps(r));
+        });
+    }
+
+    pub fn hub_fps(&mut self, r: Option<FpsRead>) {
+        if self.st.modal == Some(crate::app::Modal::Games) && self.st.hub.fps != r {
+            self.st.hub.fps = r;
+            self.dirty(&SKind::Modal);
+        }
     }
 
     /// `neri-game record status` says a recording runs
@@ -1593,6 +1650,9 @@ pub fn mock(st: &mut State, arg: &str) {
         .collect();
     hub.profile_loaded = true;
     hub.replay = arg.contains("replay");
+    if arg.contains("fps") {
+        hub.fps = Some(FpsRead { game: "Tidebreak".into(), now: 58, avg: 61, low1: 44 });
+    }
     if arg.contains("rec") {
         hub.rec = Rec { recorder: true, replay: true, shot: true };
     } else if arg.contains("perf-wf") {
@@ -1672,6 +1732,18 @@ fn mock_series() -> Reads {
 
 #[allow(dead_code)]
 const _: i32 = tokens::ORBIT_RADIUS;
+
+#[cfg(test)]
+mod fps_tests {
+    use super::*;
+
+    #[test]
+    fn a_line_of_neri_game_fps_is_read_and_junk_is_nothing() {
+        assert_eq!(FpsRead::parse("tidebreak\t58\t61\t44\t120\n"), Some(FpsRead { game: "tidebreak".into(), now: 58, avg: 61, low1: 44 }));
+        assert_eq!(FpsRead::parse(""), None);
+        assert_eq!(FpsRead::parse("x\ty"), None);
+    }
+}
 
 #[cfg(test)]
 mod tests {

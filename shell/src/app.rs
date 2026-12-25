@@ -201,6 +201,8 @@ pub enum Msg {
     HubSet(String, String, Option<String>, Vec<(String, String)>),
     /// whether an instant replay is running (`neri-game record status`)
     HubRec(bool),
+    /// the frame rate of the running game (`neri-game fps`), or none
+    HubFps(Option<crate::gamehub::FpsRead>),
     TrayMenu(String, Vec<menu::MItem>),
     Net(net::NetState),
     Bt(net::BtState),

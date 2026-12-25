@@ -11,6 +11,7 @@ pub mod guard;
 pub mod launch;
 pub mod library;
 pub mod notify;
+pub mod mangolog;
 pub mod now;
 pub mod tune;
 pub mod record;
