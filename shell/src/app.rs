@@ -1102,6 +1102,8 @@ pub fn run() {
             break;
         }
     }
+    // give the notification and tray names back before leaving (or re-executing): the next owner does not wait for the bus to notice
+    crate::dbus::shutdown();
     if app.restart {
         app.save_now();
         // exec вместо выхода: петля автозапуска niri после чистого выхода не перезапускает
