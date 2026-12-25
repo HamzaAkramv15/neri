@@ -1515,66 +1515,11 @@ impl<'a> Canvas<'a> {
         // baseline build: each was a library call), `put` and the clip test, and only over the part of the box the clip lets through
         if self.s == 1.0 {
             let cl = self.dclip();
-            let (ox, oy) = (self.ox, self.oy);
-            let vis = bb.inter(&R::new(cl.x - ox, cl.y - oy, cl.w, cl.h));
             let pw = self.pw as usize;
-            let (fw, fh) = (sw as f32, sh as f32);
-            let flo = |v: f32| -> i32 {
-                let t = v as i32;
-                if (t as f32) > v {
-                    t - 1
-                } else {
-                    t
-                }
-            };
-            // two channels at a time in one word (0x00RR00BB and 0x00AA00GG): a blend of two pixels is one multiply-add per word, the lanes are 16 bits
-            // wide and never carry into each other (255 * 256 < 65536). Weights are 8-bit; each stage rounds to nearest (so within one level of the float version)
-            const M: u32 = 0x00ff_00ff;
-            let lerp = |a: u32, b: u32, w: u32| -> u32 { ((a * (256 - w) + b * w + 0x0080_0080) >> 8) & M };
-            let k8 = if k >= 1.0 { 256 } else { (k * 256.0 + 0.5) as u32 };
-            let (cu, cv_) = (cs * inv, -sn * inv);
-            for y in vis.y..vis.bottom() {
-                let dy = (y - cy) as f32 + 0.5;
-                let row = (y + oy) as usize * pw;
-                // the columns of this row that can land inside the card (u and v are straight lines in x): the rest of the turned box is not even looked at
-                let (u0, v0) = (((vis.x - cx) as f32 + 0.5) * cu + dy * sn * inv + fw * 0.5 - 0.5, ((vis.x - cx) as f32 + 0.5) * cv_ + dy * cs * inv + fh * 0.5 - 0.5);
-                let (mut xa, mut xb) = (0i32, vis.w);
-                for (b0, d, hi) in [(u0, cu, fw), (v0, cv_, fh)] {
-                    if d.abs() < 1e-6 {
-                        if b0 < -1.0 || b0 > hi {
-                            xb = 0;
-                        }
-                    } else {
-                        let (p, q) = ((-1.0 - b0) / d, (hi - b0) / d);
-                        let (lo, up) = if p < q { (p, q) } else { (q, p) };
-                        xa = xa.max(lo.floor() as i32 - 1);
-                        xb = xb.min(up.ceil() as i32 + 2);
-                    }
-                }
-                for x in (vis.x + xa.max(0))..(vis.x + xb.min(vis.w)) {
-                    let dx = (x - cx) as f32 + 0.5;
-                    let u = (dx * cs + dy * sn) * inv + fw * 0.5 - 0.5;
-                    let v = (-dx * sn + dy * cs) * inv + fh * 0.5 - 0.5;
-                    if u < -1.0 || v < -1.0 || u > fw || v > fh {
-                        continue;
-                    }
-                    let (x0, y0) = (flo(u), flo(v));
-                    let wx = (((u - x0 as f32) * 256.0) as u32).min(255);
-                    let wy = (((v - y0 as f32) * 256.0) as u32).min(255);
-                    let (p00, p10, p01, p11) = (at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1));
-                    if (p00 | p10 | p01 | p11) >> 24 == 0 {
-                        continue;
-                    }
-                    let rb = lerp(lerp(p00 & M, p10 & M, wx), lerp(p01 & M, p11 & M, wx), wy);
-                    let ag = lerp(lerp((p00 >> 8) & M, (p10 >> 8) & M, wx), lerp((p01 >> 8) & M, (p11 >> 8) & M, wx), wy);
-                    let (rb, ag) = if k8 >= 256 { (rb, ag) } else { (((rb * k8 + 0x0080_0080) >> 8) & M, ((ag * k8 + 0x0080_0080) >> 8) & M) };
-                    let q = ag << 8 | rb;
-                    if q >> 24 == 0 {
-                        continue;
-                    }
-                    let i = row + (x + ox) as usize;
-                    self.buf[i] = over(self.buf[i], q);
-                }
+            let (y0, y1) = (cl.y.max(0) as usize, (cl.bottom().max(0) as usize).min(self.buf.len() / pw.max(1)));
+            if y1 > y0 {
+                let it = Xform { src, sw, sh, cx, cy, angle, scale, k };
+                xform_band(&mut self.buf[y0 * pw..y1 * pw], pw, y0 as i32, (y1 - y0) as i32, cl, self.ox, self.oy, &it);
             }
             return;
         }
@@ -1607,6 +1552,73 @@ impl<'a> Canvas<'a> {
                 self.put(x, y, q);
             }
         }
+    }
+
+    /// several turned pictures one after the other over the same canvas (the card hand of the wallpaper deck). Same result as `image_xform` for each in
+    /// order, but the rows of the clip are shared out between a few threads and each thread lays every picture over its own rows (a 1080p hand is a
+    /// million blended pixels per frame, which on one core is longer than a frame of a 144 Hz screen)
+    pub fn image_xform_batch(&mut self, items: &[Xform]) {
+        let threaded = !self.mirror && self.s == 1.0 && items.len() > 1;
+        if !threaded {
+            for it in items {
+                self.image_xform(it.src, it.sw, it.sh, it.cx, it.cy, it.angle, it.scale, it.k);
+            }
+            return;
+        }
+        let op = self.opacity;
+        let list: Vec<Xform> = items.iter().filter(|it| it.sw > 0 && it.sh > 0 && it.scale > 0.0 && it.src.len() >= (it.sw as usize) * (it.sh as usize)).map(|it| Xform { k: it.k * op, ..*it }).collect();
+        let cl = self.dclip();
+        let pw = self.pw as usize;
+        let (y0, y1) = (cl.y.max(0) as usize, (cl.bottom().max(0) as usize).min(self.buf.len() / pw.max(1)));
+        if list.is_empty() || y1 <= y0 {
+            return;
+        }
+        let (ox, oy) = (self.ox, self.oy);
+        // only the rows the pictures can reach are shared out (a hand sits in the lower third: equal bands of the whole clip would leave most threads idle)
+        let (mut top, mut bot) = (i32::MAX, i32::MIN);
+        for it in &list {
+            let (sn, cs) = it.angle.sin_cos();
+            let (hw, hh) = (it.sw as f32 * 0.5 * it.scale, it.sh as f32 * 0.5 * it.scale);
+            let ey = (hw * sn.abs() + hh * cs.abs()).ceil() as i32 + 1;
+            top = top.min(it.cy - ey + oy);
+            bot = bot.max(it.cy + ey + oy);
+        }
+        let (y0, y1) = (y0.max(top.max(0) as usize), y1.min(bot.max(0) as usize));
+        if y1 <= y0 {
+            return;
+        }
+        let rows = y1 - y0;
+        // one thread per about 48 rows, and never more than a few: the work is short, and the machine has other things to do
+        let n = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 6).min(rows / 48).max(1);
+        let per = rows.div_ceil(n);
+        let band = &mut self.buf[y0 * pw..y1 * pw];
+        if n == 1 {
+            for it in &list {
+                xform_band(band, pw, y0 as i32, rows as i32, cl, ox, oy, it);
+            }
+            return;
+        }
+        std::thread::scope(|sc| {
+            let list = &list;
+            let mut chunks = band.chunks_mut(per * pw).enumerate();
+            let first = chunks.next();
+            for (bi, chunk) in chunks {
+                let r0 = (y0 + bi * per) as i32;
+                sc.spawn(move || {
+                    let h = (chunk.len() / pw) as i32;
+                    for it in list {
+                        xform_band(chunk, pw, r0, h, cl, ox, oy, it);
+                    }
+                });
+            }
+            if let Some((bi, chunk)) = first {
+                let r0 = (y0 + bi * per) as i32;
+                let h = (chunk.len() / pw) as i32;
+                for it in list {
+                    xform_band(chunk, pw, r0, h, cl, ox, oy, it);
+                }
+            }
+        });
     }
 
     /// everything drawn so far, scaled by `scale` about the layout point (cx, cy): the grow of a popup that comes out of its trigger
@@ -1928,6 +1940,101 @@ impl<'a> Canvas<'a> {
         }
     }
 }
+
+/// one picture to turn and lay over the canvas (`Canvas::image_xform` and `image_xform_batch`)
+#[derive(Clone, Copy)]
+pub struct Xform<'a> {
+    pub src: &'a [u32],
+    pub sw: i32,
+    pub sh: i32,
+    pub cx: i32,
+    pub cy: i32,
+    pub angle: f32,
+    pub scale: f32,
+    pub k: f32,
+}
+
+/// the turned picture over the rows `r0 .. r0 + band_rows` of the device buffer (`buf` holds exactly those rows, `pw` wide): the whole clip at once for
+/// `image_xform`, or one horizontal band of it for a thread of `image_xform_batch`. Layout y is device y minus `oy`
+#[allow(clippy::too_many_arguments)]
+fn xform_band(buf: &mut [u32], pw: usize, r0: i32, band_rows: i32, cl: R, ox: i32, oy: i32, it: &Xform) {
+    let Xform { src, sw, sh, cx, cy, angle, scale, k } = *it;
+    let (sn, cs) = angle.sin_cos();
+    let (hw, hh) = (sw as f32 * 0.5 * scale, sh as f32 * 0.5 * scale);
+    let ex = (hw * cs.abs() + hh * sn.abs()).ceil() as i32 + 1;
+    let ey = (hw * sn.abs() + hh * cs.abs()).ceil() as i32 + 1;
+    let bb = R::new(cx - ex, cy - ey, 2 * ex, 2 * ey);
+    let inv = 1.0 / scale;
+    let at = |x: i32, y: i32| -> u32 {
+        if x < 0 || y < 0 || x >= sw || y >= sh {
+            0
+        } else {
+            src[(y * sw + x) as usize]
+        }
+    };
+    // the clip, cut to this band, in layout coordinates
+    let band = R::new(cl.x, r0, cl.w, band_rows).inter(&cl);
+    let vis = bb.inter(&R::new(band.x - ox, band.y - oy, band.w, band.h));
+        let (fw, fh) = (sw as f32, sh as f32);
+        let flo = |v: f32| -> i32 {
+            let t = v as i32;
+            if (t as f32) > v {
+                t - 1
+            } else {
+                t
+            }
+        };
+        // two channels at a time in one word (0x00RR00BB and 0x00AA00GG): a blend of two pixels is one multiply-add per word, the lanes are 16 bits
+        // wide and never carry into each other (255 * 256 < 65536). Weights are 8-bit; each stage rounds to nearest (so within one level of the float version)
+        const M: u32 = 0x00ff_00ff;
+        let lerp = |a: u32, b: u32, w: u32| -> u32 { ((a * (256 - w) + b * w + 0x0080_0080) >> 8) & M };
+        let k8 = if k >= 1.0 { 256 } else { (k * 256.0 + 0.5) as u32 };
+        let (cu, cv_) = (cs * inv, -sn * inv);
+        for y in vis.y..vis.bottom() {
+            let dy = (y - cy) as f32 + 0.5;
+            let row = (y + oy - r0) as usize * pw;
+            // the columns of this row that can land inside the card (u and v are straight lines in x): the rest of the turned box is not even looked at
+            let (u0, v0) = (((vis.x - cx) as f32 + 0.5) * cu + dy * sn * inv + fw * 0.5 - 0.5, ((vis.x - cx) as f32 + 0.5) * cv_ + dy * cs * inv + fh * 0.5 - 0.5);
+            let (mut xa, mut xb) = (0i32, vis.w);
+            for (b0, d, hi) in [(u0, cu, fw), (v0, cv_, fh)] {
+                if d.abs() < 1e-6 {
+                    if b0 < -1.0 || b0 > hi {
+                        xb = 0;
+                    }
+                } else {
+                    let (p, q) = ((-1.0 - b0) / d, (hi - b0) / d);
+                    let (lo, up) = if p < q { (p, q) } else { (q, p) };
+                    xa = xa.max(lo.floor() as i32 - 1);
+                    xb = xb.min(up.ceil() as i32 + 2);
+                }
+            }
+            for x in (vis.x + xa.max(0))..(vis.x + xb.min(vis.w)) {
+                let dx = (x - cx) as f32 + 0.5;
+                let u = (dx * cs + dy * sn) * inv + fw * 0.5 - 0.5;
+                let v = (-dx * sn + dy * cs) * inv + fh * 0.5 - 0.5;
+                if u < -1.0 || v < -1.0 || u > fw || v > fh {
+                    continue;
+                }
+                let (x0, y0) = (flo(u), flo(v));
+                let wx = (((u - x0 as f32) * 256.0) as u32).min(255);
+                let wy = (((v - y0 as f32) * 256.0) as u32).min(255);
+                let (p00, p10, p01, p11) = (at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1));
+                if (p00 | p10 | p01 | p11) >> 24 == 0 {
+                    continue;
+                }
+                let rb = lerp(lerp(p00 & M, p10 & M, wx), lerp(p01 & M, p11 & M, wx), wy);
+                let ag = lerp(lerp((p00 >> 8) & M, (p10 >> 8) & M, wx), lerp((p01 >> 8) & M, (p11 >> 8) & M, wx), wy);
+                let (rb, ag) = if k8 >= 256 { (rb, ag) } else { (((rb * k8 + 0x0080_0080) >> 8) & M, ((ag * k8 + 0x0080_0080) >> 8) & M) };
+                let q = ag << 8 | rb;
+                if q >> 24 == 0 {
+                    continue;
+                }
+                let i = row + (x + ox) as usize;
+                buf[i] = over(buf[i], q);
+            }
+        }
+}
+
 
 /// src поверх d (оба предумножены)
 /// `over` для целой строки одним цветом: два канала за раз в одном слове. Тот же результат, что у `over`, до бита
@@ -2682,6 +2789,8 @@ mod zoom_tests {
 
 #[cfg(test)]
 mod xform_tests {
+    /// the card of the deck is 212 x 300 pixels (walls.rs CARD_W, CARD_H)
+    const CARD_PX: (i32, i32) = (212, 300);
     use super::*;
 
     /// the first version of `image_xform` (floor/round calls, one `put` per pixel), kept as the reference the fast path must equal bit for bit
@@ -2755,5 +2864,66 @@ mod xform_tests {
             let worst = a.iter().zip(&b).map(|(p, q)| (0..4).map(|c| ((p >> (8 * c)) & 255).abs_diff((q >> (8 * c)) & 255)).max().unwrap_or(0)).max().unwrap_or(0);
             assert!(worst <= 2, "angle {angle} scale {scale} k {k}: worst channel difference {worst}");
         }
+    }
+    #[test]
+    fn the_batch_of_turned_pictures_equals_one_by_one() {
+        let (w, h) = (300, 400);
+        let src: Vec<u32> = (0..64 * 90).map(|i| 0xff00_0000 | (i as u32).wrapping_mul(2654435761) >> 8).collect();
+        let items = [
+            Xform { src: &src, sw: 64, sh: 90, cx: 90, cy: 200, angle: -0.3, scale: 2.0, k: 0.5 },
+            Xform { src: &src, sw: 64, sh: 90, cx: 130, cy: 210, angle: 0.0, scale: 2.4, k: 1.0 },
+            Xform { src: &src, sw: 64, sh: 90, cx: 200, cy: 190, angle: 0.4, scale: 3.0, k: 1.0 },
+        ];
+        let base: Vec<u32> = (0..(w * h)).map(|i| 0xff10_2030 | (i as u32 * 7)).collect();
+        let (mut a, mut b) = (base.clone(), base);
+        {
+            let mut cv = Canvas::new(&mut a, w, h);
+            cv.push_clip(R::new(5, 3, 280, 380));
+            for it in &items {
+                cv.image_xform(it.src, it.sw, it.sh, it.cx, it.cy, it.angle, it.scale, it.k);
+            }
+        }
+        {
+            let mut cv = Canvas::new(&mut b, w, h);
+            cv.push_clip(R::new(5, 3, 280, 380));
+            cv.image_xform_batch(&items);
+        }
+        assert!(a == b, "the threaded hand is the same picture as the one-by-one hand");
+    }
+
+    /// `cargo test --release -p neri-px hand_speed -- --ignored --nocapture`: nine cards the size of the deck's on a 1080p canvas, one core against the threads
+    #[test]
+    #[ignore]
+    fn hand_speed() {
+        let (w, h) = (1920, 1080);
+        let (sw, sh) = (CARD_PX.0, CARD_PX.1);
+        let src: Vec<u32> = (0..sw * sh).map(|i| 0xff00_0000 | (i as u32).wrapping_mul(2654435761) >> 8).collect();
+        let mut items = vec![];
+        for i in -4..=4 {
+            let a = i as f32 * 0.09;
+            let sc = if i == 0 { 1.35 } else { 0.9 };
+            items.push(Xform { src: &src, sw, sh, cx: 960 + i * 190, cy: 900 + i * i * 12, angle: a, scale: sc, k: 1.0 });
+            items.push(Xform { src: &src, sw, sh, cx: 960 + i * 190 + 3, cy: 900 + i * i * 12 + 6, angle: a, scale: sc * 1.03, k: 0.3 });
+        }
+        let mut buf = vec![0xff20_2020u32; (w * h) as usize];
+        let time = |f: &mut dyn FnMut()| {
+            f();
+            let t = std::time::Instant::now();
+            for _ in 0..20 {
+                f();
+            }
+            t.elapsed().as_secs_f32() * 1000.0 / 20.0
+        };
+        let one = time(&mut || {
+            let mut cv = Canvas::new(&mut buf, w, h);
+            for it in &items {
+                cv.image_xform(it.src, it.sw, it.sh, it.cx, it.cy, it.angle, it.scale, it.k);
+            }
+        });
+        let many = time(&mut || {
+            let mut cv = Canvas::new(&mut buf, w, h);
+            cv.image_xform_batch(&items);
+        });
+        eprintln!("hand of 9 cards + shadows at 1080p: one by one {one:.2} ms, threaded {many:.2} ms");
     }
 }

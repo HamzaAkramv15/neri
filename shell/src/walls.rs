@@ -448,6 +448,30 @@ fn card_bmp(wl: &Walls, i: usize, f: &mut crate::font::Fonts, tr: fn(&str) -> &s
     b
 }
 
+/// one card (or its shadow) waiting to be turned and laid over the picture
+struct Turned {
+    bmp: Rc<Bmp>,
+    shadow: bool,
+    cx: i32,
+    cy: i32,
+    angle: f32,
+    scale: f32,
+    k: f32,
+}
+
+/// all the waiting cards, in order, in one threaded pass (a hand is a million blended pixels at 1080p: on a 144 Hz screen one core is not enough)
+fn lay_hand(ui: &mut Ui, pending: &mut Vec<Turned>) {
+    if pending.is_empty() {
+        return;
+    }
+    let items: Vec<crate::gfx::Xform> = pending
+        .iter()
+        .map(|t| crate::gfx::Xform { src: if t.shadow { &t.bmp.sh } else { &t.bmp.px }, sw: t.bmp.w, sh: t.bmp.h, cx: t.cx, cy: t.cy, angle: t.angle, scale: t.scale, k: t.k })
+        .collect();
+    ui.cv.image_xform_batch(&items);
+    pending.clear();
+}
+
 fn slide_secs(wl: &Walls) -> f32 {
     wl.slide_ms.clamp(60, 800) as f32 / 1000.0
 }
@@ -794,6 +818,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     order.push(0);
     // a small folder has fewer cards than the hand has places: each card is drawn once
     let mut seen: Vec<usize> = vec![];
+    // the turned cards of the hand are collected and blended together, over several threads (see `lay_hand`)
+    let mut pending: Vec<Turned> = vec![];
     for d in order {
         if (d < 0 && d.unsigned_abs() as usize > rl + 1) || (d > 0 && d as usize > rr + 1) || n == 0 {
             continue;
@@ -823,9 +849,13 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         if !bmp.sh.is_empty() {
             // a soft drop shadow: the card's silhouette, a little lower and larger, at the setting's strength
             let o = (6.0 * g.scale) as i32;
-            ui.cv.image_xform(&bmp.sh, bmp.w, bmp.h, cx + o / 2, cy + o, g.angle, g.scale * 1.03, 0.6 * st.set.wall_shadow as f32 / 100.0);
+            pending.push(Turned { bmp: bmp.clone(), shadow: true, cx: cx + o / 2, cy: cy + o, angle: g.angle, scale: g.scale * 1.03, k: 0.6 * st.set.wall_shadow as f32 / 100.0 });
         }
-        ui.cv.image_xform(&bmp.px, bmp.w, bmp.h, cx, cy, g.angle, g.scale, st.set.wall_card_alpha.clamp(0.5, 1.0));
+        pending.push(Turned { bmp: bmp.clone(), shadow: false, cx, cy, angle: g.angle, scale: g.scale, k: st.set.wall_card_alpha.clamp(0.5, 1.0) });
+        // the front card is the last of the hand: everything is laid over the picture now (the rings below go on top of it)
+        if d == 0 {
+            lay_hand(ui, &mut pending);
+        }
         let (zw, zh) = ((bmp.w as f32 * g.scale * 0.6) as i32, (bmp.h as f32 * g.scale * 0.8) as i32);
         let zr = R::new(cx - zw / 2, cy - zh / 2, zw, zh);
         // только что поставлена: кольца шагают от карты наружу и гаснут, по картинке проходит полоса света
@@ -860,6 +890,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
             ui.zone(zr, Act::WallFront(i), Cur::Pointer);
         }
     }
+    lay_hand(ui, &mut pending);
     // строка под лентой: слева — все / избранное, справа — поиск по имени, между ними подсказка (сколько влезет)
     let fy = rb.bottom() + 6;
     let nf = st.set.wall_favs.len();
