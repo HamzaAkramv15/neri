@@ -138,6 +138,11 @@ const TARGETS: &[&str] = &[
     "settings:bar-notch",
     "settings:bar-designs",
     "settings:bar-designs-hover",
+    "settings:bar-designs-s1",
+    "settings:bar-designs-s2",
+    "settings:bar-designs-s3",
+    "settings:bar-designs-s4",
+    "settings:bar-designs-s5",
     "settings:bar-clock",
     "settings:color-themes",
     "settings:color-studio",
@@ -558,7 +563,11 @@ static CLEAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 /// разрешении, остальное — клетками. 1.0 — обычный снимок
 static SHOT_SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1000);
 
+/// true while `shot` makes pictures: samples built on the side (design tiles) use the same fixed readings as the pictures
+pub static ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn run(args: &[String]) -> i32 {
+    ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
     crate::panel_look::EAGER.store(std::env::var_os("NERI_SHOT_BENCH").is_none(), std::sync::atomic::Ordering::Relaxed);
     let mut lang = String::new();
     let mut out = PathBuf::from("shots");
@@ -1322,6 +1331,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             }
             if arg == "startup" {
                 crate::startup::mock();
+            }
+            if let Some(n) = arg.strip_prefix("bar-designs-s").and_then(|n| n.parse::<i32>().ok()) {
+                // the library scrolled to its n-th screen
+                st.stab = "bar";
+                st.sscroll = (n * 280 + 120, "bar");
+                st.sscroll_h.set(2600);
             }
             if arg == "bar-designs" {
                 st.stab = "bar";
@@ -2272,7 +2287,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 }
                 crate::settings::draw(&mut ui, st, w, h)
             }
-            "launcher" => crate::launcher::draw(&mut ui, st, w, h),
+            "launcher" => {
+                bench_draws(target, || crate::launcher::draw(&mut ui, st, w, h));
+                crate::launcher::draw(&mut ui, st, w, h)
+            }
             "clip" => crate::clipui::draw(&mut ui, st, w, h),
             "reply" => crate::reply::draw(&mut ui, st, w, h),
             "power" | "power-armed" => crate::power::draw(&mut ui, st, w, h),
@@ -2328,7 +2346,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "lock" => crate::lock::draw(&mut ui, st, w, h, true),
             "curtain" if arg == "badge" => crate::curtain::draw_badge(&mut ui, w, h),
             "curtain" => crate::curtain::draw(&mut ui, st, "shot", w, h),
-            "dock" => crate::dock::draw(&mut ui, st, w, h),
+            "dock" => {
+                bench_draws(target, || crate::dock::draw(&mut ui, st, w, h));
+                crate::dock::draw(&mut ui, st, w, h)
+            }
             "icons" if arg.starts_with("scales") => crate::icongallery::draw_scales(&mut ui, st, arg.strip_prefix("scales-").unwrap_or("")),
             "icons" if arg.starts_with("line") => crate::icongallery::draw(&mut ui, st, arg.strip_prefix("line-").unwrap_or(""), w, h),
             "icons" => icons_grid(&mut ui, st),
@@ -2390,6 +2411,21 @@ fn save_png(buf: &[u32], w: i32, h: i32, path: &Path) {
     if let Err(e) = image::save_buffer(path, &rgba, w as u32, h as u32, image::ColorType::Rgba8) {
         eprintln!("shot: {}: {e}", path.display());
     }
+}
+
+/// NERI_SHOT_BENCH=N: the surface is drawn N times and the p50/p95 of one draw is printed (the smoothness figure of NERI_PROFILE without a compositor)
+fn bench_draws(target: &str, mut draw: impl FnMut()) {
+    let Some(n) = std::env::var("NERI_SHOT_BENCH").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| *n > 0) else { return };
+    let mut ms = vec![];
+    for k in 0..n + 3 {
+        let t0 = Instant::now();
+        draw();
+        if k >= 3 {
+            ms.push(t0.elapsed().as_secs_f32() * 1000.0);
+        }
+    }
+    ms.sort_by(|a, b| a.total_cmp(b));
+    eprintln!("bench {target}: {} draws, p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms", ms.len(), crate::prof::pct(&ms, 0.5), crate::prof::pct(&ms, 0.95), ms.last().copied().unwrap_or(0.0));
 }
 
 fn mock_niri() -> Niri {
@@ -2458,7 +2494,7 @@ fn mock_bt(st: &mut State) {
 }
 
 /// датчики образца, а не этой машины: снимки одинаковы везде и не выдают железо
-fn mock_sys(s: &mut crate::sys::Sys) {
+pub(crate) fn mock_sys(s: &mut crate::sys::Sys) {
     let wave = |i: usize, k: f32, b: f32| (b + 0.18 * ((i as f32 * k).sin() + 0.5 * (i as f32 * k * 2.7).cos())).clamp(0.02, 0.98);
     // sample() above read the real machine: its one reading must not stay in the graphs
     for h in [&mut s.h_cpu, &mut s.h_mem, &mut s.h_temp, &mut s.h_gpu, &mut s.h_rx, &mut s.h_tx] {
