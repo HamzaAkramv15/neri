@@ -857,6 +857,47 @@ def case_notifclick(e):
     e.send("t:clearnotifs", 0.3)
 
 
+def case_notifopen(e):
+    print("notifopen: a card with no window opens what its x-neri-open hint names (a picture of the person's own), and refuses a program")
+    known_bar(e)
+    e.send("t:clearnotifs", 0.5)
+    env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    nested = os.path.dirname(e.HOME)
+    log = os.path.join(nested, "xdg-open.log")
+    bindir = os.path.join(nested, "bin")
+    fake = os.path.join(bindir, "xdg-open")
+    with open(fake, "w") as f:
+        f.write('#!/bin/sh\necho "$@" >> "%s"\n' % log)
+    os.chmod(fake, 0o755)
+    pics = os.path.join(e.HOME, "Pictures")
+    os.makedirs(pics, exist_ok=True)
+    png = os.path.join(pics, "shot.png")
+    sh = os.path.join(pics, "run.sh")
+    for path in (png, sh):
+        with open(path, "wb") as f:
+            f.write(b"x")
+    if os.path.exists(log):
+        os.remove(log)
+    for hint, want in ((png, True), (sh, False)):
+        e.send("t:clearnotifs", 0.5)
+        p = subprocess.Popen(["notify-send", "-a", "Saver", "-t", "20000", "--hint=string:x-neri-open:" + hint, "saved", "a picture"], env=env, stdout=subprocess.PIPE, text=True)
+        time.sleep(1.5)
+        e.send("t:hover bar", 0.6)
+        zs = e.zones("bar")
+        e.check("NotifClick(" in zs, "the pill is clickable")
+        if "NotifClick(" in zs:
+            e.click("bar", "NotifClick(")
+        time.sleep(1.2)
+        seen = open(log).read() if os.path.exists(log) else ""
+        if want:
+            e.check(png in seen, f"the picture was opened ({seen.strip()!r})")
+        else:
+            e.check(sh not in seen, "a script named by the hint is never opened")
+        p.kill()
+        e.send("t:hover none", 0.5)
+    e.send("t:clearnotifs", 0.3)
+
+
 def notif_signals(e, seconds, fn):
     """run fn() while dbus-monitor records the notification signals on the nested bus; returns the monitor's text"""
     env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
@@ -1460,7 +1501,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifopen": case_notifopen, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which
