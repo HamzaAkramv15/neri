@@ -463,6 +463,9 @@ const TARGETS: &[&str] = &[
     "games:orbit-perf-wf",
     "games:orbit-perf-rec-fps",
     "games:orbit-couch",
+    "games:orbit-keys-rail",
+    "games:orbit-keys-drawer",
+    "games:orbit-keys-search",
     "games:orbit-empty",
     "games:library",
     "settings:games",
@@ -2477,7 +2480,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         use crate::orbitkit::Rv;
         let rv = match kind {
             "osd" => Rv::Osd,
-            "power" | "settings" => Rv::Power,
+            "power" | "settings" | "games" => Rv::Power,
             "dock" if arg != "hover" => Rv::Dock,
             "launcher" if arg != "grow" => Rv::Pop,
             "clip" => Rv::Pop,
@@ -2639,7 +2642,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 crate::launcher::draw(&mut ui, st, w, h)
             }
             "clip" => crate::clipui::draw(&mut ui, st, w, h),
-            "games" => crate::gamehub::draw(&mut ui, st, w, h),
+            "games" => {
+                crate::gamehub::draw(&mut ui, st, w, h);
+                // NERI_SHOT_BENCH=N: the window drawn N more times (the covers' pictures are cached by then, as in the live window)
+                bench_draws(target, || {
+                    ui.zones.clear();
+                    crate::gamehub::draw(&mut ui, st, w, h)
+                });
+            }
             "reply" => crate::reply::draw(&mut ui, st, w, h),
             "power" | "power-armed" => crate::power::draw(&mut ui, st, w, h),
             "displays" => crate::displaymode::draw(&mut ui, st, w, h),
