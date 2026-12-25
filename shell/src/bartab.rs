@@ -856,10 +856,11 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     }
     y += 8;
     y = sub_caption(ui, b, y, "переключатели");
-    let toggles: [(&str, bool, &'static str); 8] = [
+    let toggles: [(&str, bool, &'static str); 9] = [
         ("трей клетками", s.tray_pixel, "tray_pixel"),
         ("прятать полную батарею", s.bat_hide_full, "bat_hide_full"),
         ("знак % у батареи", s.bar_bat_sign, "bar_bat_sign"),
+        ("число громкости", s.bar_vol_pct, "bar_vol_pct"),
         ("цвет состояния у цифр батареи", s.bar_bat_pct_color, "bar_bat_pct_color"),
         ("кольца у значков", s.bar_ring, "bar_ring"),
         ("приватность: микрофон", s.privacy_mic, "privacy_mic"),
@@ -869,7 +870,7 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     for (j, (label, on, k)) in toggles.into_iter().enumerate() {
         ui.toggle(R::new(b.x + (j as i32 % 2) * (hw + 20), y + (j as i32 / 2) * 34, hw, 26), label, "", on, Act::SBool(k));
     }
-    y += 4 * 34 + 14;
+    y += 5 * 34 + 14;
 
     crate::prof::record("part:bl-modules", tp, 0);
     let tp = crate::prof::start();

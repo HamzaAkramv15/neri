@@ -1722,6 +1722,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("скрыт", "hidden"),
     ("когда мало", "when low"),
     ("знак % у батареи", "% sign on the battery"),
+    ("число громкости", "volume number"),
     ("цвет состояния у цифр батареи", "state colour on the battery number"),
     ("значок у часов", "clock glyph"),
     ("шарики", "orbs"),

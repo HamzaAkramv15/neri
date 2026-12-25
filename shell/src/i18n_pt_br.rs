@@ -1741,6 +1741,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("hidden", "oculto"),
     ("when low", "quando baixa"),
     ("% sign on the battery", "sinal % na bateria"),
+    ("volume number", "número do volume"),
     ("state colour on the battery number", "cor do estado no número da bateria"),
     ("Arabic digits", "dígitos árabes"),
     ("power profile: {}", "perfil de energia: {}"),

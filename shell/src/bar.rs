@@ -2243,7 +2243,8 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             // a fixed slot for the number ("00"; "000" only from 100 %), so a volume step or a mute never moves the modules after it: a width
             // that followed the text re-laid the whole bar on every step
             let slot = ui.w(PX, if (a.volume * 100.0).round() >= 100.0 && !a.muted { "000" } else { "00" });
-            let w = if ring { crate::panel_look::RING } else { 14 + 5 + slot };
+            let pct = st.set.bar_vol_pct;
+            let w = if ring { crate::panel_look::RING } else if pct { 14 + 5 + slot } else { 14 };
             if !measure {
                 let r = R::new(x, 0, w, bar_h() - 1);
                 let hov = ui.hover(r);
@@ -2253,7 +2254,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let lv = crate::iconmotion::level(ui, st, "bar-vol", a.volume.min(1.0) as f32);
                 let ix = if ring { crate::panel_look::ring_icon_x(x) } else { x };
                 crate::iconmotion::draw(ui, if a.muted { "mute" } else { "speaker" }, R::new(ix, crate::panel_look::icon_y(cy), 14, 14), if a.muted { t.text_faint } else if hov { t.text_hi } else { t.text }, neri_px::vicon::St { level: lv, swing: 0.0 });
-                if !ring {
+                if !ring && pct {
                     ui.text_in(PX, R::new(x + 19, 0, w - 19, bar_h() - 1), &s, if a.muted { t.text_faint } else { t.text });
                 }
                 ui.zone(r, Act::Popup("sound"), Cur::Pointer);
@@ -2908,6 +2909,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
             let s = if a.muted { "—".to_string() } else { format!("{}", (a.volume * 100.0).round()) };
             let hov = !measure && ui.hover(R::new(x0, y - 2, bar_w(), 34));
             let ic = if a.muted { t.text_faint } else if hov { t.text_hi } else { t.text };
+            let s = if st.set.bar_vol_pct { s } else { String::new() };
             vstack(ui, st, y, (if a.muted { "mute" } else { "speaker" }, ic), (&s, if a.muted { t.text_faint } else { t.text }), Act::Popup("sound"), measure)
         }
         "media" => {

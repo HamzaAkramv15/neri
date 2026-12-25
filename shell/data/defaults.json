@@ -104,6 +104,7 @@
   "batHideFull": false,
   "barBatPct": "always",
   "barBatSign": true,
+  "barVolPct": true,
   "barBatPctColor": false,
   "controlTiles": ["wifi","bt","dnd","night","mic","theme"],
   "privacyMic": true,

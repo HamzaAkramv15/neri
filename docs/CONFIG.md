@@ -280,6 +280,7 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `batHideFull` | `false` | the `bat` module hides while the laptop is on power and not charging: full, or held at a charge limit (#21) |
 | `barBatPct` | `"always"` | the battery number in the bar: `always`, `never`, `unplugged` (only while on battery) or `low` (20 % or less, not charging) |
 | `barBatSign` | `true` | the % sign after the battery number |
+| `barVolPct` | `true` | the volume number beside the speaker in the bar (off: the icon alone) |
 | `barBatPctColor` | `false` | the battery number takes the state colour while charging or plugged in |
 | `controlTiles` | `["wifi", "bt", "dnd", "night", "mic", "theme"]` | the tiles of the control panel (right-click an empty spot on the bar, `neri msg popup control`), in order, up to 6: `wifi` `bt` `dnd` `night` `mic` `mute` `theme` `curtain` `settings` `lock` `power`. The panel also has the clock on the wallpaper (click: the wallpaper picker), upright volume and brightness sliders, what is playing (with back, play and next) and a bar row: the screen edge in one click and «bar settings» |
 | `privacyMic`, `privacyCam`, `privacyScreen` | `true` | what the `privacy` module watches: the microphone (PulseAudio/PipeWire recordings that are not of a sound output), the camera (who holds `/dev/video*`), screen sharing (niri's casts; the shell's own screenshots do not count); watched only while the module is on the bar |

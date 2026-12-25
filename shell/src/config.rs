@@ -472,6 +472,8 @@ pub struct Settings {
     pub bar_bat_pct: String,
     /// the % sign after the number
     pub bar_bat_sign: bool,
+    /// the volume number beside the speaker in the bar
+    pub bar_vol_pct: bool,
     /// the number is drawn in the state colour (green charging, red low) instead of the plain text colour
     pub bar_bat_pct_color: bool,
     /// модуль privacy (privacy.rs): что из трёх он показывает
@@ -1367,6 +1369,7 @@ impl Default for Settings {
             bat_hide_full: false,
             bar_bat_pct: "always".into(),
             bar_bat_sign: true,
+            bar_vol_pct: true,
             bar_bat_pct_color: false,
             privacy_mic: true,
             privacy_cam: true,

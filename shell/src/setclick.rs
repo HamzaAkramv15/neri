@@ -203,6 +203,7 @@ impl App {
                     "tray_pixel" => s.tray_pixel = !s.tray_pixel,
                     "bat_hide_full" => s.bat_hide_full = !s.bat_hide_full,
                     "bar_bat_sign" => s.bar_bat_sign = !s.bar_bat_sign,
+                    "bar_vol_pct" => s.bar_vol_pct = !s.bar_vol_pct,
                     "bar_bat_pct_color" => s.bar_bat_pct_color = !s.bar_bat_pct_color,
                     "bar_ring" => s.bar_ring = !s.bar_ring,
                     "privacy_mic" => s.privacy_mic = !s.privacy_mic,
