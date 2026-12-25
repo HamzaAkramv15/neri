@@ -98,7 +98,7 @@ pub struct Walls {
     /// когда её поставили: короткое празднование на карте (кольца и полоса света, SET_FX)
     pub set_at: Option<std::time::Instant>,
     /// рука скользит: на сколько карт сдвинулась передняя и когда (рисование доводит до места за SLIDE)
-    pub slide: Option<(f32, std::time::Instant)>,
+    pub slide: Option<Slide>,
     /// the drawn cards (bitmap per card, with the signature of what it shows); redrawn only when that changes
     pub cards: std::cell::RefCell<HashMap<usize, (u64, Rc<Bmp>)>>,
     /// когда колода открылась (рука поднимается снизу за RISE)
@@ -452,23 +452,47 @@ fn slide_secs(wl: &Walls) -> f32 {
     wl.slide_ms.clamp(60, 800) as f32 / 1000.0
 }
 
-/// the offset of the hand at this moment (for a slide that starts before the last one ended)
-fn hand_offset_now(wl: &Walls) -> f32 {
+/// the hand's slide: a critically damped spring toward "resting on the front card" (offset 0), started with the position `x0` (cards) and speed
+/// `v0` (cards per second) the hand had when the front card changed. A step taken while the hand is still moving carries both on, so holding an
+/// arrow key flows on in one motion instead of restarting a fresh ease at full speed for every card
+#[derive(Clone, Copy, Debug)]
+pub struct Slide {
+    x0: f32,
+    v0: f32,
+    at: std::time::Instant,
+}
+
+/// position and speed of a critically damped spring after `t` seconds: x(t) = (x0 + (v0 + w x0) t) e^(-w t)
+fn spring(x0: f32, v0: f32, t: f32, w: f32) -> (f32, f32) {
+    let e = (-w * t).exp();
+    let b = v0 + w * x0;
+    ((x0 + b * t) * e, (v0 - w * b * t) * e)
+}
+
+/// the spring's rate: the hand has come to rest (under 1 percent of the way left) at about 8 / ω seconds, so ω follows the person's slide time
+fn spring_rate(wl: &Walls) -> f32 {
+    8.0 / slide_secs(wl)
+}
+
+/// the hand's position and speed at this moment (for a slide that starts before the last one ended)
+fn hand_state_now(wl: &Walls) -> (f32, f32) {
     match wl.slide {
-        Some((k, at)) => k * (1.0 - ease(at.elapsed().as_secs_f32() / slide_secs(wl))),
-        None => 0.0,
+        Some(s) => spring(s.x0, s.v0, s.at.elapsed().as_secs_f32(), spring_rate(wl)),
+        None => (0.0, 0.0),
     }
 }
 
-/// how far the hand still is from resting on the front card, in cards (it slides over SLIDE); keeps the frame loop going
+/// how far the hand still is from resting on the front card, in cards; keeps the frame loop going until it has come to rest
 fn hand_offset(wl: &Walls, live: bool, ui: &mut Ui) -> f32 {
     match wl.slide {
-        Some((k, at)) if live => {
-            let e = ease(at.elapsed().as_secs_f32() / slide_secs(wl));
-            if e < 1.0 {
+        Some(_) if live => {
+            let (x, v) = hand_state_now(wl);
+            if x.abs() > 0.003 || v.abs() > 0.03 {
                 ui.anim = true;
+                x
+            } else {
+                0.0
             }
-            k * (1.0 - e)
         }
         _ => 0.0,
     }
@@ -1060,10 +1084,11 @@ impl App {
         } else if k < -n / 2.0 {
             k += n;
         }
-        // a new step during a slide carries on from where the hand is now
-        let k = (k + hand_offset_now(&self.st.walls)).clamp(-(hand() as f32), hand() as f32);
+        // a new step during a slide carries on from where the hand is now, at the speed it has now
+        let (x, v) = hand_state_now(&self.st.walls);
+        let k = (k + x).clamp(-(hand() as f32), hand() as f32);
         if k != 0.0 {
-            self.st.walls.slide = Some((k, std::time::Instant::now()));
+            self.st.walls.slide = Some(Slide { x0: k, v0: v, at: std::time::Instant::now() });
         }
         self.st.walls.cur = i;
         self.st.walls.peek = false;
@@ -1569,5 +1594,25 @@ mod tests {
         assert_eq!(reach_lr(100), (hand(), hand()));
         assert_eq!(reach_lr(1), (0, 0));
     }
-}
 
+    #[test]
+    fn the_hand_slide_is_one_continuous_motion() {
+        let w = 30.0;
+        // it comes to rest on the front card and never runs past it by more than a hair
+        let (x, v) = spring(2.0, 0.0, 1.0, w);
+        assert!(x.abs() < 0.001 && v.abs() < 0.01, "rest after a second: {x} {v}");
+        let mut worst = 0.0f32;
+        for i in 0..200 {
+            let (x, _) = spring(2.0, 0.0, i as f32 / 100.0, w);
+            worst = worst.min(x);
+        }
+        assert!(worst > -0.001, "no overshoot from rest: {worst}");
+        // a retarget half-way keeps position and speed: the new slide begins exactly where the old one was
+        let (x1, v1) = spring(2.0, 0.0, 0.05, w);
+        let (xa, va) = spring(x1 + 1.0, v1, 0.0, w);
+        assert!((xa - (x1 + 1.0)).abs() < 1e-6 && (va - v1).abs() < 1e-6);
+        // the speed is continuous across a retarget that changes only the distance
+        let (_, v2) = spring(x1, v1, 0.001, w);
+        assert!((v2 - v1).abs() < 1.0, "speed jumps: {v1} -> {v2}");
+    }
+}
