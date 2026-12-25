@@ -259,7 +259,8 @@ pub enum Act {
     NotifCopy(u32),
     NotifDismiss(u32),
     Pavu,
-    SysMon,
+    /// open Neri Monitor on a page (`--page`): processes, cpu, memory, sensors, overview ...
+    SysMon(&'static str),
     // заголовки окон
     TDrag(u64),
     TMin(u64),

@@ -916,6 +916,8 @@ fn sys(ui: &mut Ui, st: &State, b: R) {
         ("gauge", "видеокарта", if s.gpu_sleep { "сон".into() } else if s.gpu_temp > 0.0 { format!("{:.0}°C  {:.0}%", s.gpu_temp, s.gpu_load * 100.0) } else { "—".into() }, "gpu"),
     ];
     for (icon, label, val, src) in rows {
+        // a click on a card opens Neri Monitor on the matching page
+        ui.zone(R::new(b.x - 4, y - 2, b.w + 8, 70), Act::SysMon(match src { "cpu" => "cpu", "ram" => "memory", _ => "sensors" }), Cur::Pointer);
         ui.cv.icon(icon, b.x, y + 3, 2, t.red);
         ui.text_in(PX, R::new(b.x + 22, y, 200, 20), label, t.text_dim);
         ui.text_right(PX, R::new(b.x, y, b.w, 20), &val, t.text);
@@ -928,7 +930,7 @@ fn sys(ui: &mut Ui, st: &State, b: R) {
     ui.text_in(PX, R::new(b.x, y, 140, 20), "диск /", t.text_dim);
     ui.cv.gauge(R::new(b.x + 90, y + 4, b.w - 150, 12), 24, s.disk, t.red, t.surface.lerp(t.border, 0.3), 2);
     ui.text_right(PX, R::new(b.x, y, b.w, 20), &format!("{:.0}%", s.disk * 100.0), t.text);
-    ui.button(R::new(b.x, b.bottom() - 28, b.w, 28), "процессы", "cpu", Tone::Plain, false, true, Act::SysMon);
+    ui.button(R::new(b.x, b.bottom() - 28, b.w, 28), "процессы", "cpu", Tone::Plain, false, true, Act::SysMon("processes"));
 }
 
 impl App {

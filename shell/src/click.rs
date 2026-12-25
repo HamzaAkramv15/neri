@@ -158,7 +158,7 @@ impl App {
                     self.st.set.dnd = !self.st.set.dnd;
                     self.settings_changed();
                 }
-                ("sys", RMB) => self.open_sysmon(),
+                ("sys", RMB) => self.open_sysmon("overview"),
                 ("profile", RMB) => self.prof_step(1),
                 _ => self.open_popup(k, &out, (ax, ay - zone.h / 2)),
             },
@@ -397,9 +397,9 @@ impl App {
                 self.close_all();
                 App::spawn(&["pavucontrol".into()]);
             }
-            Act::SysMon => {
+            Act::SysMon(page) => {
                 self.close_all();
-                self.open_sysmon();
+                self.open_sysmon(page);
             }
             // ── заголовки окон ──────────────────────────────────────────────
             Act::TDrag(id) => match button {
@@ -519,9 +519,11 @@ impl App {
         true
     }
 
-    fn open_sysmon(&self) {
-        // Neri Monitor when it is installed, else btop / htop in a terminal, else the KDE monitor
-        if !App::open_tool(&["neri-monitor"], &["btop", "htop"]) {
+    fn open_sysmon(&self, page: &str) {
+        // Neri Monitor on the page of the module that was clicked when it is installed, else btop / htop in a terminal, else the KDE monitor
+        if crate::doctor::which("neri-monitor") {
+            App::spawn(&["neri-monitor".into(), "--page".into(), page.into()]);
+        } else if !App::open_tool(&[], &["btop", "htop"]) {
             App::spawn(&["plasma-systemmonitor".into()]);
         }
     }
