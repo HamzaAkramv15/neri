@@ -898,6 +898,8 @@ def notifreply_body(e, env):
         if "inline-reply" in zs:
             break
         e.send("t:hover bar", 0.5)
+    if "inline-reply" not in zs:
+        e.shot("notif-reply-nocard")
     pat = [l.split(None, 5)[-1] for l in zs.splitlines() if "NotifAction(" in l and "inline-reply" in l]
     e.check(bool(pat), f"the card has a reply button (notifs zones {zs.split(chr(10))[:3]}; bar zones {e.zones('bar').split(chr(10))[:6]}; {notifinfo(e)})")
     if not pat:
