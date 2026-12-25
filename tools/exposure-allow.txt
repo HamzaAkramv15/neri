@@ -226,3 +226,5 @@ tick.rs IDLE_SHED_SECS allow internal memory housekeeping interval, not a look o
 bar.rs DROP_JOIN allow rows of the bar's bottom edge handed to the open card's drop: geometry of the join, not a taste
 bar.rs DROP_FILLET allow radius of the concave corners of the drop: geometry of the join, follows the bar radius family
 island.rs PILL_MAX allow the widest arriving pill, a layout cap (a quarter of the bar at most), not a taste
+island.rs SEAM allow one column of the card over the rail's border line: geometry of the join, not a taste
+island.rs SIDE_TOP allow how far under the rail's top end a stack starts: clears the rail's rounded end, geometry
