@@ -9,6 +9,7 @@ The apps are not shown in the video, so every one is derived from the shell surf
 | neri-view | bar island capsule, popups | capsule top bar and tool bar, glass strip/info/crop plates, rounded compare panes, Window reveal |
 | neri-play | bar island capsule, popups, Settings selection pill | capsule title bar, floating control capsule, round line-icon buttons, accent play disc, round seek and volume tracks with knob, tinted list rows, Window reveal |
 | neri-shot | bar island capsule, popups | capsule mode bar and edit bar, round line-icon buttons, pill hints, round loupe and colour sheet |
+| neri-shot keyboard (not shown in the video) | the Settings key-chip rows and popups; hint pill from the bar island | every action reachable by key: `?` cheat sheet card with key chips in four groups, hint line per state, keyboard area (Space, arrows, Space), window cycling, letters for modes and tools, `[ ]` colour, `- =` size, Ctrl+P pointer. Key map in `src/keys.rs`, pure and unit-tested (no Alt/Super, so no clash with the compositor binds). Pictures `shot-orbit/help.png`, `anchor.png` |
 | neri-monitor | palette and corner style only | no code change: the egui window already reads the look (palette, glass, corner radius). Not restyled further |
 
 Shared: tokens from `neri_px::tokens`, motion from `neri_px::motion` (no ad-hoc timings), integer coordinates, one centring helper (`vicon::centre`), HiDPI drawn straight into the physical buffer (`Canvas::scaled`) so text is sharp at 1.25 / 1.5 / 2.
