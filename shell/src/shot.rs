@@ -129,11 +129,15 @@ const TARGETS: &[&str] = &[
     "bar:right",
     "bar:left-float",
     "bar:right-full",
+    "bar:left-shapes",
+    "bar:right-shapes",
     "settings:color",
     "settings:bar",
     "settings:bar-look",
     "settings:bar-icons",
     "settings:bar-notch",
+    "settings:bar-designs",
+    "settings:bar-designs-hover",
     "settings:bar-clock",
     "settings:color-themes",
     "settings:color-studio",
@@ -535,6 +539,7 @@ static CLEAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 static SHOT_SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1000);
 
 pub fn run(args: &[String]) -> i32 {
+    crate::panel_look::EAGER.store(std::env::var_os("NERI_SHOT_BENCH").is_none(), std::sync::atomic::Ordering::Relaxed);
     let mut lang = String::new();
     let mut out = PathBuf::from("shots");
     let mut defaults = false;
@@ -960,7 +965,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.set.bar_float = arg.ends_with("float");
             st.set.bar_width_pc = if arg.ends_with("float") { 70 } else { 100 };
             st.media.title = "Midnight City".into();
-            if arg.ends_with("full") {
+            if arg.ends_with("full") || arg.ends_with("shapes") {
+                if arg.ends_with("shapes") {
+                    st.set.bar_icon_style = "line".into();
+                    st.set.bar_icon_shape = "circle".into();
+                    st.set.bar_icon_fill = "soft".into();
+                }
                 st.set.clock_seconds = true;
                 st.set.cpu_style = "graph".into();
                 st.set.bar_left = v(&["launcher", "sep", "workspaces", "sep", "tasks"]);
@@ -1149,6 +1159,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             // вкладка «бар», раздел «вид»: форма бара, отступы
             st.bar_ed.look = arg == "bar-look" || arg == "bar-clock" || arg == "bar-icons";
             st.bar_ed.notch = arg == "bar-notch";
+            st.bar_ed.designs = arg.starts_with("bar-designs");
+            crate::bartab::shot_hover(if arg == "bar-designs-hover" { Some(8) } else { None });
             // вкладка «цвет», раздел «темы» (#8): свои темы карточками
             st.color_page = match arg {
                 "color-themes" => 1,
@@ -1191,6 +1203,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if arg == "bar-look" {
                 st.stab = "bar";
             }
+            if arg.starts_with("bar-designs") {
+                st.stab = "bar";
+            }
             if arg == "bar-notch" {
                 st.stab = "bar";
                 st.set.bar_notch = true;
@@ -1201,7 +1216,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.clock12 = true;
                 st.set.date_style = "md".into();
                 st.set.week_start = "sun".into();
-                st.sscroll = (480, "bar");
+                st.sscroll = (0, "bar");
                 st.sscroll_h.set(1200);
             }
             if arg == "bar-icons" {
@@ -1213,7 +1228,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.bar_icon_shapes.insert("power".into(), "squircle".into());
                 st.set.bar_icon_shapes.insert("bat".into(), "capsule".into());
                 st.set.bar_icon_styles.insert("vol".into(), "bold".into());
-                st.sscroll = (1380, "bar");
+                st.sscroll = (330, "bar");
                 st.sscroll_h.set(3000);
             }
             if arg == "bar-drag" {
@@ -2097,6 +2112,31 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 // a single frame shows the finished state: no glide or page fade left over from the previous target
                 st.side_fx.set((0, 0, None));
                 st.page_fx.set(None);
+                crate::setchrome::sect_forget();
+                // NERI_SHOT_BENCH=N: the page is drawn N times while it scrolls from the top to the end and back (what a wheel does) and
+                // the p50/p95 of one draw is printed: the smoothness figure of NERI_PROFILE without a compositor. The first 3 draws (cold caches) are not counted
+                if let Some(n) = std::env::var("NERI_SHOT_BENCH").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| *n > 0 && kind == "settings") {
+                    crate::settings::draw(&mut ui, st, w, h);
+                    let mut ms = vec![];
+                    for k in 0..n + 3 {
+                        let max = (st.sscroll_h.get() - (h - 120)).max(0);
+                        let ph = (k % 60) as i32;
+                        let at = if ph < 30 { max * ph / 30 } else { max * (60 - ph) / 30 };
+                        crate::settings::BENCH_SCROLL.store(at, std::sync::atomic::Ordering::Relaxed);
+                        let t0 = Instant::now();
+                        crate::settings::draw(&mut ui, st, w, h);
+                        if k >= 3 {
+                            ms.push(t0.elapsed().as_secs_f32() * 1000.0);
+                        }
+                    }
+                    ms.sort_by(|a, b| a.total_cmp(b));
+                    eprintln!("bench {arg}: {} draws, p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms", ms.len(), crate::prof::pct(&ms, 0.5), crate::prof::pct(&ms, 0.95), ms.last().copied().unwrap_or(0.0));
+                    crate::settings::BENCH_SCROLL.store(-1, std::sync::atomic::Ordering::Relaxed);
+                }
+                // NERI_SHOT_SCROLL=PX: the page scrolled by that much (pictures of the lower sections of a long page)
+                if let Some(v) = std::env::var("NERI_SHOT_SCROLL").ok().and_then(|v| v.parse::<i32>().ok()) {
+                    crate::settings::BENCH_SCROLL.store(v, std::sync::atomic::Ordering::Relaxed);
+                }
                 crate::settings::draw(&mut ui, st, w, h)
             }
             "launcher" => crate::launcher::draw(&mut ui, st, w, h),

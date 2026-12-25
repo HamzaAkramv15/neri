@@ -31,6 +31,14 @@ pub fn set_icon_container(shape: usize, fill: usize, accent: C) {
     ICON_ACCENT.store(accent.0, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// `f` runs with no container behind line icons (a glyph that sits inside a bigger container of its module)
+pub fn without_icon_container<T>(f: impl FnOnce() -> T) -> T {
+    let old = ICON_BOX.swap(0, std::sync::atomic::Ordering::Relaxed);
+    let v = f();
+    ICON_BOX.store(old, std::sync::atomic::Ordering::Relaxed);
+    v
+}
+
 pub fn icon_container() -> (usize, usize) {
     let v = ICON_BOX.load(std::sync::atomic::Ordering::Relaxed);
     ((v & 0xff) as usize, ((v >> 8) & 0xff) as usize)
@@ -1451,6 +1459,23 @@ impl<'a> Canvas<'a> {
         if sw <= 0 || sh <= 0 || r.empty() || src.len() < (sw as usize) * (sh as usize) {
             return;
         }
+        // the picture is exactly as big as its place (a cached sample at scale 1): no resampling, one pixel in, one pixel out
+        if sw == r.w && sh == r.h && self.s <= 1.0 {
+            let (x0, y0) = (self.dx(r.x + self.ox), self.dx(r.y + self.oy));
+            let cl = self.dclip();
+            let k = self.opacity;
+            for j in 0..sh {
+                for i in 0..sw {
+                    let q = src[(j * sw + i) as usize];
+                    if q >> 24 == 0 {
+                        continue;
+                    }
+                    let q = if k >= 1.0 { q } else { scale_premul(q, k) };
+                    self.put_dev(x0 + i, y0 + j, q, cl);
+                }
+            }
+            return;
+        }
         let k = self.opacity;
         for j in 0..r.h {
             let fy = ((j as f32 + 0.5) * sh as f32 / r.h as f32 - 0.5).clamp(0.0, (sh - 1) as f32);
@@ -1477,6 +1502,39 @@ impl<'a> Canvas<'a> {
                 }
                 let q = if k >= 1.0 { q } else { scale_premul(q, k) };
                 self.put(r.x + i, r.y + j, q);
+            }
+        }
+    }
+
+    /// the size of the buffer in physical pixels (w x h at scale 1)
+    /// the buffer size a canvas of this layout size and scale needs
+    pub fn phys_of(w: i32, h: i32, s: f32) -> (i32, i32) {
+        phys(w, h, s.max(1.0) as f64)
+    }
+
+    pub fn phys_size(&self) -> (i32, i32) {
+        (self.pw, self.ph)
+    }
+
+    /// a picture drawn in physical pixels (by a canvas of the same scale) laid on `r` as it is: no resampling, so text stays sharp at 1.25, 1.5, 2
+    pub fn blit_dev(&mut self, src: &[u32], sw: i32, sh: i32, r: R) {
+        if self.mirror || self.s <= 1.0 {
+            return self.image_smooth(src, sw, sh, r);
+        }
+        if sw <= 0 || sh <= 0 || src.len() < (sw as usize) * (sh as usize) {
+            return;
+        }
+        let (x0, y0) = (self.dx(r.x + self.ox), self.dx(r.y + self.oy));
+        let cl = self.dclip();
+        let k = self.opacity;
+        for j in 0..sh {
+            for i in 0..sw {
+                let q = src[(j * sw + i) as usize];
+                if q >> 24 == 0 {
+                    continue;
+                }
+                let q = if k >= 1.0 { q } else { scale_premul(q, k) };
+                self.put_dev(x0 + i, y0 + j, q, cl);
             }
         }
     }

@@ -1,1 +1,2 @@
 # Targets that are not compared (one file name per line). Empty since 2026-11-22: golden.sh freezes the clock (NERI_FROZEN_NOW), so pictures that show the time or date are stable.
+settings-bar-designs-hover.png

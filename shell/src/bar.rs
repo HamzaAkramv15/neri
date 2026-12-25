@@ -354,6 +354,12 @@ pub fn pills(s: &Settings) -> bool {
 /// отступ модулей от края плашки раздельного бара
 const PAD_IN: i32 = 8;
 
+/// room a module plate needs between the bar's rounded end and the first module: the plate stands 4 px outside its module and the bar's corner curves
+/// in, so with a plate that reaches out the end padding is at least 12 px (the same on both ends)
+pub(crate) fn plate_edge(set: &Settings, key: &str) -> i32 {
+    if crate::modchip::reaches_out(set) { (12 - set.num(key)).max(0) } else { 0 }
+}
+
 /// место разделителя в ряду: черта; у таблеток — просвет между плашками (и их поля), без черты
 fn sep_room(st: &State) -> i32 {
     let (gap, sw) = (crate::panel_look::gap_of(&st.set, PAD_IN), st.set.num("bar_sep_w"));
@@ -643,7 +649,7 @@ pub(crate) fn natural_len(ui: &mut Ui, st: &State, out: &str) -> i32 {
         g[i] = row(ui, st, out, &mut l.iter(), Flow { from: 0, dir: 1, draw: false, room });
     }
     let mids = mid * ((g[0] > 0 && (g[1] > 0 || g[2] > 0)) as i32 + (g[1] > 0 && g[2] > 0) as i32);
-    g.iter().sum::<i32>() + mids + set.num("bar_pad_l") + set.num("bar_pad_r") + 2 * ins + shade(set)
+    g.iter().sum::<i32>() + mids + set.num("bar_pad_l") + set.num("bar_pad_r") + 2 * ins + plate_edge(set, "bar_pad_l") + plate_edge(set, "bar_pad_r") + shade(set)
 }
 
 /// свои цвета и шрифт бара (настройки → бар → вид): на всё, что бар рисует
@@ -1530,7 +1536,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let mid = if split(set) { set.num("bar_mid").max(2 * PAD_IN + set.bar_split_gap) } else { set.num("bar_mid") };
     // «обнимающий» бар: модули не лезут в изгиб углов — отступ от края экрана больше на половину уха
     let ins = if shape(set) == "hug" { EAR / 2 } else { 0 };
-    let (pad_l, pad_r) = (set.num("bar_pad_l") + ins, set.num("bar_pad_r") + ins);
+    let (pad_l, pad_r) = (set.num("bar_pad_l") + ins + plate_edge(set, "bar_pad_l"), set.num("bar_pad_r") + ins + plate_edge(set, "bar_pad_r"));
     // окна стола (#28) — модуль как все, в любой группе: своя ширина по числу окон, а когда места
     // не хватает, сжимается он один (кнопки уже, заголовки короче). Достаётся первой группе с ним
     let has = |l: &[String]| l.iter().any(|m| m == "tasks");
@@ -1664,7 +1670,7 @@ fn row(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &Strin
                 tasks(ui, st, out, R::new(mx, 0, mw, bar_h() - 1));
             } else {
                 crate::modchip::under(ui, st, m, R::new(mx - 4, 4, mw + 8, bar_h() - 8 - 1));
-                if text_module(m) {
+                if text_module(m) || (m == "clock" && !st.set.bar_clock_glyph) {
                     let _g = crate::baricons::scope(&st.set, m, ui.t.red);
                     let cy = (bar_h() - 1) / 2;
                     ui.cv.text_container(R::new(mx - 2, cy - 12, mw + 4, 24), ui.t.text);
@@ -1790,9 +1796,12 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             if !measure {
                 let r = R::new(x, 0, 26, bar_h() - 1);
                 let hov = ui.hover(r) || st.modal == Some(crate::app::Modal::Launcher);
+                // the four squares are as big as the bar's other icons (14 px, 16 px on a bar from 36 px), centred in the 26 px slot
+                let k = crate::baricons::px_for_bar(bar_h());
+                let (cell, tot) = ((k - 2) / 2, k);
                 for i in 0..4 {
                     let c = if i == 0 || hov { t.red } else { t.text_faint };
-                    ui.cv.fill(R::new(x + 6 + (i % 2) * 8, cy - 7 + (i / 2) * 8, 6, 6), c);
+                    ui.cv.fill(R::new(x + (26 - tot) / 2 + (i % 2) * (cell + 2), cy - tot / 2 + (i / 2) * (cell + 2), cell, cell), c);
                 }
                 ui.zone(r, Act::Launcher, Cur::Pointer);
             }
@@ -1963,7 +1972,9 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let low = bat.pct <= 15 && !bat.charging && !bat.plugged;
             let col = if low { t.ember } else if bat.charging || bat.plugged { t.ok } else { t.red };
             if bat.charging {
-                ui.cv.icon("bolt", x, cy - 7, 2, if hov { t.text_hi } else { t.ok });
+                // the plate of the module is the container: the bolt has none of its own (it would stick out of the plate)
+                let c = if hov { t.text_hi } else { t.ok };
+                neri_px::gfx::without_icon_container(|| ui.cv.icon("bolt", x, cy - 7, 2, c));
             }
             let body = if low { t.ember } else if hov { t.text_hi } else { t.text_dim };
             ui.cv.battery(x + bw, cy - 7, 2, bat.pct as f32 / 100.0, crate::gfx::BatteryColors { body, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
@@ -1974,7 +1985,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
         }
         "kb" => {
             let s = st.niri.kb_short();
-            let s = if s.is_empty() { "??".to_string() } else { s };
+            let s = if s.is_empty() { "—".to_string() } else { s };
             let w = ui.w(PX, &s) + 12;
             if !measure {
                 bar_button(ui, st, m, R::new(x, cy - 11, w, 22), &s, "", Tone::Plain, false, Act::Kb);
@@ -2234,16 +2245,17 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             w
         }
         "weather" => {
-            // погода (weather.rs): значок и температура; города нет или ответа ещё нет — «?»
+            // погода (weather.rs): значок и температура; города нет или ответа ещё нет — тусклое тире
             let wt = crate::weather::ready(st);
-            let txt = wt.map(|w| crate::weather::deg(w.temp)).unwrap_or_else(|| "?".into());
-            let w = 16 + ui.w(PX, &txt);
+            // no city or no answer yet: a dim dash, like a muted volume (never a "?" or a made-up 0); a fixed slot so the answer arriving does not move the bar
+            let txt = wt.map(|w| crate::weather::deg(w.temp)).unwrap_or_else(|| "—".into());
+            let w = 14 + 5 + ui.w(PX, &txt).max(ui.w(PX, "00°"));
             if !measure {
                 let r = R::new(x - 2, 0, w + 4, bar_h() - 1);
                 let hov = ui.hover(r);
                 let c = if hov { t.text_hi } else if wt.is_some() { t.text } else { t.text_faint };
-                ui.cv.icon(wt.map(|w| crate::weather::icon(w.code, w.day)).unwrap_or("cloud"), x, cy - 7, 2, c);
-                ui.cv.text_in(ui.f, PX, R::new(x + 16, 0, w - 14, bar_h() - 1), &txt, c);
+                crate::iconmotion::draw(ui, wt.map(|w| crate::weather::icon(w.code, w.day)).unwrap_or("cloud"), R::new(x, crate::panel_look::icon_y(cy), 14, 14), c, neri_px::vicon::St { level: 1.0, swing: 0.0 });
+                ui.cv.text_in(ui.f, PX, R::new(x + 19, 0, w - 19, bar_h() - 1), &txt, c);
                 ui.zone(r, Act::Popup("weather"), Cur::Pointer);
             }
             w
@@ -2505,9 +2517,11 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
             if !measure {
                 let r = R::new(x0, y, bar_w(), 26);
                 let hov = ui.hover(r) || st.modal == Some(crate::app::Modal::Launcher);
+                let k = crate::baricons::px_for_bar(bar_h());
+                let (cell, tot) = ((k - 2) / 2, k);
                 for i in 0..4 {
                     let c = if i == 0 || hov { t.red } else { t.text_faint };
-                    ui.cv.fill(R::new(cx - 7 + (i % 2) * 8, y + 6 + (i / 2) * 8, 6, 6), c);
+                    ui.cv.fill(R::new(cx - tot / 2 + (i % 2) * (cell + 2), y + (26 - tot) / 2 + (i / 2) * (cell + 2), cell, cell), c);
                 }
                 ui.zone(r, Act::Launcher, Cur::Pointer);
             }
@@ -2640,7 +2654,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
         "kb" => {
             if !measure {
                 let s = st.niri.kb_short();
-                let s = if s.is_empty() { "??".to_string() } else { s };
+                let s = if s.is_empty() { "—".to_string() } else { s };
                 let bw = (ui.w(PX, &s) + 8).min(bar_w() - 2);
                 bar_button(ui, st, m, R::new(cx - bw / 2, y, bw, 22), &s, "", Tone::Plain, false, Act::Kb);
                 ui.tip(R::new(cx - bw / 2, y, bw, 22), "kb");
@@ -2803,7 +2817,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
         }
         "weather" => {
             let wt = crate::weather::ready(st);
-            let txt = wt.map(|w| crate::weather::deg(w.temp)).unwrap_or_else(|| "?".into());
+            let txt = wt.map(|w| crate::weather::deg(w.temp)).unwrap_or_else(|| "—".into());
             let hov = !measure && ui.hover(R::new(x0, y - 2, bar_w(), 34));
             let c = if hov { t.text_hi } else if wt.is_some() { t.text } else { t.text_faint };
             vstack(ui, st, y, (wt.map(|w| crate::weather::icon(w.code, w.day)).unwrap_or("cloud"), c), (&txt, c), Act::Popup("weather"), measure)

@@ -250,6 +250,11 @@ pub fn sect_begin(tab: &'static str, origin: i32, span: (i32, i32)) -> bool {
     })
 }
 
+/// forget every measured extent (a picture of one page must not use the cards of the page drawn before it in the same run)
+pub fn sect_forget() {
+    SECT.with(|s| *s.borrow_mut() = Sect::default());
+}
+
 /// the page is drawn: its bottom edge (`reach`); true when the sections moved since the last draw (draw once more)
 pub fn sect_end(reach: i32) -> bool {
     SECT.with(|s| {
