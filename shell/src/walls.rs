@@ -101,7 +101,7 @@ pub struct Walls {
     pub slide: Option<Slide>,
     /// the drawn cards (bitmap per card, with the signature of what it shows); redrawn only when that changes
     pub cards: std::cell::RefCell<HashMap<usize, (u64, Rc<Bmp>)>>,
-    /// когда колода открылась (рука поднимается снизу за RISE)
+    /// когда колода открылась (рука поднимается снизу пружиной, Motion::deck_rise)
     pub opened: Option<std::time::Instant>,
     /// когда начали закрывать: рука уходит вниз, верх — вверх, свои обои возвращаются (LEAVE), потом окно закрывается
     pub leaving: Option<std::time::Instant>,
@@ -525,7 +525,6 @@ fn hand_offset(wl: &Walls, live: bool, ui: &mut Ui) -> f32 {
 /// скольжение руки к новой передней карте и подъём руки при открытии
 /// празднование поставленной карты
 pub const SET_FX: std::time::Duration = std::time::Duration::from_millis(700);
-pub const RISE: std::time::Duration = std::time::Duration::from_millis(240);
 /// уход колоды: рука опускается, шапка и примерка уезжают вверх
 pub const LEAVE: std::time::Duration = std::time::Duration::from_millis(300);
 
@@ -804,8 +803,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let off = hand_offset(wl, live, ui);
     let rise = match wl.opened {
         Some(at) if live => {
-            let e = ease(at.elapsed().as_secs_f32() / RISE.as_secs_f32());
-            if e < 1.0 {
+            // measured: a critically damped spring (MOTION-CATALOGUE.md C), not an out-cubic
+            let e = neri_px::motion::Motion::default().deck_rise(at.elapsed().as_secs_f32());
+            if e < 0.997 {
                 ui.anim = true;
             }
             ((1.0 - e) * 320.0) as i32

@@ -16,6 +16,19 @@ pub const NORMAL: f32 = 240.0;
 pub const SLOW: f32 = 350.0;
 /// a close is faster than an open (fade only)
 pub const CLOSE: f32 = 110.0;
+/// measured from the owner's reference video (docs: MOTION-CATALOGUE.md, 30 fps, +-33 ms)
+/// the control center slides down from under the bar: 6 frames, out-cubic
+pub const SLIDE_MS: f32 = 200.0;
+/// a panel that closes in place (control center before Settings opens): fade, 5 frames
+pub const PANEL_CLOSE_MS: f32 = 165.0;
+/// a window (Settings) fades in over 9 frames, out-cubic
+pub const WINDOW_MS: f32 = 270.0;
+/// a bar popup (sound, network, Bluetooth) is on screen in 3-4 frames: fade only, at its final size and place
+pub const POPUP_OPEN_MS: f32 = 120.0;
+/// and leaves in 7-8 frames: fade only, no movement
+pub const POPUP_CLOSE_MS: f32 = 240.0;
+/// the wallpaper deck rises like a critically damped spring of this rate (1/s): no overshoot, within 1 % at 0.55 s
+pub const DECK_RISE_W: f32 = 13.0;
 /// the on-screen display holds this long; a toast this long
 pub const OSD_HOLD: f32 = 1800.0;
 pub const TOAST_HOLD: f32 = 5000.0;
@@ -150,6 +163,26 @@ impl Motion {
     }
     pub fn close(&self, g: Group) -> f32 {
         self.ms(CLOSE, g)
+    }
+    /// duration of the reveal `kind` opening / closing, from the measured tokens (0 with motion off)
+    pub fn reveal_ms(&self, kind: Reveal, opening: bool, g: Group) -> f32 {
+        let t = match (kind, opening) {
+            (Reveal::Slide, true) => SLIDE_MS,
+            (Reveal::Slide, false) => PANEL_CLOSE_MS,
+            (Reveal::Window, true) => WINDOW_MS,
+            (Reveal::Fade, true) => POPUP_OPEN_MS,
+            (Reveal::Fade, false) => POPUP_CLOSE_MS,
+            (_, true) => NORMAL,
+            (_, false) => CLOSE,
+        };
+        self.ms(t, g)
+    }
+    /// the deck's rise 0..1 after `secs` (critically damped spring, never above 1)
+    pub fn deck_rise(&self, secs: f32) -> f32 {
+        if !self.enabled {
+            return 1.0;
+        }
+        spring_at(secs / self.speed.clamp(0.1, 5.0), DECK_RISE_W * DECK_RISE_W, 2.0 * DECK_RISE_W).min(1.0)
     }
 
     /// the curve of a movement: out_cubic, or the spring when the person chose it
@@ -445,6 +478,37 @@ mod tests {
         assert_eq!(m.page(0.0, m.fast(Group::Tab)).alpha, 1.0);
         let c = m.colour(C::hex(0x000000), C::hex(0xffffff), 0.0, 0.0);
         assert_eq!(c, C::hex(0xffffff));
+    }
+
+    #[test]
+    fn the_measured_tokens_are_sampled_at_fixed_times() {
+        let m = Motion::default();
+        // control center: out-cubic over 200 ms, measured bottom edge .33/.63/.80/.92/.99 of the travel at frames 1..5 after f210
+        let at = |ms: f32| ease_out_cubic(progress(ms, SLIDE_MS));
+        assert!((at(100.0) - 0.875).abs() < 1e-3 && at(200.0) == 1.0);
+        assert_eq!(m.reveal_ms(Reveal::Slide, true, Group::Panel), 200.0);
+        assert_eq!(m.reveal_ms(Reveal::Slide, false, Group::Panel), 165.0);
+        assert_eq!(m.reveal_ms(Reveal::Window, true, Group::Window), 270.0);
+        // window alpha after 4 frames (133 ms) is about .88 (video .85)
+        assert!((ease_out_cubic(progress(133.3, WINDOW_MS)) - 0.867).abs() < 0.01);
+        // popup: fade only, full size from the first frame, 120 ms open, 240 close
+        let o = m.reveal(Reveal::Fade, 40.0, m.reveal_ms(Reveal::Fade, true, Group::Popup), true, 0.0);
+        assert_eq!((o.scale, o.dy), (1.0, 0.0));
+        assert_eq!(m.reveal_ms(Reveal::Fade, false, Group::Popup), 240.0);
+        let c = m.reveal(Reveal::Fade, 100.0, 240.0, false, 0.0);
+        assert!(c.alpha > 0.1 && c.alpha < 0.4, "tail of the close at 100 ms: {}", c.alpha);
+        // deck rise: a critically damped spring, monotone, no overshoot, settled by 0.55 s
+        let mut last = 0.0;
+        for i in 1..=14 {
+            let v = m.deck_rise(i as f32 / 30.0);
+            assert!(v >= last && v <= 1.0);
+            last = v;
+        }
+        assert!(m.deck_rise(0.55) > 0.99 && m.deck_rise(0.1) < 0.65);
+        // motion off: everything instant
+        let off = Motion::off();
+        assert_eq!(off.reveal_ms(Reveal::Fade, true, Group::Popup), 0.0);
+        assert_eq!(off.deck_rise(0.0), 1.0);
     }
 
     #[test]

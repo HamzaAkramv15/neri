@@ -2121,8 +2121,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 let frame = rv.map(|(ms, closing)| {
                     use neri_px::motion::{Group, Motion, Reveal};
                     let m = Motion::new(true, 1.0, false);
-                    let dur = if closing { m.close(Group::Popup) } else { m.normal(Group::Popup) };
-                    m.reveal(if arg.starts_with("control") { Reveal::Slide } else { Reveal::Pop }, ms, dur, !closing, h as f32)
+                    let kind = if arg.starts_with("control") { Reveal::Slide } else { Reveal::Fade };
+                    m.reveal(kind, ms, m.reveal_ms(kind, !closing, Group::Popup), !closing, h as f32)
                 });
                 if let Some(f) = &frame {
                     ui.cv.opacity = f.alpha;
