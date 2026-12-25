@@ -160,6 +160,7 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "windows", label: "свои программы", kw: "" },
     Entry { tab: "windows", label: "не показывать в трансляциях", kw: "" },
     Entry { tab: "windows", label: "стиль «стола»", kw: "desk style preset windows macos gnome look" },
+    Entry { tab: "windows", label: "Alt+Tab показывает", kw: "alt tab switcher windows apps view cycle" },
     Entry { tab: "windows", label: "окна одной программы вместе", kw: "taskbar group combine app windows never always crowded" },
     Entry { tab: "windows", label: "панель задач у края", kw: "taskbar edge side top bottom left right position panel dock" },
     Entry { tab: "windows", label: "этот рабочий стол — «стол»", kw: "desk mode workspace per workspace this workspace tiling strip float" },

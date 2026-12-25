@@ -275,3 +275,16 @@ desk/flyout.rs PAD allow inner margin of the flyout plate (the pixel rhythm)
 desk/flyout.rs GAP allow gap between layout thumbnails (the pixel rhythm)
 desk/flyout.rs MINI_GAP allow gap between zones inside a thumbnail (the pixel rhythm)
 desk/flyout.rs BELOW allow distance from the maximize button to the flyout
+desk/switcher.rs CARD_W allow width of one card in the Alt+Tab plate (the pixel rhythm of the plate)
+desk/switcher.rs CARD_H allow height of one card in the Alt+Tab plate (the pixel rhythm of the plate)
+desk/switcher.rs GAP allow gap between Alt+Tab cards (the pixel rhythm)
+desk/switcher.rs PAD allow inner margin of the Alt+Tab plate (the pixel rhythm)
+desk/switcher.rs HEAD_H allow height of the header row (view tabs and key hint) of the Alt+Tab plate
+desk/switcher.rs ICON allow size of the app icon on an Alt+Tab card (the pixel rhythm)
+desk/switcher.rs MAX_ROWS allow most rows of cards on screen before the plate scrolls (a limit, not a look)
+desk/tbhover.rs W allow width of the window list over a taskbar entry (the pixel rhythm)
+desk/tbhover.rs ROW_H allow height of one row of that list (the pixel rhythm)
+desk/tbhover.rs PAD allow inner margin of that list (the pixel rhythm)
+desk/tbhover.rs MAX_ROWS allow most rows in that list (a limit, not a look)
+desk/tbhover.rs GAP allow distance between the list and its taskbar entry
+desk/preview.rs SW_MARGIN allow margin around the plate in the picture only (never drawn on a real desktop)
