@@ -265,7 +265,7 @@ pub fn color(ui: &mut Ui, st: &State, b: R) {
 
 pub fn wall(ui: &mut Ui, st: &State, b: R) {
     let s = &st.set;
-    let pv = R::new(b.x, b.y, 424, 300);
+    let pv = R::new(b.x, b.y, 376, 300);
     crate::wall::preview(ui, st, pv);
     let (rx, rw) = (pv.right() + 16, b.right() - pv.right() - 16);
     let mut y = b.y + 2;

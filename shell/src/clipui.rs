@@ -863,7 +863,9 @@ fn orbit_page(ui: &mut Ui, st: &State, lay: &Layout, now: i64, wiping: bool) {
     if let Some(e) = c.shown.get(c.scroll).and_then(|&i| c.entries.get(i)) {
         let up = group_label(e, now).to_uppercase();
         ui.cv.text_in(ui.f, caption(), lay.ghead, &up, r0.text_sub);
-        ui.cv.text_right(ui.f, caption(), R::new(lay.ghead.x, lay.ghead.y, lay.ghead.w - if c.paused { 52 } else { 0 }, lay.ghead.h), &c.shown.len().to_string(), r0.text_sub);
+        // the count leaves room for the «paused» word whatever its language (Arabic is wider than the 52 px of the short ones)
+        let hold = if c.paused { ui.f.width(caption(), &crate::tf!("на паузе", "paused", "em pausa")) + 12 } else { 0 };
+        ui.cv.text_right(ui.f, caption(), R::new(lay.ghead.x, lay.ghead.y, lay.ghead.w - hold, lay.ghead.h), &c.shown.len().to_string(), r0.text_sub);
     }
     if c.paused {
         let msg = crate::tf!("на паузе", "paused", "em pausa");
