@@ -146,6 +146,7 @@ const TARGETS: &[&str] = &[
     "settings:bar-clock",
     "settings:color-themes",
     "settings:color-studio",
+    "settings:color-scheme",
     "settings:color-apps",
     "settings:color-apps-scroll",
     "settings:color-catalog",
@@ -1332,6 +1333,17 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 "color-studio" => 3,
                 _ => 0,
             };
+            // the five palette kinds as tiles with swatches (schemeprev.rs): fixed swatches, the real ones come from the wallpaper in use
+            if arg == "color-scheme" {
+                st.set.wall_accent = true;
+                st.scheme_prev = vec![
+                    vec![[22, 28, 46], [52, 70, 120], [96, 126, 196], [150, 176, 232], [220, 226, 244]],
+                    vec![[20, 24, 52], [40, 66, 170], [96, 150, 255], [255, 120, 150], [255, 214, 120]],
+                    vec![[34, 24, 22], [92, 64, 48], [168, 118, 84], [214, 176, 132], [238, 224, 204]],
+                    vec![[30, 32, 38], [66, 74, 92], [108, 120, 142], [150, 160, 178], [200, 206, 216]],
+                    vec![[18, 18, 22], [52, 52, 60], [100, 100, 112], [160, 160, 172], [226, 226, 234]],
+                ];
+            }
             // #27: итог перекраски — свой fastfetch, своя палитра starship, шаблоны с разным итогом
             if st.color_page == 2 {
                 let tpl = |file: &str, output: &str, state: &str, keys: &[&str]| crate::restyle::Tpl { file: file.into(), output: output.into(), state: state.into(), keys: keys.iter().map(|k| k.to_string()).collect() };

@@ -143,6 +143,7 @@ mod kbdgeo;
 mod kbdlab;
 mod wallcolour;
 mod wallpal;
+mod schemeprev;
 #[cfg(test)]
 mod wallstudy;
 #[cfg(test)]

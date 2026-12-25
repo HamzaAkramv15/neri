@@ -859,6 +859,7 @@ impl App {
             "tone" => s.wall_tone = next_of(TONES, &s.wall_tone).into(),
             "accent" => s.wall_accent = !s.wall_accent,
             "scheme" => s.wall_scheme = next_of(&SCHEMES, &s.wall_scheme).into(),
+            k if crate::schemeprev::kind_of(k).is_some() => s.wall_scheme = crate::schemeprev::kind_of(k).unwrap_or("tonal").into(),
             _ => return false,
         }
         self.settings_changed();
