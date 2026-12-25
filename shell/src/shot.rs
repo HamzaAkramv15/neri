@@ -829,6 +829,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     // образцы формы бара: свои настройки — только на этот снимок
     if kind == "bar" && !arg.is_empty() {
         let (vec_icons, style0) = (crate::gfx::vector_icons(), neri_px::style::current());
+        // the side pictures change what the volume, the brightness and the player say: the next picture gets them back
+        let others = (st.audio.volume, st.audio.muted, st.bright, st.media.artist.clone(), st.media.status.clone(), st.media.length, st.media.pos, st.notifs.expanded);
         let (set, media, wins) = (st.set.clone(), st.media.title.clone(), st.niri.wins.clone());
         let (unread0, snoozed0) = (st.notifs.unread, std::mem::take(&mut st.notifs.snoozed));
         let v = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<Vec<_>>();
@@ -1149,6 +1151,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         if arg.starts_with("side-") {
             neri_px::gfx::set_vector_icons(vec_icons);
             neri_px::style::set(style0);
+            (st.audio.volume, st.audio.muted, st.bright, st.media.artist, st.media.status, st.media.length, st.media.pos, st.notifs.expanded) = others;
         }
         st.set = set;
         st.ups.state = None;
