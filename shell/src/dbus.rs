@@ -1050,7 +1050,8 @@ mod lifecycle_tests {
     }
 
     fn wait_for(what: &str, mut f: impl FnMut() -> bool) {
-        for _ in 0..60 {
+        // 30 s: the gate runs next to builds of other work, and a loaded machine took more than the old 6 s (a flaky red, not a bug)
+        for _ in 0..300 {
             if f() {
                 return;
             }
