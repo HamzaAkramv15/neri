@@ -64,7 +64,12 @@ pub fn island<A: Action>(ui: &mut Ui<'_, '_, A>, r: R) {
 
 /// a pill (fields, chips): `fill` and `line` from the tokens
 pub fn pill<A: Action>(ui: &mut Ui<'_, '_, A>, r: R, fill: C, line: C) {
-    ui.cv.pxbox(r, &BoxStyle { notch: 64, ..BoxStyle::new(fill, line) });
+    // drawn round whatever the person's corner setting is (a notched box of this size would be a 64 px square cut)
+    let rad = tokens::pill(r.h).min(r.w / 2).max(0);
+    ui.cv.rounded(r, rad, fill);
+    if line.a() > 0 {
+        ui.cv.round_outline(r, rad, line);
+    }
 }
 
 /// the selection pill of the Settings sidebar: accent tint, 3 px accent bar on the left edge, centred on the row
