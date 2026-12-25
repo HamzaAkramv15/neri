@@ -2837,7 +2837,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
             }
             let body = if low { t.ember } else if hov { t.text_hi } else { t.text_dim };
             ui.cv.battery(cx - 11, y + bh, 2, bat.pct as f32 / 100.0, crate::gfx::BatteryColors { body, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
-            if st.set.bar_bat_pct != "never" && bat_pct_text(&st.set, bat.pct, bat.plugged, bat.charging).len() > 0 {
+            if st.set.bar_bat_pct != "never" && !bat_pct_text(&st.set, bat.pct, bat.plugged, bat.charging).is_empty() {
                 vtext(ui, st, y + bh + 16, &bat.pct.to_string(), if low { t.ember } else if st.set.bar_bat_pct_color && (bat.charging || bat.plugged) { t.ok } else if hov { t.text } else { t.text_dim });
             }
             ui.zone(r, Act::Popup("profile"), Cur::Pointer);

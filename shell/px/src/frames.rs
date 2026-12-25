@@ -112,11 +112,11 @@ impl Cfg {
 
     fn unpack(v: u64) -> Cfg {
         let mut c = Cfg { global: Mode::of_bits(v), ..Cfg::default() };
-        for i in 0..APPS.len() {
-            c.apps[i] = Mode::of_bits(v >> (2 * (i + 1)));
+        for (i, m) in c.apps.iter_mut().enumerate() {
+            *m = Mode::of_bits(v >> (2 * (i + 1)));
         }
-        for i in 0..KINDS.len() {
-            c.kinds[i] = Mode::of_bits(v >> (2 * (APPS.len() + i + 1)));
+        for (i, m) in c.kinds.iter_mut().enumerate() {
+            *m = Mode::of_bits(v >> (2 * (APPS.len() + i + 1)));
         }
         c
     }
