@@ -1681,6 +1681,7 @@ pub fn mock(st: &mut State, arg: &str) {
             set(hub, "kbd", "cinematic");
             set(hub, "options", "-windowed -novid");
             set(hub, "runner", "GE-Proton9-27");
+            hub.dscroll = 10_000;
         }
         if arg.contains("options") {
             // the launch options open for typing, and the words `neri-game set` gave back for a text it refused

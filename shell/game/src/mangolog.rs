@@ -77,7 +77,7 @@ pub fn newest(runtime: &Path, fresh: u64) -> Option<(String, PathBuf)> {
                 continue;
             }
             let Some(m) = f.metadata().ok().and_then(|m| m.modified().ok()) else { continue };
-            if now.duration_since(m).map_or(false, |d| d.as_secs() > fresh) {
+            if now.duration_since(m).is_ok_and(|d| d.as_secs() > fresh) {
                 continue;
             }
             if best.as_ref().is_none_or(|b| m > b.0) {

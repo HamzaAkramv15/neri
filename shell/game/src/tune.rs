@@ -153,7 +153,9 @@ pub const CYCLES: &[(&str, &[&str])] = &[
 /// launch options as words: leading NAME=value words are variables, the rest arguments. Plain words, "double" or 'single' quotes and a backslash
 /// are understood; nothing else (no `$`, backticks, `;`, `|`, `&`, `>`: there is no shell, and an option that needs one is refused, not guessed).
 /// Err: a sentence for the person.
-pub fn parse_options(text: &str) -> Result<(Vec<(String, String)>, Vec<String>), String> {
+pub type Options = (Vec<(String, String)>, Vec<String>);
+
+pub fn parse_options(text: &str) -> Result<Options, String> {
     if text.len() > 1024 {
         return Err("options: at most 1024 characters".into());
     }
