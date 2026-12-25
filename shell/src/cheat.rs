@@ -73,9 +73,7 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let list = R::new(fr.x + pad, sr.bottom() + 12, fr.w - 2 * pad, fr.bottom() - pad - 22 - (sr.bottom() + 12) - 8);
     let all = rows(st, &st.cheat.field.text);
     if all.is_empty() {
-        // plain placeholder: the shared empty-state kit replaces it
-        ui.text_center(ok::body(), R::new(list.x, list.y + 40, list.w, 24), "ничего не нашлось", tk.roles.text);
-        ui.text_center(ok::small(), R::new(list.x, list.y + 68, list.w, 20), "попробуй другое слово или Esc, чтобы стереть запрос", tk.roles.text_sub);
+        neri_px::states::empty_state(ui, R::new(list.x, list.y, list.w, list.h.min(170)), "search", "ничего не нашлось", "попробуй другое слово или Esc, чтобы стереть запрос", None);
     }
     let per = (all.len() as i32 + 1) / 2;
     let colw = (list.w - 24) / 2;

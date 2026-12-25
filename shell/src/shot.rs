@@ -1938,6 +1938,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             // nothing matches: the shared empty state
             if arg == "none" {
                 st.cheat.field.set("zzzzqq");
+            } else {
+                st.cheat.field.clear();
             }
             crate::cheat::size(&st.set)
         }
