@@ -725,6 +725,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     // образцы формы бара: свои настройки — только на этот снимок
     if kind == "bar" && !arg.is_empty() {
         let (set, media, wins) = (st.set.clone(), st.media.title.clone(), st.niri.wins.clone());
+        let (unread0, snoozed0) = (st.notifs.unread, std::mem::take(&mut st.notifs.snoozed));
         let v = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         // NERI_SHOT_SET with a bar option keeps the owner's float/split/pills choice (matrix pictures of one style)
         let design = arg.strip_prefix("d-");
@@ -1018,6 +1019,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         st.notifs.popups.clear();
         st.media.title = media;
         st.niri.wins = wins;
+        (st.notifs.unread, st.notifs.snoozed) = (unread0, snoozed0);
         (st.mic, st.camera, st.niri.casts) = (vec![], vec![], vec![]);
         return;
     }
