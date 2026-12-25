@@ -674,13 +674,13 @@ fn hero(ui: &mut Ui, st: &State, r: R, it: &Item, idx: usize, now: i64) {
     let (x_from, x_to) = (r.x + rad, r.right() - rad);
     let steps = ((x_to - x_from) / 6).max(1);
     for k in 0..steps {
-        let a = 0.26 * (1.0 - k as f32 / steps as f32).powi(2);
+        // faded in over the first 24 px so there is no hard edge at the rounded corner, then out to the right
+        let fade_in = ((k * 6) as f32 / 24.0).min(1.0);
+        let a = 0.26 * fade_in * (1.0 - k as f32 / steps as f32).powi(2);
         let x = x_from + k * (x_to - x_from) / steps;
         let x2 = x_from + (k + 1) * (x_to - x_from) / steps;
         ui.cv.fill(R::new(x, r.y + 1, x2 - x, r.h - 2), tint.alpha(a));
     }
-    // the strip of the rounded corners at the left: only the rows between the curves, so the wash does not poke out of them
-    ui.cv.fill(R::new(r.x + 1, r.y + rad, rad - 1, r.h - 2 * rad), tint.alpha(0.26));
     popkit::ring(ui, r, rad, t.border.soft);
     let poster = R::new(r.x + 16, r.y + vicon::centre(r.h, POSTER.1), POSTER.0, POSTER.1);
     popkit::fill(ui, R::new(poster.x + 2, poster.y + 6, poster.w - 4, poster.h - 4), 12, ink(0.0, 0.0, 0.0, 0.30));
