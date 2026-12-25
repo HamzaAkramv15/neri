@@ -588,7 +588,8 @@ pub fn run(args: &[String]) -> i32 {
                 return 0;
             }
             // widget:КИНД-СУФФИКС — любой вид любого размера (s, m, l) с подложкой (f): `widget:graph-lf`; для проверки всех видов подряд
-            t if TARGETS.contains(&t) || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.split('-').next().unwrap_or("")).is_some()) => targets.push(t.to_string()),
+            // games:orbit-live: the real library of this machine (for looking at it; never in the recorded pictures)
+            t if TARGETS.contains(&t) || t == "games:orbit-live" || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.split('-').next().unwrap_or("")).is_some()) => targets.push(t.to_string()),
             t => {
                 eprintln!("shot: unknown target {t}; `neri-shell shot list`");
                 return 2;

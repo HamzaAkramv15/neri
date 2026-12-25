@@ -130,6 +130,7 @@ impl App {
                     self.dirty(&SKind::Modal);
                 }
             }
+            Msg::HubLib(rows, covers) => self.hub_lib(rows, covers),
             Msg::GameList(l) => {
                 if self.st.game_list != l {
                     self.hub_rows(&l);

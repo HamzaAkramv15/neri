@@ -193,6 +193,8 @@ pub enum Msg {
     Tray(dbus::TrayEv),
     /// the games of the list, read in a thread (the games page)
     GameList(Vec<crate::games::GameRow>),
+    /// the whole library for the Games hub (`neri-game list --json`) with the covers decoded small, read in a thread
+    HubLib(Vec<crate::gamehub::LibRow>, Vec<(String, image::RgbaImage)>),
     /// the settings of one game, read in a thread
     GameItems(String, Vec<(String, String)>),
     TrayMenu(String, Vec<menu::MItem>),

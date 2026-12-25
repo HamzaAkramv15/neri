@@ -201,6 +201,9 @@ impl App {
         }
         // следующее окно снова откроется по центру
         self.modal_at = None;
+        if self.st.modal == Some(Modal::Games) {
+            self.hub_close();
+        }
         self.st.keys.pick_app = false;
         self.st.launcher.pick = false;
         self.st.keys.pending = None;

@@ -33,6 +33,8 @@ fn grid_of(w: i32) -> (i32, i32, i32) {
 }
 /// the room kept at the right of the grid for its scroll thumb
 const SCROLL_W: i32 = 10;
+/// how many covers are decoded for one opening of the window
+const MAX_COVERS: usize = 80;
 /// the room the text under a cover takes
 const LABEL_H: i32 = 8 + 18 + 16;
 /// the width of the content column (what the grid gets)
@@ -70,6 +72,16 @@ pub enum Src {
 pub const SRCS: [Src; 6] = [Src::Steam, Src::Heroic, Src::Lutris, Src::Bottles, Src::Native, Src::Added];
 
 impl Src {
+    pub fn of(s: &str) -> Src {
+        match s {
+            "steam" => Src::Steam,
+            "heroic" => Src::Heroic,
+            "lutris" => Src::Lutris,
+            "bottles" => Src::Bottles,
+            "native" => Src::Native,
+            _ => Src::Added,
+        }
+    }
     pub fn label(self) -> String {
         match self {
             Src::Steam => "Steam".into(),
@@ -105,6 +117,24 @@ pub struct Item {
     pub cover: bool,
     /// the first step of a start that fails (`neri-game doctor`)
     pub problem: Option<String>,
+    /// the command that starts it (empty in the pictures)
+    pub launch: Vec<String>,
+}
+
+/// a game as `neri-game list --json` prints it
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct LibRow {
+    pub id: String,
+    pub name: String,
+    pub source: String,
+    #[serde(default)]
+    pub last: Option<i64>,
+    #[serde(default)]
+    pub mins: Option<u32>,
+    #[serde(default)]
+    pub cover: Option<std::path::PathBuf>,
+    #[serde(default)]
+    pub launch: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1025,29 +1055,78 @@ fn couch(ui: &mut Ui, st: &State, fr: R) {
 }
 
 
+/// read the library (`neri-game list --json`) and decode the covers: slow, so never on the drawing thread
+pub fn load_lib() -> (Vec<LibRow>, Vec<(String, image::RgbaImage)>) {
+    let out = std::process::Command::new("neri-game").args(["list", "--json"]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
+    let rows: Vec<LibRow> = out.ok().and_then(|o| serde_json::from_slice(&o.stdout).ok()).unwrap_or_default();
+    // a cover is decoded to a thumbnail one and a half times the size it is drawn at, at most MAX_COVERS of them
+    let mut covers = vec![];
+    for r in rows.iter().filter(|r| r.cover.is_some()).take(MAX_COVERS) {
+        let Some(path) = &r.cover else { continue };
+        let Ok(data) = std::fs::read(path) else { continue };
+        if let Some(d) = crate::icons::decode(&data, crate::icons::MAX_DECODE) {
+            covers.push((r.id.clone(), d.thumbnail(186, 279).to_rgba8()));
+        }
+    }
+    (rows, covers)
+}
+
 // ---------------------------------------------------------------- the window's life
 
 use crate::app::{App, SKind};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 
 impl App {
-    /// the window opens: the list is read in a thread (the registry of `neri-game`), the picture shows what is known meanwhile
+    /// the window opens: the library is read in a thread (`neri-game list --json`, covers decoded small there), the doctor in another
     pub fn hub_open(&mut self) {
-        let keep = std::mem::take(&mut self.st.hub.covers);
-        self.st.hub = Hub { covers: keep, ..Hub::default() };
+        self.st.hub = Hub::default();
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let (rows, covers) = load_lib();
+            let _ = tx.send(crate::app::Msg::HubLib(rows, covers));
+        });
         crate::games::load_async(self.tx.clone());
     }
 
-    /// the rows of the registry become the shelf "added by you" (the launchers' own libraries join it in `neri-game list`)
-    pub fn hub_rows(&mut self, rows: &[crate::games::GameRow]) {
+    /// the window closes: the decoded covers and the pictures made from them are let go
+    pub fn hub_close(&mut self) {
+        self.st.hub = Hub::default();
+    }
+
+    /// the library arrived
+    pub fn hub_lib(&mut self, rows: Vec<LibRow>, covers: Vec<(String, image::RgbaImage)>) {
+        if self.st.modal != Some(crate::app::Modal::Games) {
+            return;
+        }
+        let probs = self.st.game_list.clone();
         let h = &mut self.st.hub;
+        let sel_id = h.sel.and_then(|i| h.items.get(i)).map(|i| i.id.clone());
+        let have: std::collections::HashSet<&str> = covers.iter().map(|c| c.0.as_str()).collect();
+        let mut found: Vec<Src> = vec![];
         h.items = rows
             .iter()
-            .map(|g| Item { id: g.id.clone(), name: g.name.clone(), src: Src::Added, last: None, mins: None, cover: false, problem: g.problem.clone() })
+            .map(|r| {
+                let src = Src::of(&r.source);
+                if !found.contains(&src) {
+                    found.push(src);
+                }
+                let problem = probs.iter().find(|g| g.id == r.id).and_then(|g| g.problem.clone());
+                Item { id: r.id.clone(), name: r.name.clone(), src, last: r.last, mins: r.mins, cover: have.contains(r.id.as_str()), problem, launch: r.launch.clone() }
+            })
             .collect();
-        h.found = Found(if rows.is_empty() { vec![] } else { vec![Src::Added] });
+        // a launcher whose library folder exists is "found" even with no games in it: only Steam is told apart from its games here
+        h.found = Found(found);
+        h.covers = covers.into_iter().collect();
+        h.sel = sel_id.and_then(|id| h.items.iter().position(|i| i.id == id));
         h.loaded = true;
-        h.sel = h.sel.filter(|&i| i < h.items.len());
+        self.dirty(&SKind::Modal);
+    }
+
+    /// the doctor's findings join the items (the registry rows carry them)
+    pub fn hub_rows(&mut self, rows: &[crate::games::GameRow]) {
+        for it in self.st.hub.items.iter_mut() {
+            it.problem = rows.iter().find(|g| g.id == it.id).and_then(|g| g.problem.clone());
+        }
     }
 
     /// the settings of the open game arrived
@@ -1068,8 +1147,8 @@ impl App {
     }
 
     fn hub_play(&mut self, i: usize) {
-        if let Some(it) = self.st.hub.items.get(i) {
-            crate::app::App::spawn(&["neri-game".to_string(), "run".to_string(), it.id.clone()]);
+        if let Some(it) = self.st.hub.items.get(i).filter(|it| !it.launch.is_empty()) {
+            crate::app::App::spawn(&it.launch.clone());
         }
     }
 
@@ -1178,7 +1257,7 @@ impl App {
 
 fn item(id: &str, name: &str, src: Src, days: Option<i64>, mins: Option<u32>) -> Item {
     let now = neri_px::time::unix_now() as i64;
-    Item { id: id.into(), name: name.into(), src, last: days.map(|d| now - d * 86400 - 3 * 3600), mins, cover: false, problem: None }
+    Item { id: id.into(), name: name.into(), src, last: days.map(|d| now - d * 86400 - 3 * 3600), mins, cover: false, problem: None, launch: vec![] }
 }
 
 /// the pictures of `shot`: names of games that do not exist, so no one's art is shown
@@ -1187,6 +1266,14 @@ pub fn mock(st: &mut State, arg: &str) {
     *hub = Hub::default();
     hub.loaded = true;
     hub.found = Found(vec![Src::Steam, Src::Heroic, Src::Native, Src::Added]);
+    if arg.starts_with("live") {
+        // the real library of this machine, for looking at it (not one of the recorded pictures)
+        let (rows, covers) = load_lib();
+        hub.items = rows.iter().map(|r| Item { id: r.id.clone(), name: r.name.clone(), src: Src::of(&r.source), last: r.last, mins: r.mins, cover: covers.iter().any(|c| c.0 == r.id), problem: None, launch: r.launch.clone() }).collect();
+        hub.found = Found(hub.items.iter().map(|i| i.src).collect());
+        hub.covers = covers.into_iter().collect();
+        return;
+    }
     if arg.starts_with("empty") {
         hub.found = Found(vec![]);
         return;
@@ -1330,6 +1417,15 @@ mod tests {
         assert_eq!((c.width(), c.height()), (100, 100));
         assert_eq!(c.get_pixel(50, 50).0, [200, 30, 30, 255], "a wide crop of a tall cover keeps its colour");
         assert_eq!(c.get_pixel(0, 0).0[3], 0);
+    }
+
+    #[test]
+    fn a_row_of_the_library_reads_with_and_without_what_a_launcher_does_not_say() {
+        let rows: Vec<LibRow> = serde_json::from_str(r#"[{"id":"steam-480","name":"Spacewar","source":"steam","last":1749418900,"mins":83,"cover":"/c/a.jpg","launch":["steam","steam://rungameid/480"]},{"id":"x","name":"X","source":"native","launch":["gtk-launch","x"]}]"#).unwrap();
+        assert_eq!((rows[0].last, rows[0].mins), (Some(1749418900), Some(83)));
+        assert_eq!((rows[1].last, rows[1].mins, rows[1].cover.clone()), (None, None, None), "unknown stays unknown");
+        assert_eq!(Src::of(&rows[0].source), Src::Steam);
+        assert_eq!(Src::of("something-new"), Src::Added);
     }
 
     #[test]

@@ -9,6 +9,7 @@ pub mod check;
 pub mod install;
 pub mod guard;
 pub mod launch;
+pub mod library;
 pub mod notify;
 pub mod tune;
 pub mod record;
