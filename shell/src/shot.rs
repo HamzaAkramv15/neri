@@ -272,7 +272,6 @@ const TARGETS: &[&str] = &[
     "popup:tray",
     "walls",
     "wall-transition",
-    "wall-transition:orbit",
     "walls-accent",
     "walls-skipped",
     "walls-1080",
@@ -579,12 +578,13 @@ const TARGETS: &[&str] = &[
     "clip:orbit-select",
     "clip:orbit-empty",
     "walls:orbit",
+    "wall-transition:orbit",
     "cheat:orbit",
+    "displays:orbit",
+    "reply:orbit",
     "welcome:orbit-hello",
     "welcome:orbit-wall",
     "welcome:orbit-done",
-    "displays:orbit",
-    "reply:orbit",
     "cheat:orbit-none",
     "notif:orbit-actions",
     "notif:orbit-progress",
@@ -731,7 +731,7 @@ pub fn run(args: &[String]) -> i32 {
         let orbit_pic = t.starts_with("popup:") || t.starts_with("tip:") || t.starts_with("menu:");
         let orbit_pic = orbit_pic && t.ends_with("-orbit");
         // the games window draws in the Orbit look with its icons and style: whatever it set is put back for the next picture
-        let orbit_pic = orbit_pic || t.starts_with("games:");
+        let orbit_pic = orbit_pic || ["games:", "cheat:orbit", "displays:orbit", "reply:orbit", "welcome:orbit"].iter().any(|p| t.starts_with(p));
         let (style_before, theme_before) = (neri_px::style::current(), st.t);
         let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel);
         // NERI_SHOT_REPEAT=N draws the target N times and reports the time of each frame (how heavy a page is when it is redrawn)
@@ -751,7 +751,7 @@ pub fn run(args: &[String]) -> i32 {
             st.t = theme_before;
         }
         st.set.wall_accent = accent_before;
-        if t == "wall-transition" {
+        if t.starts_with("wall-transition") {
             st.wall = wall_before;
             st.wall_prev = None;
             st.set.wall_kanji = kanji_before;
@@ -885,7 +885,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             let saved = (st.set.clone(), st.t);
             st.set.set_look("orbit");
             st.t = neri_px::look::Look::from_json(&st.set.style_value(), Some(st.set.light)).theme;
-            if k == "games" {
+            if matches!(k, "games" | "cheat" | "displays" | "reply" | "welcome") {
                 neri_px::gfx::set_vector_icons(true);
                 neri_px::style::set(neri_px::style::Style::ORBIT);
             }
