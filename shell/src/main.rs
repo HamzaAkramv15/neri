@@ -133,6 +133,7 @@ mod recolor_apps;
 mod diagtab;
 mod widgetdesign;
 mod widgetmore;
+mod widgetfit;
 mod widgetchrome;
 mod widgetkind;
 mod widgetlib;

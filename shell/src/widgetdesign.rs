@@ -575,12 +575,17 @@ pub(crate) fn lines(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     rows.push(("net", "сеть", None, String::new(), format!("↓ {}/s  ↑ {}/s", crate::sys::rate(s.rx), crate::sys::rate(s.tx))));
     let up = neri_px::time::uptime_secs();
     rows.push(("clock", "работает", None, String::new(), if up >= 86400 { format!("{} {} {} {}", up / 86400, crate::i18n::tr("д"), up % 86400 / 3600, crate::i18n::tr("ч")) } else { format!("{} {} {} {}", up / 3600, crate::i18n::tr("ч"), up % 3600 / 60, crate::i18n::tr("мин")) }));
-    let n = match w.size.as_str() {
-        "s" => 3,
-        "l" => 6,
-        _ => 4,
-    }
-    .min(rows.len());
+    let n = if w.cw > 0 && w.ch > 0 {
+        // a custom card: as many rows as its height holds at a readable size (32 px a row, two at least)
+        ((r.h / 32).max(2) as usize).min(rows.len())
+    } else {
+        match w.size.as_str() {
+            "s" => 3,
+            "l" => 6,
+            _ => 4,
+        }
+        .min(rows.len())
+    };
     let rh = r.h / n as i32;
     let lh = ui.f.line(PX);
     let p = progress(ui, st, w.id, 0, 0, neri_px::motion::SLOW);

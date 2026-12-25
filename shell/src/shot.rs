@@ -296,6 +296,12 @@ const TARGETS: &[&str] = &[
     "widget:sky-custom-150x64",
     "widget:weather-custom-160x230",
     "widget:media-custom-520x300",
+    "widget:media-play-custom-360x96",
+    "widget:media-play-custom-520x300",
+    "widget:weather-custom-200x300",
+    "widget:sky-custom-300x130",
+    "widget:vitals-lines-custom-360x90",
+    "widget:vitals-custom-200x300",
     "widget:clock-serif",
     "widget:graph-custom",
     "widget:quote-custom",
@@ -355,6 +361,9 @@ const TARGETS: &[&str] = &[
     "widget:quote-editorial-s",
     "widget:quote-editorial-l",
     "widget:media-idle",
+    "widget:media-play",
+    "widget:media-play-s",
+    "widget:media-play-l",
     "widget:cal-washi",
     "widget:cal-washi-s",
     "widget:cal-washi-l",
@@ -537,6 +546,8 @@ const TARGETS: &[&str] = &[
     "notif:orbit-actions",
     "notif:orbit-progress",
     "notif:orbit-island-mix",
+    "notif:orbit-reply",
+    "notif:orbit-reply-typed",
     "notif:orbit-island-h28",
     "notif:orbit-island-h56",
     "notif:orbit-stack",
@@ -558,6 +569,12 @@ const TARGETS: &[&str] = &[
     "clip:orbit-search",
     "bar:orbit-island-vol",
     "bar:orbit-island-note",
+    "bar:orbit-hang-split",
+    "bar:orbit-hang-strip",
+    "bar:orbit-hang-hug",
+    "bar:orbit-hang-notch",
+    "bar:orbit-hang-pills",
+    "bar:orbit-hang-float",
     "bar:orbit-side-note",
     "bar:orbit-side-drop",
     "bar:orbit-side-card",
@@ -614,8 +631,8 @@ pub fn run(args: &[String]) -> i32 {
             }
             // widget:КИНД-СУФФИКС — любой вид любого размера (s, m, l) с подложкой (f): `widget:graph-lf`; для проверки всех видов подряд
             // games:orbit-live: the real library of this machine (for looking at it; never in the recorded pictures)
-            t if TARGETS.contains(&t) || t == "games:orbit-live" || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.split('-').next().unwrap_or("")).is_some()) => targets.push(t.to_string()),
-            t if TARGETS.contains(&t) || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.split('-').next().unwrap_or("")).is_some()) || t.strip_prefix("bar:orbit-side-").is_some_and(|r| side_kind(r.split_once('@').map_or(r, |x| x.0)).is_some()) => targets.push(t.to_string()),
+            t if TARGETS.contains(&t) || t == "games:orbit-live" || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.strip_prefix("orbit-").unwrap_or(r).split('-').next().unwrap_or("")).is_some()) || t.strip_prefix("bar:orbit-hang-").is_some_and(|r| matches!(r, "split" | "strip" | "hug" | "notch" | "pills" | "float")) || t.strip_prefix("bar:orbit-side-").is_some_and(|r| side_kind(r.split_once('@').map_or(r, |x| x.0)).is_some()) => targets.push(t.to_string()),
+            t if TARGETS.contains(&t) || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.strip_prefix("orbit-").unwrap_or(r).split('-').next().unwrap_or("")).is_some()) || t.strip_prefix("bar:orbit-side-").is_some_and(|r| side_kind(r.split_once('@').map_or(r, |x| x.0)).is_some()) => targets.push(t.to_string()),
             t => {
                 eprintln!("shot: unknown target {t}; `neri-shell shot list`");
                 return 2;
@@ -783,6 +800,23 @@ fn set_side(st: &mut State, kind: &str) {
     }
 }
 
+/// the picture of a card hanging on a horizontal island bar: the bar and the card in one picture (width, height, card surface size); None when
+/// no card hangs (the bar alone is drawn, as before)
+fn hang_pic(st: &State, f: &mut crate::font::Fonts) -> Option<(i32, i32, (i32, i32))> {
+    if crate::bar::vert(&st.set) || !crate::island::on(st) || st.osd.is_some() {
+        return None;
+    }
+    if !st.notifs.popups.iter().filter_map(|id| st.notifs.get(*id)).any(|n| crate::notif::card_visible(st, n)) {
+        return None;
+    }
+    let sz = crate::toast::size(st, f);
+    let (top, _, sh) = crate::bar::geo(&st.set, HANG_W);
+    Some((HANG_W, top + sh + sz.1 + 30, sz))
+}
+
+/// the width of a hanging-card picture: a small screen
+const HANG_W: i32 = 760;
+
 /// the picture of the island beside a vertical rail: the width and height of the whole picture and the size of the surface that hangs on the
 /// rail; None when nothing hangs on it (then the bar column alone is drawn, as before)
 fn side_pic(st: &State, f: &mut crate::font::Fonts) -> Option<(i32, i32, (i32, i32), bool)> {
@@ -816,6 +850,16 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             shoot(st, res, &inner, path);
             (st.set, st.t) = saved;
             return;
+        }
+    }
+    // the playing-track mock of `widget:media-play` must not leak into the pictures after it
+    static MEDIA_SAVED: std::sync::Mutex<Option<crate::media::MediaState>> = std::sync::Mutex::new(None);
+    if let Some(m) = MEDIA_SAVED.lock().ok().and_then(|mut g| g.take()) {
+        st.media = m;
+    }
+    if target.starts_with("widget:media-play") {
+        if let Ok(mut g) = MEDIA_SAVED.lock() {
+            *g = Some(st.media.clone());
         }
     }
     neri_px::motion::reset_follow();
@@ -998,6 +1042,25 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 crate::bar::set_notch_state(false, 0);
             }
         }
+        // `hang-SHAPE`: a card hanging on an island bar of one shape (the bar and the card in one picture), for the shape matrix
+        if let Some(shape) = arg.strip_prefix("hang-") {
+            st.set.island = true;
+            st.set.bar_width_pc = 100;
+            (st.set.bar_float, st.set.bar_split, st.set.bar_pills) = (matches!(shape, "float" | "split" | "pills"), matches!(shape, "split" | "pills"), shape == "pills");
+            st.set.bar_shape = if matches!(shape, "hug" | "notch") { shape.into() } else { String::new() };
+            st.set.bar_notch_fit = false;
+            st.set.bar_left = v(&["launcher", "workspaces"]);
+            st.set.bar_center = v(&["clock"]);
+            st.set.bar_right = v(&["net", "vol", "bat", "control"]);
+            st.notifs.expanded = true;
+            st.notifs.history.clear();
+            st.notifs.popups.clear();
+            let mut n = mock_note();
+            (n.id, n.app, n.summary, n.body) = (1, "mail".into(), "Weekly report is ready".into(), "The numbers for the last seven days are in the shared folder.".into());
+            n.actions = vec![("open".into(), "open".into()), ("later".into(), "later".into())];
+            st.notifs.history.push(n);
+            st.notifs.popups.push(1);
+        }
         if matches!(arg, "hug" | "notch" | "notch-wide") {
             st.set.bar_float = false;
             st.set.bar_split = false;
@@ -1175,7 +1238,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.set.bar_width_pc = 100;
         }
         shoot(st, res, "bar", path);
-        if arg.starts_with("side-") {
+        if arg.starts_with("side-") || arg.starts_with("hang-") {
             neri_px::gfx::set_vector_icons(vec_icons);
             neri_px::style::set(style0);
             (st.audio.volume, st.audio.muted, st.bright, st.media.artist, st.media.status, st.media.length, st.media.pos, st.notifs.expanded) = others;
@@ -1210,6 +1273,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     let mut dock_ptr: Option<(f64, f64)> = None;
     let (w, h) = match kind {
         // бар как на мониторе 1920: с отступом и тенью, если он плашкой
+        "bar" if hang_pic(st, &mut res.fonts).is_some() => hang_pic(st, &mut res.fonts).map_or((1, 1), |p| (p.0, p.1)),
         "bar" if side_pic(st, &mut res.fonts).is_some() => side_pic(st, &mut res.fonts).map_or((1, 1), |p| (p.0, p.1)),
         "bar" if crate::bar::vert(&st.set) => {
             // боковой — столбец монитора 1080 в высоту и полоска стола рядом
@@ -1994,6 +2058,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.media.title.clear();
                 st.media.artist.clear();
             }
+            // music: a track is playing (the card with art, buttons and the position bar)
+            if k == "media" && var.contains("play") {
+                st.media.title = "Midnight City".into();
+                st.media.artist = "M83".into();
+                st.media.status = "Playing".into();
+                st.media.length = 243.0;
+                st.media.pos = 96.0;
+            }
             if k == "year" {
                 crate::yearbar::set_mock(Some((2026, 12, 9)));
                 if var.contains("washi") {
@@ -2036,7 +2108,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 (w.cw, w.ch) = (320, 96);
             }
             // custom-ШИРИНАxВЫСОТА: любой прямоугольник (проверка, как виджеты подстраиваются под ручки размера)
-            if let Some(dim) = var.strip_prefix("custom-") {
+            if let Some(dim) = var.find("custom-").map(|i| &var[i + 7..]) {
                 if let Some((a, b)) = dim.split_once('x') {
                     if let (Ok(a), Ok(b)) = (a.parse::<i32>(), b.parse::<i32>()) {
                         (w.cw, w.ch) = (a, b);
@@ -2109,6 +2181,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         }
         "notif" if arg != "shot" => {
             (st.notifs.leaving, st.notifs.more, st.notifs.leave_s) = (Vec::new(), false, 0.0);
+            (st.notifs.replying, st.notifs.reply_focus) = (None, false);
+            st.reply.field.wipe();
             st.set.island = arg.starts_with("island");
             // `island-hNN`: the hanging card of a bar NN px high (the card width and the fillets follow the bar)
             if let Some(h) = arg.strip_prefix("island-h").and_then(|v| v.parse::<i32>().ok()) {
@@ -2127,6 +2201,19 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if st.notifs.history.is_empty() {
                 st.notifs.history.push(mock_note());
                 st.notifs.popups.push(1);
+            }
+            // the reply field open inside a toast card: empty with the keyboard on it, and with text typed
+            if arg.starts_with("reply") {
+                st.notifs.history.clear();
+                st.notifs.popups.clear();
+                let mut n = mock_note();
+                (n.app, n.summary, n.body) = ("Chat".into(), "Rina: are you coming tonight?".into(), "We keep a table by the window.".into());
+                n.actions = vec![("inline-reply".into(), "reply".into()), ("mute".into(), "mute".into())];
+                st.notifs.history.push(n);
+                st.notifs.popups.push(1);
+                st.notifs.replying = Some(1);
+                st.notifs.reply_focus = true;
+                st.reply.field.set(if arg == "reply-typed" { "Yes, see you at eight" } else { "" });
             }
             // много длинных кнопок: переносятся в несколько строк и не выходят за карточку
             if arg == "actions" {
@@ -2370,7 +2457,25 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     let _ = neri_px::gfx::take_text();
                 }
                 neri_px::gfx::text_layer();
-                if let Some((_, _, sz, osd)) = side_pic(st, ui.f) {
+                if let Some((_, _, sz)) = hang_pic(st, ui.f) {
+                    // the card where the shell puts its surface: centred under (over) the bar, flush on it
+                    let (top, side, sh) = crate::bar::geo(&st.set, w);
+                    let low = crate::bar::low(&st.set);
+                    ui.cv.ox = side;
+                    ui.cv.oy = if low { (h - top - sh).max(0) } else { top };
+                    crate::bar::draw(&mut ui, st, "", w - 2 * side, sh);
+                    let (m, _, th) = (top, side, sh);
+                    let _ = th;
+                    let br = crate::gfx::R::new(side, m, w - 2 * side - if crate::bar::shape(&st.set).is_empty() { sh - crate::bar::bar_h() } else { 0 }, crate::bar::bar_h());
+                    let br = if low { crate::gfx::R::new(br.x, h - top - sh, br.w, br.h) } else { br };
+                    let left = crate::anchor::resolve(crate::anchor::Anchor { rect: br, edge: crate::anchor::Edge::of(&st.set.bar_pos), out: (w, h) }, sz.0, 1, 14, false).rect.x;
+                    ui.cv.ox = left;
+                    ui.cv.oy = if low { br.y - sz.1 } else { br.bottom() };
+                    ui.cv.push_clip(crate::gfx::R::new(0, 0, sz.0, sz.1));
+                    bench_draws(target, || crate::toast::draw(&mut ui, st, sz.0));
+                    crate::toast::draw(&mut ui, st, sz.0);
+                    ui.cv.pop_clip();
+                } else if let Some((_, _, sz, osd)) = side_pic(st, ui.f) {
                     // the island beside a rail: the rail column, then the stack or the capsule where the shell puts its surface (a mirrored canvas
                     // keeps the rail and the surface on their own sides: each is mirrored inside its own rectangle, as two surfaces are)
                     let (m, side, th) = crate::bar::geo(&st.set, h);
@@ -2387,8 +2492,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     ui.cv.oy = top;
                     ui.cv.push_clip(crate::gfx::R::new(0, 0, sz.0, sz.1));
                     if osd {
+                        bench_draws(target, || crate::osd::draw(&mut ui, st, sz.0, sz.1));
                         crate::osd::draw(&mut ui, st, sz.0, sz.1);
                     } else {
+                        bench_draws(target, || crate::toast::draw(&mut ui, st, sz.0));
                         crate::toast::draw(&mut ui, st, sz.0);
                     }
                     ui.cv.pop_clip();
@@ -2493,8 +2600,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 ui.cv.ox = 0;
                 ui.cv.oy = 0;
             }
-            "notif" => crate::notif::draw(&mut ui, st, w, h),
-            "osd" => crate::notif::draw_osd(&mut ui, st, w, h),
+            "notif" => {
+                bench_draws(target, || crate::notif::draw(&mut ui, st, w, h));
+                crate::notif::draw(&mut ui, st, w, h)
+            }
+            "osd" => {
+                bench_draws(target, || crate::notif::draw_osd(&mut ui, st, w, h));
+                crate::notif::draw_osd(&mut ui, st, w, h)
+            }
             "lock" => crate::lock::draw(&mut ui, st, w, h, true),
             "curtain" if arg == "badge" => crate::curtain::draw_badge(&mut ui, w, h),
             "curtain" => crate::curtain::draw(&mut ui, st, "shot", w, h),

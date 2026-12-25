@@ -242,3 +242,6 @@ island.rs SIDE_TOP allow how far under the rail's top end a stack starts: clears
 schemeprev.rs TILE_H allow one tile of the palette-kind picker: layout measure
 schemeprev.rs GAP allow the gap between those tiles, the settings page gap
 schemeprev.rs COLS allow tiles per row of the palette-kind picker
+toast.rs DETACH allow the gap between a detached card and the bar's plate: geometry
+toast.rs REPLY_H allow the height of the reply field row in a card: geometry of the card
+notif.rs TOKEN_WAIT_MS allow how long a click waits for the compositor's activation token before the action goes out: a protocol timeout, not a taste
