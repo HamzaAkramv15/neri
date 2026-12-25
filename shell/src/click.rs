@@ -319,13 +319,13 @@ impl App {
                 self.dirty(&SKind::Popup);
             }
             Act::NotifDel(id) => {
-                if kind == Some(SKind::Popup) {
-                    self.st.notifs.take_for_undo(|n| n.id == id);
-                } else {
-                    self.st.notifs.remove(id, false);
-                }
+                // from the history too, wherever the cross was pressed (the bar panel, a popup, the centre): the row goes, and one undo brings it back
+                self.st.notifs.take_for_undo(|n| n.id == id);
+                self.st.notifs.remove(id, false);
                 crate::dbus::notif_closed(id, 2);
                 self.sync_notifs();
+                // the panel in the bar lists the history: it is drawn again at once
+                self.dirty(&SKind::Bar);
             }
             // on a toast card the reply is typed in the card itself; elsewhere (the notification centre) it is the small window
             Act::NotifAction(id, key) if key == "inline-reply" && kind == Some(SKind::Notifs) && crate::orbitkit::on(&self.st) => self.reply_inline_open(id),

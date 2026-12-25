@@ -9,6 +9,7 @@ has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
 
+- **Fix:** the cross on a notification in the bar panel (and in the notification centre) did nothing to the history; it now removes the row at once, and one undo brings it back.
 - **Desk mode, layout flyout on "maximize":** keep the pointer on a window's maximize button for a moment and a small plate of layouts opens below it (halves, thirds, two thirds and one third, quarters); a click on a cell puts the window in that zone. It follows the snapping switch, never grabs focus, and costs nothing while closed.
 - **Desk mode, keyboard walk through the taskbar:** `Super+Alt+Right` and `Super+Alt+Left` (or `neri msg tbwalk next|prev`) step through the windows in taskbar order, bringing a minimized one back; a group counts as one stop. The work area of every output is one tested function that leaves room for its own bar and taskbar.
 - **Desk mode styles as data:** Windows, macOS and GNOME presets are json files (`shell/data/desk-styles`, versioned, unknown keys skipped); Settings > Windows has a style button that writes the preset values into the individual desk settings. Adding a style needs no code.
