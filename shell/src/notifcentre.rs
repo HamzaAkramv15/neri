@@ -220,7 +220,7 @@ pub fn revive(list: Vec<Saved>, now: u64) -> Vec<Note> {
             left: 0.0,
             count: s.count,
             progress: None,
-            entry: String::new(),
+            entry: String::new(), open: String::new(),
         })
         .collect()
 }

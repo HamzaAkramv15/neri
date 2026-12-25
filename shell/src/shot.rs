@@ -2860,7 +2860,7 @@ fn mock_note() -> crate::notif::Note {
         left: 7.0,
         count: 1,
         progress: None,
-        entry: String::new(),
+        entry: String::new(), open: String::new(),
     }
 }
 
