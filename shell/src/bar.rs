@@ -709,7 +709,16 @@ fn notch_silhouette(ui: &mut Ui, x0: i32, pw: i32, y0: i32, hh: i32, paint: Notc
 pub fn orbit_body(ui: &mut Ui, st: &State, r: R, rad: i32, alpha: f32, e: f32) {
     let s = &st.set;
     let tk = crate::orbitkit::tok(ui, st);
-    let rad = if rad == 9 { neri_px::tokens::ORBIT_RADIUS } else { rad }.clamp(0, (r.h).min(r.w / 2));
+    // no colour, style or opacity of its own: the body is the bar's plate (its fill, outline and corner radius), in every bar shape
+    let own = !s.bar_notch_color.is_empty() || !s.bar_notch_panel.is_empty() || s.bar_notch_alpha > 0.0;
+    let plate = crate::panel_look::bar_plate(s, &ui.t);
+    let bp = if own { None } else { crate::widgetpanel::plate_colours(ui, st, &plate.style, plate.alpha, plate.opts) };
+    let rad = match (&bp, rad) {
+        (Some((brad, ..)), 9) => *brad,
+        (None, 9) => neri_px::tokens::ORBIT_RADIUS,
+        _ => rad,
+    }
+    .clamp(0, (r.h).min(r.w / 2));
     let full = R::new(r.x, r.y - rad - 2, r.w, r.h + rad + 2);
     ui.cv.push_clip(R::new(r.x - 24, r.y, r.w + 48, r.h + 24));
     if s.bar_notch_shadow && e > 0.02 {
@@ -723,11 +732,23 @@ pub fn orbit_body(ui: &mut Ui, st: &State, r: R, rad: i32, alpha: f32, e: f32) {
     }
     crate::prof::record("part:blur_round", tp, 0);
     let tp = crate::prof::start();
-    crate::widgetpanel::round_fill(ui, full, rad, tk.glass.card.alpha(alpha.clamp(0.0, 1.0)));
-    crate::prof::record("part:round_fill", tp, 0);
-    if s.bar_notch_border {
-        crate::widgetpanel::round_ring(ui, full, rad, 1, tk.border.soft.alpha(0.55));
+    match bp {
+        Some((_, fill, border, bw)) => {
+            // the open card is denser than the closed plate: it carries text and graphs
+            let a = (fill.a() as f32 / 255.0).max(0.92 * e);
+            crate::widgetpanel::round_fill(ui, full, rad, fill.alpha(a));
+            if s.bar_notch_border && bw > 0 {
+                crate::widgetpanel::round_ring(ui, full, rad, bw, border);
+            }
+        }
+        None => {
+            crate::widgetpanel::round_fill(ui, full, rad, tk.glass.card.alpha(alpha.clamp(0.0, 1.0)));
+            if s.bar_notch_border {
+                crate::widgetpanel::round_ring(ui, full, rad, 1, tk.border.soft.alpha(0.55));
+            }
+        }
     }
+    crate::prof::record("part:round_fill", tp, 0);
     ui.cv.pop_clip();
 }
 
@@ -1219,14 +1240,19 @@ fn orbit_tabs(ui: &mut Ui, st: &State, r: R, tabs: &[(&str, &str)], active: usiz
             pk::fill(ui, cell, cell.h / 2, t.glass.card_hover.alpha(t.glass.card_hover.a() as f32 / 255.0 * hv.0));
         }
         let ink = if on_ { t.on_accent } else { t.roles.text };
-        let label = crate::i18n::tr(tabs[i].0);
-        let lw = ui.w(PX, label);
-        // icon + gap + name, centred as one group
-        let gw = 14 + 6 + lw;
         let badge = if i == 4 && st.notifs.unread > 0 { (cell.h * 7 / 10).clamp(12, 18) + 4 } else { 0 };
-        let gx = cell.x + (cell.w - gw - badge) / 2;
-        pk::icon_in(ui, tabs[i].1, R::new(gx, cell.y, 14, cell.h), 14, ink);
-        ui.text_in(PX, R::new(gx + 20, cell.y, lw + 4, cell.h), label, ink);
+        let label = crate::i18n::tr(tabs[i].0);
+        let mut lw = ui.w(PX, label);
+        // icon + gap + name, centred as one group; a narrow card drops the icon first, then cuts the name
+        let with_icon = 14 + 6 + lw + badge + 12 <= cell.w;
+        let ic = if with_icon { 20 } else { 0 };
+        let label = if lw + badge + 12 > cell.w && !with_icon { ui.f.elide(PX, label, (cell.w - badge - 12).max(20)) } else { label.to_string() };
+        lw = ui.w(PX, &label);
+        let gx = cell.x + (cell.w - ic - lw - badge) / 2;
+        if with_icon {
+            pk::icon_in(ui, tabs[i].1, R::new(gx, cell.y, 14, cell.h), 14, ink);
+        }
+        ui.text_in(PX, R::new(gx + ic, cell.y, lw + 4, cell.h), &label, ink);
         // unread count: a small accent dot with the number on the notifications tab
         if i == 4 && st.notifs.unread > 0 {
             let d = (cell.h * 7 / 10).clamp(12, 18);
