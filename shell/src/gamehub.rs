@@ -161,6 +161,29 @@ pub enum Sort {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Found(pub Vec<Src>);
 
+/// the readings the performance page shows
+#[derive(Clone, Default)]
+pub struct Reads {
+    pub cpu: f32,
+    pub temp: f32,
+    pub has_gpu: bool,
+    pub gpu_sleep: bool,
+    pub gpu_load: f32,
+    pub gpu_temp: f32,
+    pub mem: f32,
+    pub mem_used: f64,
+    pub mem_total: f64,
+    pub h_cpu: Vec<f32>,
+    pub h_gpu: Vec<f32>,
+    pub h_mem: Vec<f32>,
+}
+
+impl Reads {
+    fn of(s: &crate::sys::Sys) -> Reads {
+        Reads { cpu: s.cpu, temp: s.temp, has_gpu: s.has_gpu, gpu_sleep: s.gpu_sleep, gpu_load: s.gpu_load, gpu_temp: s.gpu_temp, mem: s.mem, mem_used: s.mem_used, mem_total: s.mem_total, h_cpu: s.h_cpu.tail(24), h_gpu: s.h_gpu_load.tail(24), h_mem: s.h_mem.tail(24) }
+    }
+}
+
 #[derive(Default)]
 pub struct Hub {
     pub items: Vec<Item>,
@@ -178,6 +201,8 @@ pub struct Hub {
     pub couch: bool,
     /// instant replay is running (`neri-game record status`)
     pub replay: bool,
+    /// readings for the pictures (None: the machine's own, from `Sys`)
+    pub fake: Option<Reads>,
     /// cover pictures as the launchers keep them, small (decoded once, off the draw path)
     pub covers: HashMap<String, image::RgbaImage>,
     cache: RefCell<HashMap<(String, i32, i32), Rc<Img>>>,
@@ -877,7 +902,7 @@ fn reading(ui: &mut Ui, st: &State, r: R, icon: &str, name: &str, value: Option<
 fn perf(ui: &mut Ui, st: &State, r: R) {
     let t = tk(ui, st);
     let c = t.roles;
-    let sys = &st.sys;
+    let sys = &st.hub.fake.clone().unwrap_or_else(|| Reads::of(&st.sys));
     let mut y = r.y + 4;
     ui.text_in(bold(20), R::new(r.x + 2, y, r.w, 30), &crate::tf!("Производительность", "Performance", "Desempenho"), c.text);
     y += 32;
@@ -887,10 +912,10 @@ fn perf(ui: &mut Ui, st: &State, r: R) {
     let cw = (r.w - 3 * 12) / 4;
     let cell = |i: i32| R::new(r.x + i * (cw + 12), y, cw, 166);
     let cpu_t = if sys.temp > 0.0 { format!("{:.0} °C", sys.temp) } else { na() };
-    let cpu_tail = sys.h_cpu.tail(24);
+    let cpu_tail = sys.h_cpu.clone();
     reading(ui, st, cell(0), "cpu", &crate::tf!("Процессор", "Processor", "Processador"), Some(format!("{:.0} %", sys.cpu * 100.0)), crate::tf!("температура: {}", "temperature: {}", "temperatura: {}", cpu_t), Some((&cpu_tail, 1.0)));
     let gpu_ok = sys.has_gpu && !sys.gpu_sleep;
-    let gpu_tail = sys.h_gpu_load.tail(24);
+    let gpu_tail = sys.h_gpu.clone();
     let gpu_detail = if !sys.has_gpu {
         crate::tf!("нечем спросить: нет amdgpu и nvidia-smi", "no reader: no amdgpu or nvidia-smi", "sem leitor: sem amdgpu nem nvidia-smi")
     } else if sys.gpu_sleep {
@@ -899,7 +924,7 @@ fn perf(ui: &mut Ui, st: &State, r: R) {
         crate::tf!("температура: {:.0} °C", "temperature: {:.0} °C", "temperatura: {:.0} °C", sys.gpu_temp)
     };
     reading(ui, st, cell(1), "gpu", &crate::tf!("Видеокарта", "Graphics", "Placa de vídeo"), gpu_ok.then(|| format!("{:.0} %", sys.gpu_load * 100.0)), gpu_detail, Some((&gpu_tail, 1.0)));
-    let mem_tail = sys.h_mem.tail(24);
+    let mem_tail = sys.h_mem.clone();
     reading(ui, st, cell(2), "ram", &crate::tf!("Память", "Memory", "Memória"), Some(format!("{:.0} %", sys.mem * 100.0)), crate::tf!("{:.1} из {:.0} ГБ", "{:.1} of {:.0} GB", "{:.1} de {:.0} GB", sys.mem_used, sys.mem_total), Some((&mem_tail, 1.0)));
     let fps_detail = crate::tf!("включи показатели в профиле игры (MangoHud)", "turn on in-game stats in the game's profile (MangoHud)", "ative os dados no perfil do jogo (MangoHud)");
     reading(ui, st, cell(3), "activity", &crate::tf!("Кадры/с", "Frame rate", "Quadros/s"), None, fps_detail, None);
@@ -1301,7 +1326,7 @@ pub fn mock(st: &mut State, arg: &str) {
     hub.replay = arg.contains("replay");
     if arg.contains("perf") {
         hub.page = Some(Page::Perf);
-        mock_series(&mut st.sys);
+        hub.fake = Some(mock_series());
         return;
     }
     if arg.contains("couch") {
@@ -1321,26 +1346,22 @@ pub fn mock(st: &mut State, arg: &str) {
     }
 }
 
-fn mock_series(sys: &mut crate::sys::Sys) {
-    let mk = |f: &dyn Fn(usize) -> f32| {
-        let mut s = crate::sys::Series::default();
-        for i in 0..24 {
-            s.push(f(i));
-        }
-        s
-    };
-    sys.h_cpu = mk(&|i| 0.30 + 0.25 * ((i as f32) * 0.7).sin().abs());
-    sys.h_gpu_load = mk(&|i| 0.55 + 0.35 * ((i as f32) * 0.4).cos().abs());
-    sys.h_mem = mk(&|i| 0.52 + 0.004 * i as f32);
-    sys.cpu = 0.42;
-    sys.temp = 61.0;
-    sys.has_gpu = true;
-    sys.gpu_sleep = false;
-    sys.gpu_load = 0.74;
-    sys.gpu_temp = 68.0;
-    sys.mem = 0.57;
-    sys.mem_used = 9.1;
-    sys.mem_total = 16.0;
+fn mock_series() -> Reads {
+    let mk = |f: &dyn Fn(usize) -> f32| (0..24).map(f).collect::<Vec<f32>>();
+    Reads {
+        cpu: 0.42,
+        temp: 61.0,
+        has_gpu: true,
+        gpu_sleep: false,
+        gpu_load: 0.74,
+        gpu_temp: 68.0,
+        mem: 0.57,
+        mem_used: 9.1,
+        mem_total: 16.0,
+        h_cpu: mk(&|i| 0.30 + 0.25 * ((i as f32) * 0.7).sin().abs()),
+        h_gpu: mk(&|i| 0.55 + 0.35 * ((i as f32) * 0.4).cos().abs()),
+        h_mem: mk(&|i| 0.52 + 0.004 * i as f32),
+    }
 }
 
 #[allow(dead_code)]
