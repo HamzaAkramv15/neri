@@ -2410,7 +2410,16 @@ fn parse_ppm(b: &[u8]) -> Option<Img> {
 
 /// снимок монитора через grim (скриншотер, шторка трансляций)
 pub fn grab_output(out: &str) -> Option<Img> {
-    let o = std::process::Command::new("grim").args(["-o", out, "-t", "ppm", "-"]).output().ok()?;
+    grab_output_with(out, false)
+}
+
+/// the same, with the mouse pointer in the picture when `cursor` (grim -c)
+pub fn grab_output_with(out: &str, cursor: bool) -> Option<Img> {
+    let mut c = std::process::Command::new("grim");
+    if cursor {
+        c.arg("-c");
+    }
+    let o = c.args(["-o", out, "-t", "ppm", "-"]).output().ok()?;
     if !o.status.success() {
         return None;
     }
