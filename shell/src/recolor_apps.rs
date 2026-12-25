@@ -75,10 +75,8 @@ fn ini_section_set(path: &Path, section: &str, key: &str, val: &str) -> Res {
 }
 
 // ── Qt: qt6ct ───────────────────────────────────────────────────────────────
-pub fn qt6ct(cx: &Cx, p: &P) -> Res {
-    if !cx.on("qt") {
-        return Ok(());
-    }
+/// the qt5ct/qt6ct colour scheme file (the same format for both)
+pub fn qt_scheme(p: &P) -> String {
     let hi = p.hi();
     // порядок ролей QPalette: WindowText, Button, Light, Midlight, Dark, Mid, Text, BrightText,
     // ButtonText, Base, Window, Shadow, Highlight, HighlightedText, Link, LinkVisited,
@@ -93,7 +91,14 @@ pub fn qt6ct(cx: &Cx, p: &P) -> Res {
     let mut ina = act.clone();
     ina[12] = p.g("dim");
     let j = |xs: &[&str]| xs.iter().map(|h| format!("#ff{}", h.trim_start_matches('#'))).collect::<Vec<_>>().join(", ");
-    write(&cx.cfg.join("qt6ct/colors/neri.conf"), &format!("[ColorScheme]\nactive_colors={}\ndisabled_colors={}\ninactive_colors={}\n", j(&act), j(&dis), j(&ina)))?;
+    format!("[ColorScheme]\nactive_colors={}\ndisabled_colors={}\ninactive_colors={}\n", j(&act), j(&dis), j(&ina))
+}
+
+pub fn qt6ct(cx: &Cx, p: &P) -> Res {
+    if !cx.on("qt") {
+        return Ok(());
+    }
+    write(&cx.cfg.join("qt6ct/colors/neri.conf"), &qt_scheme(p))?;
     let d = cx.cfg.join("qt6ct/qss/neri");
     crate::recolor_art::qt_pixels(p, &d)?;
     // диалоги файлов Qt — через портал, то есть neri-files (как у GTK и браузеров)

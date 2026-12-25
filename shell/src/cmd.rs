@@ -658,6 +658,7 @@ pub fn run(args: &[String], me: &str) -> i32 {
             Some(&w @ ("export" | "import" | "save" | "list" | "apply" | "remove")) => crate::bundle::run(&y, &format!("theme-{w}"), &a[2..]),
             _ => crate::bundle::run(&y, "", &[]),
         },
+        Some("toolkit") => crate::toolkit::run(&a[1..]),
         Some("templates") => crate::restyle::cli(&y, &a[1..]),
         Some("scripts") => crate::scriptlib::cli(&y, &a[1..]),
         // реестр интеграций: что нашлось в манифестах и что в них не так (integrations.rs)
