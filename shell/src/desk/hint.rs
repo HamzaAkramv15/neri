@@ -162,10 +162,32 @@ impl App {
     }
 
     /// заголовок тянут впервые: запомнить, где стояло окно, пока ответы niri не запутали счёт
-    pub fn snap_drag_begin(&mut self, win: u64) {
-        if self.drag_base.map(|b| b.0) != Some(win) {
-            self.drag_base = self.st.niri.win(win).and_then(|w| w.layout.pos).map(|p| (win, p));
+    /// Окно, которое прилипло, при первом сдвиге за заголовок получает прежний размер (как в GNOME и Windows); указатель остаётся на том же
+    /// месте заголовка (доле его ширины). Возвращает, на сколько пикселей окно уехало вправо (заголовок под рукой надо сдвинуть так же).
+    pub fn snap_drag_begin(&mut self, win: u64, sid: u32, ax: f64) -> i32 {
+        if self.drag_base.map(|b| b.0) == Some(win) {
+            return 0;
         }
+        let Some(w) = self.st.niri.win(win) else { return 0 };
+        let Some((x0, y0)) = w.layout.pos else { return 0 };
+        let size = w.layout.size;
+        self.drag_base = Some((win, (x0, y0)));
+        let Some((pw, ph)) = self.pre_snap.remove(&win) else { return 0 };
+        if (size.0 - pw as f64).abs() < 4.0 && (size.1 - ph as f64).abs() < 4.0 {
+            return 0;
+        }
+        let ratio = ((ax - x0) / size.0.max(1.0)).clamp(0.05, 0.95);
+        let shift = (ax - ratio * pw as f64 - x0).round();
+        self.st.niri.act(json!({"SetWindowWidth": {"id": win, "change": {"SetFixed": pw}}}));
+        self.st.niri.act(json!({"SetWindowHeight": {"id": win, "change": {"SetFixed": ph}}}));
+        self.st.niri.act(json!({"MoveFloatingWindow": {"id": win, "x": {"AdjustFixed": shift}, "y": {"AdjustFixed": 0.0}}}));
+        self.drag_base = Some((win, (x0 + shift, y0)));
+        // полоса заголовка в руке: новая ширина (ответ niri придёт позже, а сдвиг ведёт сама рука)
+        if let Some(s) = self.surfs.get_mut(&sid) {
+            s.layer.set_size(pw as u32, s.h as u32);
+            s.layer.commit();
+        }
+        shift as i32
     }
 
     /// заголовок или ручка отпущены: окно встаёт в зону под подсказкой, иначе остаётся где отпустили (не под баром)

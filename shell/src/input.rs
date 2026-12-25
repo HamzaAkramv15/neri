@@ -241,7 +241,13 @@ impl App {
             }
             Act::TDrag(win) => {
                 if p.moved {
-                    self.snap_drag_begin(win);
+                    let shift = self.snap_drag_begin(win, sid, ax);
+                    let start = (start.0 + shift, start.1);
+                    if shift != 0 {
+                        if let Some(p) = self.press.as_mut() {
+                            p.start = start;
+                        }
+                    }
                     self.title_drag(win, sid, start, dx, dy);
                     let out = self.surfs.get(&sid).map(|s| s.output.clone()).unwrap_or_default();
                     self.snap_update(win, &out, ax, ay);

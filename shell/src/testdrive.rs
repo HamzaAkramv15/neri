@@ -86,8 +86,8 @@ impl App {
                     let win = id as u64;
                     let Some((sid, m, sz, o)) = self.surfs.iter().find(|(_, s)| s.kind == SKind::Title(win)).map(|(i, s)| (*i, s.margin, (s.w, s.h), s.output.clone())) else { return };
                     let (px, py) = (m.0 as f64 + 40.0, m.1 as f64 + sz.1 as f64 / 2.0);
-                    self.snap_drag_begin(win);
-                    self.title_drag(win, sid, m, tx - px, ty - py);
+                    let shift = self.snap_drag_begin(win, sid, px);
+                    self.title_drag(win, sid, (m.0 + shift, m.1), tx - px, ty - py);
                     self.snap_update(win, &o, tx, ty);
                 }
             }

@@ -1376,14 +1376,14 @@ def case_desk(e):
     # the mode is off by default: no taskbar, no title strips
     e.check(not e.zones("taskbar").strip(), "desk mode off: there is no taskbar")
     env = {**os.environ, "WAYLAND_DISPLAY": os.path.join(e.RUN, e.WL), "XDG_RUNTIME_DIR": e.RUN, "HOME": e.HOME, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
-    procs = [subprocess.Popen([os.path.expanduser("~/.local/bin/neri-files")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(2)]
+    procs = [subprocess.Popen([os.path.expanduser("~/.local/bin/neri-files")], env=env, stdout=subprocess.DEVNULL, stderr=open(os.path.join(e.OUT, f"desk-files-{n}.log"), "w")) for n in range(2)]
     try:
         for _ in range(70):
             ws = desk_wins(e)
             if len(ws) >= 2:
                 break
             time.sleep(0.5)
-        e.check(len(ws) >= 2, f"two windows opened ({len(ws)})")
+        e.check(len(ws) >= 2, f"two windows opened ({len(ws)}; exit codes {[p.poll() for p in procs]})")
         e.check(not any(w["floating"] for w in ws.values()), "desk mode off: new windows are tiled, as always")
         e.send("stacking", 2.0)
         ws = desk_wins(e)
@@ -1396,8 +1396,11 @@ def case_desk(e):
         e.shot("desk-on")
         # snapping: drag a title bar to the left edge, the hint shows, the window takes the left half
         a = ids[0]
+        before = desk_wins(e)[a]
         e.send(f"t:titledrag {a} 3 300", 0.8)
         e.send("t:snaphint", 0.3)
+        import re
+        hint = [int(n) for n in re.findall(r"-?\d+", e.out())]  # x y w h of the hint rectangle
         e.check("Left" in e.out(), f"at the left edge the hint shows the left half ({e.out().strip()})")
         e.shot("desk-snap-hint")
         e.send(f"t:titledrop {a}", 1.5)
@@ -1405,8 +1408,13 @@ def case_desk(e):
         e.check("None" in e.out(), "the hint is gone after the drop")
         w = desk_wins(e)[a]
         # the Files window has a minimum width of its own, so only the left edge and the top are exact
-        e.check(abs(w["x"] - 8) <= 3 and w["w"] >= 440 and w["w"] < 700 and w["y"] >= 30, f"the window took the left half of the screen (x {w['x']}, y {w['y']}, width {w['w']})")
+        e.check(len(hint) == 4 and abs(w["x"] - hint[0]) <= 3 and abs(w["y"] - (hint[1] + 30)) <= 3 and abs(w["w"] - hint[2]) <= 40 and w["w"] < desk_wins(e)[ids[1]]["x"] + desk_wins(e)[ids[1]]["w"], f"the window took the left half of the screen (hint {hint}, window x {w['x']}, y {w['y']}, width {w['w']})")
         e.shot("desk-snapped")
+        # dragging a snapped window away gives it its old size back
+        e.send(f"t:titledrag {a} 600 300", 1.0)
+        e.send(f"t:titledrop {a}", 1.5)
+        w2 = desk_wins(e)[a]
+        e.check(abs(w2["w"] - before["w"]) <= 4 and abs(w2["h"] - before["h"]) <= 4, f"dragged away from the edge the window has its old size back ({before['w']}x{before['h']} -> {w2['w']}x{w2['h']})")
         # the taskbar: a click on an entry focuses it, another click on the focused one minimizes it, a third brings it back
         b = ids[1]
         if not desk_wins(e)[b]["focused"]:
