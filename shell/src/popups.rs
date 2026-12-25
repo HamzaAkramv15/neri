@@ -225,7 +225,9 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
     }
     let cr = R::new(b.x, b.y + 66, 290, b.h - 66);
     let acc = if crate::popkit::on(st) { crate::popkit::safe(ui, st, t.red) } else { t.red };
+    widgets::HIJRI_SHOWN.with(|h| h.set(st.set.hijri));
     widgets::calendar(ui, st, cr, st.cal_month, acc, true);
+    widgets::HIJRI_SHOWN.with(|h| h.set(false));
     // уведомления
     let nx = b.x + 310;
     ui.cv.fill(R::new(nx - 10, b.y, 1, b.h), t.border);
