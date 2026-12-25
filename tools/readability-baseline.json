@@ -133,7 +133,7 @@
  },
  "menu:widget-orbit": {
   "failing": 0,
-  "worst": 5.61
+  "worst": 5.96
  },
  "menu:widget-orbit@low": {
   "failing": 0,
@@ -156,8 +156,8 @@
   "worst": 2.93
  },
  "notif:island": {
-  "failing": 1,
-  "worst": 4.29
+  "failing": 0,
+  "worst": null
  },
  "notif:island@low": {
   "failing": 1,
@@ -177,7 +177,7 @@
  },
  "popup:bt-orbit": {
   "failing": 0,
-  "worst": 5.15
+  "worst": 5.54
  },
  "popup:bt-orbit@low": {
   "failing": 0,
@@ -185,7 +185,7 @@
  },
  "popup:bt-orbits-orbit": {
   "failing": 0,
-  "worst": 5.4
+  "worst": 5.8
  },
  "popup:bt-orbits-orbit@low": {
   "failing": 0,
@@ -197,7 +197,7 @@
  },
  "popup:cal-orbit": {
   "failing": 0,
-  "worst": 5.05
+  "worst": 5.26
  },
  "popup:cal-orbit@low": {
   "failing": 0,
@@ -213,7 +213,7 @@
  },
  "popup:control-media-orbit": {
   "failing": 0,
-  "worst": 4.87
+  "worst": 5.02
  },
  "popup:control-media-orbit@low": {
   "failing": 0,
@@ -221,7 +221,7 @@
  },
  "popup:control-orbit": {
   "failing": 0,
-  "worst": 4.87
+  "worst": 5.02
  },
  "popup:control-orbit@low": {
   "failing": 0,
@@ -237,7 +237,7 @@
  },
  "popup:media-orbit": {
   "failing": 0,
-  "worst": 5.28
+  "worst": 5.84
  },
  "popup:media-orbit@low": {
   "failing": 0,
@@ -253,7 +253,7 @@
  },
  "popup:net-orbit": {
   "failing": 0,
-  "worst": 5.15
+  "worst": 5.21
  },
  "popup:net-orbit@low": {
   "failing": 0,
@@ -265,7 +265,7 @@
  },
  "popup:privacy-orbit": {
   "failing": 0,
-  "worst": 5.73
+  "worst": 6.14
  },
  "popup:privacy-orbit@low": {
   "failing": 0,
@@ -273,7 +273,7 @@
  },
  "popup:profile-orbit": {
   "failing": 0,
-  "worst": 5.32
+  "worst": 5.43
  },
  "popup:profile-orbit@low": {
   "failing": 0,
@@ -285,7 +285,7 @@
  },
  "popup:sound-orbit": {
   "failing": 0,
-  "worst": 6.22
+  "worst": 5.71
  },
  "popup:sound-orbit@low": {
   "failing": 0,
@@ -301,7 +301,7 @@
  },
  "popup:sys-orbit": {
   "failing": 0,
-  "worst": 6.02
+  "worst": 6.4
  },
  "popup:sys-orbit@low": {
   "failing": 0,
@@ -313,7 +313,7 @@
  },
  "popup:tray-orbit": {
   "failing": 0,
-  "worst": 6.29
+  "worst": 6.82
  },
  "popup:tray-orbit@low": {
   "failing": 0,
@@ -325,7 +325,7 @@
  },
  "popup:weather-orbit": {
   "failing": 0,
-  "worst": 4.92
+  "worst": 5.28
  },
  "popup:weather-orbit@low": {
   "failing": 0,
@@ -337,7 +337,7 @@
  },
  "popup:wifi-orbit": {
   "failing": 0,
-  "worst": 5.15
+  "worst": 6.03
  },
  "popup:wifi-orbit@low": {
   "failing": 0,
@@ -345,7 +345,7 @@
  },
  "popup:wifi-orbits-orbit": {
   "failing": 0,
-  "worst": 5.4
+  "worst": 5.96
  },
  "popup:wifi-orbits-orbit@low": {
   "failing": 0,
@@ -401,7 +401,7 @@
  },
  "tip:net-orbit": {
   "failing": 0,
-  "worst": 5.63
+  "worst": 5.99
  },
  "tip:net-orbit@low": {
   "failing": 0,
@@ -409,7 +409,7 @@
  },
  "tip:profile-orbit": {
   "failing": 0,
-  "worst": 5.49
+  "worst": 5.9
  },
  "tip:profile-orbit@low": {
   "failing": 0,

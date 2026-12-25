@@ -176,8 +176,9 @@ pub fn options(kind: &str) -> (Vec<Opt>, Vec<Opt>) {
     let own = get(kind).map_or(&[][..], |k| k.opts);
     let mut choices: Vec<Opt> = own.iter().copied().filter(|o| !matches!(o, Opt::Toggle { .. })).collect();
     // дизайн — первым выбором: он решает, как выглядит всё остальное
-    if let Some(k) = get(kind).filter(|k| k.designs.len() > 1) {
-        choices.insert(0, Opt::Choice { key: "design", label: "дизайн", icon: "eye", values: k.designs });
+    // every kind offers the same designs: its own and the universal ones (widgetchrome.rs); the list lives as long as the program
+    if let Some(k) = get(kind) {
+        choices.insert(0, Opt::Choice { key: "design", label: "дизайн", icon: "eye", values: design_values(k) });
     }
     choices.extend([SIZE, COLOR, INK, FONT, PANEL, RADIUS, BORDER, SHADOW, ALPHA, BLUR]);
     if get(kind).is_some_and(|k| !k.needs.is_empty()) {
@@ -186,6 +187,15 @@ pub fn options(kind: &str) -> (Vec<Opt>, Vec<Opt>) {
     let mut toggles = vec![FRAME];
     toggles.extend(own.iter().copied().filter(|o| matches!(o, Opt::Toggle { .. })));
     (choices, toggles)
+}
+
+/// the design list of a kind as a `Values`: built once per kind and kept (a few hundred bytes each)
+fn design_values(k: &'static Kind) -> Values {
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<std::collections::HashMap<&'static str, Values>>> = OnceLock::new();
+    let m = CACHE.get_or_init(Default::default);
+    let mut m = m.lock().unwrap_or_else(|e| e.into_inner());
+    m.entry(k.id).or_insert_with(|| Box::leak(crate::widgetchrome::designs_of(k).into_boxed_slice()))
 }
 
 /// значение переключателя по ключу
@@ -329,11 +339,11 @@ mod tests {
             };
             (c.iter().map(name).collect(), t.iter().map(name).collect())
         };
-        assert_eq!(keys("graph"), (vec!["source", "style", "anim", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur", "refresh"], vec!["frame", "label"]));
-        assert_eq!(keys("net"), (vec!["style", "anim", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur", "refresh"], vec!["frame", "label"]));
-        assert_eq!(keys("media"), (vec!["style", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur", "refresh"], vec!["frame", "label"]));
+        assert_eq!(keys("graph"), (vec!["design", "source", "style", "anim", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur", "refresh"], vec!["frame", "label"]));
+        assert_eq!(keys("net"), (vec!["design", "style", "anim", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur", "refresh"], vec!["frame", "label"]));
+        assert_eq!(keys("media"), (vec!["design", "style", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur", "refresh"], vec!["frame", "label"]));
         assert_eq!(keys("clock"), (vec!["design", "hours", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur", "refresh"], vec!["frame", "seconds", "date"]));
-        assert_eq!(keys("script"), (vec!["script", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur"], vec!["frame"]));
+        assert_eq!(keys("script"), (vec!["design", "script", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur"], vec!["frame"]));
         assert_eq!(keys("cal"), (vec!["design", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur"], vec!["frame"]));
         assert_eq!(keys("quote"), (vec!["design", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur"], vec!["frame"]));
         assert_eq!(keys("year"), (vec!["design", "size", "color", "ink", "font", "panel", "radius", "border", "shadow", "alpha", "blur"], vec!["frame"]));

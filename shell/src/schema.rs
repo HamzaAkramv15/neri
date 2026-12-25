@@ -53,6 +53,14 @@ pub struct Row {
 use Level::Area;
 
 pub const ROWS: &[Row] = &[
+    Row { field: "crt_strength", key: "crtStrength", tab: "look", label: "сила линий развёртки", hint: "how dark the CRT lines are; 22 is the classic look", words: "crt scanlines strength dark old monitor", kind: Kind::Int { min: 5, max: 60, step: 1, unit: "%" }, level: Area },
+    Row { field: "crt_pitch", key: "crtPitch", tab: "look", label: "толщина линий развёртки", hint: "how many rows are in one line", words: "crt scanlines thickness pitch", kind: Kind::Int { min: 1, max: 4, step: 1, unit: "px" }, level: Area },
+    Row { field: "crt_grille", key: "crtGrille", tab: "look", label: "цветная маска (RGB)", hint: "the red, green and blue columns of an old tube; 0 is off", words: "crt rgb mask aperture grille shadow subpixel", kind: Kind::Int { min: 0, max: 40, step: 5, unit: "%" }, level: Area },
+    Row { field: "crt_vignette", key: "crtVignette", tab: "look", label: "затемнение по краям", hint: "darkens the corners of a panel; 0 is off", words: "crt vignette corners dark edges", kind: Kind::Int { min: 0, max: 60, step: 5, unit: "%" }, level: Area },
+    Row { field: "crt_vertical", key: "crtVertical", tab: "look", label: "вертикальные линии", hint: "lines run top to bottom instead of left to right", words: "crt vertical lines", kind: Kind::Bool, level: Area },
+    Row { field: "crt_bar", key: "crtBar", tab: "look", label: "развёртка на баре", hint: "the CRT effect on the bar", words: "crt bar scanlines where", kind: Kind::Bool, level: Area },
+    Row { field: "crt_panels", key: "crtPanels", tab: "look", label: "развёртка на окнах и меню", hint: "the CRT effect on windows, menus, popups, the dock and widgets", words: "crt panels windows menus popups dock widgets where", kind: Kind::Bool, level: Area },
+    Row { field: "crt_auto", key: "crtAuto", tab: "look", label: "слабее на светлой теме", hint: "the lines are much weaker on a light theme so text stays readable", words: "crt light theme readable weaker auto", kind: Kind::Bool, level: Area },
     Row { field: "game_fullscreen", key: "gameFullscreen", tab: "games", label: "сразу на весь экран", hint: "Steam, gamescope и свои ниже", words: "games fullscreen", kind: Kind::Bool, level: Area },
     Row { field: "game_vrr", key: "gameVrr", tab: "games", label: "VRR в играх", hint: "экраны → VRR «в играх»", words: "", kind: Kind::Bool, level: Area },
     Row { field: "game_workspace", key: "gameWorkspace", tab: "games", label: "игры — на своём рабочем столе", hint: "a workspace named games", words: "games workspace desk separate", kind: Kind::Bool, level: Area },
@@ -68,6 +76,7 @@ pub const ROWS: &[Row] = &[
     Row { field: "saver_calm", key: "saverCalm", tab: "power", label: "тише в режиме экономии", hint: "animations stand still while the power profile is power-saver", words: "battery power saver animations calm", kind: Kind::Bool, level: Area },
     Row { field: "bar_pills", key: "barPills", tab: "bar", label: "таблетки", hint: "each group between separators is its own capsule", words: "bar pills capsules split groups islands separate", kind: Kind::Bool, level: Area },
     Row { field: "bar_blur", key: "barBlur", tab: "bar", label: "размытие под баром", hint: "frosted glass behind the bar", words: "bar blur frosted glass background", kind: Kind::Bool, level: Area },
+    Row { field: "bar_sort_alpha", key: "barSortAlpha", tab: "bar", label: "модули по алфавиту", hint: "every zone of the bar keeps its modules in alphabetical order after each drop; off: the order you place", words: "bar modules alphabetical alphabet sort order a-z", kind: Kind::Bool, level: Area },
     Row { field: "bar_ring", key: "barRing", tab: "bar", label: "кольца у значков", hint: "Wi-Fi, Bluetooth and sound as round ring buttons", words: "bar ring round button status icons circle", kind: Kind::Bool, level: Area },
     Row { field: "bar_clock_glyph", key: "barClockGlyph", tab: "bar", label: "значок у часов", hint: "a clock glyph and a divider in the clock", words: "bar clock glyph icon divider", kind: Kind::Bool, level: Area },
     Row { field: "bar_highlight", key: "barHighlight", tab: "bar", label: "блик на кромке", hint: "light line on the top edge", words: "bar highlight sheen shine edge light", kind: Kind::Bool, level: Area },

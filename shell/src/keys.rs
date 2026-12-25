@@ -776,6 +776,9 @@ fn key_chip(ui: &mut Ui, st: &State, r: R, key: &str, id: &str, label: &str) {
     let fill = idle.lerp(t.red.alpha(0.25), a);
     let edge = if hov { t.red } else { t.border }.lerp(t.red, a);
     let breathe = if rec && anim { crate::keysanim::border_breath() } else { 1.0 };
+    if crate::settings::flat() {
+        return key_caps(ui, st, r, key, id, label, (rec, hov, a));
+    }
     ui.cv.pxbox(r, &BoxStyle::new(fill, edge.fade(breathe)).bevel(true));
     if rec && anim {
         ui.anim = true;
@@ -791,6 +794,41 @@ fn key_chip(ui: &mut Ui, st: &State, r: R, key: &str, id: &str, label: &str) {
     let s = ui.f.elide(PX, &s, r.w - 8);
     ui.cv.text_center(ui.f, PX, r, &s, if key.is_empty() && !rec { t.text_faint } else { t.text });
     // Tab reaches the chip: its name is the action, its value the key shown (a11y.rs)
+    ui.note(neri_px::a11y::Role::Button, label, &s, r, false, rec, true, 0.0);
+    ui.zone(r, Act::KeyRec(id.to_string()), Cur::Pointer);
+}
+
+/// the key chip of the flat looks: the combination as separate key caps (Super, +, T), a faint dashed-looking slot when empty, an accent ring while it
+/// waits for a key
+fn key_caps(ui: &mut Ui, st: &State, r: R, key: &str, id: &str, label: &str, (rec, hov, a): (bool, bool, f32)) {
+    let t = ui.t;
+    if rec && st.set.anim() {
+        ui.anim = true;
+    }
+    let edge = if hov { t.red.alpha(0.7) } else { t.border.alpha(0.0) }.lerp(t.red, a);
+    ui.cv.pxbox(r, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface_hi.alpha(if hov { 0.3 } else { 0.0 }).lerp(t.red.alpha(0.18), a), edge) });
+    let h = r.h - 6;
+    if rec || key.is_empty() {
+        let txt = if rec { "…".to_string() } else { crate::i18n::tr("нет").to_string() };
+        let slot = R::new(r.x + 4, r.y + 3, r.w - 8, h);
+        ui.cv.pxbox(slot, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface.alpha(0.35), if rec { t.red } else { t.border.alpha(0.5) }) });
+        ui.cv.text_center(ui.f, PX, slot, &txt, if rec { t.text_hi } else { t.text_faint });
+    } else {
+        let parts: Vec<String> = shown(key).split('+').map(|p| p.trim().to_string()).collect();
+        let widths: Vec<i32> = parts.iter().map(|p| (ui.f.width(PX, p) + 14).max(h)).collect();
+        let total: i32 = widths.iter().sum::<i32>() + 4 * (parts.len() as i32 - 1);
+        let mut x = r.x + ((r.w - total) / 2).max(2);
+        for (p, w) in parts.iter().zip(widths) {
+            let cap = R::new(x, r.y + 3, w.min(r.right() - x - 2), h);
+            ui.cv.pxbox(cap, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface_hi.alpha(0.85), t.border.alpha(0.8)) });
+            // the lip of a key: a darker edge along the bottom, a light hairline on top
+            ui.cv.fill(R::new(cap.x + 4, cap.y + 1, cap.w - 8, 1), t.text_hi.alpha(0.12));
+            ui.cv.fill(R::new(cap.x + 4, cap.bottom() - 2, cap.w - 8, 1), t.border);
+            ui.cv.text_center(ui.f, PX, cap, p, t.text_hi);
+            x += w + 4;
+        }
+    }
+    let s = if rec { "…".to_string() } else if key.is_empty() { crate::i18n::tr("нет").to_string() } else { shown(key) };
     ui.note(neri_px::a11y::Role::Button, label, &s, r, false, rec, true, 0.0);
     ui.zone(r, Act::KeyRec(id.to_string()), Cur::Pointer);
 }

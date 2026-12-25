@@ -48,7 +48,9 @@ impl CompositorHandler for App {
                 s.pool = None;
                 return;
             }
-            if s.anim && s.last_draw.elapsed() < std::time::Duration::from_millis(12) {
+            // the wallpaper fade changes its picture only on a step of the dither matrix (16 in 700 ms): the same step is the same picture
+            let same_step = s.kind == SKind::Wall && self.st.wall_prev.is_some() && crate::wall::step(self.st.wall_changed.elapsed()) == s.wall_step;
+            if s.anim && (same_step || s.last_draw.elapsed() < std::time::Duration::from_millis(12)) {
                 // монитор быстрее ~80 Гц (144 Гц у вас): пустой кадр вместо полной отрисовки, ждём следующий. Движение
                 // считается по часам, так что оно не замедляется, а процессор не рисует вдвое больше, чем видно
                 surface.frame(qh, surface.clone());

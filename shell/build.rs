@@ -75,4 +75,9 @@ fn main() {
         std::fs::File::create(out.join(format!("{name}.z"))).and_then(|mut f| f.write_all(&z)).expect("build.rs: write");
     }
     println!("cargo:rerun-if-changed=build.rs");
+    // `strip = true` in the release profile only removes the debug info with this cargo (it passes strip=debuginfo): .symtab and
+    // .strtab (2.45 MB) stayed in the file. Nothing reads them (no backtraces), so the linker drops them
+    if std::env::var("PROFILE").as_deref() == Ok("release") && std::env::var_os("NERI_KEEP_SYMBOLS").is_none() {
+        println!("cargo:rustc-link-arg-bins=-Wl,--strip-all");
+    }
 }

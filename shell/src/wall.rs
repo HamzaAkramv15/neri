@@ -198,6 +198,26 @@ impl Job {
     }
 }
 
+/// the newest wallpaper job (`App::wall_job`): an older one that is still waiting to start gives up
+static LATEST_JOB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// this thread only: nicer than the shell's drawing thread, so a decode does not steal frames
+pub(crate) fn lower_priority() {
+    // SAFETY: setpriority on the calling thread (a thread id is a valid PRIO_PROCESS target on Linux); a failure only leaves the priority as it was
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, libc::syscall(libc::SYS_gettid) as libc::id_t, 10);
+    }
+}
+
+/// this thread only: it runs when nothing else wants the CPU (the quiet colour pass over a whole folder of 4K pictures must never cost a frame)
+pub(crate) fn idle_priority() {
+    let param = libc::sched_param { sched_priority: 0 };
+    // SAFETY: sched_setscheduler on the calling thread's id with a valid parameter block; a refusal leaves the scheduling as it was
+    unsafe {
+        libc::sched_setscheduler(libc::syscall(libc::SYS_gettid) as libc::pid_t, libc::SCHED_IDLE, &param);
+    }
+}
+
 /// готовая картинка и (если просили) акцент из неё
 pub fn prepare(j: &Job) -> (Option<Img>, Option<crate::wallpal::Colours>) {
     // свой JPEG — сразу не меньше экрана (4K-обои на экране 1080p декодируются вдвое меньшими: вчетверо дешевле)
@@ -368,6 +388,14 @@ fn shrink(img: &Img, max: i32) -> Img {
 /// обои на весь экран «как обложка» (картинка уже в пропорциях экрана — без обрезки)
 /// сколько тают прежние обои при смене (DH2)
 pub const TRANSITION: std::time::Duration = std::time::Duration::from_millis(700);
+/// ступеней матрицы Байера в переходе обоев
+pub const STEPS: u32 = 16;
+
+/// на какой ступени (0..=16) переход обоев спустя `since`: клетка со значением матрицы b показывает новые обои, когда b < ступени.
+/// Раньше порог считался плавно (b/16 >= k), но клетки целые, так что картинка менялась только при смене этого числа
+pub fn step(since: std::time::Duration) -> u32 {
+    ((since.as_secs_f32() / TRANSITION.as_secs_f32()) * STEPS as f32).ceil().clamp(0.0, STEPS as f32) as u32
+}
 
 /// картинка, заполняющая прямоугольник r (лишнее по краям обрезано): большая картинка колоды обоев
 pub fn cover_in(ui: &mut Ui, img: &Img, r: R) {
@@ -384,24 +412,31 @@ pub fn cover(ui: &mut Ui, img: &Img, w: i32, h: i32) {
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
-    ui.cv.fill(R::new(0, 0, w, h), t.bg);
-    if let Some(img) = &st.wall {
-        cover(ui, img, w, h);
+    let fading = st.wall_prev.is_some() && step(st.wall_changed.elapsed()) < STEPS;
+    if !fading {
+        ui.cv.fill(R::new(0, 0, w, h), t.bg);
+        if let Some(img) = &st.wall {
+            cover(ui, img, w, h);
+        }
     }
-    // переход: клетки прежних обоев, ещё не растаявшие по матрице Байера (в духе пиксельного вида, без размытия и без GPU)
+    // переход: клетки прежних обоев, ещё не растаявшие по матрице Байера (в духе пиксельного вида, без размытия и без GPU).
+    // Картинка меняется только на шаге матрицы (16 ступеней): между шагами кадр тот же, и его не перерисовывают (wayland.rs).
+    // Каждая точка пишется один раз: прежние обои целиком, поверх них — клетки, которые уже растаяли
     if let Some(old) = &st.wall_prev {
-        let k = st.wall_changed.elapsed().as_secs_f32() / TRANSITION.as_secs_f32();
-        if k < 1.0 {
+        let stp = step(st.wall_changed.elapsed());
+        if stp < STEPS {
             ui.anim = true;
-            const BAYER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+            ui.cv.fill(R::new(0, 0, w, h), t.bg);
+            cover(ui, old, w, h);
             let cell = 32;
-            for cy in 0..(h + cell - 1) / cell {
-                for cx in 0..(w + cell - 1) / cell {
-                    let th = BAYER[((cy % 4) * 4 + cx % 4) as usize] as f32 / 16.0;
-                    if th >= k {
-                        ui.cv.push_clip(R::new(cx * cell, cy * cell, cell, cell));
-                        cover(ui, old, w, h);
-                        ui.cv.pop_clip();
+            if let Some(img) = &st.wall {
+                for cy in 0..(h + cell - 1) / cell {
+                    for cx in 0..(w + cell - 1) / cell {
+                        if (BAYER4[((cy % 4) * 4 + cx % 4) as usize] as u32) < stp {
+                            ui.cv.push_clip(R::new(cx * cell, cy * cell, cell, cell));
+                            cover(ui, img, w, h);
+                            ui.cv.pop_clip();
+                        }
                     }
                 }
             }
@@ -578,6 +613,7 @@ impl App {
         }
         self.wall_key = full;
         self.wall_job += 1;
+        LATEST_JOB.store(self.wall_job, std::sync::atomic::Ordering::SeqCst);
         let (n, tx) = (self.wall_job, self.tx.clone());
         let ljob = match lmode {
             "pixel" => Some(Job::new(&self.st.set, &self.st.t, w, h, None)),
@@ -587,6 +623,14 @@ impl App {
         let fallback = Job::new(&self.st.set, &self.st.t, w, h, None);
         let failed_path = job.own.then(|| job.path.to_string_lossy().to_string());
         std::thread::spawn(move || {
+            // a 4K picture takes a few hundred milliseconds of decode and scaling: that must never take the time of the frames the person is looking at
+            // (the deck tries a card on the desktop while its hand slides), so this thread runs at a lower priority ...
+            lower_priority();
+            // ... and a picture that a newer choice has already replaced is not decoded at all (turning through the deck fast made one decode per card)
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            if LATEST_JOB.load(std::sync::atomic::Ordering::SeqCst) != n {
+                return;
+            }
             let (mut img, mut accent) = prepare(&job);
             // K-11 (W-1, W-10): the chosen file did not load (damaged, deleted, too big): the desktop shows the palette wallpaper, not a black
             // screen, and the person is told which file and why (once per file)
@@ -799,6 +843,23 @@ impl App {
 #[cfg(test)]
 mod tests {
     use neri_px::gfx::Img;
+    #[test]
+    fn the_transition_steps_follow_the_old_smooth_threshold() {
+        use crate::wall::{step, STEPS, TRANSITION};
+        use std::time::Duration;
+        assert_eq!(step(Duration::ZERO), 0);
+        assert_eq!(step(TRANSITION), STEPS);
+        assert_eq!(step(TRANSITION * 3), STEPS);
+        for ms in (0..700).step_by(7) {
+            let k = ms as f32 / 700.0;
+            let stp = step(Duration::from_millis(ms));
+            for b in 0..16u32 {
+                // the old test: the old picture stays where b/16 >= k
+                assert_eq!(b as f32 / 16.0 >= k, b >= stp, "ms {ms} b {b}");
+            }
+        }
+    }
+
     #[test]
     fn shrink_odd_sizes() {
         for (w, h) in [(4000, 3), (3, 4000), (1, 1), (1920, 1080), (641, 2)] {

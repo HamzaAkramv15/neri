@@ -173,16 +173,30 @@ pub fn glyph(ui: &mut Ui, name: &str, cell: R, size: i32, c: C) {
 
 /// a 6 px rounded track with its fill; `v` 0..1. The fill is never narrower than its own height while `v` > 0 (a round dot, not a sliver)
 pub fn track(ui: &mut Ui, r: R, v: f32, fill: C, rail: C) {
+    // a rectangle with no room (a narrow pill, a layout that ran out of width) draws nothing instead of panicking in clamp
+    if r.w <= 0 || r.h <= 0 {
+        return;
+    }
     let rad = r.h / 2;
     round_fill(ui, r, rad, rail);
-    let v = v.clamp(0.0, 1.0);
-    if v > 0.0 {
-        let w = ((r.w as f32 * v).round() as i32).clamp(r.h, r.w);
+    if let Some(w) = track_fill(r.w, r.h, v) {
         round_fill(ui, R::new(r.x, r.y, w, r.h), rad, fill);
     }
 }
 
-/// the round ghost icon button (22 px in a toast): a faint disc under the pointer, the glyph centred and brighter
+/// the width of a track's fill: None for no value or no room; never narrower than the track's height (a round dot), never wider than the track, whatever the sizes
+pub fn track_fill(w: i32, h: i32, v: f32) -> Option<i32> {
+    let v = v.clamp(0.0, 1.0);
+    if w <= 0 || h <= 0 || v <= 0.0 {
+        return None;
+    }
+    Some(((w as f32 * v).round() as i32).clamp(h.min(w), w))
+}
+
+/// the hit target of a round icon button in a card or a toast (never below 28; its glyph is `size::GLYPH`, 16)
+pub const BTN: i32 = 28;
+
+/// the round ghost icon button (28 px; the glyph is 16): a faint disc under the pointer, the glyph centred and brighter
 pub fn icon_button(ui: &mut Ui, st: &State, r: R, name: &str, act: Act, ink: C, ink_hot: C) -> bool {
     ui.note(neri_px::a11y::Role::Button, name, "", r, false, false, true, 0.0);
     let hot = ui.hover(r);
@@ -190,7 +204,7 @@ pub fn icon_button(ui: &mut Ui, st: &State, r: R, name: &str, act: Act, ink: C, 
         let tk = tok(ui, st);
         round_fill(ui, r, r.h / 2, tk.surface_hover.alpha(0.9));
     }
-    glyph(ui, name, r, 12, if hot { ink_hot } else { ink });
+    glyph(ui, name, r, size::GLYPH.min(r.h - 4), if hot { ink_hot } else { ink });
     ui.zone(r, act, Cur::Pointer);
     hot
 }
@@ -200,9 +214,10 @@ pub fn text_button(ui: &mut Ui, st: &State, r: R, label: &str, act: Act, ink: C)
     ui.note(neri_px::a11y::Role::Button, label, "", r, false, false, true, 0.0);
     let hot = ui.hover(r);
     let tk = tok(ui, st);
-    if hot {
-        round_fill(ui, r, tk.radii.sm.min(r.h / 2), tk.roles.accent.alpha(0.16));
-    }
+    // a button at rest (a faint accent plate and hairline), clearer under the pointer
+    let rad = tk.radii.sm.min(r.h / 2);
+    round_fill(ui, r, rad, tk.roles.accent.alpha(if hot { 0.20 } else { 0.07 }));
+    crate::widgetpanel::round_ring(ui, r, rad, 1, tk.roles.accent.alpha(if hot { 0.55 } else { 0.22 }));
     let shown = ui.f.elide(small(), crate::i18n::tr(label), r.w - 2 * ACTION_PAD);
     ui.text_center(small(), r, &shown, if hot { tk.accent_hover } else { ink });
     ui.zone(r, act, Cur::Pointer);
@@ -211,7 +226,7 @@ pub fn text_button(ui: &mut Ui, st: &State, r: R, label: &str, act: Act, ink: C)
 
 /// the padding on each side of an action label, and its height
 pub const ACTION_PAD: i32 = 10;
-pub const ACTION_H: i32 = 22;
+pub const ACTION_H: i32 = BTN;
 pub const ACTION_GAP: i32 = 4;
 
 pub fn action_w(f: &mut font::Fonts, label: &str) -> i32 {
@@ -223,6 +238,24 @@ pub const HOLDER: i32 = size::ICON_BTN;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_track_fill_never_panics_whatever_the_room() {
+        // the volume pop-up crashed the shell with a track 43 px too narrow (min 6, max -43)
+        for w in [-100, -43, -1, 0, 1, 5, 6, 7, 100, 4000] {
+            for h in [-3, 0, 1, 6, 12] {
+                for v in [-1.0, 0.0, 0.001, 0.5, 1.0, 7.0, f32::NAN] {
+                    if let Some(f) = track_fill(w, h, v) {
+                        assert!(f >= h.min(w) && f <= w, "{w} {h} {v}: {f}");
+                    }
+                }
+            }
+        }
+        assert_eq!(track_fill(100, 6, 0.0), None);
+        assert_eq!(track_fill(-43, 6, 0.5), None);
+        assert_eq!(track_fill(100, 6, 0.01), Some(6));
+        assert_eq!(track_fill(100, 6, 1.0), Some(100));
+    }
+
     use super::*;
 
     #[test]

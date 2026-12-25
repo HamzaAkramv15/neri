@@ -97,7 +97,7 @@ pub fn ring(ui: &mut Ui, r: R, rad: i32, c: C) {
 /// height of the header block: the first content starts this far below the top of the body
 pub const HEAD_H: i32 = 36;
 /// the icon tile of a header
-pub const TILE: i32 = 24;
+pub const TILE: i32 = 28;
 
 /// header: an accent tile with the icon, the title, a muted sub text and a soft line. Returns the y where the content starts
 pub fn head(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str) -> i32 {
@@ -106,7 +106,7 @@ pub fn head(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str) -
     let tile = R::new(r.x, r.y, TILE, TILE);
     fill(ui, tile, t.radii.sm.min(TILE / 2), t.tile_on_fill);
     ring(ui, tile, t.radii.sm.min(TILE / 2), t.tile_on_border);
-    icon_in(ui, icon, tile, 14, c.accent);
+    icon_in(ui, icon, tile, tokens::size::GLYPH, c.accent);
     let tx = r.x + TILE + 8;
     let w = ui.text_in(PX, R::new(tx, r.y, r.w - TILE - 8, TILE), title, c.text);
     if !sub.is_empty() {
@@ -121,8 +121,8 @@ pub fn head(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str) -
 pub fn caption(ui: &mut Ui, st: &State, x: i32, y: i32, w: i32, text: &str) -> i32 {
     let t = tokens(ui, &st.set);
     let up = crate::i18n::tr(text).to_uppercase();
-    ui.text_in(font::px(12), R::new(x, y, w, 18), &up, t.roles.text_sub);
-    y + 22
+    ui.text_in(font::px(14), R::new(x, y, w, 20), &up, safe(ui, st, t.roles.text_sub));
+    y + 24
 }
 
 /// a card behind a block: the card glass, the soft border, the medium radius; the hovered one is lighter
@@ -134,7 +134,7 @@ pub fn card(ui: &mut Ui, st: &State, r: R, hover: bool) {
     ring(ui, r, rad, t.border.soft.lerp(t.border.glass_hover, h));
 }
 
-/// one choice of a list (output, port, input device): a card row with a dot that is filled for the chosen one. 26 px steps, 24 px high
+/// one choice of a list (output, port, input device): a card row with a dot that is filled for the chosen one. `CHOICE_H` high, 2 px between
 pub fn choice(ui: &mut Ui, st: &State, r: R, label: &str, on_: bool, act: Act) {
     let t = tokens(ui, &st.set);
     let c = t.roles;
@@ -147,13 +147,13 @@ pub fn choice(ui: &mut Ui, st: &State, r: R, label: &str, on_: bool, act: Act) {
         let c0 = if hv.1 { t.glass.card_active } else { t.glass.card_hover };
         fill(ui, r, rad, c0.alpha(c0.a() as f32 / 255.0 * if hv.1 { 1.0 } else { hv.0 }));
     }
-    let dot = R::new(r.x + 8, r.y + vicon::centre(r.h, 8), 8, 8);
+    let dot = R::new(r.x + 10, r.y + vicon::centre(r.h, 10), 10, 10);
     if on_ {
-        fill(ui, dot, 4, c.accent);
+        fill(ui, dot, 5, c.accent);
     } else {
-        ring(ui, dot, 4, t.border.glass);
+        ring(ui, dot, 5, t.border.glass);
     }
-    ui.text_in(PX, R::new(r.x + 24, r.y, r.w - 30, r.h), label, if on_ { safe(ui, st, c.accent) } else { c.text });
+    ui.text_in(PX, R::new(r.x + 28, r.y, r.w - 34, r.h), label, if on_ { safe(ui, st, c.accent) } else { c.text });
     ui.zone(r, act, Cur::Pointer);
 }
 
@@ -205,7 +205,7 @@ pub fn tile(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str, l
     icon_in(ui, icon, holder, tokens::size::ICON, if lit { t.on_accent } else { c.text });
     let tx = holder.right() + 10;
     let tw = (r.right() - tx - 10).max(0);
-    let (hi, lo) = (PX, font::px(13));
+    let (hi, lo) = (PX, font::px(14));
     let (h1, h2) = (ui.f.line(hi), ui.f.line(lo));
     let ty = r.y + vicon::centre(r.h, h1 + 2 + h2);
     ui.text_in(hi, R::new(tx, ty, tw, h1), title, if lit { safe(ui, st, c.accent) } else { c.text });
@@ -243,7 +243,7 @@ pub fn row(ui: &mut Ui, st: &State, r: R, icon: &str, name: &str, note: &str, on
     let holder = R::new(r.x + 4, r.y + vicon::centre(r.h, hd), hd, hd);
     if !icon.is_empty() {
         fill(ui, holder, 8, if on_ { c.accent } else { c.surface.alpha(0.70) });
-        icon_in(ui, icon, holder, 14, if on_ { t.on_accent } else { c.text_sub });
+        icon_in(ui, icon, holder, tokens::size::GLYPH, if on_ { t.on_accent } else { c.text_sub });
     }
     let nx = holder.right() + 8;
     let nw = ui.w(PX, note);
@@ -365,7 +365,7 @@ pub fn segmented(ui: &mut Ui, st: &State, r: R, labels: [&str; 2], active: usize
         } else if hv.0 > 0.0 {
             fill(ui, cell, cell.h / 2, t.glass.card_hover.alpha(t.glass.card_hover.a() as f32 / 255.0 * hv.0));
         }
-        ui.text_center(font::px(12), cell, crate::i18n::tr(labels[i]), if on_ { t.on_accent } else { c.text });
+        ui.text_center(font::px(14), cell, crate::i18n::tr(labels[i]), if on_ { t.on_accent } else { c.text });
         if !on_ {
             ui.zone(cell, acts[i].clone(), Cur::Pointer);
         }
@@ -405,7 +405,7 @@ pub fn orbits(ui: &mut Ui, st: &State, r: R, centre: (&str, &str), planets: &[Pl
     fill(ui, R::new(big.x - 4, big.y - 4, 60, 60), 30, c.accent.alpha(0.14));
     fill(ui, big, 26, c.accent);
     icon_in(ui, centre.0, big, 22, t.on_accent);
-    ui.text_center(font::px(11), R::new(cx - 60, big.bottom() + 5, 120, 14), centre.1, c.text_sub);
+    ui.text_center(font::px(14), R::new(cx - 60, big.bottom() + 5, 120, 18), centre.1, c.text_sub);
     let mut i = 0;
     for (ri, (rad, cap)) in rings.iter().enumerate() {
         if rad * 2 + 40 > r.w.min(r.h + 30) {
@@ -422,8 +422,8 @@ pub fn orbits(ui: &mut Ui, st: &State, r: R, centre: (&str, &str), planets: &[Pl
             fill(ui, pr, 17, ink.alpha(0.22));
             ring(ui, pr, 17, ink);
             icon_in(ui, p.icon, pr, 14, ink);
-            let w = (ui.w(font::px(11), &p.label) + 6).min(92);
-            ui.text_center(font::px(11), R::new(px - w / 2, pr.bottom() + 2, w, 14), &p.label, c.text_sub);
+            let w = (ui.w(font::px(14), &p.label) + 6).min(96);
+            ui.text_center(font::px(14), R::new(px - w / 2, pr.bottom() + 2, w, 18), &p.label, c.text_sub);
             ui.zone(R::new(px - 22, py - 20, 44, 50), p.act.clone(), Cur::Pointer);
         }
         i += n;

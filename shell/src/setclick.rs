@@ -193,6 +193,7 @@ impl App {
                     "island" => s.island = !s.island,
                     "island_media" => s.island_media = !s.island_media,
                     "island_calm" => s.island_calm = !s.island_calm,
+                    "notif_quiet" => s.notif_quiet = !s.notif_quiet,
                     "island_hover" => s.island_hover = !s.island_hover,
                     "island_osd" => s.island_osd = !s.island_osd,
                     "caffeine_auto" => s.caffeine_auto = !s.caffeine_auto,
@@ -337,6 +338,16 @@ impl App {
                     }
                     .into();
                     self.settings_changed();
+                }
+                "notif_style" => {
+                    s.notif_style = cycle(&[("pill", ""), ("card", ""), ("both", "")], &s.notif_style).into();
+                    self.settings_changed();
+                    self.sync_notifs();
+                }
+                "notif_drop_on" => {
+                    s.notif_drop_on = cycle(&[("hover", ""), ("click", ""), ("never", "")], &s.notif_drop_on).into();
+                    self.settings_changed();
+                    self.sync_notifs();
                 }
                 "island_style" => {
                     s.island_style = cycle(&[("plate", ""), ("notch", ""), ("capsule", "")], &s.island_style).into();
@@ -768,6 +779,23 @@ impl App {
                     self.settings_changed();
                     self.dirty(&SKind::Modal);
                 }
+                k if (k.starts_with("bar_mod") || k == "bar_density") && crate::modchip::click(s, k) => {
+                    self.settings_changed();
+                }
+                "bar_adv" => {
+                    crate::bartab::toggle_adv();
+                    self.dirty(&SKind::Modal);
+                }
+                k if k.starts_with("icon_pack") || k.starts_with("bar_icon_pick") || k == "bar_icon_reset" => {
+                    match crate::iconpack::click(s, k) {
+                        Some(Err(e)) => self.toast_note("настройки", &e),
+                        _ => self.settings_changed(),
+                    }
+                    self.dirty(&SKind::Modal);
+                }
+                k if k.starts_with("bar_icon") && crate::baricons::click(s, k) => {
+                    self.settings_changed();
+                }
                 "icon_style" => {
                     s.icon_style = cycle(&[("", ""), ("line", ""), ("pixel", "")], &s.icon_style).into();
                     self.settings_changed();
@@ -884,6 +912,15 @@ impl App {
                     let all: Vec<&str> = ["", "dark"].into_iter().chain(crate::widgets::COLORS.iter().map(|c| c.0)).collect();
                     let i = all.iter().position(|x| *x == s.bar_notch_color).unwrap_or(0);
                     s.bar_notch_color = all[(i + 1) % all.len()].to_string();
+                    self.settings_changed();
+                }
+                "bar_notch_reset" => {
+                    s.bar_notch_color.clear();
+                    s.bar_notch_panel.clear();
+                    s.bar_notch_ink.clear();
+                    s.bar_notch_accent.clear();
+                    s.bar_notch_alpha = 0.0;
+                    s.bar_notch_radius = 9;
                     self.settings_changed();
                 }
                 "bar_notch_panel" => {
@@ -1062,6 +1099,11 @@ impl App {
                 "game_apply" => {
                     let p = self.st.game_field.text.trim().to_string();
                     self.st.set.game_apps = p;
+                    self.st.field_focus = None;
+                    self.settings_changed();
+                }
+                "drop_apply" => {
+                    self.st.set.notif_always_drop = self.st.drop_field.text.trim().to_string();
                     self.st.field_focus = None;
                     self.settings_changed();
                 }
@@ -1415,6 +1457,10 @@ impl App {
                     self.st.font_pick = None;
                 }
                 self.st.field_focus = Some(k);
+                if *k == "notif_always_drop" && self.st.drop_field.text.is_empty() {
+                    let p = self.st.set.notif_always_drop.clone();
+                    self.st.drop_field.set(&p);
+                }
                 if *k == "notif_muted" && self.st.muted_field.text.is_empty() {
                     let p = self.st.set.notif_muted.clone();
                     self.st.muted_field.set(&p);

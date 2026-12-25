@@ -89,6 +89,19 @@ impl App {
                     self.on_key(&e);
                 }
             }
+            Some("snooze") => {
+                // snooze SECS — put the newest card away for SECS seconds (the menu's entries are minutes; a test cannot wait that long)
+                let secs = it.next().and_then(|v| v.parse::<u64>().ok()).unwrap_or(5);
+                if let Some(id) = self.st.notifs.popups.last().copied() {
+                    self.notif_snooze(id, secs);
+                }
+            }
+            Some("notifinfo") => {
+                // notifinfo — what the notification state holds: shown cards, history, snoozed, and the titles of the shown ones
+                let n = &self.st.notifs;
+                let titles: Vec<String> = n.popups.iter().filter_map(|i| n.get(*i)).map(|x| x.summary.clone()).collect();
+                let _ = std::fs::write(out, format!("popups {} history {} snoozed {} titles {}\n", n.popups.len(), n.history.len(), n.snoozed.len(), titles.join("|"))); // ignore-ok: answer file of the test driver
+            }
             Some("lockinfo") => {
                 let _ = std::fs::write(out, format!("locked {} surfs {} len {} fails {} wait {}\n", self.lock.is_some() as u8, self.lock_surfs.len(), self.st.lock_field.text.chars().count(), self.st.lock_fails, self.st.lock_wait.map_or(0, |t| { let d = t.saturating_duration_since(std::time::Instant::now()); if d.is_zero() { 0 } else { d.as_secs() + 1 } }))); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
             }
@@ -103,6 +116,40 @@ impl App {
             Some("notifs") => {
                 let rows: String = self.st.notifs.history.iter().map(|n| format!("{}\n", n.summary)).collect();
                 let _ = std::fs::write(out, format!("count {}\n{rows}", self.st.notifs.history.len())); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
+            // `t:fakemusic`: a playing player on the shell's own state and a synthetic equaliser stream every 30 ms (no sound device is touched);
+            // `t:volsweep`: eight volume steps a second for three seconds. Both are for NERI_PROFILE measurements in a nested session
+            Some("fakemusic") => {
+                let me = &mut self.st.media;
+                me.status = "Playing".into();
+                me.title = "Midnight City".into();
+                me.artist = "M83".into();
+                me.length = 240.0;
+                me.at = std::time::Instant::now();
+                let tx = self.tx.clone();
+                std::thread::spawn(move || {
+                    for k in 0..400u32 {
+                        let v: Vec<f32> = (0..crate::audio::BANDS).map(|b| 0.5 + 0.5 * ((k as f32 * 0.35) + b as f32 * 0.9).sin()).collect();
+                        if tx.send(crate::app::Msg::Viz(v)).is_err() {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(30));
+                    }
+                });
+                self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Popup));
+            }
+            Some("volsweep") => {
+                let (tx, mut a) = (self.tx.clone(), self.st.audio.clone());
+                a.ready = true;
+                std::thread::spawn(move || {
+                    for k in 0..24u32 {
+                        a.volume = 0.30 + 0.01 * (k % 24) as f64;
+                        if tx.send(crate::app::Msg::Audio(a.clone())).is_err() {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(125));
+                    }
+                });
             }
             Some("clearnotifs") => {
                 self.st.notifs.history.clear();
