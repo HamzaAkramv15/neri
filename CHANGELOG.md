@@ -8,6 +8,7 @@ offers (from CHANGELOG.ru.md when the interface is Russian); `tools/release.sh X
 has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
+- The terminal (kitty) takes the Orbit look: round tab pills, more room around the text, a thin beam cursor, dimmed inactive splits. The colours still follow the palette.
 
 - **Fix:** the cross on a notification in the bar panel (and in the notification centre) did nothing to the history; it now removes the row at once, and one undo brings it back.
 - **Desk mode, layout flyout on "maximize":** keep the pointer on a window's maximize button for a moment and a small plate of layouts opens below it (halves, thirds, two thirds and one third, quarters); a click on a cell puts the window in that zone. It follows the snapping switch, never grabs focus, and costs nothing while closed.
