@@ -450,6 +450,11 @@ thread_local! {
     static FOLLOWER: std::cell::RefCell<(Follower, std::time::Instant)> = std::cell::RefCell::new((Follower::default(), std::time::Instant::now()));
 }
 
+/// forget every control seen so far: the next frame of each starts at its target (a screenshot run draws many pictures in one process, none may inherit a glide)
+pub fn reset_follow() {
+    FOLLOWER.with(|f| f.borrow_mut().0.at.clear());
+}
+
 pub fn follow(key: (i32, i32), to: f32) -> (f32, bool) {
     FOLLOWER.with(|f| {
         let mut f = f.borrow_mut();

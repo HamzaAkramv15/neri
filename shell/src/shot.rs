@@ -138,6 +138,11 @@ const TARGETS: &[&str] = &[
     "settings:bar-notch",
     "settings:bar-designs",
     "settings:bar-designs-hover",
+    "settings:bar-designs-s1",
+    "settings:bar-designs-s2",
+    "settings:bar-designs-s3",
+    "settings:bar-designs-s4",
+    "settings:bar-designs-s5",
     "settings:bar-clock",
     "settings:color-themes",
     "settings:color-studio",
@@ -528,6 +533,12 @@ const TARGETS: &[&str] = &[
     "notif:orbit-actions",
     "notif:orbit-progress",
     "notif:orbit-island-mix",
+    "notif:orbit-island-h28",
+    "notif:orbit-island-h56",
+    "notif:orbit-stack",
+    "notif:orbit-stack-more",
+    "notif:orbit-enter",
+    "notif:orbit-exit",
     "notif:orbit-shot",
     "osd:orbit",
     "osd:orbit-bright",
@@ -558,7 +569,11 @@ static CLEAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 /// разрешении, остальное — клетками. 1.0 — обычный снимок
 static SHOT_SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1000);
 
+/// true while `shot` makes pictures: samples built on the side (design tiles) use the same fixed readings as the pictures
+pub static ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn run(args: &[String]) -> i32 {
+    ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
     crate::panel_look::EAGER.store(std::env::var_os("NERI_SHOT_BENCH").is_none(), std::sync::atomic::Ordering::Relaxed);
     let mut lang = String::new();
     let mut out = PathBuf::from("shots");
@@ -714,6 +729,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             return;
         }
     }
+    neri_px::motion::reset_follow();
     // кадр движения знака Neri для проверки петли: NERI_SHOT_JELLY=0..15
     crate::bar::reset_event_widen();
     st.jelly = std::env::var("NERI_SHOT_JELLY").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -1064,6 +1080,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         st.osd = None;
         st.notifs.history.clear();
         st.notifs.popups.clear();
+        (st.notifs.leaving, st.notifs.more, st.notifs.leave_s) = (Vec::new(), false, 0.0);
         st.media.title = media;
         st.niri.wins = wins;
         (st.notifs.unread, st.notifs.snoozed) = (unread0, snoozed0);
@@ -1321,6 +1338,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             }
             if arg == "startup" {
                 crate::startup::mock();
+            }
+            if let Some(n) = arg.strip_prefix("bar-designs-s").and_then(|n| n.parse::<i32>().ok()) {
+                // the library scrolled to its n-th screen
+                st.stab = "bar";
+                st.sscroll = (n * 280 + 120, "bar");
+                st.sscroll_h.set(2600);
             }
             if arg == "bar-designs" {
                 st.stab = "bar";
@@ -1968,7 +1991,22 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             s
         }
         "notif" if arg != "shot" => {
+            (st.notifs.leaving, st.notifs.more, st.notifs.leave_s) = (Vec::new(), false, 0.0);
             st.set.island = arg.starts_with("island");
+            // `island-hNN`: the hanging card of a bar NN px high (the card width and the fillets follow the bar)
+            if let Some(h) = arg.strip_prefix("island-h").and_then(|v| v.parse::<i32>().ok()) {
+                st.set.bar_height = h;
+                st.set.notif_style = "card".into();
+                st.notifs.history.clear();
+                st.notifs.popups.clear();
+                let mut n = mock_note();
+                n.app = "mail".into();
+                n.summary = "Weekly report is ready".into();
+                n.body = "Seven days of numbers are in the shared folder.".into();
+                n.actions = vec![("open".into(), "open".into()), ("later".into(), "later".into())];
+                st.notifs.history.push(n);
+                st.notifs.popups.push(1);
+            }
             if st.notifs.history.is_empty() {
                 st.notifs.history.push(mock_note());
                 st.notifs.popups.push(1);
@@ -2016,10 +2054,43 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.notifs.history.extend([short, big]);
                 st.notifs.popups.extend([2, 3]);
             }
+            // a long stack: five cards, the newest three in full and the rest folded under a chip ("stack-more": unfolded)
+            if arg.starts_with("stack") {
+                st.notifs.history.clear();
+                st.notifs.popups.clear();
+                for (i, (app, sum, body)) in [("Mail", "Weekly report is ready", "Seven days of numbers are in the shared folder."), ("Chat", "Rina: are you coming tonight?", ""), ("Files", "Copying finished", "128 files to /run/media/usb"), ("Steam", "Download complete", "Cyberpunk 2077 is ready to play"), ("neri", "Plugged in", "")].into_iter().enumerate() {
+                    let mut n = mock_note();
+                    n.id = i as u32 + 1;
+                    (n.app, n.summary, n.body) = (app.into(), sum.into(), body.into());
+                    st.notifs.history.push(n);
+                    st.notifs.popups.push(i as u32 + 1);
+                }
+                st.notifs.more = arg == "stack-more";
+            }
+            // the motion of a card caught in the middle, in a stack of three: the top one coming in (50 ms old), the middle one going out (30 ms in)
+            if arg == "enter" || arg == "exit" {
+                st.notifs.history.clear();
+                st.notifs.popups.clear();
+                for (i, (app, sum, body)) in [("Mail", "Weekly report is ready", "Seven days of numbers are in the shared folder."), ("Chat", "Rina: are you coming tonight?", ""), ("Files", "Copying finished", "128 files to /run/media/usb")].into_iter().enumerate() {
+                    let mut n = mock_note();
+                    n.id = i as u32 + 1;
+                    (n.app, n.summary, n.body) = (app.into(), sum.into(), body.into());
+                    st.notifs.history.push(n);
+                    st.notifs.popups.push(i as u32 + 1);
+                }
+                let at = std::time::Instant::now();
+                if arg == "enter" {
+                    st.notifs.history[0].born = at - std::time::Duration::from_millis(50);
+                } else {
+                    st.notifs.leave_s = 0.11;
+                    st.notifs.leaving.push((2, at - std::time::Duration::from_millis(30)));
+                }
+            }
             crate::notif::size(st, &mut res.fonts)
         }
         "notif" => {
             // превью скриншота: широкая, высокая и крошечная области
+            (st.notifs.leaving, st.notifs.more, st.notifs.leave_s) = (Vec::new(), false, 0.0);
             st.notifs.history.clear();
             st.notifs.popups.clear();
             for (i, (w, h)) in [(1600u32, 300u32), (300, 1000), (40, 30)].into_iter().enumerate() {
@@ -2228,7 +2299,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 }
                 crate::settings::draw(&mut ui, st, w, h)
             }
-            "launcher" => crate::launcher::draw(&mut ui, st, w, h),
+            "launcher" => {
+                bench_draws(target, || crate::launcher::draw(&mut ui, st, w, h));
+                crate::launcher::draw(&mut ui, st, w, h)
+            }
             "clip" => crate::clipui::draw(&mut ui, st, w, h),
             "games" => crate::gamehub::draw(&mut ui, st, w, h),
             "reply" => crate::reply::draw(&mut ui, st, w, h),
@@ -2285,7 +2359,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "lock" => crate::lock::draw(&mut ui, st, w, h, true),
             "curtain" if arg == "badge" => crate::curtain::draw_badge(&mut ui, w, h),
             "curtain" => crate::curtain::draw(&mut ui, st, "shot", w, h),
-            "dock" => crate::dock::draw(&mut ui, st, w, h),
+            "dock" => {
+                bench_draws(target, || crate::dock::draw(&mut ui, st, w, h));
+                crate::dock::draw(&mut ui, st, w, h)
+            }
             "icons" if arg.starts_with("scales") => crate::icongallery::draw_scales(&mut ui, st, arg.strip_prefix("scales-").unwrap_or("")),
             "icons" if arg.starts_with("line") => crate::icongallery::draw(&mut ui, st, arg.strip_prefix("line-").unwrap_or(""), w, h),
             "icons" => icons_grid(&mut ui, st),
@@ -2347,6 +2424,21 @@ fn save_png(buf: &[u32], w: i32, h: i32, path: &Path) {
     if let Err(e) = image::save_buffer(path, &rgba, w as u32, h as u32, image::ColorType::Rgba8) {
         eprintln!("shot: {}: {e}", path.display());
     }
+}
+
+/// NERI_SHOT_BENCH=N: the surface is drawn N times and the p50/p95 of one draw is printed (the smoothness figure of NERI_PROFILE without a compositor)
+fn bench_draws(target: &str, mut draw: impl FnMut()) {
+    let Some(n) = std::env::var("NERI_SHOT_BENCH").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| *n > 0) else { return };
+    let mut ms = vec![];
+    for k in 0..n + 3 {
+        let t0 = Instant::now();
+        draw();
+        if k >= 3 {
+            ms.push(t0.elapsed().as_secs_f32() * 1000.0);
+        }
+    }
+    ms.sort_by(|a, b| a.total_cmp(b));
+    eprintln!("bench {target}: {} draws, p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms", ms.len(), crate::prof::pct(&ms, 0.5), crate::prof::pct(&ms, 0.95), ms.last().copied().unwrap_or(0.0));
 }
 
 fn mock_niri() -> Niri {
@@ -2415,7 +2507,7 @@ fn mock_bt(st: &mut State) {
 }
 
 /// датчики образца, а не этой машины: снимки одинаковы везде и не выдают железо
-fn mock_sys(s: &mut crate::sys::Sys) {
+pub(crate) fn mock_sys(s: &mut crate::sys::Sys) {
     let wave = |i: usize, k: f32, b: f32| (b + 0.18 * ((i as f32 * k).sin() + 0.5 * (i as f32 * k * 2.7).cos())).clamp(0.02, 0.98);
     // sample() above read the real machine: its one reading must not stay in the graphs
     for h in [&mut s.h_cpu, &mut s.h_mem, &mut s.h_temp, &mut s.h_gpu, &mut s.h_rx, &mut s.h_tx] {

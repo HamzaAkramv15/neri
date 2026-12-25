@@ -89,6 +89,17 @@ pub fn reveal_frame(st: &State, rv: Rv, closing: bool, el: f32) -> (neri_px::mot
         Rv::Fade => ("windows", Group::Window, Reveal::Fade),
     };
     let m = motion(st, anim, group);
+    // the dock at the top or bottom edge: as the video shows it, the opaque finished plate slides in from behind the edge of the screen, and the
+    // hide is the same slide backwards (no fade, no zoom); the dock at a side keeps the pop below
+    if rv == Rv::Dock && matches!(st.set.dock_side.as_str(), "bottom" | "top") {
+        let (w, h) = crate::dock::size(st);
+        let th = crate::dock::panel(st, w, h).h as f32;
+        let dur = m.reveal_ms(Reveal::Drop, !closing, group);
+        let t = if closing { (dur - el).max(0.0) } else { el };
+        let mut f = m.reveal(Reveal::Drop, t, dur, true, th);
+        f.dy = if st.set.dock_side == "bottom" { -f.dy } else { f.dy };
+        return (f, dur <= 0.0 || el >= dur);
+    }
     let dur = if closing { m.close(group) } else if kind == Reveal::Window { m.reveal_ms(Reveal::Window, true, group) } else { m.normal(group) };
     let mut f = m.reveal(kind, el, dur, !closing, 0.0);
     if rv == Rv::Dock {
@@ -257,6 +268,30 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_dock_slides_in_from_behind_its_edge_opaque_and_back_out() {
+        let mut set = crate::config::Settings::default();
+        set.look = "orbit".into();
+        let st = State::new(set, crate::niri::Niri::default());
+        if !on(&st) || !st.set.anim() {
+            return;
+        }
+        let (w, h) = crate::dock::size(&st);
+        let th = crate::dock::panel(&st, w, h).h as f32;
+        let (open0, done0) = reveal_frame(&st, Rv::Dock, false, 0.0);
+        assert!(!done0);
+        assert!((open0.dy - th).abs() < 1.0, "starts a whole plate below the edge: {}", open0.dy);
+        assert!(open0.alpha == 1.0 && open0.scale == 1.0, "no fade, no zoom");
+        let (mid, _) = reveal_frame(&st, Rv::Dock, false, 90.0);
+        assert!(mid.dy > 0.0 && mid.dy < open0.dy, "in between: {}", mid.dy);
+        let (end, done) = reveal_frame(&st, Rv::Dock, false, 5000.0);
+        assert!(done && end.dy.abs() < 0.01);
+        // hiding is the same slide backwards: it starts in place and ends a whole plate below the edge
+        let (c0, _) = reveal_frame(&st, Rv::Dock, true, 0.0);
+        let (c1, cdone) = reveal_frame(&st, Rv::Dock, true, 5000.0);
+        assert!(c0.dy.abs() < 0.01 && (c1.dy - th).abs() < 1.0 && cdone);
+    }
 
     #[test]
     fn centring_leaves_equal_gaps_and_the_odd_pixel_goes_right_and_down() {

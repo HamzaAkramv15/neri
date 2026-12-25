@@ -253,13 +253,16 @@ pub enum Act {
     PillExpand,
     /// the island's hover buttons: remind later (10 min) and dismiss
     NotifSnooze(u32),
+    /// unfold or fold the cards behind the newest ones in a long stack of toasts
+    NotifMore,
     /// заглушить программу этой записи (из центра)
     NotifMute(u32),
     /// copy the title and text of this card to the clipboard
     NotifCopy(u32),
     NotifDismiss(u32),
     Pavu,
-    SysMon,
+    /// open Neri Monitor on a page (`--page`): processes, cpu, memory, sensors, overview ...
+    SysMon(&'static str),
     // заголовки окон
     TDrag(u64),
     TMin(u64),
