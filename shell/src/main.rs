@@ -137,6 +137,7 @@ mod kbdcap;
 mod kbdcolor;
 mod kbdgeo;
 mod kbdlab;
+mod colourset;
 mod wallcolour;
 mod wallpal;
 #[cfg(test)]

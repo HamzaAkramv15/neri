@@ -627,6 +627,10 @@ impl App {
                 _ => {}
             }
         }
+        // the colour picker under a colour field takes the arrows, Tab and Esc while it is on screen and no text field has the focus
+        if self.st.field_focus.is_none() && self.colour_key(e) {
+            return;
+        }
         // type to search: a letter or digit typed with nothing focused goes into the search field (no click needed first)
         if self.st.field_focus.is_none()
             && self.st.welcome.is_none()
@@ -658,6 +662,19 @@ impl App {
         // Ctrl+Z вне полей ввода: отменить последнее изменение
         if self.st.field_focus.is_none() && self.mods.ctrl && matches!(e.keysym, Keysym::z | Keysym::Z) {
             self.settings_click(&Act::SettingsUndo);
+            return;
+        }
+        if self.st.field_focus == Some("cp_hex") {
+            match e.keysym {
+                Keysym::Return | Keysym::KP_Enter => self.colour_hex_key(e, true),
+                Keysym::Escape => self.st.field_focus = None,
+                Keysym::Tab | Keysym::ISO_Left_Tab => {
+                    self.st.field_focus = None;
+                    self.colour_key(e);
+                }
+                _ => self.colour_hex_key(e, false),
+            }
+            self.dirty(&SKind::Modal);
             return;
         }
         if let Some(f) = self.st.field_focus {

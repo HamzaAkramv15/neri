@@ -294,6 +294,8 @@ pub struct State {
     pub page_fx: std::cell::Cell<Option<(&'static str, std::time::Instant)>>,
     pub stab_h: std::cell::Cell<i32>,
     pub hex: Field,
+    /// the colour picker open under a Settings colour field (colourset.rs)
+    pub cpick: std::cell::RefCell<Option<crate::colourset::ColourEdit>>,
     pub field_focus: Option<&'static str>,
     pub prof: crate::profile::Prof,
     pub disp: crate::displays::Disp,
@@ -672,6 +674,7 @@ impl State {
             page_fx: std::cell::Cell::new(None),
             stab_h: Default::default(),
             hex: Field::default(),
+            cpick: std::cell::RefCell::new(None),
             field_focus: None,
             prof: Default::default(),
             disp: Default::default(),

@@ -213,6 +213,7 @@ impl App {
                 let f = (frac * seg as f32).ceil() / seg as f32;
                 self.slider_set(key, from + f * (to - from));
             }
+            Act::CPick(part) => self.colour_part(part, true, Some((zone, x, y))),
             Act::VolSlider => audio::set_volume(frac as f64 * 1.0),
             // панель управления: ползунки стоят, клетки снизу вверх
             Act::CtlVol | Act::CtlBright => {
@@ -407,6 +408,9 @@ impl App {
                 crate::media::seek(&m.inst, m.pos);
             }
             self.dirty_where(|k| matches!(k, SKind::Popup | SKind::Widget(_)));
+        }
+        if matches!(p.act, Act::CPick(neri_px::colourpick::Part::Square | neri_px::colourpick::Part::Hue | neri_px::colourpick::Part::Alpha | neri_px::colourpick::Part::Chan(_))) {
+            self.colour_release();
         }
         if let Act::SSlider(..) = p.act {
             // ползунок отпустили: теперь пересчитать обои (если это был их ползунок)

@@ -296,6 +296,10 @@ pub enum Act {
     /// the grouped view: fold or unfold a group
     KeyFold(&'static str),
     KeyScroll,
+    /// the colour picker: a part of it (drag parts are in `is_drag`), and the buttons of a colour field
+    CPick(neri_px::colourpick::Part),
+    CPickOpen(&'static str),
+    CPickReset(&'static str),
 }
 
 impl Act {
@@ -308,7 +312,8 @@ impl Act {
     }
 
     pub fn is_drag(&self) -> bool {
-        matches!(self, Act::SSlider(..) | Act::VolSlider | Act::CtlVol | Act::CtlBright | Act::CtlBrightH | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::TDrag(_) | Act::TSize(_) | Act::MDrag | Act::WDrag(_) | Act::BarFree(_) | Act::WResize(..) | Act::DispDrag(_) | Act::SModDrag(..) | Act::SModNew(_))
+        use neri_px::colourpick::Part;
+        matches!(self, Act::CPick(Part::Square | Part::Hue | Part::Alpha | Part::Chan(_))) || matches!(self, Act::SSlider(..) | Act::VolSlider | Act::CtlVol | Act::CtlBright | Act::CtlBrightH | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::TDrag(_) | Act::TSize(_) | Act::MDrag | Act::WDrag(_) | Act::BarFree(_) | Act::WResize(..) | Act::DispDrag(_) | Act::SModDrag(..) | Act::SModNew(_))
     }
 }
 
