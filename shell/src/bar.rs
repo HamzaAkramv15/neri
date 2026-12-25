@@ -1773,7 +1773,7 @@ fn row(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &Strin
                 crate::modchip::under(ui, st, m, R::new(mx - 4, 4, mw + 8, bar_h() - 8 - 1));
                 if text_module(m) || (m == "clock" && !st.set.bar_clock_glyph) {
                     let _g = crate::baricons::scope(&st.set, m, ui.t.red);
-                    let cy = (bar_h() - 1) / 2;
+                    let cy = bar_h() / 2;
                     ui.cv.text_container(R::new(mx - 2, cy - 12, mw + 4, 24), ui.t.text);
                 }
                 module(ui, st, out, m, mx, false);
@@ -1884,7 +1884,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
     // the icon design of this module (Settings → bar → icons) holds until the function ends
     let _icons = crate::baricons::scope(&st.set, m, st.t.red);
     let t = ui.t;
-    let cy = (bar_h() - 1) / 2;
+    let cy = bar_h() / 2;
     // every clickable item answers the pointer: one wash under it, hover and press through the shared motion (Orbit; the ring style has its own)
     if !measure && crate::orbitkit::on(st) && !st.set.bar_ring && !matches!(m, "sep" | "spacer" | "workspaces" | "tasks" | "notch" | "notchdyn") {
         let w = module(ui, st, out, m, x, true);
