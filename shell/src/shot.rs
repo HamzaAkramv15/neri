@@ -740,7 +740,7 @@ pub fn run(args: &[String]) -> i32 {
         // the games window draws in the Orbit look with its icons and style: whatever it set is put back for the next picture
         let orbit_pic = orbit_pic || t.starts_with("games:") || t.starts_with("states:");
         let (style_before, theme_before) = (neri_px::style::current(), st.t);
-        let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel);
+        let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel, st.set.icon_theme.clone());
         // NERI_SHOT_REPEAT=N draws the target N times and reports the time of each frame (how heavy a page is when it is redrawn)
         let repeat = std::env::var("NERI_SHOT_REPEAT").ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(1).max(1);
         for k in 0..repeat {
@@ -752,7 +752,7 @@ pub fn run(args: &[String]) -> i32 {
         }
         (st.set.bar_icon_style, st.set.bar_icon_styles, st.set.bar_icon_shape, st.set.bar_icon_shapes, st.set.bar_icon_fill) = icons_before;
         if orbit_pic {
-            (st.set.look, st.set.preset, st.set.reveal, st.set.glass, st.set.icon_pixel) = look_before;
+            (st.set.look, st.set.preset, st.set.reveal, st.set.glass, st.set.icon_pixel, st.set.icon_theme) = look_before;
             neri_px::gfx::set_vector_icons(st.set.vector_icons());
             neri_px::style::set(style_before);
             st.t = theme_before;

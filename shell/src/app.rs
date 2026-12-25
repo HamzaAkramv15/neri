@@ -913,7 +913,9 @@ impl State {
 
 /// набор значков шелла: выбранный (iconTheme) или, при «авто», тот, что сейчас у системы
 pub fn icon_set(theme: &str) -> String {
-    if theme.is_empty() {
+    // Neri's own theme is a set of files: not installed (yet), the system's set draws the icons
+    let missing = theme == "Neri" && !crate::icons::icon_roots().iter().any(|r| r.join("Neri/index.theme").exists());
+    if theme.is_empty() || missing {
         crate::icons::system_theme()
     } else {
         theme.to_string()

@@ -1009,8 +1009,14 @@ pub fn mangohud(cx: &Cx, p: &P) -> Res {
 // ── набор значков ───────────────────────────────────────────────────────────
 /// набор, выбранный в шелле (iconTheme): GTK (settings.ini, gsettings) и Qt (qt6ct, kdeglobals) — те,
 /// что перекрашиваются. Пусто — набор системы не трогаем
-pub fn icons(cx: &Cx, _p: &P) -> Res {
+pub fn icons(cx: &Cx, p: &P) -> Res {
     let name = cx.s("iconTheme").to_string();
+    if name == "Neri" {
+        if let Some(d) = cx.icon_dir(&name, false) {
+            // folders follow the accent: best effort, a system copy under /usr is read only
+            let _ = neri_accent(&d, p.g("accent")); // ignore-ok: best effort, a system copy is read only
+        }
+    }
     if cx.icon_dir(&name, false).is_none() {
         return Ok(());
     }
@@ -1035,9 +1041,105 @@ pub fn icons(cx: &Cx, _p: &P) -> Res {
     Ok(())
 }
 
+/// the six colours of a Neri folder icon for an accent (tools/icon-theme/gen.py `folder`, same arithmetic on whole 8 bit values):
+/// top light, body, shade, back plate, rim, highlight
+pub fn neri_folder_colors(accent: &str) -> [String; 6] {
+    let lum = |h: &str| {
+        let (r, g, b) = unit(h);
+        let f = |v: f64| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+    };
+    let mut front = accent.to_lowercase();
+    if 1.05 / (lum(&front) + 0.05) < 3.4 {
+        // the lightest colour of the accent's hue that keeps white ink at 3.4:1 (gen.py tone(h, .62))
+        let (r, g, b) = unit(&front);
+        let h = rgb_to_hls(r, g, b).0;
+        let hls = |l: f64, s: f64| {
+            let m2 = if l <= 0.5 { l * (1.0 + s) } else { l + s - l * s };
+            let m1 = 2.0 * l - m2;
+            let v = |t: f64| {
+                let t = t.rem_euclid(1.0);
+                if t < 1.0 / 6.0 { m1 + (m2 - m1) * t * 6.0 } else if t < 0.5 { m2 } else if t < 2.0 / 3.0 { m1 + (m2 - m1) * (2.0 / 3.0 - t) * 6.0 } else { m1 }
+            };
+            hexc(v(h + 1.0 / 3.0) * 255.0, v(h) * 255.0, v(h - 1.0 / 3.0) * 255.0)
+        };
+        let mut l = 0.80;
+        front = hls(l, 0.62);
+        while l > 0.15 && 1.05 / (lum(&front) + 0.05) < 3.4 {
+            l -= 0.01;
+            front = hls(l, 0.62);
+        }
+    }
+    let (w, k) = ("#ffffff", "#000000");
+    [mix(&front, w, 0.24), front.clone(), mix(&front, k, 0.12), mix(&front, k, 0.30), mix(&front, k, 0.26), mix(&front, w, 0.40)]
+}
+
+/// redraw the folders of the Neri icon theme in `dir` for a new accent: every colour of the old accent's folder is swapped for the
+/// new one (the accent the files were drawn with is in `.accent`), the GTK icon cache goes so it is rebuilt
+pub fn neri_accent(dir: &Path, accent: &str) -> Res {
+    let ok = |a: &str| a.len() == 7 && a.starts_with('#') && a[1..].bytes().all(|b| b.is_ascii_hexdigit());
+    let old = std::fs::read_to_string(dir.join(".accent")).map(|t| t.trim().to_lowercase()).unwrap_or_default();
+    if !ok(accent) || !ok(&old) || old == accent.to_lowercase() {
+        return Ok(());
+    }
+    let (from, to) = (neri_folder_colors(&old), neri_folder_colors(accent));
+    for sub in ["scalable", "24x24"] {
+        let Ok(rd) = std::fs::read_dir(dir.join(sub).join("places")) else { continue };
+        for e in rd.flatten() {
+            let path = e.path();
+            if path.extension().is_none_or(|x| x != "svg") {
+                continue;
+            }
+            let Ok(t) = std::fs::read_to_string(&path) else { continue };
+            let mut out = String::with_capacity(t.len());
+            let mut rest = t.as_str();
+            while let Some(i) = rest.find('#') {
+                out.push_str(&rest[..i]);
+                let tok = rest.get(i..i + 7).unwrap_or("");
+                match ok(tok).then(|| from.iter().position(|c| c == tok)).flatten() {
+                    Some(k) => out.push_str(&to[k]),
+                    None => out.push_str(tok.get(..1).unwrap_or("#")),
+                }
+                rest = &rest[i + if ok(tok) && from.iter().any(|c| c == tok) { 7 } else { 1 }..];
+            }
+            out.push_str(rest);
+            if out != t {
+                write(&path, &out)?;
+            }
+        }
+    }
+    write(&dir.join(".accent"), &(accent.to_lowercase() + "\n"))?;
+    let _ = std::fs::remove_file(dir.join("icon-theme.cache")); // ignore-ok: the cache may not exist
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn neri_folder_colours_match_the_committed_theme_and_follow_the_accent() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../config/icons/Neri");
+        let svg = std::fs::read_to_string(root.join("scalable/places/folder.svg")).unwrap();
+        let acc = std::fs::read_to_string(root.join(".accent")).unwrap();
+        for c in neri_folder_colors(acc.trim()) {
+            assert!(svg.contains(&c), "{c} is not in folder.svg: gen.py and neri_folder_colors drifted");
+        }
+        // a copy recoloured to another accent holds exactly that accent's colours and remembers it
+        let tmp = std::env::temp_dir().join(format!("neri-icons-accent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp); // ignore-ok: test clean-up
+        std::fs::create_dir_all(tmp.join("scalable/places")).unwrap();
+        std::fs::write(tmp.join("scalable/places/folder.svg"), &svg).unwrap();
+        std::fs::write(tmp.join(".accent"), &acc).unwrap();
+        neri_accent(&tmp, "#2ec27e").unwrap();
+        let out = std::fs::read_to_string(tmp.join("scalable/places/folder.svg")).unwrap();
+        for c in neri_folder_colors("#2ec27e") {
+            assert!(out.contains(&c), "{c}");
+        }
+        assert!(!out.contains(&neri_folder_colors(acc.trim())[3]), "old back plate colour is gone");
+        assert_eq!(std::fs::read_to_string(tmp.join(".accent")).unwrap().trim(), "#2ec27e");
+        let _ = std::fs::remove_dir_all(&tmp); // ignore-ok: test clean-up
+    }
 
     #[test]
     fn parts_of_config_lines() {

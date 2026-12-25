@@ -87,6 +87,11 @@ pub fn installed() -> Vec<Found> {
             }
         }
     }
+    // Neri's own set is the first card after "as the system"
+    if let Some(i) = out.iter().position(|f| f.name == "Neri") {
+        let n = out.remove(i);
+        out.insert(0, n);
+    }
     out.truncate(64);
     out
 }
