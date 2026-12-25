@@ -151,7 +151,7 @@ fn pic_key(ui: &Ui, set_hash: u64, r: R, timed: bool) -> u64 {
     let t = ui.t;
     (t.red.0, t.bg.0, t.surface.0, t.surface_hi.0, t.text.0, t.text_faint.0, t.light, r.w, r.h).hash(&mut h);
     // (a tile of a library is not re-made as the minutes pass)
-    (if timed { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 30).unwrap_or(0) } else { 0 }).hash(&mut h);
+    (if timed && std::env::var_os("NERI_FROZEN_NOW").is_none() { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 30).unwrap_or(0) } else { 0 }).hash(&mut h);
     h.finish()
 }
 

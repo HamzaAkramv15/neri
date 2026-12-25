@@ -886,7 +886,7 @@ fn icon_pickers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
     let shape_i = crate::baricons::SHAPES.iter().position(|f| *f == shape_now).unwrap_or(0).max(1);
     y = sub_caption(ui, b, y, "форма контейнера");
     for (i, id) in crate::baricons::SHAPES.iter().enumerate() {
-        let r = grid_tile(b, y, i, crate::baricons::SHAPES.len() as i32, 58, 6);
+        let r = grid_tile(b, y, i, 4, 58, 6);
         if offscreen(ui, r) {
             continue;
         }
@@ -896,7 +896,7 @@ fn icon_pickers(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
         tile_label(ui, r, crate::baricons::shape_label(id), on, hov);
         ui.zone(r, Act::SCycle(crate::modchip::key("bar_icon_shape:", id)), Cur::Pointer);
     }
-    y += 58 + 16;
+    y += grid_h(crate::baricons::SHAPES.len(), 4, 58, 6) + 16;
     y = sub_caption(ui, b, y, "заливка контейнера");
     for (i, id) in crate::baricons::FILLS.iter().enumerate() {
         let r = grid_tile(b, y, i, crate::baricons::FILLS.len() as i32, 58, 8);
