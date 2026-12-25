@@ -87,7 +87,7 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     y += 50;
     // схема (#31): какой тон картинки брать и насколько его довести
     if s.wall_accent && !(s.wall_skwd && s.wall_skwd_colors) {
-        let used = crate::schemeprev::tiles(ui, st, R::new(b.x, y, tw, 0), y);
+        let used = crate::schemeprev::tiles(ui, st, R::new(b.x, y, b.w, 0), y);
         if used > 0 {
             y += used;
         } else {
