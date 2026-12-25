@@ -418,6 +418,8 @@ impl App {
                     }
                 }
             },
+            Act::TbStart if button == RMB => self.toggle_modal(Modal::Launcher, false),
+            Act::TbStart => self.toggle_list(false),
             Act::TbWin(id) => self.taskbar_click(id, button, &out, ax, ay),
             Act::TSize(id) => self.st.niri.act(serde_json::json!({"FocusWindow": {"id": id}})),
             Act::TMin(id) => self.st.niri.minimize(id),

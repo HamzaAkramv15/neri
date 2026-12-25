@@ -1067,6 +1067,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("on", "ligado"),
     ("orbits", "órbitas"),
     ("list", "lista"),
+    ("all apps", "todos os programas"),
     ("control center", "central de controle"),
     ("home", "início"),
     ("monitoring", "monitoramento"),

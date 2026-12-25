@@ -203,8 +203,8 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, _h: i32) {
         round_fill(ui, l, tk.radii.sm, tk.surface_hover.alpha(0.9));
     }
     orbitkit::glyph(ui, "grid", l, 18, if hot { roles.text } else { roles.text_sub });
-    ui.note(neri_px::a11y::Role::Button, "запуск программ", "", l, false, false, true, 0.0);
-    ui.zone(l, Act::Launcher, Cur::Pointer);
+    ui.note(neri_px::a11y::Role::Button, "все программы", "", l, false, false, true, 0.0);
+    ui.zone(l, Act::TbStart, Cur::Pointer);
     // записи
     let side = edge.side();
     let gs = groups(st, out, if side { plate.h } else { plate.w });

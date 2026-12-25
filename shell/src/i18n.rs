@@ -724,6 +724,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("панель задач", "taskbar"),
     ("окна у края: щелчок прячет или возвращает", "windows on an edge: click hides or shows"),
     ("запуск программ", "launch programs"),
+    ("все программы", "all apps"),
     ("кнопки окна слева", "window buttons on the left"),
     ("стиль «стола»", "desk style"),
     ("окна одной программы вместе", "windows of one app together"),
