@@ -11,6 +11,11 @@ use crate::ui::{Act, Cur, Field, Ui};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 
 pub const SIZE: (i32, i32) = (1040, 580);
+
+/// the size of the window for the look in use
+pub fn size(set: &crate::config::Settings) -> (i32, i32) {
+    crate::orbitkit::win_size(set, SIZE)
+}
 const ROW: i32 = 28;
 
 #[derive(Default)]
@@ -56,7 +61,59 @@ pub fn rows(st: &State, query: &str) -> Vec<Row> {
     out
 }
 
+/// the Orbit window: a glass plate, the header, the search field and two columns of rows; a key is a keycap, a category a small caption
+fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
+    use crate::orbitkit as ok;
+    let tk = ok::tok(ui, st);
+    let fr = ok::window(ui, st, w, h);
+    let pad = 16;
+    let y = ok::window_head(ui, st, fr, "keys", "шпаргалка", "", true);
+    let sr = R::new(fr.x + pad, y, fr.w - 2 * pad, 36);
+    crate::popkit::search(ui, st, sr, &st.cheat.field, "поиск: обои, super+t, скриншот", "", Act::Block);
+    let list = R::new(fr.x + pad, sr.bottom() + 12, fr.w - 2 * pad, fr.bottom() - pad - 22 - (sr.bottom() + 12) - 8);
+    let all = rows(st, &st.cheat.field.text);
+    if all.is_empty() {
+        // plain placeholder: the shared empty-state kit replaces it
+        ui.text_center(ok::body(), R::new(list.x, list.y + 40, list.w, 24), "ничего не нашлось", tk.roles.text);
+        ui.text_center(ok::small(), R::new(list.x, list.y + 68, list.w, 20), "попробуй другое слово или Esc, чтобы стереть запрос", tk.roles.text_sub);
+    }
+    let per = (all.len() as i32 + 1) / 2;
+    let colw = (list.w - 24) / 2;
+    ui.cv.push_clip(list);
+    for (n, row) in all.iter().enumerate() {
+        let n = n as i32;
+        let (col, i) = if n < per { (0, n) } else { (1, n - per) };
+        let y = list.y + (i - st.cheat.scroll) * ROW;
+        if i < st.cheat.scroll || y + ROW > list.bottom() + 2 {
+            continue;
+        }
+        let x = list.x + col * (colw + 24);
+        let rr = R::new(x, y, colw, ROW - 2);
+        match row {
+            Row::Head(name) => {
+                crate::popkit::caption(ui, st, x + 8, y + 2, colw, name);
+            }
+            Row::Bind { title, key } => {
+                let hot = ui.hover(rr);
+                if hot {
+                    crate::popkit::fill(ui, rr, tk.radii.sm, tk.glass.card_hover);
+                }
+                let key = &keys::show(key);
+                let kw = (crate::popkit::keycap_w(ui, key)).min(colw / 2);
+                ui.text_in(ok::small(), R::new(x + 8, y, colw - kw - 24, ROW - 2), title, tk.roles.text);
+                crate::popkit::keycap(ui, st, R::new(rr.right() - 6 - kw, y + crate::orbitkit::centre(rr, 0, crate::popkit::KEY_H).y - y, kw, crate::popkit::KEY_H), key);
+            }
+        }
+    }
+    ui.cv.pop_clip();
+    ui.zone(list, Act::CheatScroll, Cur::Default);
+    ui.text_in(ok::micro(), R::new(fr.x + pad, fr.bottom() - pad - 14, fr.w - 2 * pad, 16), "Esc — закрыть · стрелки — прокрутка · переназначить: настройки → клавиши", tk.roles.text_sub);
+}
+
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
+    if crate::orbitkit::on(st) {
+        return draw_orbit(ui, st, w, h);
+    }
     let t = ui.t;
     let fr = R::new(0, 0, w - 6, h - 6);
     ui.frame(fr, false);

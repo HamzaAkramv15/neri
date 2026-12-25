@@ -193,6 +193,42 @@ pub fn plate(ui: &mut Ui, st: &State, r: R, kind: Plate, own: &Own) -> i32 {
     radius
 }
 
+// ---------------------------------------------------------------- windows
+
+/// the room a window leaves around its plate for the shadow
+pub const WIN_ROOM: i32 = 12;
+
+/// the size of a modal window: in the Orbit look its plate plus the shadow room, else the plain size
+pub fn win_size(set: &crate::config::Settings, plain: (i32, i32)) -> (i32, i32) {
+    if set.look_id() == neri_px::look::LookId::Orbit {
+        (plain.0 + 2 * WIN_ROOM, plain.1 + 2 * WIN_ROOM)
+    } else {
+        plain
+    }
+}
+
+/// the glass plate of a modal window (the plate of the power menu): draws it, takes the clicks that miss a control, returns the plate's rectangle
+pub fn window(ui: &mut Ui, st: &State, w: i32, h: i32) -> R {
+    let fr = R::new(WIN_ROOM, WIN_ROOM, w - 2 * WIN_ROOM, h - 2 * WIN_ROOM);
+    let own = Own { radius: -1, alpha: st.set.window_alpha, border: -1, shadow: -1, blur: st.set.blur_shell && !st.set.lite, room: WIN_ROOM };
+    plate(ui, st, fr, Plate::Window, &own);
+    ui.zone(fr, Act::Block, Cur::Default);
+    fr
+}
+
+/// the header of a modal window: the icon tile, the title, the muted sub text and (with `close`) the ghost close button at the right end.
+/// Returns the y below the header
+pub fn window_head(ui: &mut Ui, st: &State, fr: R, icon: &str, title: &str, sub: &str, close: bool) -> i32 {
+    let pad = tokens::SPACE[7];
+    let head = R::new(fr.x + pad, fr.y + pad, fr.w - 2 * pad, crate::popkit::TILE);
+    let y = crate::popkit::head(ui, st, head, icon, title, sub);
+    if close {
+        let c = R::new(head.right() - 28, head.y, 28, 28);
+        icon_button(ui, st, c, "close", Act::CloseModal, tok(ui, st).roles.text_sub, tok(ui, st).roles.text);
+    }
+    y + tokens::SPACE[3]
+}
+
 // ---------------------------------------------------------------- small parts
 
 /// the rounded-square holder of an icon (app icon, status glyph): radius 8 (token small), a faint fill, the glyph centred by `centre`

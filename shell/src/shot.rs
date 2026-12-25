@@ -579,6 +579,10 @@ const TARGETS: &[&str] = &[
     "clip:orbit-select",
     "clip:orbit-empty",
     "walls:orbit",
+    "cheat:orbit",
+    "displays:orbit",
+    "reply:orbit",
+    "cheat:orbit-none",
     "notif:orbit-actions",
     "notif:orbit-progress",
     "notif:orbit-island-mix",
@@ -1909,7 +1913,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.modal = Some(Modal::Reply);
             st.reply = crate::reply::Reply { id: 1, app: "Telegram".into(), summary: "Ann: are we still on for tonight?".into(), field: Default::default() };
             st.reply.field.set("yes, at 8");
-            crate::reply::SIZE
+            crate::reply::size(&st.set)
         }
         "power" | "power-armed" => {
             // DH13: «выключить» нажато один раз — кнопка просит нажать ещё раз
@@ -1920,7 +1924,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         "displays" => {
             st.modal = Some(Modal::Displays);
             st.dm = crate::displaymode::mock();
-            crate::displaymode::SIZE
+            crate::displaymode::size(&st.set)
         }
         "gallery-window" => {
             st.modal = Some(Modal::Gallery);
@@ -1932,7 +1936,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if arg == "none" {
                 st.cheat.field.set("zzzzqq");
             }
-            crate::cheat::SIZE
+            crate::cheat::size(&st.set)
         }
         "wall-transition" => {
             // DH2: на середине перехода — клетки прежних обоев (тёмные полосы) ещё не растаяли поверх новых (полосы акцента)
