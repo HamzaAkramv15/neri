@@ -248,11 +248,14 @@ pub fn native(home: &Path) -> Vec<Entry> {
 /// the whole library: Steam (with times and covers), the games added by hand, the native ones; one line per game, no repeats
 pub fn all(home: &Path) -> Vec<Entry> {
     let mut v = steam(home);
+    // the figures of the games Neri starts itself (playlog.rs)
+    let played = crate::playlog::load(home);
     for g in registry::load_all(home) {
         if g.kind == Kind::Steam && v.iter().any(|e| Some(e.id.as_str()) == Some(g.id.as_str()) || g.appid.is_some_and(|a| e.launch.last().is_some_and(|l| l.ends_with(&format!("/{a}"))))) {
             continue;
         }
-        v.push(Entry { id: g.id.clone(), name: g.name.clone(), source: "added", launch: vec!["neri-game".into(), "run".into(), g.id], ..Entry::default() });
+        let (last, mins) = crate::playlog::figures(&played, &g.id);
+        v.push(Entry { id: g.id.clone(), name: g.name.clone(), source: "added", last, mins, launch: vec!["neri-game".into(), "run".into(), g.id], ..Entry::default() });
     }
     // the other launchers' libraries (read from their files; none of them is needed)
     for e in crate::launchers::heroic(home).into_iter().chain(crate::launchers::lutris(home)).chain(crate::launchers::bottles(home)) {

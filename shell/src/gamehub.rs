@@ -1695,7 +1695,7 @@ impl App {
                 // the Steam library into Neri's list (`neri-game scan` only writes Neri's own files); the settings are read again
                 let h = &self.st.hub;
                 if let Some(it) = h.sel.and_then(|s| h.items.get(s)) {
-                    self.hub_neri_game(vec!["scan".into()], it.id.clone(), String::new());
+                    self.hub_neri_game(vec!["scan".into(), "--games".into()], it.id.clone(), String::new());
                 }
             }
             OP_REPLAY => {

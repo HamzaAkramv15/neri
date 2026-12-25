@@ -6,6 +6,8 @@
 // Nothing here downloads, installs or changes the system; it only starts programs the person added or Steam has.
 
 pub mod check;
+pub mod gamesdir;
+pub mod playlog;
 pub mod install;
 pub mod guard;
 pub mod launch;

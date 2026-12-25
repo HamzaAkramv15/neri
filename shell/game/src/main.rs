@@ -96,7 +96,12 @@ fn start(mut g: Game, argv: Vec<String>, extra: Vec<(String, String)>, cwd: Opti
     let _ = std::fs::remove_dir_all(&mango); // ignore-ok: none yet
     let now = neri_game::now::Now { pid: std::process::id(), id: g.id.clone(), dnd: g.dnd.clone(), kbd: g.kbd.clone() };
     neri_game::now::write(&runtime_dir(), &now);
+    let began = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64, std::time::Instant::now());
     let result = run_with_retry(&argv, &env, cwd, &log, Duration::from_secs(25), 2);
+    // play time and the last start of the games Neri starts itself (Steam and the other launchers keep their own)
+    if let Err(e) = neri_game::playlog::add(&home(), &g.id, began.0, began.1.elapsed().as_secs()) {
+        eprintln!("neri-game: could not keep the play time: {e}");
+    }
     neri_game::now::clear(&runtime_dir(), now.pid);
     let _ = std::fs::remove_dir_all(&mango); // ignore-ok: none written
     if let Ok(o) = &result {
@@ -160,7 +165,34 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        ["scan"] => {
+        ["find"] | ["find", "--add"] | ["find", "--json"] => {
+            let found = neri_game::gamesdir::find(&h, &registry::load_all(&h));
+            if a.get(1).map(String::as_str) == Some("--json") {
+                let v: Vec<serde_json::Value> = found.iter().map(|f| serde_json::json!({"name": f.name, "exe": f.exe, "kind": format!("{:?}", f.kind).to_lowercase()})).collect();
+                println!("{}", serde_json::to_string(&v).unwrap_or_else(|_| "[]".into()));
+                return ExitCode::SUCCESS;
+            }
+            let add = a.get(1).map(String::as_str) == Some("--add");
+            for f in &found {
+                if add {
+                    let mut g = Game::new(&f.name, f.kind);
+                    g.exe = Some(f.exe.clone());
+                    match g.save(&h) {
+                        Ok(()) => println!("added {} ({})", g.name, g.id),
+                        Err(e) => eprintln!("neri-game: {}: {e}", f.name),
+                    }
+                } else {
+                    println!("found {:<30}{}", f.name, f.exe.display());
+                }
+            }
+            if found.is_empty() {
+                println!("nothing new in ~/Games");
+            } else if !add {
+                println!("{} game(s) in ~/Games are not on the list: neri-game find --add", found.len());
+            }
+            ExitCode::SUCCESS
+        }
+        ["scan"] | ["scan", "--games"] => {
             let mut n = 0;
             for g in registry::scan_steam(&h) {
                 if registry::find(&h, &g.id).is_none() && g.save(&h).is_ok() {
@@ -169,6 +201,21 @@ fn main() -> ExitCode {
                 }
             }
             println!("{n} new game(s) from Steam");
+            // the scan button of the hub says "look for games": the Games folder too (the person asked for the look; `find` alone only lists)
+            if a.get(1).map(String::as_str) == Some("--games") {
+                for f in neri_game::gamesdir::find(&h, &registry::load_all(&h)) {
+                    let mut g = Game::new(&f.name, f.kind);
+                    g.exe = Some(f.exe.clone());
+                    if g.save(&h).is_ok() {
+                        println!("added {} from ~/Games", g.name);
+                    }
+                }
+            } else {
+                let more = neri_game::gamesdir::find(&h, &registry::load_all(&h)).len();
+                if more > 0 {
+                    println!("{more} more in ~/Games: neri-game find");
+                }
+            }
             ExitCode::SUCCESS
         }
         ["add", name, exe, rest @ ..] => {
@@ -421,7 +468,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         _ => {
-            eprintln!("usage: neri-game list | scan | add NAME PROGRAM [--windows|--native] | info ID | run ID | wrap -- COMMAND… | diagnose LOGFILE");
+            eprintln!("usage: neri-game list | scan | find [--add] | add NAME PROGRAM [--windows|--native] | info ID | run ID | wrap -- COMMAND… | diagnose LOGFILE");
             ExitCode::from(2)
         }
     }

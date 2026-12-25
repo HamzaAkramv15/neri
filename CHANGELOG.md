@@ -8,6 +8,7 @@ offers (from CHANGELOG.ru.md when the interface is Russian); `tools/release.sh X
 has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
+- Games: `neri-game find` lists the games sitting in ~/Games that are not on the list (`find --add` adds them); the hub's scan button now looks there too. Games that Neri starts itself keep their play time and last start in `~/.local/share/neri/games/playtime.json`, so the hub no longer shows «not available» for them.
 
 - **Games hub, keyboard and motion:** the whole window works without a mouse: `Tab` walks the rail, the shelf and the profile drawer, arrows move in each, `Enter` acts, `/` searches, `p` opens the profile, `f` is the performance page, `Esc` goes one step back; a line of key caps at the foot shows the keys of the pane that has the keyboard (the key map is one tested function, `gamekeys.rs`). The drawer slides in and a page switch fades in with the shared motion tokens (nothing runs while shut or still; reduce motion respected). Polish: the chosen cover's ring is no longer cut at the top row, the profile list fades a half-cut row instead of showing a sliver, the search box is the Orbit one (magnifier, `/` key cap, slim cursor), the continue-playing poster and the performance bars sit flush with their cards. New pictures `games:orbit-keys-rail`, `-keys-drawer`, `-keys-search`; E2E case `games`.
 - **Fix:** the cross on a notification in the bar panel (and in the notification centre) did nothing to the history; it now removes the row at once, and one undo brings it back.
