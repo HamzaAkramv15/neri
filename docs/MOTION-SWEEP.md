@@ -21,6 +21,9 @@ Every animation of the Orbit look draws from the tokens of `neri_px::motion` (`s
 | Dimming behind windows, widget grid | fade over the window token (was the old dissolve timing) | `Reveal::Fade` | token |
 | Lock screen | the clock comes up, the card follows 3 rows of stagger later; the right password fades both out over the close token, then the screen opens (tick guard 150 ms) | `reveal`, `stagger`, `close` | new |
 | Hover fills (popup rows, chips, ring buttons) | one timing: `FOLLOW_MS` for fills, fast for grow | `fill_ms`, `hover_ms` | one shared follower |
+| Wallpaper deck (Orbit) | cards rise one after another from the front card outwards, on the deck spring; the hand glides to the chosen card; a card without its picture breathes | `stagger`, `deck_rise`, windows group | new |
+| Wallpaper change (Orbit) | the old picture cross-fades into the new over the window token, one picture per frame, no dither | `slow`, `ease_out_cubic`, windows group | new |
+| First-run wizard page (Orbit) | the page slides in from the side the person goes to | `page_dir`, fast, Tab | new |
 | Login screen | lives in the neri-greet repository (it already dissolves in and out and shakes); not changed here | | not in this tree |
 
 Strips (look at them, they are the test): `tools/motion-strip.py cal-month | cal-month-back | centre-gone | launcher-open | clip-open | lock-open | lock-leave OUT.png`.

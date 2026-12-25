@@ -1825,6 +1825,7 @@ const UK: &[(&str, &str)] = &[
     ("Space — back to the deck", "пробіл — знову колода"),
     ("✓ set", "✓ поставлено"),
     ("set wallpaper", "поставити шпалери"),
+    ("applying…", "застосовую…"),
     ("only this screen", "лише цей екран"),
     ("extend", "розширити"),
     ("second screen only", "лише другий екран"),

@@ -2125,6 +2125,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("Space — back to the deck", "Espaço — voltar ao baralho"),
     ("✓ set", "✓ definido"),
     ("set wallpaper", "definir papel de parede"),
+    ("applying…", "aplicando…"),
     ("only this screen", "somente esta tela"),
     ("extend", "estender"),
     ("second screen only", "somente a segunda tela"),

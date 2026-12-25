@@ -2018,6 +2018,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("пробел — снова колода", "Space — back to the deck"),
     ("✓ поставлено", "✓ set"),
     ("поставить обои", "set wallpaper"),
+    ("применяю…", "applying…"),
     ("только этот экран", "only this screen"),
     ("расширить", "extend"),
     ("только второй экран", "second screen only"),

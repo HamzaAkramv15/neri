@@ -265,7 +265,8 @@ pub fn color(ui: &mut Ui, st: &State, b: R) {
 
 pub fn wall(ui: &mut Ui, st: &State, b: R) {
     let s = &st.set;
-    let pv = R::new(b.x, b.y, 424, 300);
+    // the Orbit toggles set their labels a little wider: the picture gives the column a few pixels
+    let pv = R::new(b.x, b.y, if crate::orbitkit::on(st) { 396 } else { 424 }, 300);
     crate::wall::preview(ui, st, pv);
     let (rx, rw) = (pv.right() + 16, b.right() - pv.right() - 16);
     let mut y = b.y + 2;
