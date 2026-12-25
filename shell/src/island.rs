@@ -154,11 +154,8 @@ fn orbit_plate(ui: &mut Ui, st: &State, r: R, inset: bool, edge: crate::gfx::C) 
     if s.island_shadow > 0 {
         crate::widgetpanel::soft_shadow(ui, r, rad, ui.t.shade.alpha(1.0), tk.shadow_bar.alpha * s.island_shadow as f32 / 100.0, tk.shadow_bar.blur.min(6), tk.shadow_bar.dy.min(3));
     }
-    crate::widgetpanel::round_fill(ui, r, rad, fill);
-    if !inset {
-        let urgent = edge != ui.t.red && edge != ui.t.border;
-        crate::widgetpanel::round_ring(ui, r, rad, 1, if urgent { ui.t.err.alpha(0.85) } else { tk.border.soft.alpha(0.55) });
-    }
+    let urgent = edge != ui.t.red && edge != ui.t.border;
+    crate::widgetpanel::round_plate(ui, r, rad, fill, if urgent { ui.t.err.alpha(0.85) } else { tk.border.soft.alpha(0.55) }, if inset { 0 } else { 1 });
 }
 
 /// which waiting message the pill shows: a critical one beats the others, otherwise the oldest

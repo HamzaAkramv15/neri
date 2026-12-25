@@ -752,16 +752,10 @@ pub fn orbit_body(ui: &mut Ui, st: &State, r: R, rad: i32, alpha: f32, e: f32) {
         Some((_, fill, border, bw)) => {
             // the open card is denser than the closed plate: it carries text and graphs
             let a = (fill.a() as f32 / 255.0).max(0.92 * e);
-            crate::widgetpanel::round_fill(ui, full, rad, fill.alpha(a));
-            if s.bar_notch_border && bw > 0 {
-                crate::widgetpanel::round_ring(ui, full, rad, bw, border);
-            }
+            crate::widgetpanel::round_plate(ui, full, rad, fill.alpha(a), border, if s.bar_notch_border { bw } else { 0 });
         }
         None => {
-            crate::widgetpanel::round_fill(ui, full, rad, tk.glass.card.alpha(alpha.clamp(0.0, 1.0)));
-            if s.bar_notch_border {
-                crate::widgetpanel::round_ring(ui, full, rad, 1, tk.border.soft.alpha(0.55));
-            }
+            crate::widgetpanel::round_plate(ui, full, rad, tk.glass.card.alpha(alpha.clamp(0.0, 1.0)), tk.border.soft.alpha(0.55), if s.bar_notch_border { 1 } else { 0 });
         }
     }
     crate::prof::record("part:round_fill", tp, 0);

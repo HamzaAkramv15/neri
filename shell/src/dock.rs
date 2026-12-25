@@ -436,7 +436,7 @@ fn lights_rect(band: R, vert: bool, total: i32) -> R {
 /// the accent, a tooltip on the toast plate. The magnification comes from the shared motion module (hover group, out-back); one centring rule
 fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
     use crate::orbitkit as ok;
-    use crate::widgetpanel::{round_fill, round_ring};
+    use crate::widgetpanel::{round_fill, round_plate, round_ring};
     use neri_px::motion::{progress, Group};
     use neri_px::tokens::Plate;
     let tk = ok::tok(ui, st);
@@ -537,8 +537,7 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let focused = it.focused() || dragged;
         let tile = tile_of(r);
         if focused {
-            round_fill(ui, tile, rad.md, tk.tile_on_fill);
-            round_ring(ui, tile, rad.md, 1, tk.tile_on_border);
+            round_plate(ui, tile, rad.md, tk.tile_on_fill, tk.tile_on_border, 1);
         } else if hov {
             round_fill(ui, tile, rad.md, tk.glass.card_hover);
         }

@@ -47,7 +47,7 @@ pub fn plate_of(ui: &mut Ui, st: &State, fr: R, kind: Plate) {
     }
     ui.cv.pxbox(fr, &b);
     // the 1 px light line along the top edge, inside the corners
-    ui.cv.fill(R::new(fr.x + rad, fr.y + 1, (fr.w - 2 * rad).max(0), 1), t.border.highlight);
+    ui.cv.highlight(fr, rad, 1.0, t.border.highlight);
 }
 
 /// an icon of `size` px centred in `cell` (line icon when it exists, the pixel glyph otherwise)
@@ -116,8 +116,7 @@ pub fn head(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str) -
     let t = tokens(ui, &st.set);
     let c = t.roles;
     let tile = R::new(r.x, r.y, TILE, TILE);
-    fill(ui, tile, t.radii.sm.min(TILE / 2), t.tile_on_fill);
-    ring(ui, tile, t.radii.sm.min(TILE / 2), t.tile_on_border);
+    crate::widgetpanel::round_plate(ui, tile, t.radii.sm.min(TILE / 2), t.tile_on_fill, t.tile_on_border, 1);
     icon_in(ui, icon, tile, tokens::size::GLYPH, c.accent);
     let tx = r.x + TILE + 8;
     let w = ui.text_in(PX, R::new(tx, r.y, r.w - TILE - 8, TILE), title, c.text);

@@ -8,7 +8,7 @@ use crate::gfx::R;
 use crate::icons;
 use crate::orbitkit::{self, centre};
 use crate::ui::{Act, Cur, Ui};
-use crate::widgetpanel::{round_fill, round_ring};
+use crate::widgetpanel::round_fill;
 
 /// ширина одной кнопки (зона нажатия) и круг подсветки в ней
 pub const BTN_W: i32 = 32;
@@ -52,9 +52,8 @@ pub fn draw(ui: &mut Ui, st: &State, id: u64, w: i32, h: i32) {
     let rad = tk.radii.lg.min(h);
     let tall = R::new(0, 0, w, h + rad);
     let fill = if focused { roles.surface.alpha(0.97) } else { roles.background.lerp(roles.surface, 0.45).alpha(0.93) };
-    round_fill(ui, tall, rad, fill);
-    ui.cv.fill(R::new(rad, 1, w - 2 * rad, 1), tk.border.highlight);
-    round_ring(ui, tall, rad, 1, if focused { roles.accent.alpha(0.6) } else { roles.border });
+    let border = if focused { roles.accent.alpha(0.6) } else { roles.border };
+    ui.cv.plate(tall, rad, &neri_px::shape::Coat::fill(fill).with_border(border, 1).with_highlight(tk.border.highlight));
     ui.zone(R::new(0, 0, w, h), Act::TDrag(id), Cur::Default);
 
     let (bx, title, ix) = layout(w, left, h);
