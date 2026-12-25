@@ -230,7 +230,10 @@ pub fn sheet(ui: &mut Ui, st: &State, arg: &str) {
             set.bar_icon_style = "line".into();
         }
         set.bar_width_pc = 100;
-        let st2 = State::new(set, crate::niri::Niri::default());
+        let mut st2 = State::new(set, crate::niri::Niri::default());
+        // the readings are the picture's fixture, not this machine's (a new State reads the real battery: the sheet changed with the charge)
+        (st2.sys.bat, st2.sys.wifi, st2.sys.online, st2.sys.at) = (st.sys.bat.clone(), st.sys.wifi, st.sys.online, st.sys.at);
+        (st2.sys.cpu, st2.sys.mem, st2.sys.temp, st2.sys.iface) = (st.sys.cpu, st.sys.mem, st.sys.temp, st.sys.iface.clone());
         let y = 4 + i as i32 * row_h(arg);
         let name = match arg {
             "icons" => crate::baricons::label(id),
