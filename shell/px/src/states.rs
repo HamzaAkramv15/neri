@@ -165,7 +165,7 @@ fn tile_halo(cv: &mut crate::gfx::Canvas, k: &Tokens, icon: &str, centre: (i32, 
     let ro = R::new(centre.0 - outer / 2, centre.1 - outer / 2, outer, outer);
     cv.round_outline(ro, outer / 2, c.alpha(0.07));
     // the satellite sits on the inner ring at 45 degrees, up and to the right
-    let (dx, dy) = (ring as f32 / 2.0 * 0.7071, ring as f32 / 2.0 * 0.7071);
+    let (dx, dy) = (ring as f32 / 2.0 * std::f32::consts::FRAC_1_SQRT_2, ring as f32 / 2.0 * std::f32::consts::FRAC_1_SQRT_2);
     let d = 6;
     let (sx, sy) = (centre.0 + dx.round() as i32 - d / 2, centre.1 - dy.round() as i32 - d / 2);
     cv.rounded(R::new(sx - 2, sy - 2, d + 4, d + 4), (d + 4) / 2, c.alpha(0.15));
@@ -174,6 +174,7 @@ fn tile_halo(cv: &mut crate::gfx::Canvas, k: &Tokens, icon: &str, centre: (i32, 
 }
 
 /// wrapped text, each line centred; the height it took
+#[allow(clippy::too_many_arguments)]
 fn centred(ui: &mut Ui<impl Action>, x: i32, y: i32, w: i32, face: Face, s: &str, c: C, lines: usize) -> i32 {
     if s.is_empty() {
         return 0;

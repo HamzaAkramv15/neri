@@ -288,3 +288,4 @@ desk/tbhover.rs PAD allow inner margin of that list (the pixel rhythm)
 desk/tbhover.rs MAX_ROWS allow most rows in that list (a limit, not a look)
 desk/tbhover.rs GAP allow distance between the list and its taskbar entry
 desk/preview.rs SW_MARGIN allow margin around the plate in the picture only (never drawn on a real desktop)
+statesheet.rs W allow the width of the picture sheet of the state kit (a picture, not a look)
