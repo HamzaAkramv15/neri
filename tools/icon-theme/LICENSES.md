@@ -10,3 +10,5 @@ Their licences do not apply to this theme because nothing of them is in it. The 
 
 `Inherits=Adwaita,hicolor` only names fallbacks that the system provides for icons Neri does not draw (apps of other makers); no file of
 them is shipped here.
+
+The two-letter labels use a 3x5 stroke letter grid drawn for this project (gen.py FONT); no font file is used or shipped.
