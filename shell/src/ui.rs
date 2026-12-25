@@ -304,6 +304,8 @@ pub enum Act {
     CPick(neri_px::colourpick::Part),
     CPickOpen(&'static str),
     CPickReset(&'static str),
+    /// the eyedropper layer was clicked
+    EyePick,
 }
 
 impl Act {

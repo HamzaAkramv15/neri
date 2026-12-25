@@ -11,16 +11,11 @@ use neri_px::colour::{self, Rgb};
 use neri_px::colourpick::{self, Part, Picker, Texts};
 use neri_px::font::PX;
 
-/// the settings colours the picker can write: key, label, may be empty (empty: as the theme)
-pub const KEYS: [&str; 3] = ["accent", "bar_ink", "bar_accent"];
-
 /// the open picker: which setting it edits, the widget, and whether it was drawn since the last key (so a picker on another page does not eat keys)
 pub struct ColourEdit {
     pub key: &'static str,
     pub p: Picker,
     pub shown: bool,
-    /// the value of the setting when the picker opened (Esc and the before chip go back to it)
-    pub start: String,
 }
 
 fn get(s: &crate::config::Settings, key: &str) -> String {
@@ -44,7 +39,7 @@ fn put(s: &mut crate::config::Settings, key: &str, v: String) {
     }
 }
 
-fn file() -> std::path::PathBuf {
+pub fn palette_file() -> std::path::PathBuf {
     neri_px::paths::state_dir().join("neri/colour-palettes.txt")
 }
 
@@ -68,7 +63,7 @@ pub fn write_palettes(recent: &[Rgb], saved: &[Rgb]) -> String {
 }
 
 fn save_palettes(p: &Picker) {
-    let f = file();
+    let f = palette_file();
     if let Some(d) = f.parent() {
         let _ = std::fs::create_dir_all(d); // ignore-ok: a palette of recent colours; losing it costs nothing
     }
@@ -233,6 +228,19 @@ pub fn row(ui: &mut Ui, st: &State, r: R, label: &str, key: &'static str, defaul
     used
 }
 
+/// a picker with palettes filled in, for pictures and tests
+pub fn mock_edit(key: &'static str, c: Rgb, oklch: bool) -> ColourEdit {
+    let mut p = Picker::new([c[0], c[1], c[2], 255]);
+    p.recent = vec![[0xe5, 0x39, 0x35], [0x4a, 0x9e, 0xff], [0xf2, 0xc1, 0x4e], [0x2e, 0xb8, 0x7a], [0x8e, 0x6b, 0xd9]];
+    p.saved = vec![[0xff, 0xf1, 0xe0], [0x1b, 0x1d, 0x26]];
+    p.wall = vec![[0x2b, 0x3a, 0x67], [0xe8, 0xa3, 0x7e], [0x1c, 0x1f, 0x2e], [0x9b, 0x7e, 0xc8], [0x5a, 0xa9, 0xa4], [0xd7, 0xd1, 0xc4]];
+    p.alpha_on = key == crate::colourwin::KEY;
+    if oklch {
+        p.model = colourpick::Model::Oklch;
+    }
+    ColourEdit { key, p, shown: true }
+}
+
 impl App {
     /// open the picker on a setting (a second press on the same row closes it)
     pub fn colour_open(&mut self, key: &'static str) {
@@ -241,8 +249,13 @@ impl App {
         }
         self.colour_close();
         let now = current(&self.st, key);
+        self.colour_open_with(key, now, true);
+    }
+
+    /// open the picker on `now` for `key` (a setting, or colourwin::KEY for the window that writes none)
+    pub fn colour_open_with(&mut self, key: &'static str, now: Rgb, _under_row: bool) {
         let mut p = Picker::new([now[0], now[1], now[2], 255]);
-        let (recent, saved) = parse_palettes(&std::fs::read_to_string(file()).unwrap_or_default());
+        let (recent, saved) = parse_palettes(&std::fs::read_to_string(palette_file()).unwrap_or_default());
         p.recent = recent;
         p.saved = saved;
         p.alpha_on = false;
@@ -255,8 +268,7 @@ impl App {
             }
             None => vec![],
         };
-        let start = get(&self.st.set, key);
-        *self.st.cpick.borrow_mut() = Some(ColourEdit { key, p, shown: true, start });
+        *self.st.cpick.borrow_mut() = Some(ColourEdit { key, p, shown: true });
         self.dirty(&crate::app::SKind::Modal);
     }
 
@@ -289,16 +301,28 @@ impl App {
             if matches!(part, Part::Save) {
                 save_palettes(&ce.p);
             }
+            if matches!(part, Part::Copy(_)) {
+                // a colour that was copied is one worth finding again
+                ce.p.remember();
+                save_palettes(&ce.p);
+            }
             (ce.key, ce.p.value(), changed)
         };
         if changed {
             self.colour_apply(key, val, live);
+        }
+        if let Part::Copy(i) = part {
+            let f = colour::FORMATS.get(i as usize).copied().unwrap_or(colour::Format::Hex);
+            self.copied_note(&colour::format(val, f));
         }
         self.dirty(&crate::app::SKind::Modal);
     }
 
     /// the colour to the setting: while dragging only the shell's look follows (no file is written); at rest everything is written
     fn colour_apply(&mut self, key: &'static str, c: [u8; 4], live: bool) {
+        if key == crate::colourwin::KEY {
+            return;
+        }
         let hex = colour::hex([c[0], c[1], c[2], 255]);
         put(&mut self.st.set, key, hex.clone());
         if key == "accent" {
@@ -408,10 +432,22 @@ impl App {
         self.dirty(&crate::app::SKind::Modal);
     }
 
+    /// a colour from the eyedropper (or any caller): the picker takes it as a decision
+    pub fn colour_set(&mut self, c: Rgb) {
+        {
+            let mut g = self.st.cpick.borrow_mut();
+            let Some(ce) = g.as_mut() else { return };
+            let a = ce.p.alpha;
+            ce.p.set([c[0], c[1], c[2], a]);
+        }
+        self.colour_release();
+    }
+
     pub fn colour_click(&mut self, a: &Act) -> bool {
         match a {
             Act::CPickOpen(k) => self.colour_open(k),
             Act::CPickReset(k) => self.colour_reset(k),
+            Act::CPick(Part::Pipette) => self.eyedrop_start(),
             Act::CPick(p) => {
                 self.colour_part(*p, false, None);
                 // a click on a swatch, the fix or the before chip is a decision: write and remember it

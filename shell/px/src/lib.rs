@@ -9,6 +9,7 @@ pub mod alert;
 pub mod brand;
 pub mod colour;
 pub mod colourpick;
+pub mod loupe;
 pub mod face;
 pub mod font;
 pub mod rtl;

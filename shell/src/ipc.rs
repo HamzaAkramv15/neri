@@ -98,6 +98,7 @@ impl crate::app::App {
         match cmd.trim() {
             "launcher" => self.toggle_modal(Modal::Launcher, false),
             "cheat" => self.toggle_modal(Modal::Cheat, false),
+            "colour" => self.toggle_modal(Modal::Colour, false),
             "gallery" => self.toggle_modal(Modal::Gallery, false),
             c if c.starts_with("dock ") => {
                 let mut w = c["dock ".len()..].split_whitespace();
@@ -234,7 +235,7 @@ mod locked_tests {
         for ok in ["ping", "lock", "restart", "quit", "reload", "profile", "night", "night off", "caffeine 30", "media play-pause", "t:lockinfo", "t:type abc", "t:zones modal"] {
             assert!(locked_ok(ok), "{ok}");
         }
-        for no in ["t:click modal Act", "t:nav activate", "t:slider glass 0.1", "launcher", "launcher rm -rf", "settings", "settings keys", "power", "clipboard", "wallpaper /x.png", "curtain on", "popup net", "displays", "display mirror", "edit", "walls", "welcome", "notif clear", "undo", "dock 1", "screenshot", "cast-hide", "bar", "stacking", "minimize", "gallery", "cheat", ""] {
+        for no in ["t:click modal Act", "t:nav activate", "t:slider glass 0.1", "launcher", "launcher rm -rf", "settings", "settings keys", "power", "clipboard", "wallpaper /x.png", "curtain on", "popup net", "displays", "display mirror", "edit", "walls", "welcome", "notif clear", "undo", "dock 1", "screenshot", "cast-hide", "bar", "stacking", "minimize", "gallery", "cheat", "colour", ""] {
             assert!(!locked_ok(no), "{no}");
         }
     }

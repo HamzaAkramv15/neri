@@ -38,6 +38,7 @@ impl Actions {
                 d!("caffeine", "cup", "caffeine keep awake no sleep coffee кофе не засыпать", Act::Msg("caffeine"), "кофе", "caffeine", "cafeína"),
                 d!("shell-restart", "reboot", "restart shell reload перезапустить шелл", Act::Msg("restart"), "перезапустить шелл", "restart the shell", "reiniciar o shell"),
                 d!("clipboard", "copy", "clipboard history paste буфер обмена история", Act::Sys("clipboard"), "буфер обмена", "clipboard", "área de transferência"),
+                d!("colour", "pipette", "colour color picker eyedropper pipette hex rgb цвет выбор цвета пипетка", Act::Msg("colour"), "выбор цвета", "colour picker", "seletor de cor"),
                 d!("keys", "keys", "shortcuts hotkeys help keys сочетания клавиш помощь", Act::Sys("keys"), "все сочетания клавиш", "all shortcuts", "todos os atalhos"),
                 d!("stacking", "float", "tiling floating mode layout режим стол лента", Act::Sys("stacking"), "режим стол / лента", "desk / tape mode", "modo mesa / fita"),
                 d!("edit", "grid", "edit widgets arrange расставить виджеты", Act::Sys("edit"), "расставить виджеты", "arrange widgets", "organizar widgets"),

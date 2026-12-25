@@ -100,6 +100,11 @@ impl App {
             PointerEventKind::Motion { .. } => {
                 let before = self.ptr.and_then(|p| if p.0 == sid { self.zone_at(sid, p.1, p.2) } else { None });
                 self.ptr = Some((sid, x, y));
+                if self.surf_kind(sid) == Some(SKind::Pick) {
+                    self.eyedrop_moved(x, y);
+                    self.mark(sid);
+                    return;
+                }
                 if self.press.is_some() {
                     self.on_drag(x, y);
                     return;
@@ -474,8 +479,10 @@ impl App {
                 Some(Modal::Walls) => self.walls_key(e),
                 Some(Modal::Cheat) => self.cheat_key(e),
                 Some(Modal::Gallery) => self.gallery_key(e),
+                Some(Modal::Colour) => self.colour_win_key(e),
                 None => {}
             },
+            Some(SKind::Pick) => self.eyedrop_key(e),
             Some(SKind::Popup) => self.popup_key(e),
             Some(SKind::Menu) => self.menu_key(e),
             Some(SKind::Widget(_)) => self.widget_key(e),

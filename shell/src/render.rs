@@ -223,6 +223,7 @@ impl App {
                     Some(Modal::Walls) => crate::walls::draw(&mut ui, st, w, h),
                     Some(Modal::Cheat) => crate::bar::with_window_alpha(&mut ui, &st.set, |ui| crate::cheat::draw(ui, st, w, h)),
                     Some(Modal::Gallery) => crate::gallery::window(&mut ui, st, w, h),
+                    Some(Modal::Colour) => crate::bar::as_window(&mut ui, st, |ui| crate::colourwin::draw(ui, st, w, h)),
                     None => {}
                 },
                 SKind::Popup => crate::popups::draw(&mut ui, st, w, h),
@@ -240,6 +241,7 @@ impl App {
                 SKind::DockEdge => {}
                 SKind::Curtain => crate::curtain::draw(&mut ui, st, &s.output, w, h),
                 SKind::CurtainBadge => crate::curtain::draw_badge(&mut ui, w, h),
+                SKind::Pick => crate::eyedrop::draw(&mut ui, st, w, h),
             }
             }
             // развёртка — только панели: не обои, не оверлей скриншота, не шторка; виджеты кладут её сами на подложку (widgets::panel_box), чтобы строки не резали цифры

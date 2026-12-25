@@ -46,6 +46,8 @@ pub enum Part {
     Harm(u8),
     /// the colour-blind preview kind (0 off, 1..3 protan, deutan, tritan)
     Vision(u8),
+    /// the eyedropper: the caller freezes the screen and lets the person point at a pixel (loupe.rs)
+    Pipette,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -334,6 +336,7 @@ impl Picker {
                 self.focus = Part::Hex;
                 false
             }
+            Part::Pipette => false,
             Part::Square | Part::Hue | Part::Alpha | Part::Chan(_) => {
                 self.focus = part;
                 false
@@ -531,6 +534,7 @@ pub fn draw<A: Action>(ui: &mut Ui<A>, r: R, p: &mut Picker, x: &Texts, focused:
     let sx = sq.right() + 14;
     // the chips: after (big), before (small, click to go back)
     ui.text_in(PX, R::new(sx, r.y - 2, side, 18), x.after, t.text_faint);
+    ui.ghost(R::new(sx + side - 26, r.y - 3, 26, 20), "pipette", mk(Part::Pipette));
     let after = R::new(sx, r.y + 16, side, 40);
     chip(ui, after, val);
     ui.text_center_ink(after, &colour::hex(val), cur);

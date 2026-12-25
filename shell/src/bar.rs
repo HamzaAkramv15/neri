@@ -479,7 +479,7 @@ pub(crate) fn scrim_for_surface(st: &State, kind: &crate::app::SKind, t: &crate:
     use crate::app::{Modal, SKind};
     let class = match kind {
         SKind::Modal => match st.modal {
-            Some(Modal::Launcher | Modal::Clipboard | Modal::Power | Modal::Cheat) => PlateClass::Window,
+            Some(Modal::Launcher | Modal::Clipboard | Modal::Power | Modal::Cheat | Modal::Colour) => PlateClass::Window,
             Some(Modal::Walls) | None => return None,
             _ => PlateClass::Glass,
         },

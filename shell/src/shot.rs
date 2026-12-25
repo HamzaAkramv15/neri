@@ -207,6 +207,12 @@ const TARGETS: &[&str] = &[
     "popup:cal",
     "popup:cal-groups",
     "cheat",
+    "colour",
+    "colour:oklch",
+    "colour:low",
+    "eyedrop",
+    "settings:color-pick",
+    "settings:bar-look-pick",
     "cheat:none",
     "gallery-window",
     "tip:caffeine",
@@ -1030,6 +1036,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         }
         "settings" => {
             st.modal = Some(Modal::Settings);
+            *st.cpick.borrow_mut() = None;
             st.stab = crate::settings::find(if arg.starts_with("access") { "access" } else if arg.starts_with("network") { "network" } else { arg }).map(|t| t.id).unwrap_or("color");
             // страница выбора шрифта (список всех семейств системы) — как её видно из вкладки «шрифты»
             if arg.starts_with("fonts-pick") {
@@ -1315,6 +1322,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.sscroll = (540, "shots");
                 st.sscroll_h.set(1300);
             }
+            if arg == "color-pick" || arg == "bar-look-pick" {
+                st.stab = if arg == "color-pick" { "color" } else { "bar" };
+                st.sscroll = (if arg == "color-pick" { 330 } else { 150 }, st.stab);
+                st.sscroll_h.set(1800);
+                *st.cpick.borrow_mut() = Some(crate::colourset::mock_edit(if arg == "color-pick" { "accent" } else { "bar_accent" }, [0xe5, 0x39, 0x35], false));
+            }
             if arg == "color-apps-scroll" {
                 // низ страницы «программы»: итог своих шаблонов (#27)
                 st.stab = "color";
@@ -1530,6 +1543,22 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         "gallery-window" => {
             st.modal = Some(Modal::Gallery);
             crate::gallery::SIZE
+        }
+        "colour" => {
+            st.modal = Some(Modal::Colour);
+            *st.cpick.borrow_mut() = Some(crate::colourset::mock_edit(crate::colourwin::KEY, if arg == "low" { [0x3a, 0x3d, 0x48] } else { [0x4a, 0x9e, 0xff] }, arg == "oklch"));
+            crate::colourwin::SIZE
+        }
+        "eyedrop" => {
+            // a synthetic screen: a colour ramp with a window on it; the loupe is drawn over it at a fixed point
+            let (w, h) = (1280, 720);
+            let px = (0..w * h).map(|i| {
+                let (x, y) = (i % w, i / w);
+                let (r, g, b) = if (300..900).contains(&x) && (200..500).contains(&y) { (36, 40, 52) } else { ((x * 255 / w) as u32, (y * 255 / h) as u32, 120) };
+                0xff00_0000 | r << 16 | g << 8 | b
+            }).collect();
+            st.eye = Some(crate::eyedrop::Eye { img: crate::gfx::Img { w, h, px }, scale: 1.0, keyed: Some((600, 340)), seen: None });
+            (w, h)
         }
         "cheat" => {
             st.modal = Some(Modal::Cheat);
@@ -2043,7 +2072,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         {
             use crate::bar::PlateClass::{Glass, Panel, Window};
             let class = match kind {
-                "launcher" | "clip" | "power" | "power-armed" | "cheat" => Some(Window),
+                "launcher" | "clip" | "power" | "power-armed" | "cheat" | "colour" => Some(Window),
                 "popup" | "tip" | "menu" | "notif" | "osd" => Some(Panel),
                 "settings" | "welcome" | "reply" | "displays" => Some(Glass),
                 _ => None,
@@ -2113,6 +2142,13 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             }
             "wall-transition" => crate::wall::draw(&mut ui, st, w, h),
             "cheat" => crate::cheat::draw(&mut ui, st, w, h),
+            "colour" => crate::colourwin::draw(&mut ui, st, w, h),
+            "eyedrop" => {
+                if let Some(e) = st.eye.as_ref() {
+                    ui.cv.blit(&e.img, 0, 0);
+                }
+                crate::eyedrop::draw(&mut ui, st, w, h)
+            }
             "gallery-window" => crate::gallery::window(&mut ui, st, w, h),
             "popup" => {
                 // NERI_SHOT_REVEAL=MS[:close]: the picture at that moment of the open (or close) reveal, from the shared motion module; the dy
@@ -2165,7 +2201,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             _ => {}
         }
         // the CRT effect, as render.rs puts it on a surface (off unless the settings turn `scanlines` on, so the pictures of the defaults do not change)
-        if matches!(kind, "clip" | "launcher" | "popup" | "power" | "power-armed" | "notif" | "settings" | "cheat" | "bar" | "osd") {
+        if matches!(kind, "clip" | "launcher" | "popup" | "power" | "power-armed" | "notif" | "settings" | "cheat" | "colour" | "bar" | "osd") {
             if let Some(crt) = st.set.crt(st.t.light, kind == "bar") {
                 ui.cv.crt_in(crate::gfx::R::new(0, 0, w, h), &crt);
             }

@@ -455,16 +455,14 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     y += 50;
     // свои шрифт и цвета бара и прозрачность плашки
     let font_name = crate::widgets::name_of(crate::widgetkind::FONT_VALUES, &s.bar_font);
-    let ink_name = crate::widgets::name_of(crate::widgetkind::INK_VALUES, &s.bar_ink);
-    let acc_name = if s.bar_accent.is_empty() { "как в теме" } else { crate::widgets::name_of(crate::widgets::COLORS, &s.bar_accent) };
     opt_btn(ui, R::new(b.x, y, half, 26), "шрифт", font_name, Act::SCycle("bar_font"));
-    opt_btn(ui, R::new(b.x + half + 20, y, half, 26), "цвет текста", ink_name, Act::SCycle("bar_ink"));
-    y += 34;
-    opt_btn(ui, R::new(b.x, y, half, 26), "цвет акцента", acc_name, Act::SCycle("bar_accent"));
     let alpha = if s.bar_alpha == 0.0 { crate::i18n::tr("по стилю").to_string() } else { format!("{:.0}%", s.bar_alpha * 100.0) };
     let frac = if s.bar_alpha == 0.0 { 0.0 } else { (s.bar_alpha - 0.2) / 0.8 };
     ui.slider(R::new(b.x + half + 20, y - 7, half, 40), "прозрачность плашки", frac, &alpha, 20, Act::SSlider("bar_alpha", 0.0, 1.0, 20));
     y += 44;
+    y += crate::colourset::row(ui, st, R::new(b.x, y, b.w, 32), "цвет текста", "bar_ink", true);
+    y += crate::colourset::row(ui, st, R::new(b.x, y, b.w, 32), "цвет акцента", "bar_accent", true);
+    y += 8;
     // размытие, блик, тень: каждое своей настройкой (размытие у niri — только вкл/выкл, силу задаёт он на весь стол)
     crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "bar_blur", None);
     crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "bar_highlight", None);

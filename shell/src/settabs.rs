@@ -6,7 +6,7 @@ use crate::app::State;
 use crate::font::{self, PX};
 use crate::gfx::{BoxStyle, C, R};
 use crate::settings::{num_btn, opt_btn, title};
-use crate::theme::{parse_hex, PRESETS, WHITE};
+use crate::theme::{PRESETS, WHITE};
 use crate::ui::{Act, Cur, Tone, Ui};
 use crate::widgetpanel;
 use crate::widgets::{self, name_of, SOURCES};
@@ -92,16 +92,10 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
         y += 34;
     }
     y = title(ui, b.x, y, b.w, "свой цвет");
-    let ok = parse_hex(&st.hex.text).is_some();
-    let focused = st.field_focus == Some("hex");
-    ui.field(R::new(b.x, y, 200, 30), &st.hex, "#rrggbb", focused, false, Act::SField("hex"));
-    if let Some(h) = parse_hex(&st.hex.text) {
-        let c = C(0xff000000 | h);
-        ui.cv.pxbox(R::new(b.x + 210, y, 30, 30), &BoxStyle::new(c, t.border).bevel(true));
-    }
-    ui.button(R::new(b.x + 250, y + 2, 110, 26), "применить", "check", Tone::Primary, false, ok, Act::SCycle("hex_apply"));
-    ui.text_in(PX, R::new(b.x + 370, y, b.w - 370, 30), if s.wall_accent { "сейчас: из обоев" } else if s.accent.is_empty() { "сейчас: пресет" } else { "сейчас: свой" }, t.text_faint);
-    y += 36;
+    // the colour picker opens under this row (colourset.rs); the old hex field lives inside it
+    y += crate::colourset::row(ui, st, R::new(b.x, y, b.w, 32), "акцент", "accent", false);
+    ui.text_in(PX, R::new(b.x, y, b.w, 18), if s.wall_accent { "сейчас: из обоев" } else if s.accent.is_empty() { "сейчас: пресет" } else { "сейчас: свой" }, t.text_faint);
+    y += 26;
     // #33: при палитре из обоев свой цвет без этой строки казался бы пропавшим
     if s.wall_accent {
         ui.text_in(PX, R::new(b.x, y, b.w, 18), "свой цвет или пресет снимут палитру из обоев", t.text_faint);

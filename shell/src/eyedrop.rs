@@ -1,0 +1,138 @@
+// The eyedropper: freeze the screen, let the person point at a pixel with a loupe, hand the colour to the open colour picker (colourset.rs).
+// Wayland has no "read the pixel under the pointer", so the picture is taken once with wlr-screencopy in this process (the same capture the keyboard
+// uses, kbdcap.rs; `grim` when the compositor has none), kept in memory for the length of the pick and dropped at once. A transparent layer over
+// the screen shows the loupe and takes the click; Esc cancels, the arrow keys move the loupe a pixel (Shift: ten) and Enter picks, so it works
+// without a pointer. Nothing is stored or sent. The picture is in device pixels, the pointer in logical ones: `scale` joins them (neri_px::loupe).
+// i18n: tf!
+
+use crate::app::{App, Msg, SKind, State};
+use crate::gfx::{Img, R};
+use crate::ui::{Act, Cur, Ui};
+use neri_px::loupe;
+use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
+use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
+
+/// a pick in progress
+pub struct Eye {
+    pub img: Img,
+    /// device pixels per logical pixel
+    pub scale: f32,
+    /// the loupe follows the keys instead of the pointer after an arrow key, until the pointer moves again
+    pub keyed: Option<(i32, i32)>,
+    /// the pointer as last seen (to tell a new motion from the same place)
+    pub seen: Option<(i32, i32)>,
+}
+
+/// the colour at the loupe: where the keys put it, else the pointer
+fn at(e: &Eye, ptr: Option<(f64, f64)>) -> (i32, i32) {
+    e.keyed.or_else(|| ptr.map(|(x, y)| (x as i32, y as i32))).unwrap_or((0, 0))
+}
+
+/// the frame of an output as an `Img` in device pixels, and the scale; the wlr-screencopy capture first, `grim` after it
+fn capture(output: &str, logical: (i32, i32), scale: f64) -> Option<(Img, f32)> {
+    let cols = ((logical.0 as f64 * scale).round() as usize).max(1);
+    let mut cap = crate::kbdcap::Capturer::new().ok();
+    if let Some(c) = cap.as_mut() {
+        if let Ok(crate::kbdcap::Got::Frame(f)) = c.grab(&crate::kbdcap::Look { output, cols, damage: false, wait_ms: 1500, region: None }, &|| false) {
+            let rows = f.rgb.len() / 3 / f.cols.max(1);
+            let px = f.rgb.chunks_exact(3).map(|p| 0xff00_0000 | (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32).collect();
+            return Some((Img { w: f.cols as i32, h: rows as i32, px }, (f.cols as f32 / logical.0.max(1) as f32).max(1.0)));
+        }
+    }
+    let img = crate::gfx::grab_output(output)?;
+    let s = (img.w as f32 / logical.0.max(1) as f32).max(1.0);
+    Some((img, s))
+}
+
+pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
+    let Some(e) = st.eye.as_ref() else { return };
+    ui.cv.clear(crate::theme::CLEAR);
+    ui.zone(R::new(0, 0, w, h), Act::EyePick, Cur::Pointer);
+    let (px, py) = at(e, ui.ptr);
+    let cells = loupe::block(&e.img, e.scale, px, py);
+    let cur = loupe::pick(&e.img, e.scale, px, py).unwrap_or([0, 0, 0]);
+    let name = crate::colourset::name_of(cur);
+    let (lw, lh) = loupe::size();
+    let (x, y) = loupe::place(px, py, w, h, lw, lh, 24);
+    loupe::draw(ui, x, y, &cells, &name);
+    let hint = crate::tf!("щелчок — взять цвет · стрелки — по пикселю · Esc — отмена", "click to pick · arrows move a pixel · Esc cancels", "clique para pegar · setas movem um pixel · Esc cancela");
+    let hw = lw.max(ui.w(neri_px::font::PX, &hint));
+    let ink = ui.t.text_hi;
+    ui.text_in(neri_px::font::PX, R::new(x, y + lh + 6, hw, 20), &hint, ink);
+}
+
+impl App {
+    /// the pipette was pressed: take the picture of the screen the person is working on, off the main thread
+    pub fn eyedrop_start(&mut self) {
+        if self.st.eye.is_some() {
+            return;
+        }
+        let out = self.focus_out();
+        let logical = self.output_size(&out);
+        let scale = self.surfs.values().find(|s| s.output == out).map(|s| s.scale).filter(|s| *s >= 1.0).unwrap_or(1.0);
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let got = capture(&out, logical, scale);
+            let _ = tx.send(Msg::Eyedrop(out, got));
+        });
+    }
+
+    pub fn eyedrop_ready(&mut self, out: String, got: Option<(Img, f32)>) {
+        let Some((img, scale)) = got else {
+            self.toast_alert(&crate::tf!("экран не прочитался", "the screen could not be read", "a tela não pôde ser lida"), &crate::tf!("пипетке нужен wlr-screencopy или grim", "the eyedropper needs wlr-screencopy or grim", "o conta-gotas precisa de wlr-screencopy ou grim"));
+            return;
+        };
+        self.st.eye = Some(Eye { img, scale, keyed: None, seen: None });
+        self.mk(SKind::Pick, &out, Layer::Overlay, "neri-eyedrop", Anchor::all(), (0, 0), (0, 0, 0, 0), -1, KeyboardInteractivity::Exclusive);
+    }
+
+    /// leave the pick (the picture goes back to the system at once)
+    pub fn eyedrop_end(&mut self) {
+        self.st.eye = None;
+        self.close_kind(&SKind::Pick);
+        self.dirty(&SKind::Modal);
+    }
+
+    /// the click, or Enter: the colour under the loupe goes to the picker
+    pub fn eyedrop_take(&mut self) {
+        let sid = self.find(&SKind::Pick).first().copied();
+        let p = self.ptr.filter(|p| Some(p.0) == sid).map(|p| (p.1, p.2));
+        let Some(e) = self.st.eye.as_ref() else { return };
+        let (x, y) = at(e, p);
+        let c = loupe::pick(&e.img, e.scale, x, y);
+        self.eyedrop_end();
+        if let Some(c) = c {
+            self.colour_set([c[0], c[1], c[2]]);
+        }
+    }
+
+    pub fn eyedrop_key(&mut self, e: &KeyEvent) {
+        let big = if self.mods.shift { 10 } else { 1 };
+        let sid = self.find(&SKind::Pick).first().copied();
+        let p = self.ptr.filter(|p| Some(p.0) == sid).map(|p| (p.1, p.2));
+        let (dx, dy) = match e.keysym {
+            Keysym::Escape => return self.eyedrop_end(),
+            Keysym::Return | Keysym::KP_Enter | Keysym::space => return self.eyedrop_take(),
+            Keysym::Left => (-big, 0),
+            Keysym::Right => (big, 0),
+            Keysym::Up => (0, -big),
+            Keysym::Down => (0, big),
+            _ => return,
+        };
+        if let Some(ey) = self.st.eye.as_mut() {
+            let (x, y) = at(ey, p);
+            ey.keyed = Some((x + dx, y + dy));
+        }
+    }
+
+    /// the pointer moved over the pick: the loupe goes back to following it
+    pub fn eyedrop_moved(&mut self, x: f64, y: f64) {
+        if let Some(e) = self.st.eye.as_mut() {
+            let now = (x as i32, y as i32);
+            if e.seen != Some(now) {
+                e.seen = Some(now);
+                e.keyed = None;
+            }
+        }
+    }
+}

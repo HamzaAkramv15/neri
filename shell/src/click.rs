@@ -36,6 +36,9 @@ impl App {
 
     pub fn on_click(&mut self, a: Act, button: u32, sid: u32, zone: R, double: bool) {
         let kind = self.surf_kind(sid);
+        if matches!(a, Act::EyePick) {
+            return self.eyedrop_take();
+        }
         // клик мимо всплывашки/меню
         if kind == Some(SKind::Catcher) {
             self.close_popup();
