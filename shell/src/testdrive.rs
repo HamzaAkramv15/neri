@@ -128,6 +128,26 @@ impl App {
                     self.on_key(&e);
                 }
             }
+            // `t:key NAME`: one named key as if it were pressed (Tab Enter Esc Space Up Down Left Right Home End PageUp PageDown); for the keyboard cases
+            Some("key") => {
+                use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
+                let sym = match it.next() {
+                    Some("Tab") => Keysym::Tab,
+                    Some("Enter") => Keysym::Return,
+                    Some("Esc") => Keysym::Escape,
+                    Some("Space") => Keysym::space,
+                    Some("Up") => Keysym::Up,
+                    Some("Down") => Keysym::Down,
+                    Some("Left") => Keysym::Left,
+                    Some("Right") => Keysym::Right,
+                    Some("Home") => Keysym::Home,
+                    Some("End") => Keysym::End,
+                    Some("PageUp") => Keysym::Page_Up,
+                    Some("PageDown") => Keysym::Page_Down,
+                    _ => return,
+                };
+                self.on_key(&KeyEvent { time: 0, raw_code: 0, keysym: sym, utf8: None });
+            }
             Some("snooze") => {
                 // snooze SECS — put the newest card away for SECS seconds (the menu's entries are minutes; a test cannot wait that long)
                 let secs = it.next().and_then(|v| v.parse::<u64>().ok()).unwrap_or(5);

@@ -245,6 +245,8 @@ desk/taskbar.rs ICON_ONLY allow width below which an entry shows only its icon
 desk/taskbar.rs LAUNCH_W allow width of the launcher button in the taskbar
 gamehub.rs EDGE allow a layout measure of the games hub, kept in step with its drawing
 gamehub.rs HEAD_H allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs HINT_H allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs RAIL_PERF allow the place of the Performance row in the games hub's rail (a row number, not a setting)
 gamehub.rs PAD allow a layout measure of the games hub, kept in step with its drawing
 gamehub.rs RAIL_W allow a layout measure of the games hub, kept in step with its drawing
 gamehub.rs DRAWER_W allow a layout measure of the games hub, kept in step with its drawing
