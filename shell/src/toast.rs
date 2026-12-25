@@ -428,7 +428,7 @@ fn stack_chip(ui: &mut Ui, st: &State, w: i32, bottom: i32, hidden: usize, total
     ui.cv.pop_clip();
     let y = bottom + STACK_GAP + hidden.min(2) as i32 * PEEK;
     let label = if hidden > 0 { crate::tf!("и ещё {}", "and {} more", "e mais {}", total - FULL) } else { crate::tf!("скрыть лишние", "show fewer", "mostrar menos") };
-    ok::text_button(ui, st, R::new(x, y, cw, CHIP_H), &label, Act::NotifMore, tk.roles.accent);
+    ok::text_button(ui, st, R::new(x, y, cw, CHIP_H), &label, Act::NotifMore, tk.accent_ink);
 }
 
 /// what is left of the toast's time: a 2 px rounded line along the bottom edge, inside the corners; it stands still under the pointer
@@ -477,12 +477,12 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
     let app = if n.app.is_empty() { crate::i18n::tr("система").to_string() } else { n.app.clone() };
     let hr = R::new(tx, y0, head_w.max(0), HEAD_H);
     let app = ui.f.elide(ok::caption(), &app, (head_w - 40).max(24));
-    let aw = ui.text_in(ok::caption(), hr, &app, if n.critical { t.err } else { tk.roles.accent });
+    let aw = ui.text_in(ok::caption(), hr, &app, if n.critical { t.err } else { tk.accent_ink });
     let mut hx = tx + aw + 8;
     let timew = ui.text_in(ok::micro(), R::new(hx, y0, (tx + head_w - hx).max(0), HEAD_H), &n.time, tk.roles.text_sub);
     hx += timew + 8;
     if n.count > 1 && hx < tx + head_w {
-        ui.text_in(ok::micro(), R::new(hx, y0, (tx + head_w - hx).max(0), HEAD_H), &format!("×{}", n.count), tk.roles.accent);
+        ui.text_in(ok::micro(), R::new(hx, y0, (tx + head_w - hx).max(0), HEAD_H), &format!("×{}", n.count), tk.accent_ink);
     }
     if close {
         let by = y0 + ok::centre(R::new(0, 0, 0, HEAD_H), 0, btn).y;
@@ -529,7 +529,7 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
             for i in row {
                 let (k, label) = acts[i];
                 let bw = widths[i].min(avail);
-                ok::text_button(ui, st, R::new(ax, y, bw, ok::ACTION_H), label, Act::NotifAction(n.id, k.clone()), tk.roles.accent);
+                ok::text_button(ui, st, R::new(ax, y, bw, ok::ACTION_H), label, Act::NotifAction(n.id, k.clone()), tk.accent_ink);
                 ax += bw + ok::ACTION_GAP;
             }
             y += ok::ACTION_H + ok::ACTION_GAP;

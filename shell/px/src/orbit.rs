@@ -230,7 +230,7 @@ pub fn button_i<A: Action>(ui: &mut Ui<'_, '_, A>, r: R, text: &str, icon: &str,
     let (fill, line, fg) = match kind {
         Kind::Primary => (if hov { k.roles.accent.lerp(crate::theme::WHITE, 0.18) } else { k.roles.accent }, C(0), k.on_accent),
         Kind::Danger => (k.roles.error.alpha(if hov { 0.28 } else { 0.15 }), k.roles.error.alpha(0.5), k.roles.error),
-        Kind::Plain | Kind::Ghost if sel => (k.tile_on_fill, k.tile_on_border, k.roles.accent),
+        Kind::Plain | Kind::Ghost if sel => (k.tile_on_fill, k.tile_on_border, k.accent_ink),
         Kind::Ghost => (if hov { k.glass.card_hover } else { C(0) }, C(0), if hov { k.roles.text } else { k.roles.text_sub }),
         Kind::Plain => (if hov { k.glass.card_hover } else { k.glass.card }, if hov { k.border.glass_hover } else { k.border.soft }, k.roles.text),
     };

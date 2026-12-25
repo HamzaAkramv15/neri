@@ -186,7 +186,9 @@ pub fn pill(ui: &mut Ui, r: R, label: &str, on: bool) {
     let (fill, line) = if on { (t.red.alpha(0.18), t.red.alpha(0.55)) } else { (t.surface.alpha(if hov { 0.8 } else { 0.5 }), t.border.alpha(if hov { 0.9 } else { 0.5 })) };
     ui.cv.pxbox(r, &BoxStyle { notch: 32, ..BoxStyle::new(fill, line) });
     let label = ui.f.elide(if on { PXB } else { PX }, label, r.w - 12);
-    ui.cv.text_center(ui.f, if on { PXB } else { PX }, r, &label, if on { t.red } else { t.text_dim });
+    // Orbit: the accent as text is lifted to read on the glass over any wallpaper (the tint behind it stays the accent)
+    let ink = if neri_px::orbit::on() { neri_px::orbit::tok_of(&t, 0).accent_ink } else { t.red };
+    ui.cv.text_center(ui.f, if on { PXB } else { PX }, r, &label, if on { ink } else { t.text_dim });
 }
 
 /// the pages of the open section as pills; the open one is a tinted pill with accent text
