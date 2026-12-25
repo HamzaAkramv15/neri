@@ -1200,7 +1200,6 @@ const PAIRS: &[(&str, &str)] = &[
     ("в кольце", "in a ring"),
     ("на круге", "on a disc"),
     ("модули по алфавиту", "modules in alphabetical order"),
-    ("образец — на картинках: выемка рисуется отдельной поверхностью", "preview: the notch is shown in the pictures"),
     ("плашки модулей бара", "bar module plates"),
     ("расстояние между модулями", "space between modules"),
     ("своя плашка у отдельного модуля (клик — следующая):", "a plate of its own for one module (click: next):"),

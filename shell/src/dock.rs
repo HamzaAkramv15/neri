@@ -613,25 +613,27 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
             tip = Some((r, crate::i18n::tr("корзина").to_string()));
         }
     }
-    // the tooltip: a small toast plate above (or beside) the icon, with a caret that points at it
+    // the tooltip (the video's): a black pill with white text and a small solid triangle that points at the icon
     if let Some((r, label)) = tip {
         let face = ok::small();
-        let tr = tip_rect(&s.dock_side, pl, r, w, ui.w(face, &label) + 20);
-        let label = ui.f.elide(face, &label, tr.w - 20);
-        let own = ok::Own { radius: rad.sm.max(6), alpha: 0.0, border: -1, shadow: -1, blur: s.blur_shell && !s.lite, room: 4 };
-        ok::plate(ui, st, tr, Plate::Toast, &own);
+        let tr = tip_rect(&s.dock_side, pl, r, w, ui.w(face, &label) + 24);
+        let label = ui.f.elide(face, &label, tr.w - 24);
+        let t = ui.t;
+        let (fill, ink) = if s.light { (t.text.alpha(0.94), t.bg) } else { (t.shade.alpha(0.94), t.text_hi) };
+        round_fill(ui, tr, tr.h / 2, fill);
         let lw = ui.w(face, &label);
-        ui.text_in(face, ok::centre(tr, lw, tr.h), &label, c_.text);
+        ui.text_in(face, ok::centre(tr, lw, tr.h), &label, ink);
         let (cx, cy) = (r.x + r.w / 2, r.y + r.h / 2);
-        for q in 0..3 {
-            let wd = 7 - 2 * q;
+        // the triangle: rows of 9, 7, 5, 3 px (a pill is round at its ends, so the caret never sits under a corner)
+        for q in 0..4 {
+            let wd = 9 - 2 * q;
             let bar = match s.dock_side.as_str() {
                 "top" => R::new(cx - wd / 2, tr.y - 1 - q, wd, 1),
                 "left" => R::new(tr.x - 1 - q, cy - wd / 2, 1, wd),
                 "right" => R::new(tr.right() + q, cy - wd / 2, 1, wd),
                 _ => R::new(cx - wd / 2, tr.bottom() + q, wd, 1),
             };
-            ui.cv.fill(bar, tk.plate(Plate::Toast).fill);
+            ui.cv.fill(bar, fill);
         }
     }
     if st.dock_bounce.iter().any(|b| b.1.elapsed().as_millis() < 600) {
