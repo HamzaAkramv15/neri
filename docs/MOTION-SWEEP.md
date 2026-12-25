@@ -1,6 +1,6 @@
 # Motion sweep: every surface, one language
 
-Русская версия: [MOTION-SWEEP.ru.md](MOTION-SWEEP.ru.md)
+English · [Русский](MOTION-SWEEP.ru.md)
 
 Every animation of the Orbit look draws from the tokens of `neri_px::motion` (`shell/px/src/motion.rs`): `FAST` 140 ms, `NORMAL` 240 ms, `FOLLOW_MS` 80 ms for a hover fill, `PAGE_SLIDE` 12 px, `STAGGER_MS` 24 ms. The person's speed, the per-group multiplier and the spring setting apply to all of them; with animations off, reduce motion or lite mode every duration is 0 and the final picture is drawn at once. The first picture of anything (a popup that has just opened, a list that has just opened) is the finished one: only a change you can see happening is animated. The code is `shell/src/listfx.rs` (clocks and lists) and the pure functions `Motion::page_dir`, `row`, `stagger`, `glide`.
 
