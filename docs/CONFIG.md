@@ -359,7 +359,7 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `dock` | `true` | show the dock |
 | `dockSide` | `"bottom"` | `bottom` `top` `left` `right` |
 | `dockHide` | `"smart"` | `never` `smart` (visible on an empty desk) `always` |
-| `dockSize`, `dockAnim` | `40`, `"grow"` | icon size; hover: `grow` `wave` `lift` `none` |
+| `dockSize`, `dockAnim` | `40`, `"wave"` | icon size; hover: `grow` `wave` `lift` `none` |
 | `dockMargin` | `6` | the gap between the dock and the screen edge, 0–24 px in steps of 2 (settings → dock) |
 | `dockBounce`, `dockLabels`, `dockRunning`, `dockLauncher`, `dockTrash` | `true` | |
 | `dockBadges` | `false` | numbers and progress bars on the dock icons: what apps report themselves (Telegram, Firefox downloads, Thunderbird… over the Unity LauncherEntry interface) or, failing that, the number of that app's notifications in the history |

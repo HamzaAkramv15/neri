@@ -360,7 +360,7 @@ text-color={{text}}
 | `dock` | `true` | показывать док |
 | `dockSide` | `"bottom"` | `bottom` `top` `left` `right` |
 | `dockHide` | `"smart"` | `never` `smart` (виден на пустом столе) `always` |
-| `dockSize`, `dockAnim` | `40`, `"grow"` | размер значков; при наведении: `grow` `wave` `lift` `none` |
+| `dockSize`, `dockAnim` | `40`, `"wave"` | размер значков; при наведении: `grow` `wave` `lift` `none` |
 | `dockMargin` | `6` | отступ дока от края экрана, 0–24 px шагом 2 (настройки → док) |
 | `dockBounce`, `dockLabels`, `dockRunning`, `dockLauncher`, `dockTrash` | `true` | |
 | `dockBadges` | `false` | числа и полосы прогресса на значках дока: то, что программы сообщают сами (Telegram, загрузки Firefox, Thunderbird… через интерфейс Unity LauncherEntry), а если нет — число уведомлений этой программы в истории |

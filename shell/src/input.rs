@@ -132,7 +132,7 @@ impl App {
                     if z.act.is_drag() && button == 0x110 {
                         self.on_drag(x, y);
                     }
-                    if z.act.is_drag() {
+                    if z.act.is_drag() && !matches!(z.act, Act::DockItem(_)) {
                         self.set_cursor(if matches!(z.act, Act::TSize(_)) { Cur::Resize } else { Cur::Grab });
                     }
                 } else {
@@ -252,6 +252,17 @@ impl App {
                     let press = (p.x, p.y);
                     self.bar_drag(&act, zone, press, x, y);
                 }
+                return;
+            }
+            Act::DockItem(i) => {
+                // a click may wobble a few pixels: only a longer pull with the left button starts a reorder
+                let far = (x - p.x).abs() + (y - p.y).abs() > 10.0;
+                if p.button != 0x110 || !(far || self.st.dock_drag.is_some()) {
+                    p.moved = false;
+                    return;
+                }
+                p.moved = true;
+                self.dock_drag_to(i, sid, x, y);
                 return;
             }
             Act::DispDrag(i) => {
@@ -391,6 +402,12 @@ impl App {
         }
         if let Act::SSlider("pixel_level", ..) = p.act {
             self.look_apply();
+        }
+        if let Act::DockItem(_) = p.act {
+            if self.st.dock_drag.take().is_some() {
+                self.settings_changed();
+                self.dirty(&SKind::Dock);
+            }
         }
         if let Act::DispDrag(_) = p.act {
             self.disp_drag_end();

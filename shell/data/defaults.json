@@ -210,7 +210,7 @@
   "dockSide": "bottom",
   "dockHide": "smart",
   "dockSize": 40,
-  "dockAnim": "grow",
+  "dockAnim": "wave",
   "dockMargin": 6,
   "dockBounce": true,
   "dockLabels": true,

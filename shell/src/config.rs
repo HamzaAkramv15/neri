@@ -1484,7 +1484,7 @@ impl Default for Settings {
             dock_hide: "smart".into(),
             dock_size: 40,
             dock_margin: 6,
-            dock_anim: "grow".into(),
+            dock_anim: "wave".into(),
             dock_bounce: true,
             dock_labels: true,
             dock_badges: false,

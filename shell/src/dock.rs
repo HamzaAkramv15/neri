@@ -524,7 +524,8 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let r = slot(pos);
         let hov = now_hov == Some(i);
         let amount = weight(cur, i) * up_k + weight(prev, i) * down_k;
-        let focused = it.focused();
+        let dragged = st.dock_drag.as_deref() == Some(it.id.as_str());
+        let focused = it.focused() || dragged;
         let tile = tile_of(r);
         if focused {
             round_fill(ui, tile, rad.md, tk.tile_on_fill);
@@ -551,10 +552,11 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
             }
             if let Some(txt) = count {
                 let tw = ui.w(ok::small(), &txt);
-                let bw = (tw + 10).max(16);
-                let br = R::new(ic.right() - bw + 4, ic.y - 3, bw, 16);
-                round_fill(ui, br, 8, c_.accent);
-                ui.text_in(ok::small(), ok::centre(br, tw + 2, br.h), &txt, {
+                let bw = (tw + 12).max(18);
+                let br = R::new(ic.right() - bw + 5, ic.y - 4, bw, 18);
+                round_fill(ui, br, 9, c_.accent);
+                // a text box that stays inside the round pill (its corners would lie on the plate behind it)
+                ui.text_in(ok::small(), ok::centre(br, tw + 2, br.h - 6), &txt, {
                     // black or white, whichever reads better on the accent pill
                     let (w, b) = (crate::gfx::C(0xffff_ffff), crate::gfx::C(0xff00_0000));
                     if neri_px::theme::contrast(w, c_.accent) >= neri_px::theme::contrast(b, c_.accent) { w } else { b }
@@ -917,6 +919,32 @@ impl App {
         m.x = x;
         m.y = y;
         self.open_menu(m);
+    }
+
+    /// the pointer pulls a pinned app along the dock: when it passes over another pinned app they trade places (the order is saved on release)
+    pub fn dock_drag_to(&mut self, start_i: usize, sid: u32, x: f64, y: f64) {
+        let list = items(&self.st);
+        let id = match &self.st.dock_drag {
+            Some(id) => id.clone(),
+            None => match list.get(start_i) {
+                Some(it) if self.st.set.dock_pins.contains(&it.id) => it.id.clone(),
+                _ => return,
+            },
+        };
+        if self.st.dock_drag.is_none() {
+            self.st.dock_drag = Some(id.clone());
+            self.set_cursor(Cur::Grab);
+            self.dirty(&SKind::Dock);
+        }
+        let Some(crate::ui::Act::DockItem(j)) = self.zone_at(sid, x, y).map(|z| z.act) else { return };
+        let Some(target) = list.get(j).map(|t| t.id.clone()) else { return };
+        let pins = &mut self.st.set.dock_pins;
+        let (Some(a), Some(b)) = (pins.iter().position(|p| *p == id), pins.iter().position(|p| *p == target)) else { return };
+        if a != b {
+            let p = pins.remove(a);
+            pins.insert(b, p);
+            self.dirty(&SKind::Dock);
+        }
     }
 
     pub fn dock_op(&mut self, id: &str, op: &str) {
