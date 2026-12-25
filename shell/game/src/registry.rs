@@ -72,6 +72,15 @@ pub struct Game {
     /// copy the game's saves with Ludusavi after it ends
     #[serde(default, skip_serializing_if = "is_false")]
     pub backup_saves: bool,
+    /// notifications while it runs: "" (follow the global do-not-disturb setting) | on | off
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub dnd: String,
+    /// the style of the adaptive keyboard light while it runs: "" (as set) | accurate | natural | vivid | cinematic | subtle
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub kbd: String,
+    /// launch options: leading NAME=value words are variables, the rest are arguments after the program's own (never run through a shell)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub options: String,
 }
 
 fn is_zero(n: &u32) -> bool {

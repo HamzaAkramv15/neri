@@ -113,6 +113,24 @@ pub(crate) fn sample(ui: &mut Ui, st: &State, gi: usize, r: R) {
     ui.zone(r, Act::SAnim(gi as u8, DEMO), Cur::Pointer);
 }
 
+fn window_anim_name(id: &str) -> &'static str {
+    match id {
+        "dissolve" => "дизеринг",
+        "fade" => "плавно",
+        "off" => "сразу",
+        _ => "как вид",
+    }
+}
+
+fn window_anim_hint(id: &str) -> &'static str {
+    match id {
+        "dissolve" => "окна растворяются клетками",
+        "fade" => "окна проявляются плавно",
+        "off" => "окна появляются и пропадают сразу",
+        _ => "Orbit растёт, пиксель растворяется",
+    }
+}
+
 pub fn tab(ui: &mut Ui, st: &State, b: R) {
     let s = &st.set;
     let t = ui.t;
@@ -127,6 +145,9 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     // общий узор: у групп «как везде» и во всех программах neri
     opt_btn(ui, R::new(b.x, y, half, 26), "узор", reveal_name(&s.reveal), Act::SCycle("reveal"));
     num_btn(ui, R::new(x2, y, half, 26), "размер клеток", s.num("reveal_grain"), "reveal_grain");
+    y += 32;
+    opt_btn(ui, R::new(b.x, y, half, 26), "окна программ", window_anim_name(&s.window_anim), Act::SCycle("window_anim"));
+    ui.text_in(PX, R::new(x2, y + 4, half, 20), window_anim_hint(&s.window_anim), t.text_faint);
     y += 32;
     ui.toggle(R::new(b.x, y, b.w, 40), "пружинное движение", "всплывающие окна чуть отскакивают и успокаиваются", s.motion_spring, Act::SBool("motion_spring"));
     y += 46;

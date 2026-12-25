@@ -89,7 +89,10 @@ pub fn cap(s: &str) -> String {
 
 /// icon centred in a square of side `side` (the one helper for every icon tile)
 pub fn icon_tile(ui: &mut Ui, r: R, icon: &str, fill: crate::gfx::C, ink: crate::gfx::C) {
-    ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(fill, crate::theme::CLEAR) });
+    // the icon-frames setting of the settings window: off is the bare glyph
+    if neri_px::frames::app_icons("settings") {
+        ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(fill, crate::theme::CLEAR) });
+    }
     let cell = if r.w >= 32 { 3 } else { 2 };
     ui.cv.icon_in(icon, r, cell, ink);
 }
@@ -248,6 +251,11 @@ pub fn sect_begin(tab: &'static str, origin: i32, span: (i32, i32)) -> bool {
         s.span = span;
         !s.measured && s.prev.is_empty()
     })
+}
+
+/// forget every measured extent (a picture of one page must not use the cards of the page drawn before it in the same run)
+pub fn sect_forget() {
+    SECT.with(|s| *s.borrow_mut() = Sect::default());
 }
 
 /// the page is drawn: its bottom edge (`reach`); true when the sections moved since the last draw (draw once more)

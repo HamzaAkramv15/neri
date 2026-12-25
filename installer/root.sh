@@ -13,6 +13,22 @@
 # command's exit code.
 # shellcheck shell=bash
 ROOT_W="" ROOT_R="" ROOT_TOOL=""
+# sudo with the wizard's password helper for this one call only (not an exported variable, so no child program inherits it)
+sudo() { if [[ -n ${ROOT_ASKPASS:-} ]]; then SUDO_ASKPASS=$ROOT_ASKPASS command sudo "$@"; else command sudo "$@"; fi; }
+# Refuses (returns 1, says why) when `neri-shell` on PATH is a package-managed or NixOS one that this install would shadow.
+# $1 our bin folder, $2 the neri-shell found on PATH (empty: none)
+package_managed_refusal() {
+  local mine=$1 found=$2 real pfx
+  [[ -n $found && $found != "$mine/neri-shell" ]] || return 0
+  real="$(readlink -f "$found" 2>/dev/null || printf '%s' "$found")"
+  pfx="${found%/bin/neri-shell}"
+  if [[ -e "$pfx/share/neri/package-managed" || $found == /nix/store/* || $real == /nix/store/* ]]; then
+    echo "neri: package-managed installation detected at $found" >&2
+    echo "      manage updates through your package manager (or pass --force to install into ~/.local/bin anyway)" >&2
+    return 1
+  fi
+  return 0
+}
 root_start() {
   local tool=$SU
   [[ -n $tool ]] || return 0
@@ -20,7 +36,7 @@ root_start() {
   coproc ROOTSH {
     # shellcheck disable=SC2016
     # первая настройка отдаёт пароль через askpass: терминала у него нет
-    if [[ $tool == sudo && -n ${SUDO_ASKPASS:-} ]]; then set -- sudo -A; else set -- "$tool"; fi
+    if [[ $tool == sudo && -n ${ROOT_ASKPASS:-} ]]; then set -- sudo -A; else set -- "$tool"; fi
     "$@" bash -c 'while IFS= read -r p && IFS= read -r c; do
       i=/proc/$p/fd/0 o=/proc/$p/fd/1 e=/proc/$p/fd/2
       { : <"$i"; } 2>/dev/null || i=/dev/null
@@ -64,10 +80,10 @@ root_end() {
   root_stop
   SU=$ROOT_TOOL
   # the first-run setup: no terminal, the password comes from its askpass
-  [[ $SU == sudo && -n ${SUDO_ASKPASS:-} ]] && SU="sudo -A"
+  [[ $SU == sudo && -n ${ROOT_ASKPASS:-} ]] && SU="sudo -A"
   return 0
 }
-su_true() { if [[ $SU == sudo && -n ${SUDO_ASKPASS:-} ]]; then sudo -A true; else $SU true; fi; }
+su_true() { if [[ $SU == sudo && -n ${ROOT_ASKPASS:-} ]]; then sudo -A true; else $SU true; fi; }
 asroot() {
   local q rc me=$BASHPID
   [[ -n $ROOT_W ]] || return 1

@@ -87,6 +87,11 @@ pub fn installed() -> Vec<Found> {
             }
         }
     }
+    // Neri's own set is the first card after "as the system"
+    if let Some(i) = out.iter().position(|f| f.name == "Neri") {
+        let n = out.remove(i);
+        out.insert(0, n);
+    }
     out.truncate(64);
     out
 }
@@ -113,6 +118,9 @@ pub fn build(ramp: [u32; 5], pixel: bool, tint: bool) -> Sets {
     let mut icons = vec![Card { name: String::new(), title: crate::tf!("как в системе: {}", "as the system: {}", "como no sistema: {}", sys), imgs: preview("") }];
     icons.extend(all.iter().filter(|f| f.icons).map(|f| Card { name: f.name.clone(), title: f.title.clone(), imgs: preview(&f.name) }));
     let mut cursors = vec![Card { name: "neri".into(), title: crate::tf!("пиксельный, в цвет палитры", "pixel, in the palette", "pixel, na paleta"), imgs: vec![] }];
+    // sage: the smooth Orbit cursor (its preview is drawn live in the shell's colours, see `cards`)
+    cursors.push(Card { name: "sage".into(), title: crate::tf!("sage: гладкий, Orbit", "sage: smooth, Orbit", "sage: suave, Orbit"), imgs: vec![] });
+    cursors.push(Card { name: "sage-dark".into(), title: crate::tf!("sage тёмный", "sage dark", "sage escuro"), imgs: vec![] });
     cursors.extend(all.iter().filter(|f| f.cursors).map(|f| Card { name: f.name.clone(), title: f.title.clone(), imgs: cursor_img(&f.dir, 32).into_iter().collect() }));
     cursors.push(Card { name: "system".into(), title: crate::tf!("не трогать", "leave alone", "não mexer"), imgs: vec![] });
     Sets { icons, cursors }
@@ -287,6 +295,11 @@ fn cards(ui: &mut Ui, cards: &[Card], sel: &str, b: R, y: i32, act: fn(usize) ->
             ui.cv.pxbox(pr, &BoxStyle::new(t.code_bg, t.border));
             match c.name.as_str() {
                 "neri" => neri_arrow(ui, pr, 3),
+                "sage" | "sage-dark" => {
+                    let ink = crate::cursor_sage::ink_of(t.bg.0, t.text.0, t.red.0, c.name == "sage-dark");
+                    let img = Img { w: 32, h: 32, px: crate::cursor_sage::frame("default", 0, 32, &ink) };
+                    ui.cv.image(&img, pr.x + (pr.w - 32) / 2, pr.y + (pr.h - 32) / 2, 1.0);
+                }
                 "system" => ui.cv.icon("cursor", pr.x + (pr.w - 14) / 2, pr.y + (pr.h - 14) / 2, 2, t.text_faint),
                 _ => {
                     if let Some(img) = c.imgs.first() {
@@ -329,6 +342,90 @@ pub fn neri_arrow(ui: &mut Ui, r: R, k: i32) {
             ui.cv.fill(R::new(ox + i as i32 * k, oy + j as i32 * k, k, k), c);
         }
     }
+}
+
+/// the click keys and the labels of the icon-frames buttons: the whole desktop, then one per program or place, then one per kind of state or
+/// alert (the ids of neri_px::frames; `Act::SCycle` carries a static string, so the keys are spelled out; a test keeps them in step)
+pub const FRAME_BTNS: [(&str, &str, &str); 22] = [
+    ("files", "файлы", "icon_frames:files"),
+    ("view", "просмотр", "icon_frames:view"),
+    ("play", "плеер", "icon_frames:play"),
+    ("shot", "скриншоты", "icon_frames:shot"),
+    ("calc", "калькулятор", "icon_frames:calc"),
+    ("monitor", "монитор", "icon_frames:monitor"),
+    ("bar", "бар", "icon_frames:bar"),
+    ("settings", "настройки", "icon_frames:settings"),
+    ("games", "игры", "icon_frames:games"),
+    ("notif", "уведомления", "icon_frames:notif"),
+    ("clipboard", "буфер обмена", "icon_frames:clipboard"),
+    ("empty", "пусто", "icon_frames:empty"),
+    ("error", "ошибка", "icon_frames:error"),
+    ("warn", "предупреждение", "icon_frames:warn"),
+    ("unavailable", "нет на этом компьютере", "icon_frames:unavailable"),
+    ("success", "готово", "icon_frames:success"),
+    ("hint", "подсказка", "icon_frames:hint"),
+    ("loading", "загрузка", "icon_frames:loading"),
+    ("danger", "опасное действие", "icon_frames:danger"),
+    ("info", "тревога: обычная", "icon_frames:info"),
+    ("critical", "тревога: срочная", "icon_frames:critical"),
+    ("", "", ""),
+];
+
+fn frame_word(m: neri_px::frames::Mode) -> &'static str {
+    match m {
+        neri_px::frames::Mode::Auto => "как задумано",
+        neri_px::frames::Mode::On => "с рамкой",
+        neri_px::frames::Mode::Off => "без рамки",
+    }
+}
+
+/// the icon-frames setting: one button for everything, then two compact grids of cycle buttons (programs and places, kinds of state and alert)
+pub fn draw_frames(ui: &mut Ui, st: &State, b: R, mut y: i32) -> i32 {
+    use neri_px::frames::{Mode, APPS};
+    let s = &st.set;
+    let mode = |m: &std::collections::BTreeMap<String, String>, id: &str| m.get(id).and_then(|w| Mode::from_id(w)).unwrap_or_default();
+    crate::settings::opt_btn(ui, R::new(b.x, y, b.w, 26), "рамки значков", frame_word(Mode::from_id(&s.icon_frames).unwrap_or_default()), Act::SCycle("icon_frames:all"));
+    y += 34;
+    let half = (b.w - 20) / 2;
+    for (head, range) in [("программы и места", 0..APPS.len()), ("состояния и тревоги", APPS.len()..FRAME_BTNS.len() - 1)] {
+        ui.text_in(PX, R::new(b.x, y, b.w, 20), head, ui.t.text_faint);
+        y += 26;
+        let ids: Vec<usize> = range.collect();
+        for (n, i) in ids.iter().enumerate() {
+            let (id, label, key) = FRAME_BTNS[*i];
+            let m = if *i < APPS.len() { mode(&s.icon_frame_apps, id) } else { mode(&s.icon_frame_kinds, id) };
+            let x = if n % 2 == 0 { b.x } else { b.x + half + 20 };
+            crate::settings::opt_btn(ui, R::new(x, y, half, 26), label, frame_word(m), Act::SCycle(key));
+            if n % 2 == 1 || n + 1 == ids.len() {
+                y += 32;
+            }
+        }
+        y += 6;
+    }
+    y
+}
+
+/// the click of one of those buttons: the key without its prefix is "all" or an id of neri_px::frames
+pub fn frame_click(s: &mut crate::config::Settings, id: &str) -> bool {
+    use neri_px::frames::{app_ix, kind_ix, Mode};
+    if id == "all" {
+        s.icon_frames = Mode::from_id(&s.icon_frames).unwrap_or_default().next().id().into();
+        return true;
+    }
+    let map = if app_ix(id).is_some() {
+        &mut s.icon_frame_apps
+    } else if kind_ix(id).is_some() {
+        &mut s.icon_frame_kinds
+    } else {
+        return false;
+    };
+    let next = map.get(id).and_then(|w| Mode::from_id(w)).unwrap_or_default().next();
+    if next == Mode::Auto {
+        map.remove(id);
+    } else {
+        map.insert(id.into(), next.id().into());
+    }
+    true
 }
 
 /// «значки»: вид (пиксельные, в тонах палитры) и наборы карточками
@@ -450,6 +547,8 @@ pub fn cli(y: &crate::cmd::Sty, cursor: bool, args: &[&str]) -> i32 {
                 let cur = if s.cursor.is_empty() { "neri" } else { s.cursor.as_str() };
                 let row = |name: &str, note: &str| println!("   {} {}  {}", if name == cur { y.acc("●") } else { " ".into() }, y.bold(&format!("{name:<24}")), y.dim(note));
                 row("neri", &crate::tf!("пиксельный, в цвет палитры", "pixel, in the palette", "pixel, na paleta"));
+                row("sage-dark", &crate::tf!("sage, тёмный", "sage, dark", "sage, escuro"));
+                row("sage", &crate::tf!("гладкий, в стиле Orbit", "smooth, in the Orbit style", "suave, no estilo Orbit"));
                 for f in all.iter().filter(|f| f.cursors) {
                     row(&f.name, &f.dir.display().to_string());
                 }
@@ -488,7 +587,7 @@ pub fn cli(y: &crate::cmd::Sty, cursor: bool, args: &[&str]) -> i32 {
         },
         [name] => {
             let name = *name;
-            let ok = if cursor { matches!(name, "neri" | "system") || all.iter().any(|f| f.cursors && f.name == name) } else { name == "auto" || all.iter().any(|f| f.icons && f.name == name) };
+            let ok = if cursor { matches!(name, "neri" | "sage" | "sage-dark" | "system") || all.iter().any(|f| f.cursors && f.name == name) } else { name == "auto" || all.iter().any(|f| f.icons && f.name == name) };
             if !ok {
                 eprintln!(" {} {}", y.bad("✕"), crate::tf!("нет такого набора: {} (список — без аргумента)", "no such set: {} (run without arguments for the list)", "conjunto inexistente: {} (sem argumentos mostra a lista)", name));
                 return 1;
@@ -505,5 +604,34 @@ pub fn cli(y: &crate::cmd::Sty, cursor: bool, args: &[&str]) -> i32 {
             eprintln!(" {} Neri {} [{}]", y.bad("✕"), if cursor { "cursor" } else { "icons" }, if cursor { "NAME | Neri | system | size N | add PATH" } else { "NAME | auto | add PATH" });
             2
         }
+    }
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::*;
+
+    #[test]
+    fn every_frame_button_has_its_key_and_the_ids_of_the_kit() {
+        let ids: Vec<&str> = neri_px::frames::APPS.iter().chain(neri_px::frames::KINDS.iter()).copied().collect();
+        assert_eq!(ids.len(), FRAME_BTNS.len() - 1);
+        for (i, id) in ids.iter().enumerate() {
+            assert_eq!(FRAME_BTNS[i].0, *id);
+            assert_eq!(FRAME_BTNS[i].2, format!("icon_frames:{id}"));
+        }
+    }
+
+    #[test]
+    fn a_click_cycles_auto_on_off_and_auto_leaves_no_entry() {
+        let mut s = crate::config::Settings::default();
+        assert!(frame_click(&mut s, "files"));
+        assert_eq!(s.icon_frame_apps.get("files").map(String::as_str), Some("on"));
+        assert!(frame_click(&mut s, "files"));
+        assert_eq!(s.icon_frame_apps.get("files").map(String::as_str), Some("off"));
+        assert!(frame_click(&mut s, "files"));
+        assert!(s.icon_frame_apps.is_empty());
+        assert!(frame_click(&mut s, "error") && s.icon_frame_kinds.get("error").map(String::as_str) == Some("on"));
+        assert!(frame_click(&mut s, "all") && s.icon_frames == "on");
+        assert!(!frame_click(&mut s, "nope"));
     }
 }

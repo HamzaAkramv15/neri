@@ -198,6 +198,28 @@ impl Job {
     }
 }
 
+/// the long side the last wallpaper job needed (the screen, in the picture's pixels): the deck warms copies of this size
+pub static NEED_LONG: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1920);
+
+/// the size of the screen-sized copy for a wallpaper that needs `need_long` px on its long side: the next of 1920, 2560, 3840 (None: the screen is bigger)
+fn copy_bucket(need_long: u32) -> Option<i32> {
+    [1920, 2560, 3840].into_iter().find(|b| need_long <= *b as u32)
+}
+
+/// the picture's copy that is just big enough for the screen (from the thumbnail cache; made on the first read, about 250 ms), when the picture is bigger than
+/// that: reading it takes a few tens of milliseconds where a 4K or 8K PNG takes much longer, and a 16:9 picture comes out exactly the size of a 1080p screen, so
+/// the preparation does not scale it again. None for a picture that is not bigger (read it directly) or a screen too big for a copy
+pub fn screen_copy(p: &Path, need_long: u32) -> Option<image::DynamicImage> {
+    use std::os::unix::fs::MetadataExt;
+    let bucket = copy_bucket(need_long)?;
+    let (w, h) = image::ImageReader::open(p).ok()?.with_guessed_format().ok()?.into_dimensions().ok()?;
+    if w.max(h) as i32 <= bucket {
+        return None;
+    }
+    let mtime = std::fs::metadata(p).ok()?.mtime();
+    crate::icons::thumb(p, mtime, bucket).map(image::DynamicImage::ImageRgba8)
+}
+
 /// the newest wallpaper job (`App::wall_job`): an older one that is still waiting to start gives up
 static LATEST_JOB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -225,6 +247,9 @@ pub fn prepare(j: &Job) -> (Option<Img>, Option<crate::wallpal::Colours>) {
     // width and height skips the scaled JPEG shortcut (its target size assumes the stored orientation)
     let orient = if j.own { orientation_of(&j.path) } else { image::metadata::Orientation::NoTransforms };
     let scaled = if j.own && !swaps_axes(orient) { neri_px::icons::jpeg_scaled(&j.path, (j.w / j.cell).max(1), (j.h / j.cell).max(1)).map(image::DynamicImage::ImageRgba8) } else { None };
+    // a big picture that is not a JPEG (a 4K or 8K PNG takes a second or more to decode) is read from its 2560 px copy in the thumbnail cache, made once
+    // (the deck also makes it for the cards around the front one while nothing else is waiting): turning through the deck then shows each wallpaper at once
+    let scaled = scaled.or_else(|| if j.own && !swaps_axes(orient) { screen_copy(&j.path, (j.w / j.cell).max(j.h / j.cell).max(1)) } else { None });
     let Some(src) = scaled.or_else(|| open_any(&j.path).ok()) else { return (None, None) };
     let src = upright(src, orient);
     let bg = C(j.ramp[0]);
@@ -604,6 +629,7 @@ impl App {
         }
         let (w, h) = self.output_size(&self.focus_out());
         let job = Job::new(&self.st.set, &self.st.t, w, h, source(&self.st));
+        NEED_LONG.store((job.w / job.cell).max(job.h / job.cell).max(1), std::sync::atomic::Ordering::Relaxed);
         let key = job.key();
         // и обои экрана входа: сменили их вид — пересчитать, даже если стол прежний
         let lmode = crate::login::wall_mode(&self.st.set);
@@ -833,6 +859,7 @@ impl App {
             "tone" => s.wall_tone = next_of(TONES, &s.wall_tone).into(),
             "accent" => s.wall_accent = !s.wall_accent,
             "scheme" => s.wall_scheme = next_of(&SCHEMES, &s.wall_scheme).into(),
+            k if crate::schemeprev::kind_of(k).is_some() => s.wall_scheme = crate::schemeprev::kind_of(k).unwrap_or("tonal").into(),
             _ => return false,
         }
         self.settings_changed();
@@ -932,6 +959,43 @@ mod tests {
         };
         assert!(sat(super::dominant(&img, "muted").unwrap()) < sat(super::dominant(&img, "vibrant").unwrap()));
         assert!(sat(super::dominant(&img, "mono").unwrap()) < 0.12);
+    }
+
+    /// `NERI_TEST_WALL=/a.png cargo test --release -p neri-shell prepare_speed -- --ignored --nocapture`: the whole preparation of one wallpaper for a 1080p screen, with the owner's settings (accent on)
+    #[test]
+    #[ignore]
+    fn prepare_speed() {
+        let Ok(path) = std::env::var("NERI_TEST_WALL") else { return };
+        let mut set = crate::config::Settings::default();
+        set.wall_accent = std::env::var("NERI_TEST_ACCENT").map_or(true, |v| v != "0");
+        let th = crate::theme::Theme::new(0xa78bfa, 0.0, 0.5, 0.0, 0.0, false);
+        for p in path.split(':') {
+            let job = super::Job::new(&set, &th, 1920, 1080, Some(std::path::PathBuf::from(p)));
+            let _ = super::prepare(&job);
+            let t = std::time::Instant::now();
+            let (img, acc) = super::prepare(&job);
+            println!("{}: prepare {:.0} ms ({} {})", std::path::Path::new(p).file_name().unwrap().to_string_lossy(), t.elapsed().as_secs_f32() * 1000.0, img.is_some(), acc.is_some());
+        }
+    }
+
+    /// `NERI_TEST_WALL=/a.png:/b.png cargo test --release -p neri-shell screen_copy_speed -- --ignored --nocapture`: a full decode against the screen-sized copy (first read, then cached)
+    #[test]
+    #[ignore]
+    fn screen_copy_speed() {
+        let Ok(path) = std::env::var("NERI_TEST_WALL") else { return };
+        for p in path.split(':') {
+            let p = std::path::Path::new(p);
+            let t = std::time::Instant::now();
+            let full = super::open_any(p).map(|i| (i.width(), i.height()));
+            let t_full = t.elapsed().as_secs_f32() * 1000.0;
+            let t = std::time::Instant::now();
+            let first = super::screen_copy(p, 1920).map(|i| (i.width(), i.height()));
+            let t_first = t.elapsed().as_secs_f32() * 1000.0;
+            let t = std::time::Instant::now();
+            let again = super::screen_copy(p, 1920).map(|i| (i.width(), i.height()));
+            let t_again = t.elapsed().as_secs_f32() * 1000.0;
+            println!("{}: full decode {:?} {t_full:.0} ms; screen copy first {first:?} {t_first:.0} ms, cached {again:?} {t_again:.0} ms", p.file_name().unwrap().to_string_lossy(), full.ok());
+        }
     }
 
     /// `NERI_TEST_WALL=/path/a.png cargo test -p neri-shell live_wallpaper -- --ignored --nocapture`: что выбрано для настоящей картинки

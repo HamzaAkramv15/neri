@@ -11,7 +11,7 @@ use crate::widgets;
 impl App {
     /// клики внутри настроек; true — обработано
     pub fn settings_click(&mut self, a: &Act) -> bool {
-        if self.welcome_click(a) || self.anim_click(a) {
+        if self.ask_click(a) || self.welcome_click(a) || self.anim_click(a) {
             return true;
         }
         let s = &mut self.st.set;
@@ -26,6 +26,9 @@ impl App {
                 self.keys_capture(None);
                 if *id == "screens" {
                     self.disp_open();
+                }
+                if *id == "color" {
+                    self.scheme_prev_load();
                 }
                 self.tab_probe();
             }
@@ -102,6 +105,10 @@ impl App {
                 crate::agents::write_portals(&self.st.set);
                 self.dirty(&SKind::Modal);
             }
+            Act::SBool("desk_ws") => {
+                self.desk_mode_toggle();
+                self.dirty(&SKind::Modal);
+            }
             Act::SBool(k) if k.starts_with("shot_") => {
                 // настройки скриншотов — файл neri-shot, а не настройки шелла
                 self.st.shot_cfg.fresh();
@@ -144,6 +151,24 @@ impl App {
                         s.titlebars = !s.titlebars;
                         self.sync_titles();
                     }
+                    "desk_taskbar" => {
+                        s.desk_taskbar = !s.desk_taskbar;
+                        self.sync_taskbar();
+                    }
+                    "title_left" => {
+                        s.title_left = !s.title_left;
+                        self.sync_titles();
+                        self.dirty_where(|k| matches!(k, SKind::Title(_)));
+                    }
+                    "desk_switcher" => {
+                        s.desk_switcher = !s.desk_switcher;
+                        crate::keys::write(s);
+                        self.write_fx();
+                    }
+                    "desk_snap" => {
+                        s.desk_snap = !s.desk_snap;
+                        crate::keys::write(s);
+                    }
                     "wall_kanji" => s.wall_kanji = !s.wall_kanji,
                     "theme_gtk4" => {
                         s.theme_gtk4 = !s.theme_gtk4;
@@ -177,6 +202,10 @@ impl App {
                     "clock_seconds" => s.clock_seconds = !s.clock_seconds,
                     "tray_pixel" => s.tray_pixel = !s.tray_pixel,
                     "bat_hide_full" => s.bat_hide_full = !s.bat_hide_full,
+                    "bar_bat_sign" => s.bar_bat_sign = !s.bar_bat_sign,
+                    "bar_vol_pct" => s.bar_vol_pct = !s.bar_vol_pct,
+                    "bar_bat_pct_color" => s.bar_bat_pct_color = !s.bar_bat_pct_color,
+                    "bar_ring" => s.bar_ring = !s.bar_ring,
                     "privacy_mic" => s.privacy_mic = !s.privacy_mic,
                     "privacy_cam" => s.privacy_cam = !s.privacy_cam,
                     "privacy_screen" => s.privacy_screen = !s.privacy_screen,
@@ -414,6 +443,9 @@ impl App {
                         "color_page_apps" => 2,
                         _ => 0,
                     };
+                    if self.st.color_page == 0 {
+                        self.scheme_prev_load();
+                    }
                     if self.st.color_page == 1 {
                         self.theme_do("list", 0);
                     }
@@ -430,7 +462,6 @@ impl App {
                         "net_page_wired" => 4,
                         _ => 0,
                     };
-                    self.st.net_forget.clear();
                     self.dirty(&SKind::Modal);
                 }
                 "theme_rerun" => self.theme_rerun(),
@@ -439,6 +470,8 @@ impl App {
                     crate::prefs::templates_example(&d);
                     App::open_dir(d.display().to_string());
                 }
+                "toolkit_apply" => self.toolkit_do("apply"),
+                "toolkit_restore" => self.toolkit_do("restore"),
                 "theme_save" => self.theme_do("save", 0),
                 "bar_page_mods" | "bar_page_look" | "bar_page_notch" | "bar_page_designs" => {
                     self.st.bar_ed.look = *k == "bar_page_look";
@@ -471,6 +504,31 @@ impl App {
                     s.bar_center_align = if s.bar_center_align == "after-left" { "center" } else { "after-left" }.into();
                     self.settings_changed();
                 }
+                "desk_style" => {
+                    let ids: Vec<String> = crate::desk::style::names().into_iter().map(|x| x.0).collect();
+                    let at = ids.iter().position(|i| *i == s.desk_style).map(|i| i + 1).unwrap_or(0);
+                    if let Some(st) = ids.get(at).and_then(|i| crate::desk::style::find(i)) {
+                        st.apply(s);
+                    } else {
+                        s.desk_style = String::new();
+                    }
+                    crate::keys::write(s);
+                    self.resync_taskbar();
+                    self.sync_titles();
+                    self.dirty_all();
+                }
+                "desk_switcher_mode" => {
+                    s.desk_switcher_mode = cycle(crate::desk::switcher::MODES, &s.desk_switcher_mode).into();
+                }
+                "desk_group" => {
+                    s.desk_group = cycle(crate::desk::taskbar::GROUPS, &s.desk_group).into();
+                    self.dirty_where(|k| matches!(k, SKind::Taskbar));
+                }
+                "desk_taskbar_edge" => {
+                    s.desk_taskbar_edge = cycle(crate::desk::taskbar::EDGES, &s.desk_taskbar_edge).into();
+                    self.resync_taskbar();
+                    self.sync_titles();
+                }
                 "bar_pos" => {
                     s.bar_pos = cycle(crate::bar::EDGES, &s.bar_pos).into();
                     self.settings_changed();
@@ -483,6 +541,10 @@ impl App {
                     s.bar_ws_style = cycle(&[("boxes", ""), ("dots", ""), ("orbs", ""), ("numbers", ""), ("circles", "")], &s.bar_ws_style).into();
                     self.settings_changed();
                 }
+                "bar_bat_pct" => {
+                    s.bar_bat_pct = cycle(&[("always", ""), ("unplugged", ""), ("low", ""), ("never", "")], &s.bar_bat_pct).into();
+                    self.settings_changed();
+                }
                 "bar_hover" => {
                     s.bar_hover = cycle(&[("module", ""), ("soft", ""), ("line", ""), ("none", "")], &s.bar_hover).into();
                     self.settings_changed();
@@ -493,6 +555,10 @@ impl App {
                 }
                 "bar_sep_color" => {
                     s.bar_sep_color = cycle(&[("border", ""), ("accent", ""), ("dim", "")], &s.bar_sep_color).into();
+                    self.settings_changed();
+                }
+                "window_anim" => {
+                    s.window_anim = cycle(&[("look", ""), ("dissolve", ""), ("fade", ""), ("off", "")], &s.window_anim).into();
                     self.settings_changed();
                 }
                 "reveal" => {
@@ -654,13 +720,18 @@ impl App {
                     self.dirty(&SKind::Modal);
                 }
                 "ups_reboot" => {
-                    // второй щелчок в течение пяти секунд — перезапуск; первый только спрашивает
-                    if self.st.ups.confirm_reboot.is_some_and(|t| t.elapsed().as_secs() < 5) {
-                        self.st.ups.confirm_reboot = None;
-                        App::spawn(&["systemctl".into(), "reboot".into()]);
-                    } else {
-                        self.st.ups.confirm_reboot = Some(std::time::Instant::now());
-                    }
+                    // the first click only asks (the confirm card); the card's red button is "ups_reboot_do"
+                    self.ask_open(crate::ask::AskReq::new(
+                        "reboot",
+                        "перезапустить сейчас?",
+                        "все открытые окна закроются, несохранённое пропадёт. Обновления системы поставятся при перезапуске",
+                        "перезапустить",
+                        "не сейчас",
+                        Act::SCycle("ups_reboot_do"),
+                    ));
+                }
+                "ups_reboot_do" => {
+                    App::spawn(&["systemctl".into(), "reboot".into()]);
                     self.dirty(&SKind::Modal);
                 }
                 "ups_advanced" => {
@@ -754,22 +825,26 @@ impl App {
                     self.dirty(&SKind::Modal);
                 }
                 "reset_page" => {
+                    self.ask_open(crate::ask::AskReq::new(
+                        "refresh",
+                        "сбросить эту страницу?",
+                        "её настройки вернутся к значениям по умолчанию. Вернуть всё назад можно кнопкой «отменить» вверху окна",
+                        "сбросить",
+                        "оставить",
+                        Act::SCycle("reset_page_do"),
+                    ));
+                }
+                "reset_page_do" => {
                     let tab = self.st.stab;
-                    let armed = self.st.reset_armed.is_some_and(|(t, at)| t == tab && at.elapsed().as_secs() < 5);
-                    if !armed {
-                        self.st.reset_armed = Some((tab, std::time::Instant::now()));
-                    } else {
-                        self.st.reset_armed = None;
-                        let n = self.st.set.reset_page(tab);
-                        self.settings_changed();
-                        self.save_now();
-                        // шрифты программ и курсор перекрашивает recolor: только если ключи страницы их касаются
-                        if tab == "fonts" || tab == "look" {
-                            self.apply_fonts();
-                            self.apply_cursor();
-                        }
-                        self.toast_note("настройки", if n == 0 { "на этой странице всё и так по умолчанию" } else { "страница возвращена к значениям по умолчанию" });
+                    let n = self.st.set.reset_page(tab);
+                    self.settings_changed();
+                    self.save_now();
+                    // шрифты программ и курсор перекрашивает recolor: только если ключи страницы их касаются
+                    if tab == "fonts" || tab == "look" {
+                        self.apply_fonts();
+                        self.apply_cursor();
                     }
+                    self.toast_note("настройки", if n == 0 { "на этой странице всё и так по умолчанию" } else { "страница возвращена к значениям по умолчанию" });
                     self.dirty(&SKind::Modal);
                 }
                 "scripts_add" => {
@@ -796,6 +871,9 @@ impl App {
                 k if k.starts_with("bar_icon") && crate::baricons::click(s, k) => {
                     self.settings_changed();
                 }
+                k if k.starts_with("icon_frames:") && crate::iconsets::frame_click(s, &k["icon_frames:".len()..]) => {
+                    self.settings_changed();
+                }
                 "icon_style" => {
                     s.icon_style = cycle(&[("", ""), ("line", ""), ("pixel", "")], &s.icon_style).into();
                     self.settings_changed();
@@ -813,6 +891,19 @@ impl App {
                     let i = all.iter().position(|x| *x == s.bar_panel).unwrap_or(0);
                     s.bar_panel = all[(i + 1) % all.len()].to_string();
                     self.settings_changed();
+                }
+                k if k.starts_with("bar_panel_pick:") => {
+                    s.bar_panel = k["bar_panel_pick:".len()..].to_string();
+                    self.settings_changed();
+                }
+                k if k.starts_with("bar_shape_pick:") => {
+                    s.bar_shape = k["bar_shape_pick:".len()..].to_string();
+                    if s.bar_shape == "notch" && s.bar_notch_mods == ["notchdyn".to_string()] {
+                        s.bar_notch_mods = ["launcher", "workspaces", "sep", "notchdyn", "sep", "net", "vol", "bat", "control"].iter().map(|x| x.to_string()).collect();
+                    }
+                    self.settings_changed();
+                    self.sync_bar();
+                    self.dirty(&SKind::Bar);
                 }
                 "kbd_light" => {
                     s.kbd_light = cycle(&[("idle_battery", ""), ("idle", ""), ("keep", "")], &s.kbd_light).into();

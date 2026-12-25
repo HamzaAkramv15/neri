@@ -117,7 +117,7 @@ fn wifi_page(ui: &mut Ui, st: &State, b: R) {
     ui.button(R::new(b.x, y, 400, 30), "все подключения: vpn, кабель, точка доступа", "gear", Tone::Plain, false, true, Act::NetEditor);
 }
 
-/// saved Wi-Fi profiles: connect automatically, forget (asks once)
+/// saved Wi-Fi profiles: connect automatically, forget (asks with the confirm card)
 fn known_page(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let s = &st.net;
@@ -134,16 +134,10 @@ fn known_page(ui: &mut Ui, st: &State, b: R) {
     for k in &s.saved {
         let r = R::new(b.x, y, b.w, 34);
         ui.cv.fill(R::new(r.x, r.bottom() - 1, r.w, 1), t.border);
-        if st.net_forget == k.uuid {
-            ui.text_in(PX, R::new(r.x, r.y, r.w - 250, r.h), &tf!("забыть «{}»?", "forget “{}”?", "esquecer “{}”?", k.name), t.warn);
-            ui.button(R::new(r.right() - 240, r.y + 3, 130, 28), "да, забыть", "trash", Tone::Danger, false, !s.busy, Act::Net(NetOp::Forget(k.uuid.clone())));
-            ui.button(R::new(r.right() - 104, r.y + 3, 104, 28), "отмена", "close", Tone::Plain, false, true, Act::NetForgetCancel);
-        } else {
-            let name = if k.active { tf!("{} · подключена", "{} · connected", "{} · conectada", k.name) } else { k.name.clone() };
-            ui.text_in(PX, R::new(r.x, r.y, r.w - 340, r.h), &name, if k.active { t.text_hi } else { t.text });
-            ui.toggle(R::new(r.right() - 330, r.y + 5, 220, 24), "подключаться сама", "", k.auto, Act::Net(NetOp::Auto(k.uuid.clone(), !k.auto)));
-            ui.button(R::new(r.right() - 100, r.y + 3, 100, 28), "забыть", "trash", Tone::Plain, false, !s.busy, Act::NetForgetAsk(k.uuid.clone()));
-        }
+        let name = if k.active { tf!("{} · подключена", "{} · connected", "{} · conectada", k.name) } else { k.name.clone() };
+        ui.text_in(PX, R::new(r.x, r.y, r.w - 340, r.h), &name, if k.active { t.text_hi } else { t.text });
+        ui.toggle(R::new(r.right() - 330, r.y + 5, 220, 24), "подключаться сама", "", k.auto, Act::Net(NetOp::Auto(k.uuid.clone(), !k.auto)));
+        ui.button(R::new(r.right() - 100, r.y + 3, 100, 28), "забыть", "trash", Tone::Plain, false, !s.busy, Act::NetForgetAsk(k.uuid.clone()));
         y += 38;
     }
 }

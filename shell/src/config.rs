@@ -341,6 +341,8 @@ pub struct Settings {
     pub reveal_grain: i32,
     /// закрывать панели с анимацией (иначе — сразу)
     pub anim_close: bool,
+    /// как niri открывает и закрывает окна: look (решает вид) | dissolve | fade | off (winanim.rs)
+    pub window_anim: String,
     /// свои анимации групп панелей (ANIM_GROUPS); нет ключа — как везде
     pub anims: std::collections::BTreeMap<String, Anim>,
     /// строки развёртки поверх панелей шелла
@@ -382,11 +384,39 @@ pub struct Settings {
     /// режим «стол»: все окна плавают, у каждого заголовок как в DE
     pub stacking: bool,
     pub titlebars: bool,
+    /// режим «стол»: окно, отпущенное у края экрана, встаёт на половину, четверть или во весь экран (desk/snap.rs)
+    pub desk_snap: bool,
+    /// режим «стол»: кнопки окна слева (закрыть первой), как в macOS и Ubuntu
+    pub title_left: bool,
+    /// режим «стол»: панель задач внизу экрана (desk/taskbar.rs)
+    pub desk_taskbar: bool,
+    /// режим «стол»: полоса заголовка ниже (24 вместо 30 px), больше места окну
+    pub desk_title_compact: bool,
+    /// режим «стол»: край экрана с панелью задач: bottom, top, left, right (у бокового края — только значки)
+    pub desk_taskbar_edge: String,
+    /// режим «стол»: окна одной программы одной записью: never, when-full (когда тесно) или always
+    pub desk_group: String,
+    /// переключатель окон Alt+Tab рисует шелл (desk/switcher.rs), а не niri; выключен — работает встроенный niri
+    pub desk_switcher: bool,
+    /// режим «стол»: курсор на записи панели задач — рядом список названий окон записи
+    pub desk_taskbar_list: bool,
+    /// что показывает Alt+Tab с шелла: windows (окна) или apps (программы, окна одной программы вместе)
+    pub desk_switcher_mode: String,
+    /// режим «стол»: с какого стиля начали (windows, macos, gnome или пусто): подсказка для кнопки, сами значения в соседних настройках
+    pub desk_style: String,
     pub icon_theme: String,
     /// значки программ пиксельными: чистая сетка 16–30 клеток (neri-px pixelate)
     pub icon_pixel: bool,
     /// пиксельные значки — в 4 тонах палитры, а не в своих цветах
     pub icon_tint: bool,
+    /// рамки значков (плитка со скруглением вокруг значка): auto (как задумано у места), on, off; для всех значков
+    pub icon_frames: String,
+    /// то же для одной программы или места шелла (neri_px::frames::APPS): files, view, play, shot, calc, monitor, bar, settings, games, notif, clipboard
+    #[serde(default)]
+    pub icon_frame_apps: std::collections::BTreeMap<String, String>,
+    /// то же для вида состояния или тревоги (neri_px::frames::KINDS): empty, error, warn, unavailable, success, hint, loading, danger, info, critical
+    #[serde(default)]
+    pub icon_frame_kinds: std::collections::BTreeMap<String, String>,
     /// свои обои (путь); пусто — пиксельные обои из палитры
     pub wallpaper: String,
     /// папка выбора обоев (walls.rs); пусто — ~/Pictures/Wallpapers, папка текущих обоев или ~/Pictures
@@ -446,6 +476,14 @@ pub struct Settings {
     pub tray_pixel: bool,
     /// модуль bat прячется от сети без зарядки: полная или держит порог заряда (#21)
     pub bat_hide_full: bool,
+    /// the battery percentage in the bar: "always", "never", "unplugged" (only while on the battery) or "low" (only when it is 20 % or less)
+    pub bar_bat_pct: String,
+    /// the % sign after the number
+    pub bar_bat_sign: bool,
+    /// the volume number beside the speaker in the bar
+    pub bar_vol_pct: bool,
+    /// the number is drawn in the state colour (green charging, red low) instead of the plain text colour
+    pub bar_bat_pct_color: bool,
     /// модуль privacy (privacy.rs): что из трёх он показывает
     pub privacy_mic: bool,
     pub privacy_cam: bool,
@@ -752,6 +790,16 @@ pub struct Settings {
     pub dock_badges: bool,
     /// на сколько пикселей растёт значок под курсором (0 — не растёт)
     pub dock_zoom: i32,
+    /// the dock's own corner radius, px; -1 follows the global radius (Orbit look)
+    pub dock_radius: i32,
+    /// its border, px; -1 follows the theme
+    pub dock_border: i32,
+    /// its shadow strength, %; -1 follows the theme
+    pub dock_shadow: i32,
+    /// its opacity, %; 0 follows the popup opacity
+    pub dock_alpha: i32,
+    /// the compositor's blur behind it
+    pub dock_blur: bool,
     pub dock_running: bool,
     pub dock_launcher: bool,
     pub dock_trash: bool,
@@ -860,6 +908,12 @@ pub struct Settings {
     pub clip_at_pointer: bool,
     /// clipboard window: opacity of its plate in percent; 0 = like the other windows (`windowAlpha`)
     pub clip_alpha: i32,
+    /// the clipboard window's own corner radius, px; -1 follows the global radius (Orbit look)
+    pub clip_radius: i32,
+    /// its border, px; -1 follows the theme
+    pub clip_border: i32,
+    /// its shadow strength, %; -1 follows the theme
+    pub clip_shadow: i32,
     /// clipboard window: glass blur behind it (still needs the global blur on)
     pub clip_blur: bool,
     /// clipboard window: darken the screen behind it like a dialog (off: a popup over the desktop)
@@ -1008,16 +1062,16 @@ const LOOK_CUSTOM_KEYS: [&str; 24] = [
 pub fn page_keys(tab: &str) -> &'static [&'static str] {
     match tab {
         "color" => &["palette", "accent", "tint", "light", "glass", "readabilityGuard", "windowAlpha", "lift", "inner", "dim", "wallAccent", "wallScheme", "wallSkwd", "wallSkwdColors", "themeGtk4", "themeApps", "templatesOff"],
-        "look" => &["look", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "crtStrength", "crtPitch", "crtGrille", "crtVignette", "crtVertical", "crtBar", "crtPanels", "crtAuto", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
+        "look" => &["look", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "crtStrength", "crtPitch", "crtGrille", "crtVignette", "crtVertical", "crtBar", "crtPanels", "crtAuto", "iconPixel", "iconTint", "iconStyle", "iconTheme", "iconFrames", "iconFrameApps", "iconFrameKinds", "cursor", "cursorSize"],
         "fonts" => &["fontShell", "fontFiles", "fontView", "fontUi", "fontPt", "fontSize", "fontMono", "browserMenus", "browserFont", "terminalFish", "fetchFull"],
         "access" => &["highContrast", "reduceMotion"],
         "power" => &["lockAfter", "screenOffAfter", "lockSleep", "profileBattery", "profileAc", "kbdLight", "kbdIdleSecs", "caffeineMinutes", "caffeineAuto"],
-        "anim" => &["animations", "animSpeed", "motionSpring", "animClose", "reveal", "revealGrain", "anims"],
+        "anim" => &["animations", "animSpeed", "motionSpring", "animClose", "windowAnim", "reveal", "revealGrain", "anims"],
         "wall" => &["wallDir", "wallFit", "wallPixel", "wallTone", "wallDim", "wallHand", "wallCard", "wallDeckDim", "wallSlide", "wallRadius", "wallCardAlpha", "wallShadow", "wallKanji"],
         "bar" => &["bar*", "taskWidth", "cpuStyle", "tempStyle", "trayMode", "trayPixel", "batHideFull", "privacyMic", "privacyCam", "privacyScreen", "mediaViz", "mediaView", "controlTiles"],
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
         "dock" => &["dock*"],
-        "windows" => &["stacking", "titlebars", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
+        "windows" => &["stacking", "titlebars", "deskSnap", "titleLeft", "deskTaskbar", "deskTitleCompact", "deskTaskbarEdge", "deskGroup", "deskStyle", "deskTaskbarList", "deskSwitcher", "deskSwitcherMode", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
         "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge", "islandMedia", "islandCalm", "notifStyle", "notifDropOn", "notifQuiet", "notifAlwaysDrop", "islandHover", "islandStyle", "islandAlpha", "islandRadius", "islandShadow", "islandBlur", "islandSpeed", "islandOsd", "overrideMode"],
         "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
@@ -1251,6 +1305,7 @@ impl Default for Settings {
             shadow: "soft".into(),
             colors: Default::default(),
             anim_close: true,
+            window_anim: "look".into(),
             anims: Default::default(),
             scanlines: false,
             crt_strength: 22,
@@ -1275,9 +1330,23 @@ impl Default for Settings {
             touchpad_natural: true,
             stacking: false,
             titlebars: true,
-            icon_theme: String::new(),
+            desk_snap: true,
+            title_left: false,
+            desk_taskbar: true,
+            desk_title_compact: false,
+            desk_taskbar_edge: "bottom".into(),
+            desk_group: "never".into(),
+            desk_switcher: false,
+            desk_taskbar_list: true,
+            desk_switcher_mode: "windows".into(),
+            desk_style: String::new(),
+            // the Orbit look draws its apps and files with the Neri icon theme (config/icons/Neri); the others follow the system
+            icon_theme: if DEFAULT_LOOK == "orbit" { "Neri".into() } else { String::new() },
             icon_pixel: true,
             icon_tint: false,
+            icon_frames: "auto".into(),
+            icon_frame_apps: Default::default(),
+            icon_frame_kinds: Default::default(),
             wallpaper: crate::wall::DEFAULT_WALL.into(),
             wall_dir: String::new(),
             wall_favs: vec![],
@@ -1309,6 +1378,10 @@ impl Default for Settings {
             tray_mode: "icons".into(),
             tray_pixel: false,
             bat_hide_full: false,
+            bar_bat_pct: "always".into(),
+            bar_bat_sign: true,
+            bar_vol_pct: true,
+            bar_bat_pct_color: false,
             privacy_mic: true,
             privacy_cam: true,
             privacy_screen: true,
@@ -1468,11 +1541,16 @@ impl Default for Settings {
             dock_hide: "smart".into(),
             dock_size: 40,
             dock_margin: 6,
-            dock_anim: "grow".into(),
+            dock_anim: "wave".into(),
             dock_bounce: true,
             dock_labels: true,
             dock_badges: false,
             dock_zoom: 8,
+            dock_radius: -1,
+            dock_border: -1,
+            dock_shadow: -1,
+            dock_alpha: 0,
+            dock_blur: true,
             dock_running: true,
             dock_launcher: true,
             dock_trash: true,
@@ -1543,6 +1621,9 @@ impl Default for Settings {
             clip_exclude: String::new(),
             clip_at_pointer: true,
             clip_alpha: 0,
+            clip_radius: -1,
+            clip_border: -1,
+            clip_shadow: -1,
             clip_blur: true,
             clip_dim: false,
             session_units: false,
@@ -1665,6 +1746,10 @@ impl Settings {
         if self.override_mode.is_empty() {
             self.override_mode = "surface".into();
         }
+        self.dock_radius = self.dock_radius.clamp(-1, 32);
+        self.dock_border = self.dock_border.clamp(-1, 6);
+        self.dock_shadow = self.dock_shadow.clamp(-1, 100);
+        self.dock_alpha = if self.dock_alpha <= 0 { 0 } else { self.dock_alpha.clamp(20, 100) };
         self.launcher_radius = self.launcher_radius.clamp(-1, 24);
         self.launcher_border = self.launcher_border.clamp(-1, 6);
         self.launcher_shadow = self.launcher_shadow.clamp(-1, 100);
@@ -1775,6 +1860,15 @@ impl Settings {
         if self.bar_center_align != "after-left" {
             self.bar_center_align = "center".into();
         }
+        if !crate::desk::switcher::MODES.iter().any(|(k, _)| *k == self.desk_switcher_mode) {
+            self.desk_switcher_mode = "windows".into();
+        }
+        if !crate::desk::taskbar::GROUPS.iter().any(|(k, _)| *k == self.desk_group) {
+            self.desk_group = "never".into();
+        }
+        if !crate::desk::taskbar::EDGES.iter().any(|(k, _)| *k == self.desk_taskbar_edge) {
+            self.desk_taskbar_edge = "bottom".into();
+        }
         if !crate::bar::EDGES.iter().any(|(k, _)| *k == self.bar_pos) {
             self.bar_pos = "top".into();
         }
@@ -1788,10 +1882,16 @@ impl Settings {
             self.tray_mode = "icons".into();
         }
         self.blur_strength = self.blur_strength.clamp(1, 8);
+        if !crate::winanim::MODES.contains(&self.window_anim.as_str()) {
+            self.window_anim = "look".into();
+        }
         self.clip_width = self.clip_width.clamp(320, 640);
         self.clip_rows = self.clip_rows.clamp(4, 12);
         self.clip_max_items = self.clip_max_items.clamp(50, 2000);
         self.clip_alpha = self.clip_alpha.clamp(0, 100);
+        self.clip_radius = self.clip_radius.clamp(-1, 32);
+        self.clip_border = self.clip_border.clamp(-1, 6);
+        self.clip_shadow = self.clip_shadow.clamp(-1, 100);
         self.clip_auto_clear_days = self.clip_auto_clear_days.clamp(0, 365);
         self.clip_exclude = self.clip_exclude.chars().filter(|c| !c.is_control()).take(400).collect();
         if !["", "12", "24"].contains(&self.greet_hour.as_str()) {
@@ -1894,6 +1994,7 @@ impl Settings {
             (&mut self.bar_pill_unit, &["group", "module"][..], "group"),
             (&mut self.bar_ws_style, &["boxes", "dots", "orbs", "numbers", "circles"][..], "boxes"),
             (&mut self.bar_hover, &["module", "soft", "line", "none"][..], "module"),
+            (&mut self.bar_bat_pct, &["always", "never", "unplugged", "low"][..], "always"),
         ] {
             if !ok.contains(&v.as_str()) {
                 *v = d.into();
@@ -2193,6 +2294,9 @@ impl Settings {
                 self.reveal = "fade".into();
                 self.icon_pixel = false;
                 self.glass = neri_px::tokens::ORBIT_OPACITY;
+                if self.icon_theme.is_empty() {
+                    self.icon_theme = "Neri".into();
+                }
             }
             neri_px::look::LookId::Plain => {
                 self.reveal = "fade".into();
@@ -2203,6 +2307,10 @@ impl Settings {
                 self.reveal = d.reveal;
                 self.icon_pixel = d.icon_pixel;
                 self.glass = d.glass;
+                // Neri's own icons belong to Orbit; hybrid and pixel keep the system's (or what the person picked)
+                if self.icon_theme == "Neri" {
+                    self.icon_theme = d.icon_theme;
+                }
             }
         }
     }
@@ -2279,8 +2387,8 @@ impl Settings {
     /// то, что шелл отдаёт всем модулям (~/.config/neri/style.json); те же ключи читает neri_px::look.
     /// Необязательное выкладывается, только когда задано: иначе решает пресет
     pub fn style_value(&self) -> serde_json::Value {
-        const KEYS: [&str; 26] = [
-            "preset", "look", "palette", "accent", "tint", "glass", "lift", "inner", "light", "lang", "reveal", "revealGrain", "animations", "animSpeed", "lite", "iconTheme", "blurShell", "iconPixel", "iconTint",
+        const KEYS: [&str; 29] = [
+            "preset", "look", "palette", "accent", "tint", "glass", "lift", "inner", "light", "lang", "reveal", "revealGrain", "animations", "animSpeed", "lite", "iconTheme", "blurShell", "iconPixel", "iconTint", "iconFrames", "iconFrameApps", "iconFrameKinds",
             "fontShell", "fontFiles", "fontView", "highContrast", "reduceMotion", "readabilityGuard", "motionSpring",
         ];
         let all = serde_json::to_value(self).unwrap_or_default();
@@ -2490,9 +2598,14 @@ impl Settings {
     /// прячутся окна). Матовость — размытие под терминалами (панели шелла — своим регионом)
     pub fn fx_kdl(&self, lvl: u32, curtain: bool) -> String {
         let mut l: Vec<String> = vec!["// neri: written by the shell (settings → look, windows, games, services). Do not edit by hand: it is rewritten.".into(), String::new()];
+        if self.desk_switcher {
+            l.push("recent-windows { off; }".into());
+            l.push(String::new());
+        }
         self.float_kdl(&mut l);
         self.layout_kdl(&mut l);
         self.corners_kdl(&mut l);
+        crate::winanim::kdl(crate::winanim::effective(&self.window_anim, self.look_id(), self.animations && !self.lite && !self.reduce_motion), &mut l);
         crate::games::kdl(self, lvl > 0, &mut l);
         crate::skwd::kdl(self, &mut l);
         crate::keepopaque::kdl(self.keep_playing_opaque, &mut l);
@@ -2818,6 +2931,18 @@ mod look_tests {
         assert_eq!((s.look.as_str(), s.preset.as_str(), s.glass), ("hybrid", "neri", Settings::default().glass), "going back restores the old look's companions");
         s.set_look("nonsense");
         assert_eq!(s.look, "hybrid");
+    }
+
+    #[test]
+    fn orbit_brings_the_neri_icon_theme_and_the_old_looks_give_it_back() {
+        let mut s = Settings::default();
+        s.set_look("orbit");
+        assert_eq!(s.icon_theme, "Neri");
+        s.set_look("hybrid");
+        assert_eq!(s.icon_theme, Settings::default().icon_theme, "hybrid and pixel keep the system's icons");
+        s.icon_theme = "Papirus".into();
+        s.set_look("orbit");
+        assert_eq!(s.icon_theme, "Papirus", "a set the person chose stays");
     }
 
     #[test]

@@ -174,6 +174,7 @@ bar and widget scripts left out, the file untouched.
 | `reveal` | `"dither"` | how panels appear: `dither` (Bayer 4×4), `scan` (interlaced lines), `noise`, `wipe` (diagonal with a dithered edge), `blocks` (Bayer, double cells) |
 | `revealGrain` | `1` | cell size of the reveal, 1–4 |
 | `animClose` | `true` | panels close with the reveal backwards; off: they vanish at once |
+| `windowAnim` | `"look"` | how niri opens and closes windows: `look` (the look decides: Orbit fades in while growing from 93 % over 270 ms and fades out over 165 ms; hybrid and pixel keep the 4 px Bayer dissolve; plain fades), `dissolve`, `fade`, `off`. Animations off, lite mode and reduce-motion also mean no window animation |
 | `anims` | `{}` | each group of panels its own animation (settings → animations): keys `windows`, `popups`, `menus`, `notifs`, `widgets`, `dock`, each `{"open": "", "close": "", "speed": 1.0, "motion": true}`; `open`/`close` = a `reveal` pattern or `none`, empty = as everywhere |
 | `scanlines` | `false` | every second line of the shell's panels a little darker, like an old monitor |
 | `crtStrength` | `22` | CRT: how dark the lines are, 5-60 percent (the classic look is 22; on a light theme it is scaled down) |
@@ -210,9 +211,14 @@ bar and widget scripts left out, the file untouched.
 | `iconTheme` | `""` | the icon set (settings → look → app icons, `neri icons`): the shell and neri's apps use it, and so do GTK and Qt when they are restyled; empty: the one the system already uses |
 | `iconPixel` | `true` | app icons as clean pixel art: the icon is drawn large, averaged down to a grid of 16–30 cells (2 px cells in the dock), in 5–10 of its own colours with a dark outline, no dithering |
 | `iconTint` | `false` | pixel icons in four tones of the palette instead of their own colours |
+| `iconFrames` | `"auto"` | the frame (a rounded tinted tile) around icons, for the whole desktop: `auto` (as each surface was designed: a tile where it is big, a bare glyph in small states, bare folders and files in Files), `on` or `off`. Settings → look → icon frames; `neri set iconFrames off` |
+| `iconFrameApps` | `{}` | the same choice for one program or place, id → `auto`/`on`/`off`: `files`, `view`, `play`, `shot`, `calc`, `monitor`, `bar` (also the ring buttons, container shapes and disc or tile designs of the bar icons), `settings`, `games`, `notif`, `clipboard`. A program beats the global choice. `neri set iconFrames.files on` |
+| `iconFrameKinds` | `{}` | the same for one kind of state or alert: `empty`, `error`, `warn` (also offline), `unavailable`, `success`, `hint`, `loading` (the avatar blocks of the placeholder rows), `danger` (the confirm card), `info`, `critical` (notification cards). The narrowest wins: a kind beats the program, the program beats the global choice. `neri set iconFrames.error off` |
 | `fetchFull` | `false` | fastfetch with the hardware (kernel, packages, CPU, GPU, memory, disk, display); off: who, OS, wm, shell, terminal, uptime |
 | `lang` | `""` | `ru`, `en`, `pt-BR`, `es`, `de`, `fr`, `uk`, `pl`, or empty to follow `LC_ALL`, `LC_MESSAGES`, then `$LANG`; locale names such as `pt_BR.UTF-8`, `pt` or `de_AT` are also accepted; a line not translated yet shows in English |
 | `themeApps` | all of them | the other programs `neri recolor` recolours (settings → color → apps, the installer's `--restyle`): `gtk` (gtk.css, settings.ini, gsettings), `qt` (qt6ct, the KDE colour scheme, kdeglobals), `kitty` (its colours and font; off takes the `include neri.conf` line out of `kitty.conf`), `fastfetch` (its `config.jsonc` while that is neri's; your own one is kept and neri's look goes to `neri.jsonc` next to it), `btop`, `firefox` (menus), `mangohud` (only a config neri wrote), `foot` (`foot/neri-colors.ini` and an `include=~/…` line at the end of `foot.ini` under its own `[main]`, so it wins over colours set above; new windows), `cava` (a gradient in the `[color]` section of its config, open cava reloads at once), `starship` (a `[palettes.neri]` table that also retints `red`, `green` and the other names, and `palette = "neri"` unless you chose another palette). A program left out is not touched. Up to 2.6 it was `appThemes` (foot, cava and starship only), read once and carried over |
+
+GTK and Qt on demand: `neri toolkit apply [--accent #rrggbb [--light]]` (Settings → Colour → apps → "write to GTK and Qt") writes the palette into GTK 3/4, libadwaita, qt5ct, qt6ct and KDE, and also names the scheme, `style=Fusion` and the stylesheet in `qt5ct.conf` and `qt6ct.conf`. The first run keeps the originals in `~/.local/state/neri/toolkit-backup`; `neri toolkit restore` puts them and the old gsettings values back. It adds no settings key.
 
 ### Apps in the palette colours
 
@@ -275,6 +281,10 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `trayMode` | `"icons"` | `icons`: every tray icon on the bar; `arrow`: one arrow that opens them as a list (clicks work as on the bar; a dot when an app asks for attention). A network applet (`nm-applet` and the like) is left out while the bar has `net` |
 | `trayPixel` | `false` | tray icons (on the bar and in the arrow's list) redrawn in pixel cells like the dock and the launcher with `iconPixel`: own colours, or palette tones with `iconTint` (#19) |
 | `batHideFull` | `false` | the `bat` module hides while the laptop is on power and not charging: full, or held at a charge limit (#21) |
+| `barBatPct` | `"always"` | the battery number in the bar: `always`, `never`, `unplugged` (only while on battery) or `low` (20 % or less, not charging) |
+| `barBatSign` | `true` | the % sign after the battery number |
+| `barVolPct` | `true` | the volume number beside the speaker in the bar (off: the icon alone) |
+| `barBatPctColor` | `false` | the battery number takes the state colour while charging or plugged in |
 | `controlTiles` | `["wifi", "bt", "dnd", "night", "mic", "theme"]` | the tiles of the control panel (right-click an empty spot on the bar, `neri msg popup control`), in order, up to 6: `wifi` `bt` `dnd` `night` `mic` `mute` `theme` `curtain` `settings` `lock` `power`. The panel also has the clock on the wallpaper (click: the wallpaper picker), upright volume and brightness sliders, what is playing (with back, play and next) and a bar row: the screen edge in one click and «bar settings» |
 | `privacyMic`, `privacyCam`, `privacyScreen` | `true` | what the `privacy` module watches: the microphone (PulseAudio/PipeWire recordings that are not of a sound output), the camera (who holds `/dev/video*`), screen sharing (niri's casts; the shell's own screenshots do not count); watched only while the module is on the bar |
 | `mediaViz` | `"bars"` | the equalizer of the `media` module and the music popup: `bars` `line` `blocks` `wave` `dots`, or `off` (no equalizer, and no audio capture for it) |
@@ -323,7 +333,7 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 
 ### Windows, dock, screenshots, system
 
-`niriLook`, `niriKeys`, `niriRules`, `niriColors`, `niriScreens` (default `true`): which parts of the niri configuration Neri writes into `neri.kdl` (niri look, keys, window rules, colours and cursor, outputs). A part you switch off is left out, so your own `config.kdl` decides it. `mouseSpeed`, `touchpadSpeed` (default `0`, from `-1` to `1`): pointer speed of the mouse and of the touchpad; `mouseAccel` (default `false`: the pointer moves exactly as the hand does) and `touchpadAccel` (default `true`): pointer acceleration; `touchpadTap` (default `true`): tap to click; `touchpadNatural` (default `true`): phone-style scrolling. They are written into `input.kdl` and apply at once (settings → devices → mouse and touchpad). A widget can also carry its own card size `cw` and `ch` in pixels (drag the corner in edit mode); without them it uses the preset size.
+`niriLook`, `niriKeys`, `niriRules`, `niriColors`, `niriScreens` (default `true`): which parts of the niri configuration Neri writes into `neri.kdl` (niri look, keys, window rules, colours and cursor, outputs). A part you switch off is left out, so your own `config.kdl` decides it. `mouseSpeed`, `touchpadSpeed` (default `0`, from `-1` to `1`): pointer speed of the mouse and of the touchpad; `mouseAccel` (default `false`: the pointer moves exactly as the hand does) and `touchpadAccel` (default `true`): pointer acceleration; `touchpadTap` (default `true`): tap to click; `touchpadNatural` (default `true`): phone-style scrolling. They are written into `input.kdl` and apply at once (settings → devices → mouse and touchpad). A widget can also carry its own card size `cw` and `ch` in pixels (drag the corner in edit mode); without them it uses the preset size. At a custom size the classic clock, vitals, sky, weather, music and quote cards are laid out by the real sides (text stays at 16 px or more); the other designs scale their preset layout.
 
 `barFree` (default `false`), `barDx`, `barDy` (pixels per module id): free hand mode of the bar: modules can be dragged anywhere on the bar and keep their offsets (settings → bar → designs); off, the bar is laid out as designed and the offsets are kept for later.
 
@@ -347,6 +357,17 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 |---|---|---|
 | `stacking` | `false` | «desk» mode: every window floats, the shell draws title bars |
 | `titlebars` | `true` | title bars and the resize corner in desk mode. Desk mode focuses a window on click (and raises it); focus follows the mouse only in tiling |
+| `deskSnap` | `true` | desk mode: a title bar let go at a screen edge snaps the window (left or right edge: half, corner: quarter, top edge: the whole work area); a soft frame shows the place while you drag |
+| `titleLeft` | `false` | desk mode: the window buttons sit left of the title (close first, as on macOS and Ubuntu) instead of on the right |
+| `deskTaskbar` | `true` | desk mode: a taskbar along the bottom edge with one entry per window (click: focus, minimize or restore; middle click: close; right click: window menu) |
+| `deskTitleCompact` | `false` | desk mode: low title bars, 24 px instead of 30 (snap zones and the hint follow the height) |
+| `deskTaskbarEdge` | `"bottom"` | desk mode: the screen edge of the taskbar: `bottom`, `top`, `left`, `right` (a side taskbar shows icons only; snap zones keep clear of it) |
+| `deskGroup` | `"never"` | desk mode: windows of one app as one taskbar entry with a count: `never`, `when-full` (only when the entries have no room for names), `always`; a click walks through the group |
+| `deskStyle` | `""` | desk mode: the style the desk settings started from (`windows`, `macos`, `gnome`, empty = custom). A style is a json file in `shell/data/desk-styles` (`version`, `id`, `name`, `chrome`, `shelf`); picking one writes its values into `titleLeft`, `deskTitleCompact`, `deskTaskbarEdge`, `deskGroup`, each of which can then be changed alone |
+| `deskTaskbarList` | `true` | desk mode: resting the pointer on a taskbar entry opens a list of the titles of its windows next to it (click a row: that window comes forward; the cross closes it) |
+| `deskSwitcher` | `false` | Alt+Tab drawn by the shell instead of niri's own: cards with icon and title, MRU order; hold Alt and press Tab / Shift+Tab (or the arrows, Enter, Esc; mouse hover and click; middle click closes a window); Alt+grave shows the windows of the focused app. Off: niri's built-in switcher is untouched. No thumbnails (see CHANGELOG) |
+| `deskSwitcherMode` | `"windows"` | what Alt+Tab lists: `windows` (one card per window) or `apps` (one card per program, its windows together); the switcher itself toggles it with the G key |
+| (state, not a setting) `~/.local/state/neri/desk-modes.json` | `{}` | desk mode per workspace: `{"name": "desk" or "scroll"}`. Only a NAMED workspace keeps its own mode (ids and numbers change between runs); an unnamed one follows `stacking`. Setting a mode on an unnamed workspace names it "Desk N" first. Switch with Settings > Windows or `Super+Shift+D`. Super+arrows move focus as before on a scrolling workspace. |
 | `floatMedia`, `floatPip` | `true` | photo/video viewers and picture-in-picture open floating |
 | `floatApps` | `""` | more app-ids to open floating, comma separated |
 | `castHide` | `""` | app-ids that viewers of a screen share never see: niri paints them black in the stream (`block-out-from "screencast"`), on your screen they stay as they are; screenshots still show them. Settings → windows, or `neri msg cast-hide` and a click on the window |
@@ -359,11 +380,15 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `dock` | `true` | show the dock |
 | `dockSide` | `"bottom"` | `bottom` `top` `left` `right` |
 | `dockHide` | `"smart"` | `never` `smart` (visible on an empty desk) `always` |
-| `dockSize`, `dockAnim` | `40`, `"grow"` | icon size; hover: `grow` `wave` `lift` `none` |
+| `dockSize`, `dockAnim` | `40`, `"wave"` | icon size; hover: `grow` `wave` `lift` `none` |
 | `dockMargin` | `6` | the gap between the dock and the screen edge, 0–24 px in steps of 2 (settings → dock) |
 | `dockBounce`, `dockLabels`, `dockRunning`, `dockLauncher`, `dockTrash` | `true` | |
 | `dockBadges` | `false` | numbers and progress bars on the dock icons: what apps report themselves (Telegram, Firefox downloads, Thunderbird… over the Unity LauncherEntry interface) or, failing that, the number of that app's notifications in the history |
 | `dockZoom` | `8` | how many pixels an icon grows under the cursor, 0 to 32 (0: it does not grow); the wave setting (`dockAnim`) lets the neighbours grow too |
+| `dockRadius`, `dockBorder` | `-1` | corner radius (0 to 32) and border (0 to 6) of the dock plate in the Orbit look, px; `-1` follows the global `radius` and the theme |
+| `dockShadow` | `-1` | shadow strength of the dock plate, % (`0` none; `-1` follows the theme) |
+| `dockAlpha` | `0` | opacity of the dock plate, % (`0` follows the popup opacity; otherwise 20 to 100) |
+| `dockBlur` | `true` | the compositor's blur behind the dock plate (its strength is global, `blurStrength`) |
 | `dockPins` | | app ids (desktop file names) pinned to the dock |
 | `curtainStyle` | `"blur"` | what stream viewers see while the screen is hidden (Super+Shift+H), no labels: `blur` the frozen screen blurred, `pixels` in big pixels, `wall` the wallpaper |
 | `curtainCell` | `24` | pixel size of `pixels` |
@@ -431,6 +456,8 @@ monitors to `/var/lib/neri-greet/look`; the login screen reads them at its next 
 | `clipTabImages` | `true` | show the Images tab in the clipboard filter strip |
 | `clipAtPointer` | `true` | the clipboard history window opens next to the mouse pointer, on the monitor the pointer is on (needs the rebased compositor's pointer query; otherwise it is centred) |
 | `clipAlpha` | `0` | opacity of the clipboard window's plate in percent; `0` = like the other windows (`windowAlpha`); below 35 % it is held at 35 % so the text stays readable |
+| `clipRadius`, `clipBorder` | `-1` | corner radius (0 to 32) and border (0 to 6) of the clipboard window in the Orbit look, px; `-1` follows the global `radius` and the theme |
+| `clipShadow` | `-1` | shadow strength of the clipboard window, % (`0` none; `-1` follows the theme) |
 | `clipBlur` | `true` | glass blur behind the clipboard window (needs the global blur on) |
 | `clipDim` | `false` | darken the screen behind the clipboard window like a dialog; off = a popup over the desktop, a click outside still closes it |
 | `clipExclude` | `""` | app-ids (comma separated) whose copies are never kept in the clipboard history; `neri clip exclude add|remove|list` |

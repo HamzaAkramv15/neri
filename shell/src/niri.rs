@@ -75,11 +75,32 @@ pub struct Niri {
     /// уровень форка (0 — сток): от него зависит, какие правила niri поймёт
     pub level: u32,
     pub stacking: bool,
+    /// режим «стол» по столам (desk/modes.rs): общий режим — `stacking`, здесь исключения по имени стола
+    pub desk_modes: crate::desk::modes::Modes,
+    /// колонка, из которой окно ушло в плавающие: на обратном пути оно встаёт на своё место в ленте
+    pub col_memo: Vec<(u64, u32)>,
     /// сток: окна, которые сделали плавающими мы, и спрятанные «свёрнутые»
     pub floated_by_us: Vec<u64>,
     pub hidden: Vec<u64>,
     pub min_order: Vec<u64>,
+    /// откуда окно свернули: (окно, стол, где стояло плавающее). Возврат — на тот же стол и в то же место
+    pub min_origin: Vec<Origin>,
+    /// окна, которые мы уже послали на «свёрнутый» стол, но niri ещё не подтвердил
+    parking: Vec<u64>,
+    /// имена «свёрнутых» столов, которые мы уже просили дать (ответ ещё не пришёл)
+    park_named: Vec<String>,
+    /// последний обычный активный стол каждого монитора: сюда возвращаем, если на «свёрнутый» стол зашли
+    last_ws: Vec<(String, u64)>,
     tx: Option<mpsc::Sender<Value>>,
+}
+
+/// откуда свернули: (окно, стол, место плавающего окна)
+pub type Origin = (u64, u64, Option<(f64, f64)>);
+
+/// имя стола, на котором лежат свёрнутые окна монитора `out`: у каждого монитора свой, начинается с «~»; в баре его нет
+pub const PARK: &str = "~min-";
+pub fn park_name(out: &str) -> String {
+    format!("{PARK}{out}")
 }
 
 pub enum Ev {
@@ -242,6 +263,7 @@ impl Niri {
             })
             .ok();
         let mut n = Niri { tx: Some(tx), ..Default::default() };
+        n.desk_modes = crate::desk::modes::Modes::load();
         n.stacking = std::fs::read_to_string(crate::config::state_dir().join("stacking")).map(|s| s.trim() == "1").unwrap_or(false);
         let lvl = fork_level();
         n.neri = lvl > 0;
@@ -269,6 +291,92 @@ impl Niri {
     pub fn win(&self, id: u64) -> Option<&Win> {
         self.wins.iter().find(|w| w.id == id)
     }
+    /// «стол» ли на этом рабочем столе: имя из таблицы режимов, иначе общий режим
+    pub fn desk_on_ws(&self, ws: Option<u64>) -> bool {
+        let name = ws.and_then(|i| self.ws.iter().find(|x| x.id == i)).and_then(|x| x.name.as_deref());
+        self.desk_modes.effective(name, self.stacking) == crate::desk::modes::Mode::Desk
+    }
+    pub fn desk_on_win(&self, w: &Win) -> bool {
+        self.desk_on_ws(w.ws)
+    }
+    /// хоть где-то «стол»: от этого зависит, нужны ли шеллу его поверхности и клавиши
+    pub fn desk_any(&self) -> bool {
+        self.stacking || self.desk_modes.any_desk()
+    }
+    /// задать режим рабочему столу (None — как общий). Безымянному стол сперва получает имя: режим хранится по имени
+    pub fn set_ws_mode(&mut self, ws_id: u64, m: Option<crate::desk::modes::Mode>) {
+        let Some(ws) = self.ws.iter().find(|x| x.id == ws_id).cloned() else { return };
+        let name = match ws.name.clone() {
+            Some(n) => n,
+            None if m.is_some() => {
+                let taken: Vec<&str> = self.ws.iter().filter_map(|x| x.name.as_deref()).collect();
+                let n = crate::desk::modes::Modes::fresh_name(&taken);
+                self.act(json!({"SetWorkspaceName": {"name": n, "workspace": {"Id": ws_id}}}));
+                if let Some(x) = self.ws.iter_mut().find(|x| x.id == ws_id) {
+                    x.name = Some(n.clone());
+                }
+                n
+            }
+            None => return,
+        };
+        let was = self.desk_on_ws(Some(ws_id));
+        self.desk_modes.set(&name, m);
+        self.desk_modes.save();
+        let now = self.desk_on_ws(Some(ws_id));
+        if now && !was {
+            self.float_ws(ws_id);
+        } else if was && !now {
+            self.tile_ws(ws_id);
+        }
+    }
+    /// окна стола становятся плавающими (запоминая колонку)
+    fn float_ws(&mut self, ws_id: u64) {
+        let ids: Vec<(u64, Option<u32>)> = self.wins.iter().filter(|w| w.ws == Some(ws_id) && !w.floating && !self.is_min(w)).map(|w| (w.id, w.layout.col.filter(|c| c.1 == 1).map(|c| c.0))).collect();
+        for (id, col) in ids {
+            self.floated_by_us.push(id);
+            if let Some(c) = col {
+                self.col_memo.retain(|x| x.0 != id);
+                self.col_memo.push((id, c));
+            }
+            self.act(json!({"ToggleWindowFloating": {"id": id}}));
+        }
+    }
+    /// обратно в ленту: окна, которые плавающими сделали мы, встают в свои колонки (по возрастанию номера, чтобы сдвиги не мешали)
+    fn tile_ws(&mut self, ws_id: u64) {
+        let mut ids: Vec<u64> = self.wins.iter().filter(|w| w.ws == Some(ws_id) && w.floating && self.floated_by_us.contains(&w.id)).map(|w| w.id).collect();
+        ids.sort_by_key(|id| self.col_memo.iter().find(|x| x.0 == *id).map(|x| x.1).unwrap_or(u32::MAX));
+        for id in ids {
+            self.act(json!({"ToggleWindowFloating": {"id": id}}));
+            if let Some(c) = self.col_memo.iter().find(|x| x.0 == id).map(|x| x.1) {
+                self.act(json!({"FocusWindow": {"id": id}}));
+                self.act(json!({"MoveColumnToIndex": {"index": c as usize}}));
+            }
+            self.floated_by_us.retain(|x| *x != id);
+            self.col_memo.retain(|x| x.0 != id);
+        }
+    }
+    /// стол, на котором niri держит свёрнутые окна
+    pub fn is_parked_ws(&self, ws: u64) -> bool {
+        self.ws.iter().find(|x| x.id == ws).and_then(|x| x.name.as_deref()).is_some_and(|n| n.starts_with(PARK))
+    }
+    /// список свёрнутых — по правде niri: окно на «свёрнутом» столе свёрнуто (так оно остаётся свёрнутым и после перезапуска шелла),
+    /// окно, которое оттуда ушло другим путём (обзор, мышь), уже нет
+    fn sync_parked(&mut self) {
+        let parked: Vec<(u64, bool)> = self.wins.iter().filter_map(|w| w.ws.map(|s| (w.id, self.is_parked_ws(s)))).collect();
+        for (id, p) in parked {
+            if p {
+                self.parking.retain(|x| *x != id);
+                if !self.hidden.contains(&id) {
+                    self.hidden.push(id);
+                    self.min_order.push(id);
+                }
+            } else if !self.parking.contains(&id) && self.hidden.contains(&id) {
+                self.hidden.retain(|x| *x != id);
+                self.min_order.retain(|x| *x != id);
+                self.min_origin.retain(|x| x.0 != id);
+            }
+        }
+    }
     pub fn is_min(&self, w: &Win) -> bool {
         self.hidden.contains(&w.id)
     }
@@ -289,6 +397,9 @@ impl Niri {
             .iter()
             .filter(|ws| {
                 if ws.output != output {
+                    return false;
+                }
+                if ws.name.as_deref().is_some_and(|n| n.starts_with(PARK)) {
                     return false;
                 }
                 let live = self.wins.iter().any(|w| w.ws == Some(ws.id) && !self.is_min(w));
@@ -336,24 +447,57 @@ impl Niri {
         }
         self.min_order.retain(|x| *x != id);
         self.min_order.push(id);
-        // на последний стол этого монитора, он у niri всегда пустой
-        let out = w.ws.and_then(|i| self.ws.iter().find(|x| x.id == i)).map(|x| x.output.clone()).unwrap_or_else(|| self.focused_output());
-        let last = self.ws.iter().filter(|x| x.output == out).map(|x| x.idx).max().unwrap_or(1);
+        let ws = w.ws.and_then(|i| self.ws.iter().find(|x| x.id == i));
+        let out = ws.map(|x| x.output.clone()).unwrap_or_else(|| self.focused_output());
+        // откуда: стол и место плавающего окна; стол без имени-«свёрнутого» (окно уже было где-то на свёрнутом столе — не запоминаем)
+        self.min_origin.retain(|x| x.0 != id);
+        if let Some(s) = w.ws.filter(|s| !self.is_parked_ws(*s)) {
+            self.min_origin.push((id, s, if w.floating { w.layout.pos } else { None }));
+        }
+        // один именованный стол на монитор: niri держит его пустым, пока имя есть; если его ещё нет, имя получает последний (пустой) стол монитора
+        let name = park_name(&out);
+        if !self.ws.iter().any(|x| x.name.as_deref() == Some(name.as_str())) && !self.park_named.contains(&name) {
+            let last = self.ws.iter().filter(|x| x.output == out).map(|x| x.idx).max().unwrap_or(1);
+            self.park_named.push(name.clone());
+            self.act(json!({"SetWorkspaceName": {"name": name, "workspace": {"Index": last}}}));
+        }
         self.hidden.push(id);
-        self.act(json!({"MoveWindowToWorkspace": {"window_id": id, "reference": {"Index": last}, "focus": false}}));
+        self.parking.push(id);
+        self.act(json!({"MoveWindowToWorkspace": {"window_id": id, "reference": {"Name": name}, "focus": false}}));
     }
     pub fn restore(&mut self, id: u64) {
-        let out = self.focused_output();
-        let idx = self.active_ws(&out).map(|w| w.idx).unwrap_or(1);
+        let origin = self.min_origin.iter().find(|x| x.0 == id).cloned();
         self.min_order.retain(|x| *x != id);
         self.hidden.retain(|x| *x != id);
-        self.act(json!({"MoveWindowToWorkspace": {"window_id": id, "reference": {"Index": idx}, "focus": false}}));
+        self.min_origin.retain(|x| x.0 != id);
+        self.parking.retain(|x| *x != id);
+        // на свой стол, если он ещё есть, иначе на активный стол монитора в фокусе
+        let target = match origin.as_ref().filter(|o| self.ws.iter().any(|x| x.id == o.1)) {
+            Some(o) => json!({"Id": o.1}),
+            None => {
+                let out = self.focused_output();
+                json!({"Index": self.active_ws(&out).map(|w| w.idx).unwrap_or(1)})
+            }
+        };
+        self.act(json!({"MoveWindowToWorkspace": {"window_id": id, "reference": target, "focus": false}}));
+        if let Some((x, y)) = origin.and_then(|o| o.2) {
+            self.act(json!({"MoveFloatingWindow": {"id": id, "x": {"Fixed": x}, "y": {"Fixed": y}}}));
+        }
         self.act(json!({"FocusWindow": {"id": id}}));
     }
     pub fn restore_last(&mut self) {
         if let Some(w) = self.minimized().last() {
             let id = w.id;
             self.restore(id);
+        }
+    }
+    /// окно группы вперёд: свёрнутое возвращается, остальное получает фокус
+    pub fn toggle_minimize_or_focus(&mut self, id: u64) {
+        let Some(w) = self.win(id).cloned() else { return };
+        if self.is_min(&w) {
+            self.restore(id);
+        } else {
+            self.act(json!({"FocusWindow": {"id": id}}));
         }
     }
     pub fn toggle_minimize(&mut self, id: u64) {
@@ -372,7 +516,7 @@ impl Niri {
         self.stacking = on;
         let _ = crate::config::write_state(&crate::config::state_dir().join("stacking"), if on { "1\n" } else { "0\n" }, "the stacking-mode mark");
         if on {
-            let ids: Vec<u64> = self.wins.iter().filter(|w| !w.floating && !self.is_min(w)).map(|w| w.id).collect();
+            let ids: Vec<u64> = self.wins.iter().filter(|w| !w.floating && !self.is_min(w) && self.desk_on_win(w)).map(|w| w.id).collect();
             for id in ids {
                 self.floated_by_us.push(id);
                 self.act(json!({"ToggleWindowFloating": {"id": id}}));
@@ -393,13 +537,40 @@ impl Niri {
         let Some((k, d)) = m.into_iter().next() else { return out };
         match k.as_str() {
             "WorkspacesChanged" => {
-                self.ws = d["workspaces"].as_array().map(|a| a.iter().map(parse_ws).collect()).unwrap_or_default();
+                let fresh: Vec<Ws> = d["workspaces"].as_array().map(|a| a.iter().map(parse_ws).collect()).unwrap_or_default();
+                // стол переименовали (тот же id, другое имя): режим едет за ним
+                let mut moved = false;
+                for n in &fresh {
+                    if let (Some(old), Some(new)) = (self.ws.iter().find(|o| o.id == n.id).and_then(|o| o.name.clone()), n.name.as_deref()) {
+                        if old != new {
+                            self.desk_modes.rename(&old, new);
+                            moved = true;
+                        }
+                    }
+                }
+                if moved {
+                    self.desk_modes.save();
+                }
+                self.ws = fresh;
                 self.ws.sort_by(|a, b| a.output.cmp(&b.output).then(a.idx.cmp(&b.idx)));
+                let names: Vec<String> = self.ws.iter().filter_map(|w| w.name.clone()).collect();
+                self.park_named.retain(|n| !names.contains(n));
+                self.sync_parked();
             }
             "WorkspaceActivated" => {
                 let id = d["id"].as_u64().unwrap_or(0);
                 let focused = d["focused"].as_bool().unwrap_or(false);
                 if let Some(out) = self.ws.iter().find(|w| w.id == id).map(|w| w.output.clone()) {
+                    // на «свёрнутый» стол не пускаем: назад на прошлый обычный стол монитора (по событию, без таймеров)
+                    if self.is_parked_ws(id) {
+                        if focused {
+                            let back = self.last_ws.iter().find(|x| x.0 == out).map(|x| json!({"Id": x.1})).unwrap_or(json!({"Index": 1}));
+                            self.act(json!({"FocusWorkspace": {"reference": back}}));
+                        }
+                    } else {
+                        self.last_ws.retain(|x| x.0 != out);
+                        self.last_ws.push((out.clone(), id));
+                    }
                     for w in self.ws.iter_mut() {
                         if w.output == out {
                             w.active = w.id == id;
@@ -418,6 +589,7 @@ impl Niri {
             }
             "WindowsChanged" => {
                 self.wins = d["windows"].as_array().map(|a| a.iter().map(parse_win).collect()).unwrap_or_default();
+                self.sync_parked();
             }
             "WindowOpenedOrChanged" => {
                 let w = parse_win(&d["window"]);
@@ -430,7 +602,7 @@ impl Niri {
                 if !known {
                     out.push(Ev::NewWindow(w.id));
                     // сток в режиме «стол»: новые окна тоже плавающие
-                    if self.stacking && !w.floating {
+                    if self.desk_on_ws(w.ws) && !w.floating {
                         self.floated_by_us.push(w.id);
                         self.act(json!({"ToggleWindowFloating": {"id": w.id}}));
                     }
@@ -440,18 +612,26 @@ impl Niri {
                 } else {
                     self.wins.push(w);
                 }
+                self.sync_parked();
             }
             "WindowClosed" => {
                 let id = d["id"].as_u64().unwrap_or(0);
                 self.wins.retain(|x| x.id != id);
                 self.hidden.retain(|x| *x != id);
+                self.parking.retain(|x| *x != id);
+                self.min_origin.retain(|x| x.0 != id);
                 self.floated_by_us.retain(|x| *x != id);
                 self.min_order.retain(|x| *x != id);
+                self.col_memo.retain(|x| x.0 != id);
             }
             "WindowFocusChanged" => {
                 let id = d["id"].as_u64();
                 for x in self.wins.iter_mut() {
                     x.focused = Some(x.id) == id;
+                }
+                // чужой запрос на фокус свёрнутому окну (уведомление, `niri msg`): окно возвращается, а не остаётся на «свёрнутом» столе
+                if let Some(id) = id.filter(|i| self.hidden.contains(i) && !self.parking.contains(i)) {
+                    self.restore(id);
                 }
             }
             "WindowFocusTimestampChanged" => {
@@ -559,4 +739,72 @@ fn ours(pid: u32) -> bool {
         p = pp;
     }
     false
+}
+
+#[cfg(test)]
+mod park_tests {
+    use super::*;
+
+    fn world() -> Niri {
+        let mut n = Niri::default();
+        n.handle(json!({"WorkspacesChanged": {"workspaces": [
+            {"id": 1, "idx": 1, "output": "DP-1", "is_active": true, "is_focused": true},
+            {"id": 2, "idx": 2, "name": "~min-DP-1", "output": "DP-1"},
+            {"id": 3, "idx": 3, "output": "DP-1"}]}}));
+        n.handle(json!({"WindowsChanged": {"windows": [
+            {"id": 10, "workspace_id": 1, "app_id": "a"}, {"id": 11, "workspace_id": 2, "app_id": "b"}]}}));
+        n
+    }
+
+    #[test]
+    fn a_window_on_the_parked_workspace_is_minimized_even_after_a_shell_restart() {
+        let n = world();
+        assert!(n.is_min(n.win(11).unwrap()), "found parked at start: minimized");
+        assert!(!n.is_min(n.win(10).unwrap()));
+        assert!(n.bar_ws("DP-1").iter().all(|w| w.id != 2), "the parked workspace is not in the bar");
+    }
+
+    #[test]
+    fn a_window_moved_off_the_parked_workspace_by_hand_is_no_longer_minimized() {
+        let mut n = world();
+        n.handle(json!({"WindowOpenedOrChanged": {"window": {"id": 11, "workspace_id": 1, "app_id": "b"}}}));
+        assert!(!n.is_min(n.win(11).unwrap()));
+        assert!(n.minimized().is_empty());
+    }
+
+    #[test]
+    fn minimize_is_pending_until_niri_confirms_and_remembers_the_origin() {
+        let mut n = world();
+        n.minimize(10);
+        assert!(n.is_min(n.win(10).unwrap()), "minimized at once, before niri answers");
+        n.handle(json!({"WindowOpenedOrChanged": {"window": {"id": 10, "workspace_id": 1, "app_id": "a"}}}));
+        assert!(n.is_min(n.win(10).unwrap()), "an event from before the move must not undo it");
+        assert_eq!(n.min_origin.iter().find(|x| x.0 == 10).map(|x| x.1), Some(1));
+        n.handle(json!({"WindowOpenedOrChanged": {"window": {"id": 10, "workspace_id": 2, "app_id": "a"}}}));
+        assert!(n.is_min(n.win(10).unwrap()));
+        n.restore(10);
+        assert!(!n.is_min(n.win(10).unwrap()) && n.min_origin.is_empty());
+    }
+
+    #[test]
+    fn every_monitor_parks_on_its_own_workspace() {
+        let mut n = Niri::default();
+        n.handle(json!({"WorkspacesChanged": {"workspaces": [
+            {"id": 1, "idx": 1, "output": "DP-1", "is_active": true, "is_focused": true},
+            {"id": 5, "idx": 1, "output": "HDMI-A-1", "is_active": true}]}}));
+        n.handle(json!({"WindowsChanged": {"windows": [{"id": 10, "workspace_id": 1}, {"id": 20, "workspace_id": 5}]}}));
+        n.minimize(10);
+        n.minimize(20);
+        assert_eq!(n.park_named, [park_name("DP-1"), park_name("HDMI-A-1")], "one name per output, asked for once each");
+        n.minimize(10);
+        assert_eq!(n.park_named.len(), 2, "a second minimize does not ask again");
+        assert_eq!(n.min_origin.iter().find(|x| x.0 == 20).map(|x| x.1), Some(5), "each window remembers its own monitor's workspace");
+    }
+
+    #[test]
+    fn focus_on_a_parked_window_brings_it_back() {
+        let mut n = world();
+        n.handle(json!({"WindowFocusChanged": {"id": 11}}));
+        assert!(!n.is_min(n.win(11).unwrap()), "someone asked niri to focus it: it is restored");
+    }
 }

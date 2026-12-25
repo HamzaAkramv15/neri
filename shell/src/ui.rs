@@ -26,6 +26,8 @@ pub enum Act {
     LBack,
     /// the clipboard window: an operation (clipui.rs OP_*) and a row
     Clip(u8, usize),
+    /// the Games hub: an operation (gamehub.rs OP_*) and a game or a row
+    Hub(u8, usize),
     // питание
     PowerDo(usize),
     // настройки
@@ -98,6 +100,9 @@ pub enum Act {
     WallFront(usize),
     CheatScroll,
     GalleryScroll,
+    /// the confirm card (ask.rs): the destructive button, the safe button (and a click outside the card)
+    AskYes,
+    AskNo,
     WallsDir,
     WallsFile,
     WallsBack,
@@ -216,7 +221,6 @@ pub enum Act {
     Net(crate::netx::NetOp),
     /// ask «forget this network?» (its uuid), and take the question back
     NetForgetAsk(String),
-    NetForgetCancel,
     /// the Privacy page: switch one permission of a script (the script's name, "net" / "sys" / "read:PATH" / "write:PATH")
     ScriptGrant(String, String),
     /// the History page: undo this journal entry
@@ -246,22 +250,42 @@ pub enum Act {
     NotifGroup(String),
     NotifGroupDel(String),
     NotifAction(u32, String),
+    /// the inline reply field of a toast card (a click puts the keyboard on it) and its send button
+    NotifReplyField(u32),
+    NotifReplySend(u32),
     NotifClick(u32),
     /// the island pill, clicked: drops its card or folds it (notifDropOn = click)
     PillExpand,
     /// the island's hover buttons: remind later (10 min) and dismiss
     NotifSnooze(u32),
+    /// the tiny arrow on a history row: show or hide the whole message
+    NotifDetail(u32),
+    /// unfold or fold the cards behind the newest ones in a long stack of toasts
+    NotifMore,
     /// заглушить программу этой записи (из центра)
     NotifMute(u32),
     /// copy the title and text of this card to the clipboard
     NotifCopy(u32),
     NotifDismiss(u32),
     Pavu,
-    SysMon,
+    /// open Neri Monitor on a page (`--page`): processes, cpu, memory, sensors, overview ...
+    SysMon(&'static str),
     // заголовки окон
     TDrag(u64),
+    /// запись окна на панели задач (desk/taskbar.rs)
+    TbWin(u64),
+    /// кнопка запуска на панели задач: левая — список всех программ, правая — поиск (desk/taskbar.rs)
+    TbStart,
+    /// карточка Alt+Tab шелла и вкладка вида (desk/switcher.rs)
+    SwPick(usize),
+    SwMode(bool),
+    /// строка списка окон над записью панели задач: вперёд, закрыть (desk/tbhover.rs)
+    TbPick(u64),
+    TbCloseWin(u64),
     TMin(u64),
     TMax(u64),
+    /// клетка раскладки в плашке над «развернуть»: окно, раскладка, зона (desk/flyout.rs)
+    FlyPick(u64, u8, u8),
     TClose(u64),
     /// угол плавающего окна на «столе»: тянуть — размер
     TSize(u64),
@@ -283,6 +307,10 @@ pub enum Act {
     DockTrash,
     DockPin(String, i32),
     LockField,
+    /// the round arrow of the Orbit lock field: the same as Enter
+    LockSubmit,
+    /// the eye in the Orbit lock field: show or hide what is typed
+    LockPeek,
     Prof(String),
     Disp(&'static str),
     DispSel(usize),
@@ -319,7 +347,7 @@ impl Act {
 
     pub fn is_drag(&self) -> bool {
         use neri_px::colourpick::Part;
-        matches!(self, Act::CPick(Part::Square | Part::Hue | Part::Alpha | Part::Chan(_))) || matches!(self, Act::SSlider(..) | Act::VolSlider | Act::CtlVol | Act::CtlBright | Act::CtlBrightH | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::TDrag(_) | Act::TSize(_) | Act::MDrag | Act::WDrag(_) | Act::BarFree(_) | Act::WResize(..) | Act::DispDrag(_) | Act::SModDrag(..) | Act::SModNew(_))
+        matches!(self, Act::CPick(Part::Square | Part::Hue | Part::Alpha | Part::Chan(_))) || matches!(self, Act::SSlider(..) | Act::VolSlider | Act::CtlVol | Act::CtlBright | Act::CtlBrightH | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::TDrag(_) | Act::TSize(_) | Act::MDrag | Act::WDrag(_) | Act::BarFree(_) | Act::WResize(..) | Act::DispDrag(_) | Act::DockItem(_) | Act::SModDrag(..) | Act::SModNew(_))
     }
 }
 

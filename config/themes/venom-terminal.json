@@ -1,0 +1,21 @@
+{
+  "format": "neri-bundle",
+  "version": 1,
+  "kind": "theme",
+  "neri": "3.0.0",
+  "name": "Venom terminal",
+  "keepWallpaper": true,
+  "settings": {
+    "palette": "venom",
+    "wallAccent": false,
+    "light": false,
+    "corners": "square",
+    "radius": 0,
+    "shadow": "none",
+    "glass": 1.0,
+    "lift": 0.0,
+    "tint": 1.0,
+    "scanlines": true,
+    "widgetPanel": "outline"
+  }
+}

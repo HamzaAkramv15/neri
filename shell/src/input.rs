@@ -121,7 +121,8 @@ impl App {
                     }
                 }
             }
-            PointerEventKind::Press { button, .. } => {
+            PointerEventKind::Press { button, serial, .. } => {
+                self.press_serial = serial;
                 self.tip_off();
                 self.ptr = Some((sid, x, y));
                 let z = self.zone_at(sid, x, y);
@@ -137,7 +138,7 @@ impl App {
                     if z.act.is_drag() && button == 0x110 {
                         self.on_drag(x, y);
                     }
-                    if z.act.is_drag() {
+                    if z.act.is_drag() && !matches!(z.act, Act::DockItem(_)) {
                         self.set_cursor(if matches!(z.act, Act::TSize(_)) { Cur::Resize } else { Cur::Grab });
                     }
                 } else {
@@ -174,10 +175,20 @@ impl App {
                     }
                 }
             }
-            PointerEventKind::Axis { vertical, .. } => {
+            PointerEventKind::Axis { vertical, horizontal, .. } => {
+                // the wallpaper deck is a row of cards: a sideways swipe of the touchpad (or a tilt wheel) turns it as well, from anywhere on the deck
+                let deck = self.st.modal == Some(crate::app::Modal::Walls) && self.surfs.get(&sid).is_some_and(|s| s.kind == SKind::Modal);
+                let vertical = if deck && neri_px::wheel::scroll_of(vertical.discrete, vertical.value120, vertical.absolute).is_none() { horizontal } else { vertical };
                 // щелчок мыши — шаг; тачпад — много мелких сдвигов, они копятся в целые шаги (neri_px::wheel), а не каждый
                 // считается шагом
                 let Some(s) = neri_px::wheel::scroll_of(vertical.discrete, vertical.value120, vertical.absolute) else { return };
+                if deck {
+                    let n = self.wheel.feed(s);
+                    if n != 0 {
+                        self.walls_scroll(n.signum());
+                    }
+                    return;
+                }
                 let n = self.wheel.feed(s);
                 if n == 0 {
                     return;
@@ -237,7 +248,16 @@ impl App {
             }
             Act::TDrag(win) => {
                 if p.moved {
+                    let shift = self.snap_drag_begin(win, sid, ax);
+                    let start = (start.0 + shift, start.1);
+                    if shift != 0 {
+                        if let Some(p) = self.press.as_mut() {
+                            p.start = start;
+                        }
+                    }
                     self.title_drag(win, sid, start, dx, dy);
+                    let out = self.surfs.get(&sid).map(|s| s.output.clone()).unwrap_or_default();
+                    self.snap_update(win, &out, ax, ay);
                 }
                 return;
             }
@@ -258,6 +278,17 @@ impl App {
                     let press = (p.x, p.y);
                     self.bar_drag(&act, zone, press, x, y);
                 }
+                return;
+            }
+            Act::DockItem(i) => {
+                // a click may wobble a few pixels: only a longer pull with the left button starts a reorder
+                let far = (x - p.x).abs() + (y - p.y).abs() > 10.0;
+                if p.button != 0x110 || !(far || self.st.dock_drag.is_some()) {
+                    p.moved = false;
+                    return;
+                }
+                p.moved = true;
+                self.dock_drag_to(i, sid, x, y);
                 return;
             }
             Act::DispDrag(i) => {
@@ -390,13 +421,19 @@ impl App {
 
     pub(crate) fn on_drag_end(&mut self, p: &Press) {
         if let Act::TDrag(win) | Act::TSize(win) = p.act {
-            self.title_drag_end(win);
+            self.title_release(win, matches!(p.act, Act::TDrag(_)));
         }
         if let Act::MDrag = p.act {
             self.mdrag = None;
         }
         if let Act::SSlider("pixel_level", ..) = p.act {
             self.look_apply();
+        }
+        if let Act::DockItem(_) = p.act {
+            if self.st.dock_drag.take().is_some() {
+                self.settings_changed();
+                self.dirty(&SKind::Dock);
+            }
         }
         if let Act::DispDrag(_) = p.act {
             self.disp_drag_end();
@@ -452,6 +489,8 @@ impl App {
                 }
             }
             Act::PowerDo(i) => self.st.power_cur = *i,
+            Act::TMax(id) => self.flyout_hover(*id),
+            Act::TbWin(id) => self.tbhover_hover(*id),
             Act::Menu(i) => {
                 if let Some(m) = self.st.menu.as_mut() {
                     m.cur = Some(*i);
@@ -480,9 +519,12 @@ impl App {
                 Some(Modal::Cheat) => self.cheat_key(e),
                 Some(Modal::Gallery) => self.gallery_key(e),
                 Some(Modal::Colour) => self.colour_win_key(e),
+                Some(Modal::Games) => self.hub_key(e),
                 None => {}
             },
             Some(SKind::Pick) => self.eyedrop_key(e),
+            Some(SKind::Notifs) if self.st.notifs.replying.is_some() => self.notif_key(e),
+            Some(SKind::Switcher) => self.switcher_key(e),
             Some(SKind::Popup) => self.popup_key(e),
             Some(SKind::Menu) => self.menu_key(e),
             Some(SKind::Widget(_)) => self.widget_key(e),

@@ -87,9 +87,14 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     y += 50;
     // схема (#31): какой тон картинки брать и насколько его довести
     if s.wall_accent && !(s.wall_skwd && s.wall_skwd_colors) {
-        let name = crate::wall::SCHEMES.iter().find(|x| x.0 == s.wall_scheme).map_or("тональная", |x| x.1);
-        opt_btn(ui, R::new(b.x, y, b.w, 26), "схема палитры из обоев", name, Act::SWall("scheme"));
-        y += 34;
+        let used = crate::schemeprev::tiles(ui, st, R::new(b.x, y, b.w, 0), y);
+        if used > 0 {
+            y += used;
+        } else {
+            let name = crate::wall::SCHEMES.iter().find(|x| x.0 == s.wall_scheme).map_or("тональная", |x| x.1);
+            opt_btn(ui, R::new(b.x, y, b.w, 26), "схема палитры из обоев", name, Act::SWall("scheme"));
+            y += 34;
+        }
     }
     y = title(ui, b.x, y, b.w, "свой цвет");
     // the colour picker opens under this row (colourset.rs); the old hex field lives inside it
@@ -165,6 +170,14 @@ fn app_themes(ui: &mut Ui, st: &State, b: R, tw: i32) {
     }
     ui.wrap(PX, R::new(b.x, y, b.w, 40), "выключенную программу Neri не трогает; всегда в палитре: шелл, экран входа, рамки niri, свои шаблоны. Курсор — окна → курсор", t.text_faint, 2);
     y += 48;
+    y = title(ui, b.x, y, b.w, "GTK и Qt — записать сейчас");
+    // GTK, libadwaita, Qt 5/6, KDE: only on this button, with the old files kept
+    ui.button(R::new(b.x, y, 220, 28), "записать в GTK и Qt", "check", Tone::Plain, false, true, Act::SCycle("toolkit_apply"));
+    ui.button(R::new(b.x + 230, y, 220, 28), "вернуть как было", "reboot", Tone::Plain, false, true, Act::SCycle("toolkit_restore"));
+    y += 34;
+    let tk = if st.toolkit_note.is_empty() { "по кнопке: цвета палитры (светлая или тёмная, акцент) в GTK 3/4, libadwaita, Qt 5/6 и KDE; прежние файлы сохраняются, «вернуть как было» их возвращает" } else { st.toolkit_note.as_str() };
+    ui.wrap(PX, R::new(b.x, y, b.w, 40), tk, t.text_faint, 2);
+    y += 56;
     // свой конфиг fastfetch, своя палитра starship (#27): neri их не перезаписывает и говорит об этом
     for n in crate::restyle::app_notes(&st.restyle) {
         ui.wrap(PX, R::new(b.x, y, b.w, 40), &n, t.text_dim, 2);
@@ -549,6 +562,8 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     }
     y = title(ui, b.x, y, b.w, "значки программ");
     y = crate::iconsets::draw_icons(ui, st, b, y);
+    y = title(ui, b.x, y, b.w, "рамки значков");
+    y = crate::iconsets::draw_frames(ui, st, b, y);
     y = title(ui, b.x, y, b.w, "курсор");
     crate::iconsets::draw_cursors(ui, st, b, y);
 }
@@ -802,7 +817,7 @@ pub(crate) fn tab_system(ui: &mut Ui, st: &State, b: R) {
     y = niri_parts(ui, st, b, y);
     y = title(ui, b.x, y, b.w, "быстро");
     let bw = (b.w - 18) / 4;
-    for (i, (label, icon, act)) in [("заблокировать", "lock", Act::SCycle("do_lock")), ("микшер", "speaker", Act::Pavu), ("процессы", "cpu", Act::SysMon), ("перечитать", "reboot", Act::SCycle("reload"))].into_iter().enumerate() {
+    for (i, (label, icon, act)) in [("заблокировать", "lock", Act::SCycle("do_lock")), ("микшер", "speaker", Act::Pavu), ("процессы", "cpu", Act::SysMon("processes")), ("перечитать", "reboot", Act::SCycle("reload"))].into_iter().enumerate() {
         ui.button(R::new(b.x + i as i32 * (bw + 6), y, bw, 28), label, icon, Tone::Plain, false, true, act);
     }
     y += 34;
@@ -997,6 +1012,12 @@ pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
     y += 50;
     crate::schema::slider(ui, st, R::new(b.x, y, b.w, 40), "dock_margin");
     y += 50;
+    for f in ["dock_radius", "dock_border", "dock_shadow", "dock_alpha"] {
+        crate::schema::slider(ui, st, R::new(b.x, y, b.w, 40), f);
+        y += 50;
+    }
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "dock_blur", None);
+    y += 50;
     y = title(ui, b.x, y, b.w, "закреплённые");
     let mut x = b.x;
     for id in s.dock_pins.iter() {
@@ -1059,6 +1080,26 @@ pub(crate) fn tab_windows(ui: &mut Ui, st: &State, b: R) {
     y = title(ui, b.x, y, b.w, "режим «стол»");
     ui.toggle(R::new(b.x, y, half, 40), "окна плавают, как в DE", "Super+Shift+Space — назад к ленте", s.stacking, Act::SBool("stacking"));
     ui.toggle(R::new(b.x + half + 20, y, half, 40), "заголовки окон", "полоса с кнопками над окном", s.titlebars, Act::SBool("titlebars"));
+    y += 52;
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_snap", None);
+    crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "title_left", None);
+    y += 52;
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_taskbar", None);
+    crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "desk_title_compact", None);
+    y += 52;
+    // режим этого рабочего стола: хранится по имени стола (безымянный получает имя при первом переключении)
+    let here = st.niri.ws.iter().find(|w| w.focused).map(|w| w.id);
+    crate::settings::opt_btn(ui, R::new(b.x + half + 20, y + 6, half, 26), "панель задач у края", crate::widgets::name_of(crate::desk::taskbar::EDGES, &s.desk_taskbar_edge), Act::SCycle("desk_taskbar_edge"));
+    crate::settings::opt_btn(ui, R::new(b.x, y + 6, half, 26), "окна одной программы вместе", crate::widgets::name_of(crate::desk::taskbar::GROUPS, &s.desk_group), Act::SCycle("desk_group"));
+    y += 52;
+    let style = crate::desk::style::names().into_iter().find(|x| x.0 == s.desk_style).map(|x| x.1).unwrap_or_else(|| "свой".to_string());
+    crate::settings::opt_btn(ui, R::new(b.x + half + 20, y + 6, half, 26), "стиль «стола»", &style, Act::SCycle("desk_style"));
+    ui.toggle(R::new(b.x, y, half, 40), "этот рабочий стол — «стол»", "помнится по имени стола; Super+Shift+D", st.niri.desk_on_ws(here), Act::SBool("desk_ws"));
+    y += 52;
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_switcher", None);
+    crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "desk_taskbar_list", None);
+    y += 52;
+    crate::settings::opt_btn(ui, R::new(b.x, y + 6, half, 26), "Alt+Tab показывает", crate::widgets::name_of(crate::desk::switcher::MODES, &s.desk_switcher_mode), Act::SCycle("desk_switcher_mode"));
 }
 
 pub(crate) fn tab_shots(ui: &mut Ui, st: &State, b: R) {

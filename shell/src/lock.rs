@@ -27,15 +27,59 @@ pub fn set_mods(caps: bool, num: bool, shift: bool) -> bool {
     KEYS.with(|k| k.replace((caps, num, shift))) != (caps, num, shift)
 }
 
+/// (opacity, dy) of the clock and of the card at this moment of the lock screen's life: the reveal after locking and the fade-out after a right
+/// password; `ui.anim` is set while either runs. Other looks, or motion off: (1.0, 0) for both
+fn lock_fx(ui: &mut Ui, st: &State) -> ((f32, i32), (f32, i32), f32) {
+    use neri_px::motion::{ease_out_cubic, progress, Group, Reveal};
+    const STILL: ((f32, i32), (f32, i32), f32) = ((1.0, 0), (1.0, 0), 1.0);
+    if !crate::orbitkit::on(st) || !st.set.anim() {
+        return STILL;
+    }
+    let g = Group::Window;
+    let m = crate::orbitkit::motion(st, "windows", g);
+    let age = st
+        .locked_at
+        .map_or(f32::MAX, |t| t.elapsed().as_secs_f32() * 1000.0);
+    let part = |step: usize| -> (f32, i32) {
+        let el = (age - m.stagger(step, g)).max(0.0);
+        let f = m.reveal(Reveal::Pop, el, m.normal(g), true, 0.0);
+        // the card is set down from a little below, as a widget is
+        (f.alpha, (-f.dy).round() as i32)
+    };
+    let (mut a, mut b) = (part(0), part(3));
+    if age < m.normal(g) + m.stagger(3, g) {
+        ui.anim = true;
+    }
+    // the veil and the scan lines go with them, so that the last frame is the bare wallpaper the desktop shows under it
+    let mut veil = 1.0;
+    if let Some(t) = st.lock_leave {
+        let out = 1.0 - ease_out_cubic(progress(t.elapsed().as_secs_f32() * 1000.0, m.normal(g)));
+        a.0 *= out;
+        b.0 *= out;
+        veil = out;
+        ui.anim = true;
+    }
+    (a, b, veil)
+}
+
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     let t = ui.t;
     // то же лицо, что у экрана входа (neri-greet): обои под вуалью, часы, дата, 闇
-    neri_px::face::backdrop(ui, st.wall.as_deref(), w, h);
+    // the Orbit look: the clock comes up first and the card a little after (the list stagger of the motion module); the right password fades
+    // them out and the veil with them over the normal token: the last frame is the bare wallpaper, which is what the desktop shows the moment
+    // the screen opens (the compositor shows only the lock surface until then), and the bar, dock and widgets then fade in over it
+    let (clock_fx, card_fx, veil_k) = lock_fx(ui, st);
+    let v = neri_px::face::veil(&ui.t, None);
+    neri_px::face::backdrop_k(ui, st.wall.as_deref(), w, h, v, false, veil_k);
+    ui.cv.opacity = clock_fx.0;
+    ui.cv.oy = clock_fx.1;
     let dy = neri_px::face::clock(ui, w, h) - 30;
     neri_px::face::kanji_frame(ui, w, h, st.set.anim().then_some(st.jelly));
     if !main {
         return;
     }
+    ui.cv.opacity = card_fx.0;
+    ui.cv.oy = card_fx.1;
     // поле пароля
     let fw = 380;
     let mut fx = (w - fw) / 2;
@@ -56,11 +100,12 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
         }
     }
     // the Orbit card has a header row: the field stands lower so the card starts below the date
-    let fy = dy + if crate::orbitkit::on(st) { 108 } else { 70 };
+    let orb = crate::orbitkit::on(st);
+    let fy = dy + if orb { 100 } else { 70 };
     let user = std::env::var("USER").unwrap_or_default();
     let fr = R::new(fx, fy, fw, 36);
-    if crate::orbitkit::on(st) {
-        orbit_head(ui, st, fx, fy, fw, &user);
+    if orb {
+        // the Orbit lock is the login screen's design: avatar disc, round glass field, send arrow, key chips (orbit_lock_field)
     } else {
         ui.cv.icon("lock", fx, fy - 26, 2, t.red);
         ui.text_in(PX, R::new(fx + 22, fy - 30, fw - 22, 20), &user, t.text);
@@ -74,6 +119,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
         ui.cv.pxbox(R::new(fr.x - 6, fr.y - 6, fr.w + 12, fr.h + 12), &BoxStyle::new(t.glass_panel(), t.border).shadow(4));
     }
     let (caps, num, shift) = KEYS.with(|k| k.get());
+    if orb {
+        orbit_lock_field(ui, st, fx, fy, fw + 40, &user, (caps, num, shift));
+    } else {
     ui.field(fr, &st.lock_field, "пароль", true, true, Act::LockField);
     // key states inside the field, at its right end (as on a phone or a Mac): Caps Lock arrow, outlined Shift arrow only while held, "123" for Num Lock;
     // a plate in the field's colour keeps a long password from running under them
@@ -106,6 +154,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
             }
         }
     }
+    }
     let waiting = st.lock_wait.and_then(|t| t.checked_duration_since(std::time::Instant::now()));
     let status = if !st.lock_status.is_empty() {
         st.lock_status.clone()
@@ -123,7 +172,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     let sc = if caps && st.lock_status.is_empty() && st.lock_fails == 0 && waiting.is_none() { t.warn } else if (st.lock_fails > 0 && st.lock_status.is_empty()) || (!st.lock_status.is_empty() && st.lock_status != "проверяю…") { t.ember } else { t.text_faint };
     // a message of two lines (the reason, then what to do: pam.rs) takes two rows
     for (i, line) in status.lines().enumerate() {
-        ui.text_center(PX, R::new(fx, fy + 48 + 20 * i as i32, fw, 20), line, sc);
+        ui.text_center(PX, R::new(fx - 40, fy + if orb { 62 } else { 48 } + 20 * i as i32, fw + 80, 20), line, sc);
     }
     // a low battery: a person who walks away should know the laptop may die under the lock
     if let Some(b) = st.sys.bat.filter(|b| b.pct <= 15 && !b.charging && !b.plugged) {
@@ -131,32 +180,94 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
         ui.text_center(PX, R::new(0, h - 40, w, 20), &s, t.ember);
     }
     ui.zone(R::new(0, 0, w, h), Act::Block, Cur::Default);
-    ui.zone(fr, Act::LockField, Cur::Text);
-}
-
-
-/// the Orbit card under the name row and the field: the glass plate of the look, a 32 px avatar disc with the user's initial, the name and the
-/// layout chip at the right end. The field, the key states and the status line below are the old ones (the lock keeps its design)
-fn orbit_head(ui: &mut Ui, st: &State, fx: i32, fy: i32, fw: i32, user: &str) {
-    use crate::orbitkit as ok;
-    let tk = ok::tok(ui, st);
-    let rows = st.lock_status.lines().count().max(1) as i32;
-    let card = R::new(fx - 16, fy - 72, fw + 32, 72 + 36 + 12 + 20 * rows + 8);
-    let own = ok::Own { radius: -1, alpha: 0.0, border: -1, shadow: -1, blur: st.set.blur_shell && !st.set.lite, room: 12 };
-    ok::plate(ui, st, card, neri_px::tokens::Plate::Popup, &own);
-    let av = R::new(fx, fy - 56, 32, 32);
-    crate::widgetpanel::round_fill(ui, av, 16, tk.roles.accent.alpha(0.16));
-    let initial: String = user.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".into());
-    ui.text_center(ok::title(), av, &initial, tk.roles.accent);
-    let chip = if st.niri.kb_names.len() > 1 { Some(st.niri.kb_short()) } else { None };
-    let cw = chip.as_ref().map_or(0, |c| ui.w(ok::caption(), c) + 16);
-    ui.text_in(ok::title(), R::new(av.right() + 12, av.y, fw - 44 - cw - 8, av.h), user, ui.t.text_hi);
-    if let Some(c) = chip {
-        let cr = R::new(fx + fw - cw, av.y + ok::centre(av, 0, 22).y - av.y, cw, 22);
-        crate::widgetpanel::round_ring(ui, cr, 11, 1, tk.border.soft);
-        ui.text_center(ok::caption(), cr, &c, tk.roles.text_sub);
+    if !orb {
+        ui.zone(fr, Act::LockField, Cur::Text);
     }
 }
+
+/// the Orbit lock: the login screen's design (neri-greet) on the lock's own data. Who is locked in above (avatar disc with the initial, the
+/// name, the layout chip), a round glass field with a lock inside, round dots for the password, key chips (CAPS, SHIFT, 123) and the round arrow
+/// that sends it. `fx` is the left edge of the 380 px column; the field is 420 wide, 20 px wider on each side
+fn orbit_lock_field(ui: &mut Ui, st: &State, fx: i32, fy: i32, fw: i32, user: &str, keys: (bool, bool, bool)) {
+    use neri_px::orbit;
+    let t = ui.t;
+    let (caps, num, shift) = keys;
+    let fx = fx - 20;
+    let accent = t.red;
+    let bad = st.lock_fails > 0 || !st.lock_status.is_empty() && st.lock_status != "проверяю…";
+    let row = R::new(fx, fy - 50, fw, 36);
+    let av = R::new(row.x + 2, row.y + 2, 32, 32);
+    orbit::pill(ui, av, accent.alpha(0.20), accent.alpha(0.55));
+    let initial: String = user.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".into());
+    ui.text_center(neri_px::font::px(15), av, &initial, accent);
+    let chip = if st.niri.kb_names.len() > 1 { Some(st.niri.kb_short()) } else { None };
+    let cw = chip.as_ref().map_or(0, |c| ui.w(neri_px::font::px(11), c) + 18);
+    ui.text_in(neri_px::font::px(15), R::new(av.right() + 10, row.y, fw - 60 - cw, row.h), user, t.text_hi);
+    if let Some(c) = chip {
+        let cr = R::new(row.right() - cw, row.y + 7, cw, 22);
+        orbit::pill(ui, cr, t.text_faint.alpha(0.12), t.border);
+        ui.text_center(neri_px::font::px(11), cr, &c, t.text_dim);
+    }
+    let fr = R::new(fx, fy, fw, 50);
+    let ring = if bad { t.ember } else { accent };
+    ui.cv.rounded(R::new(fr.x - 4, fr.y - 4, fr.w + 8, fr.h + 8), fr.h / 2 + 4, ring.alpha(0.18));
+    orbit::pill(ui, fr, t.code_bg.alpha(0.82), ring);
+    orbit::glyph(ui, "lock", R::new(fr.x + 12, fr.y + 9, 32, 32), 20, ring);
+    let send = R::new(fr.right() - 44, fr.y + 7, 36, 36);
+    let mut right = send.x - 8;
+    let mut chips: Vec<(String, neri_px::gfx::C)> = vec![];
+    if caps {
+        chips.push(("CAPS".into(), t.warn));
+    }
+    if shift {
+        chips.push(("SHIFT".into(), t.text));
+    }
+    if num {
+        chips.push(("123".into(), t.text_dim));
+    }
+    for (label, c) in chips {
+        let bw = ui.w(neri_px::font::px(11), &label) + 14;
+        let b = R::new(right - bw, fr.y + (fr.h - 20) / 2, bw, 20);
+        orbit::pill(ui, b, c.alpha(0.20), c.alpha(0.7));
+        ui.text_center(neri_px::font::px(11), b, &label, c);
+        right -= bw + 6;
+    }
+    let n = st.lock_field.text.chars().count() as i32;
+    // the eye: look at what is typed (a mistake in a long password is found by looking, not by trying)
+    if n > 0 {
+        let eye = R::new(right - 28, fr.y + (fr.h - 28) / 2, 28, 28);
+        if ui.hover(eye) || st.lock_peek {
+            orbit::pill(ui, eye, t.text_faint.alpha(0.16), t.border);
+        }
+        orbit::glyph(ui, "eye", eye, 16, if st.lock_peek { accent } else { t.text_dim });
+        ui.zone(eye, Act::LockPeek, Cur::Pointer);
+        right -= 34;
+    }
+    let inner = R::new(fr.x + 50, fr.y, (right - fr.x - 56).max(40), fr.h);
+    if n > 0 && !st.lock_peek {
+        let step = 15;
+        let visible = (inner.w / step).max(1);
+        let from = (n - visible).max(0);
+        ui.cv.push_clip(inner);
+        for i in from..n {
+            ui.cv.rounded(R::new(inner.x + (i - from) * step + 2, fr.y + fr.h / 2 - 4, 9, 9), 4, t.text_hi);
+        }
+        if ui.blink {
+            ui.cv.fill(R::new(inner.x + (n - from) * step + 2, fr.y + fr.h / 2 - 9, 2, 18), ring);
+        }
+        ui.cv.pop_clip();
+    } else {
+        ui.field_text(inner, &st.lock_field, "пароль", true, !st.lock_peek, Some((t.text_faint, ring)));
+    }
+    ui.zone(R::new(fr.x, fr.y, send.x - fr.x, fr.h), Act::LockField, Cur::Text);
+    let ready = n > 0 && st.lock_status != "проверяю…";
+    orbit::pill(ui, send, if ready { accent } else { t.text_faint.alpha(0.18) }, if ready { accent } else { t.border });
+    orbit::glyph(ui, "right", send, 16, if ready { t.bg } else { t.text_faint });
+    if ready {
+        ui.zone(send, Act::LockSubmit, Cur::Pointer);
+    }
+}
+
 
 /// a key-state glyph in cells of `c` px (7 wide, 8 tall): the Caps Lock arrow over its bar, the outlined Shift arrow
 fn key_glyph(cv: &mut crate::gfx::Canvas, caps: bool, x: i32, y: i32, c: i32, col: crate::gfx::C) {
@@ -207,34 +318,48 @@ pub fn was_locked() -> bool {
 }
 
 impl App {
-    pub fn lock_key(&mut self, e: &KeyEvent) {
+    /// send the typed password to PAM (Enter, or the round arrow of the Orbit field)
+    pub fn lock_submit(&mut self) {
         if self.st.lock_status == "проверяю…" {
+            return;
+        }
+        let mut pass = self.st.lock_field.text.clone();
+        if pass.is_empty() {
+            return;
+        }
+        // too many wrong passwords in a row: not yet (the field keeps what was typed; the line below the field counts down)
+        if self.st.lock_wait.is_some_and(|t| Instant::now() < t) {
+            for l in self.lock_surfs.iter_mut() {
+                l.dirty = true;
+            }
+            return;
+        }
+        self.st.lock_peek = false;
+        self.st.lock_status = "проверяю…".into();
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let v = crate::pam::check(&pass);
+            neri_px::ui::wipe(&mut pass);
+            let _ = tx.send(crate::app::Msg::Pam(v));
+        });
+        for l in self.lock_surfs.iter_mut() {
+            l.dirty = true;
+        }
+    }
+
+    pub fn lock_key(&mut self, e: &KeyEvent) {
+        if self.st.lock_status == "проверяю…" || self.st.lock_leave.is_some() {
             return;
         }
         // a message about a broken check (pam.rs) stays until the next key
         self.st.lock_status.clear();
         match e.keysym {
-            Keysym::Return | Keysym::KP_Enter => {
-                let mut pass = self.st.lock_field.text.clone();
-                if pass.is_empty() {
-                    return;
-                }
-                // too many wrong passwords in a row: not yet (the field keeps what was typed; the line below the field counts down)
-                if self.st.lock_wait.is_some_and(|t| Instant::now() < t) {
-                    for l in self.lock_surfs.iter_mut() {
-                        l.dirty = true;
-                    }
-                    return;
-                }
-                self.st.lock_status = "проверяю…".into();
-                let tx = self.tx.clone();
-                std::thread::spawn(move || {
-                    let v = crate::pam::check(&pass);
-                    neri_px::ui::wipe(&mut pass);
-                    let _ = tx.send(crate::app::Msg::Pam(v));
-                });
-            }
+            Keysym::Return | Keysym::KP_Enter => self.lock_submit(),
             Keysym::Escape => self.st.lock_field.clear(),
+            // the eye from the keyboard: Ctrl+Space shows or hides what is typed (the same as clicking it)
+            Keysym::space if self.mods.ctrl => {
+                self.st.lock_peek = peek_next(self.st.lock_peek, self.st.lock_field.text.is_empty());
+            }
             _ => {
                 let mods = self.mods;
                 self.st.lock_field.secret = true;
@@ -260,18 +385,22 @@ impl App {
         if v == crate::pam::Verdict::Ok {
             self.st.lock_fails = 0;
             self.st.lock_wait = None;
-            self.unlock();
-            self.sync_widgets();
-            self.sync_titles();
-            self.sync_dock();
-            if let Some(q) = self.quip_for(crate::personality::Event::Unlocked) {
-                self.toast_note("Neri", &q);
+            // the Orbit look: the clock, the card and the veil fade out over the normal token, then the screen opens (a screen that cannot
+            // fade, or motion off, opens at once)
+            if self.lock_leave_ms() > 0.0 && self.st.locked {
+                self.st.lock_leave = Some(Instant::now());
+                for l in self.lock_surfs.iter_mut() {
+                    l.dirty = true;
+                }
+                return;
             }
+            self.finish_unlock();
         } else {
             self.st.lock_fails += 1;
             let d = lock_delay(self.st.lock_fails);
             self.st.lock_wait = (d > 0).then(|| Instant::now() + std::time::Duration::from_secs(d));
             self.st.lock_field.wipe();
+            self.st.lock_peek = false;
             self.st.lock_shake = Some(Instant::now());
             for l in self.lock_surfs.iter_mut() {
                 l.dirty = true;
@@ -295,7 +424,9 @@ impl App {
         // первый кадр — на копии обоев, полная догонит
         self.wall_need();
         self.st.lock_field.wipe();
+        self.st.lock_peek = false;
         self.st.lock_status.clear();
+        self.st.lock_leave = None;
         match self.lock_state.lock(&self.qh) {
             Ok(l) => {
                 self.lock = Some(l);
@@ -328,6 +459,40 @@ impl App {
             self.lock_surfs.push(LockSurf { s: ls, wl: o, output: name, w: 0, h: 0, pool: None, zones: vec![], dirty: false, scale: 1.0, frac, vp });
         }
     }
+    /// how long the lock screen fades out (clock, card, veil) when the right password is typed (0: it does not)
+    pub(crate) fn lock_leave_ms(&self) -> f32 {
+        if crate::orbitkit::on(&self.st) {
+            crate::orbitkit::motion(&self.st, "windows", neri_px::motion::Group::Window)
+                .normal(neri_px::motion::Group::Window)
+        } else {
+            0.0
+        }
+    }
+
+    /// the fade-out is over (or there was none): open the screen and bring the desktop back
+    pub(crate) fn finish_unlock(&mut self) {
+        // the wallpaper under the lock is already the desktop's: only the bar, dock and widgets fade in (render.rs)
+        self.st.intro_wall = self.st.lock_leave.is_some();
+        self.st.lock_leave = None;
+        self.st.intro_at = Some(Instant::now());
+        self.unlock();
+        self.sync_widgets();
+        self.sync_titles();
+        self.sync_dock();
+        if let Some(q) = self.quip_for(crate::personality::Event::Unlocked) {
+            self.toast_note("Neri", &q);
+        }
+    }
+
+    /// the tick's guard: a fade-out whose frames never came (a monitor that is off) must not keep the screen locked after a right password
+    pub(crate) fn lock_leave_tick(&mut self) {
+        if let Some(t) = self.st.lock_leave {
+            if t.elapsed().as_secs_f32() * 1000.0 >= self.lock_leave_ms() + 150.0 {
+                self.finish_unlock();
+            }
+        }
+    }
+
     pub fn unlock(&mut self) {
         if let Some(l) = self.lock.take() {
             l.unlock();
@@ -336,6 +501,7 @@ impl App {
         self.st.locked = false;
         crate::lock::flag(false);
         self.st.lock_field.wipe();
+        self.st.lock_peek = false;
         let _ = self.conn.roundtrip();
         self.dirty_all();
     }
@@ -353,7 +519,12 @@ impl App {
     }
 
     pub(crate) fn draw_lock(&mut self, i: usize) {
-        let main = self.lock_surfs[i].output == self.focus_out() || self.lock_surfs.len() == 1;
+        // the password box goes on the focused output; when that output has no live lock surface (unplugged), on the first live one,
+        // so exactly one surface takes the typing and the screen never shows none
+        let focus = self.focus_out();
+        let live: Vec<bool> = self.lock_surfs.iter().map(|l| self.outputs.outputs().any(|o| o == l.wl)).collect();
+        let names: Vec<&str> = self.lock_surfs.iter().map(|l| l.output.as_str()).collect();
+        let main = lock_main(&names, &live, &focus, i);
         let ls = &mut self.lock_surfs[i];
         ls.dirty = false;
         let (w, h) = (ls.w, ls.h);
@@ -362,9 +533,11 @@ impl App {
         }
         let dev = if ls.vp.is_none() || ls.scale < 1.0 { 1.0 } else { ls.scale as f32 };
         let (pw, ph) = if dev == 1.0 { (w, h) } else { crate::gfx::phys(w, h, dev as f64) };
-        let need = (pw * ph * 4) as usize;
+        // sizes come from the compositor: no overflow on the way to the buffer
+        let Some(need) = lock_buf_bytes(pw, ph) else { return };
         if ls.pool.as_ref().map(|p| p.len() < need).unwrap_or(true) {
-            ls.pool = SlotPool::new(need * 2, &self.shm).ok();
+            let Some(cap) = need.checked_mul(2) else { return };
+            ls.pool = SlotPool::new(cap, &self.shm).ok();
         }
         let Some(pool) = ls.pool.as_mut() else { return };
         let Ok((buffer, bytes)) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888) else { return };
@@ -403,17 +576,88 @@ impl App {
         }
         let _ = buffer.attach_to(&surf);
         surf.commit();
+        if self
+            .st
+            .lock_leave
+            .is_some_and(|t| t.elapsed().as_secs_f32() * 1000.0 >= self.lock_leave_ms())
+        {
+            self.finish_unlock();
+        }
+    }
+}
+
+/// the eye after Ctrl+Space: it flips, but with nothing typed there is nothing to show (the eye is not drawn then either)
+fn peek_next(peek: bool, empty: bool) -> bool {
+    if empty {
+        false
+    } else {
+        !peek
     }
 }
 
 #[cfg(test)]
 mod delay_tests {
-    use super::lock_delay;
+    use super::{lock_delay, peek_next};
+
+    #[test]
+    fn ctrl_space_flips_the_eye_only_with_text() {
+        assert!(peek_next(false, false));
+        assert!(!peek_next(true, false));
+        assert!(!peek_next(false, true), "nothing typed: stays hidden");
+        assert!(!peek_next(true, true), "emptied while shown: hidden again");
+    }
 
     #[test]
     fn wrong_passwords_slow_down_but_never_lock_a_person_out() {
         let d: Vec<u64> = (0..=9).map(lock_delay).collect();
         assert_eq!(d, [0, 0, 0, 1, 2, 4, 8, 10, 10, 10]);
         assert_eq!(lock_delay(u32::MAX), 10, "no overflow, never more than ten seconds");
+    }
+}
+
+/// size in bytes of an ARGB buffer, None for an empty size or one that does not fit (overflow)
+fn lock_buf_bytes(w: i32, h: i32) -> Option<usize> {
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let stride = (w as usize).checked_mul(4)?;
+    let n = stride.checked_mul(h as usize)?;
+    // create_buffer takes i32 stride and a pool offset: stay below i32::MAX
+    (i32::try_from(n).is_ok()).then_some(n)
+}
+
+/// which lock surface carries the password box: the one on the focused output, or the first live one when the focused output has none
+fn lock_main(names: &[&str], live: &[bool], focus: &str, i: usize) -> bool {
+    if names.len() == 1 {
+        return true;
+    }
+    match names.iter().zip(live).position(|(n, l)| *n == focus && *l) {
+        Some(f) => f == i,
+        None => live.iter().position(|l| *l).unwrap_or(0) == i,
+    }
+}
+
+#[cfg(test)]
+mod lock_guard_tests {
+    use super::{lock_buf_bytes, lock_main};
+
+    #[test]
+    fn buffer_sizes_do_not_overflow() {
+        assert_eq!(lock_buf_bytes(1920, 1080), Some(1920 * 1080 * 4));
+        assert_eq!(lock_buf_bytes(0, 10), None);
+        assert_eq!(lock_buf_bytes(-5, 10), None);
+        assert_eq!(lock_buf_bytes(i32::MAX, i32::MAX), None);
+        assert_eq!(lock_buf_bytes(40000, 40000), None, "over the i32 limit of the shm pool");
+    }
+
+    #[test]
+    fn exactly_one_surface_takes_the_password_box() {
+        let names = ["A", "B", "C"];
+        let one = |live: &[bool], focus: &str| (0..3).filter(|&i| lock_main(&names, live, focus, i)).collect::<Vec<_>>();
+        assert_eq!(one(&[true, true, true], "B"), vec![1], "the focused output");
+        assert_eq!(one(&[true, false, true], "B"), vec![0], "focused output unplugged: the first live one");
+        assert_eq!(one(&[true, true, true], "gone"), vec![0], "focus on an unknown output: the first");
+        assert_eq!(one(&[false, true, true], "gone"), vec![1]);
+        assert!(lock_main(&["only"], &[false], "x", 0), "a single surface is always the main one");
     }
 }

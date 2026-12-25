@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "gnome",
+  "name": "GNOME",
+  "chrome": {
+    "buttons_left": false,
+    "compact": true
+  },
+  "shelf": {
+    "edge": "left",
+    "grouping": "always"
+  }
+}

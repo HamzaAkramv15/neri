@@ -27,7 +27,9 @@
 | a very long body | cut to 8192 characters with an ellipsis; tested |
 | `expire_timeout` (-1 default, 0 never) | passed through; tested |
 | `NotificationClosed`, `ActionInvoked` signals | sent to the sender only |
-| hints `category`, `desktop-entry`, `sound-file`, `suppress-sound`, `resident`, `transient`, `x`/`y` | **not interpreted** (ignored without error) |
+| hint `desktop-entry` | the sender's window is found when the card is clicked; tested |
+| hint `x-neri-open` (Neri's own) | a click opens a web address, or a plain file or folder in your home (a picture in the viewer); never a program or a hidden folder; tested |
+| hints `category`, `sound-file`, `suppress-sound`, `resident`, `transient`, `x`/`y` | **not interpreted** (ignored without error) |
 
 ## Open findings, with an owner
 | # | Finding | Owner (card) | State |

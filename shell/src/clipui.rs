@@ -516,7 +516,16 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     let c = &st.clip;
     let lay = layout(set, w - 8);
     let fr = R::new(0, 0, w - 8, lay.h);
-    if crate::bar::window_plate(ui, st, fr) {
+    // the Orbit look draws the window with the shared kits; the other looks keep their drawing
+    let orb = crate::orbitkit::on(st);
+    let tk = crate::orbitkit::tok(ui, st);
+    let c_ = tk.roles;
+    if orb {
+        let s = set;
+        let own = crate::overrides::plate_own(s, s.clip_radius, s.clip_alpha, s.clip_border, s.clip_shadow, s.clip_blur, 0.35, -1, 8);
+        crate::orbitkit::plate(ui, st, fr, neri_px::tokens::Plate::Popup, &own);
+        ui.zone(fr, Act::Block, Cur::Default);
+    } else if crate::bar::window_plate(ui, st, fr) {
         ui.zone(fr, Act::Block, Cur::Default);
     } else {
         ui.frame(fr, true);
@@ -555,15 +564,24 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     }
     // search
     let hint = crate::tf!("ищи в истории…", "Search your clipboard…", "Busque no histórico…");
-    ui.field(lay.field, &c.field, &hint, true, false, Act::Block);
+    if orb {
+        crate::popkit::search(ui, st, lay.field, &c.field, &hint, "", Act::Block);
+    } else {
+        ui.field(lay.field, &c.field, &hint, true, false, Act::Block);
+    }
     // filter tabs in one strip
     let tabs = tabs(set);
     let labels: Vec<String> = tabs.iter().map(|tb| tb.label()).collect();
     let need: Vec<i32> = labels.iter().map(|l| ui.f.width(PX, l) + 16).collect();
     let spare = (lay.tabs.w - 4 - need.iter().sum::<i32>()).max(0) / tabs.len() as i32;
-    ui.cv.pxbox(lay.tabs, &BoxStyle::new(t.surface, t.border));
+    if orb {
+        let counts: Vec<(String, String)> = tabs.iter().zip(&labels).map(|(tb, l)| (l.clone(), c.entries.iter().filter(|e| tb.takes(e)).count().to_string())).collect();
+        crate::popkit::chips(ui, st, lay.tabs, &counts, c.tab, |i| Act::Clip(OP_TAB, i));
+    } else {
+        ui.cv.pxbox(lay.tabs, &BoxStyle::new(t.surface, t.border));
+    }
     let mut tx = lay.tabs.x + 2;
-    for (i, label) in labels.iter().enumerate() {
+    for (i, label) in labels.iter().enumerate().filter(|_| !orb) {
         let last = i + 1 == labels.len();
         let wd = if last { lay.tabs.right() - 2 - tx } else { need[i] + spare };
         let r = R::new(tx, lay.tabs.y + 2, wd, lay.tabs.h - 4);
@@ -579,8 +597,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     }
     // group header and count
     if let Some(e) = c.shown.get(c.scroll).and_then(|&i| c.entries.get(i)) {
-        ui.cv.text_in(ui.f, PX, lay.ghead, &group_label(e, now), t.text_faint);
-        ui.cv.text_right(ui.f, PX, lay.ghead, &c.shown.len().to_string(), t.text_faint);
+        let ink = if orb { c_.text_sub } else { t.text_faint };
+        ui.cv.text_in(ui.f, PX, lay.ghead, &group_label(e, now), ink);
+        ui.cv.text_right(ui.f, PX, lay.ghead, &c.shown.len().to_string(), ink);
     }
     if c.paused {
         let msg = crate::tf!("на паузе", "paused", "em pausa");
@@ -592,6 +611,16 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     let scroll = c.scroll.min(c.shown.len().saturating_sub(rows));
     let q = c.field.text.trim().to_string();
     ui.cv.push_clip(lay.list);
+    let ge = neri_px::motion::Group::Element;
+    let fxm = crate::orbitkit::motion(st, "windows", ge);
+    if orb {
+        // the chosen row's plate glides between rows; the rows stagger in when the window opens (listfx)
+        if c.cur >= scroll && c.cur <= scroll + rows && c.cur < c.shown.len() {
+            let r = R::new(lay.list.x, lay.list.y + (c.cur - scroll) as i32 * rh, lay.list.w, rh);
+            crate::popkit::chosen_glide(ui, st, 2, Some(R::new(r.x, r.y + 1, r.w, r.h - 2)), true);
+        }
+        crate::listfx::begin(crate::listfx::SLOT_CLIP);
+    }
     for (vi, &ei) in c.shown.iter().enumerate().skip(scroll).take(rows + 1) {
         let Some(e) = c.entries.get(ei) else { continue };
         let r = R::new(lay.list.x, lay.list.y + (vi - scroll) as i32 * rh, lay.list.w, rh);
@@ -602,7 +631,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
         let cur = vi == c.cur;
         let hov = ui.hover(r);
         let picked = c.sel.contains(&e.key);
-        if cur || hov || picked {
+        let was_op = ui.cv.opacity;
+        if orb {
+            ui.cv.opacity = was_op * crate::listfx::fade_row(crate::listfx::SLOT_CLIP, crate::listfx::key_of(&e.key), vi - scroll, &fxm, ge);
+            crate::popkit::list_row(ui, st, R::new(r.x, r.y + 1, r.w, r.h - 2), picked && !cur, hov && !cur, false);
+        } else if cur || hov || picked {
             ui.cv.pxbox(R::new(r.x, r.y, r.w, r.h - 2), &BoxStyle::new(if cur || picked { t.selection } else { t.surface_hi }, if cur { t.red } else { t.border }).bevel(cur));
         }
         ui.zone(r, Act::Clip(OP_ROW, vi), Cur::Pointer);
@@ -612,11 +645,24 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
             let tile = R::new(x, cy - TILE / 2, TILE, TILE);
             match (e.kind, c.thumbs.get(&e.key)) {
                 (ClipKind::Image, Some(Some(img))) => {
-                    ui.cv.fill(R::new(tile.x - 1, tile.y - 1, TILE + 2, TILE + 2), t.border);
+                    ui.cv.fill(R::new(tile.x - 1, tile.y - 1, TILE + 2, TILE + 2), if orb { tk.border.soft } else { t.border });
                     ui.cv.blit(img, tile.x, tile.y);
                 }
                 (ClipKind::Colour, _) if hex_colour(&e.text).is_some() => {
-                    ui.cv.pxbox(tile, &BoxStyle::new(hex_colour(&e.text).unwrap_or(t.surface), t.border));
+                    if orb {
+                        crate::popkit::fill(ui, tile, tk.radii.sm, hex_colour(&e.text).unwrap_or(t.surface));
+                        crate::popkit::ring(ui, tile, tk.radii.sm, tk.border.glass);
+                    } else {
+                        ui.cv.pxbox(tile, &BoxStyle::new(hex_colour(&e.text).unwrap_or(t.surface), t.border));
+                    }
+                }
+                _ if orb => {
+                    let ink = match e.kind {
+                        ClipKind::Link => c_.accent,
+                        ClipKind::Code => c_.success,
+                        _ => c_.text_sub,
+                    };
+                    crate::popkit::kind_tile(ui, st, tile, kind_vicon(e.kind), ink);
                 }
                 _ => {
                     ui.cv.pxbox(tile, &BoxStyle::new(t.surface, t.border));
@@ -643,42 +689,66 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
         let sub = sub_line(set, e, now);
         let two = !sub.is_empty();
         let line1 = R::new(x, if two { r.y + 4 } else { r.y }, maxw, if two { 20 } else { r.h - 2 });
-        let nc = if cur { t.text_hi } else { t.text };
+        let nc = if orb { c_.text } else if cur { t.text_hi } else { t.text };
         for (a, z) in neri_px::matchx::spans(&first, &q) {
             let x0 = x + ui.f.width(PX, &first[..a]);
             let wd = ui.f.width(PX, &first[a..z]);
             if x0 + wd <= x + maxw {
-                ui.cv.fill(R::new(x0, line1.y + 3, wd, line1.h - 6), t.red.alpha(if cur { 0.45 } else { 0.30 }));
+                ui.cv.fill(R::new(x0, line1.y + 3, wd, line1.h - 6), if orb { c_.accent.alpha(0.28) } else { t.red.alpha(if cur { 0.45 } else { 0.30 }) });
             }
         }
         ui.cv.text_in(ui.f, PX, line1, &first, nc);
         if two {
-            ui.cv.text_in(ui.f, PX, R::new(x, r.y + 4 + 20, maxw, 16), &sub, if cur { t.text } else { t.text_dim });
+            ui.cv.text_in(ui.f, PX, R::new(x, r.y + 4 + 20, maxw, 16), &sub, if orb { c_.text_sub } else if cur { t.text } else { t.text_dim });
         }
         // the right edge: badge, pin mark, check
         let mut rx = r.right() - 8;
         if set.clip_show_badges && vi < SWATCH_MAX {
-            let b = R::new(rx - 22, cy - 10, 22, 20);
-            ui.cv.pxbox(b, &BoxStyle::new(if cur { t.red } else { t.surface }, if cur { t.red } else { t.border }));
-            ui.cv.text_center(ui.f, PX, b, &(vi + 1).to_string(), if cur { t.on_accent } else { t.text_dim });
+            if orb {
+                crate::popkit::keycap(ui, st, R::new(rx - 22, cy - crate::popkit::KEY_H / 2, 22, crate::popkit::KEY_H), &(vi + 1).to_string());
+            } else {
+                let b = R::new(rx - 22, cy - 10, 22, 20);
+                ui.cv.pxbox(b, &BoxStyle::new(if cur { t.red } else { t.surface }, if cur { t.red } else { t.border }));
+                ui.cv.text_center(ui.f, PX, b, &(vi + 1).to_string(), if cur { t.on_accent } else { t.text_dim });
+            }
             rx -= 30;
         }
         if !c.sel.is_empty() {
             let b = R::new(rx - 14, cy - 7, 14, 14);
-            ui.cv.pxbox(b, &BoxStyle::new(if picked { t.red } else { t.surface }, if picked { t.red } else { t.border }));
-            if picked {
-                ui.cv.icon_in("check", b, 1, t.on_accent);
+            if orb {
+                crate::popkit::fill(ui, b, 7, if picked { c_.accent } else { tk.glass.card });
+                crate::popkit::ring(ui, b, 7, if picked { c_.accent } else { tk.border.glass });
+                if picked {
+                    crate::popkit::icon_in(ui, "check", b, 10, tk.on_accent);
+                }
+            } else {
+                ui.cv.pxbox(b, &BoxStyle::new(if picked { t.red } else { t.surface }, if picked { t.red } else { t.border }));
+                if picked {
+                    ui.cv.icon_in("check", b, 1, t.on_accent);
+                }
             }
             ui.zone(R::new(b.x - 4, b.y - 4, b.w + 8, b.h + 8), Act::Clip(OP_CHECK, vi), Cur::Pointer);
             rx -= 22;
         }
         if e.pinned && !(cur || hov) {
-            ui.cv.icon("pin", rx - 14, cy - 7, 2, t.red);
+            if orb {
+                crate::popkit::icon_in(ui, "pin", R::new(rx - 14, cy - 7, 14, 14), 14, c_.accent);
+            } else {
+                ui.cv.icon("pin", rx - 14, cy - 7, 2, t.red);
+            }
         }
-        if cur || hov {
+        if (cur || hov) && orb {
+            let hs = crate::orbitkit::HOLDER;
+            crate::orbitkit::icon_button(ui, st, R::new(rx - hs, cy - hs / 2, hs, hs), "trash", Act::Clip(OP_DEL, vi), c_.text_sub, c_.error);
+            crate::orbitkit::icon_button(ui, st, R::new(rx - 2 * hs - 2, cy - hs / 2, hs, hs), "pin", Act::Clip(OP_PIN, vi), if e.pinned { c_.accent } else { c_.text_sub }, c_.text);
+        } else if cur || hov {
             ui.button(R::new(rx - 24, r.y + (r.h - 2 - 22) / 2, 24, 22), "", "trash", Tone::Ghost, false, true, Act::Clip(OP_DEL, vi));
             ui.button(R::new(rx - 52, r.y + (r.h - 2 - 22) / 2, 24, 22), "", "pin", Tone::Ghost, e.pinned, true, Act::Clip(OP_PIN, vi));
         }
+        ui.cv.opacity = was_op;
+    }
+    if orb {
+        crate::listfx::end(crate::listfx::SLOT_CLIP, &fxm, ge, &mut ui.anim);
     }
     ui.cv.pop_clip();
     if c.shown.is_empty() {
@@ -692,9 +762,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
             crate::tf!("буфер пуст", "the clipboard is empty", "a área de transferência está vazia")
         };
         let help = if q.is_empty() && c.tab == 0 && c.loaded { crate::tf!("скопируй что-нибудь — оно появится здесь", "copy something and it shows up here", "copie algo e aparece aqui") } else { String::new() };
-        ui.cv.text_center(ui.f, PX, R::new(lay.list.x, lay.list.y + 24, lay.list.w, 20), &msg, t.text_faint);
+        let faint = if orb { c_.text_sub } else { t.text_faint };
+        ui.cv.text_center(ui.f, PX, R::new(lay.list.x, lay.list.y + 24, lay.list.w, 20), &msg, faint);
         if !help.is_empty() {
-            ui.cv.text_center(ui.f, PX, R::new(lay.list.x, lay.list.y + 48, lay.list.w, 20), &help, t.text_faint);
+            ui.cv.text_center(ui.f, PX, R::new(lay.list.x, lay.list.y + 48, lay.list.w, 20), &help, faint);
         }
     }
     // key hints
@@ -707,7 +778,21 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
         } else {
             crate::tf!("Alt+1–9 копия · Пробел вид · Tab вкладки · ^P пин", "Alt+1-9 copy · Space preview · Tab tabs · ^P pin", "Alt+1-9 copiar · Espaço ver · Tab abas · ^P fixar")
         };
-        ui.cv.text_in(ui.f, PX, lay.foot, &hint, t.text_faint);
+        ui.cv.text_in(ui.f, PX, lay.foot, &hint, if orb { c_.text_sub } else { t.text_faint });
+    }
+}
+
+/// the line glyph of a kind in the Orbit look
+fn kind_vicon(k: ClipKind) -> &'static str {
+    match k {
+        ClipKind::Text => "text",
+        ClipKind::Link => "link",
+        ClipKind::Code => "code",
+        ClipKind::Colour => "drop",
+        ClipKind::Image => "image",
+        ClipKind::Path => "folder",
+        ClipKind::Number => "calc",
+        ClipKind::Email => "mail",
     }
 }
 
@@ -791,6 +876,30 @@ fn orbit_page(ui: &mut Ui, st: &State, lay: &Layout, now: i64, wiping: bool) {
     let q = c.field.text.trim().to_string();
     let now_ts = now;
     ui.cv.push_clip(lay.list);
+    let ge = neri_px::motion::Group::Element;
+    let fxm = crate::orbitkit::motion(st, "windows", ge);
+    // the chosen row's plate glides between rows (the measured hover token); the rows stagger in when the window opens (listfx)
+    if c.cur >= scroll && c.cur <= scroll + rows && c.cur < c.shown.len() {
+        let r = R::new(lay.list.x, lay.list.y + (c.cur - scroll) as i32 * rh, lay.list.w, rh);
+        let (y, run) = neri_px::motion::follow_ms((crate::listfx::ns::LIST + 2, 0), (r.y + 1) as f32, crate::panel_look::fill_ms(st));
+        ui.anim |= run;
+        let card = R::new(r.x, y.round() as i32, r.w, r.h - 2);
+        let rad = t.radii.md.min(card.h / 2);
+        crate::listfx::begin(crate::listfx::SLOT_CLIP);
+        let was_op = ui.cv.opacity;
+        let ke = c
+            .shown
+            .get(c.cur)
+            .and_then(|&i| c.entries.get(i))
+            .map_or(0, |e| crate::listfx::key_of(&e.key));
+        ui.cv.opacity = was_op
+            * crate::listfx::fade_peek(crate::listfx::SLOT_CLIP, ke, c.cur - scroll, &fxm, ge);
+        crate::popkit::fill(ui, card, rad, t.tile_on_fill);
+        crate::popkit::ring(ui, card, rad, t.tile_on_border);
+        ui.cv.opacity = was_op;
+    } else {
+        crate::listfx::begin(crate::listfx::SLOT_CLIP);
+    }
     for (vi, &ei) in c.shown.iter().enumerate().skip(scroll).take(rows + 1) {
         let Some(e) = c.entries.get(ei) else { continue };
         let r = R::new(lay.list.x, lay.list.y + (vi - scroll) as i32 * rh, lay.list.w, rh);
@@ -802,10 +911,12 @@ fn orbit_page(ui: &mut Ui, st: &State, lay: &Layout, now: i64, wiping: bool) {
         let picked = c.sel.contains(&e.key);
         let card = R::new(r.x, r.y + 1, r.w, r.h - 2);
         let rad = t.radii.md.min(card.h / 2);
-        if cur || picked {
+        let was_op = ui.cv.opacity;
+        ui.cv.opacity = was_op * crate::listfx::fade_row(crate::listfx::SLOT_CLIP, crate::listfx::key_of(&e.key), vi - scroll, &fxm, ge);
+        if picked && !cur {
             crate::popkit::fill(ui, card, rad, t.tile_on_fill);
             crate::popkit::ring(ui, card, rad, t.tile_on_border);
-        } else if hov {
+        } else if hov && !cur {
             crate::popkit::fill(ui, card, rad, t.glass.card_hover);
         }
         ui.zone(r, Act::Clip(OP_ROW, vi), Cur::Pointer);
@@ -886,7 +997,9 @@ fn orbit_page(ui: &mut Ui, st: &State, lay: &Layout, now: i64, wiping: bool) {
         } else if e.pinned {
             crate::popkit::icon_in(ui, "pin", R::new(rx - 20, cy - 10, 20, 20), 14, r0.accent);
         }
+        ui.cv.opacity = was_op;
     }
+    crate::listfx::end(crate::listfx::SLOT_CLIP, &fxm, ge, &mut ui.anim);
     ui.cv.pop_clip();
     if c.shown.is_empty() {
         let msg = if !c.loaded {

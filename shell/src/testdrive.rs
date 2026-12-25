@@ -6,6 +6,7 @@
 //   slider КЛЮЧ ЗНАЧЕНИЕ  — выставить ползунок настроек так, как это делает перетаскивание
 //   clearnotifs           — очистить историю и карточки уведомлений (чистое начало случая)
 //   lq ТЕКСТ              — набрать запрос в открытом лаунчере; пишет строки результата «название | подпись»
+//   wins | titledrag ID X Y | titledrop ID | snaphint — режим «стол» (см. ниже в коде)
 //   close                 — закрыть все окна, панели и меню (чистое начало случая)
 //   bardrag SIDE:INDEX|new:ID TOSIDE TOINDEX — перетащить фишку модуля бара (вкладка бар → модули)
 //   nav next|prev|activate|left|right — обход с клавиатуры в окне настроек; пишет выбранный узел
@@ -29,6 +30,10 @@ fn kind_of(k: &str) -> Option<SKind> {
         "dock" => SKind::Dock,
         "menu" => SKind::Menu,
         "editbar" => SKind::EditBar,
+        "taskbar" => SKind::Taskbar,
+        "switcher" => SKind::Switcher,
+        "tbhover" => SKind::TbHover,
+        w if w.starts_with("title:") => SKind::Title(w.strip_prefix("title:")?.parse().ok()?),
         w => SKind::Widget(w.strip_prefix("widget:")?.parse().ok()?),
     })
 }
@@ -67,6 +72,89 @@ impl App {
                     }
                 }
             }
+            // режим «стол»: `wins` — окна niri (id приложение x y w h фокус свёрнуто плавает), `titledrag ID X Y` — потянуть заголовок так,
+            // чтобы указатель оказался в (X, Y) монитора, `titledrop ID` — отпустить, `snaphint` — зона под подсказкой
+            // Alt+Tab шелла: `swstate` — «open|closed выбор программы? id,id,…», `swalt` — отпустить Alt, `swnav left|right|up|down|esc|enter|g|tab`
+            Some("swstate") => {
+                let s = match &self.st.switcher {
+                    Some(sw) => format!("open {} {} {}\n", sw.sel, sw.apps as u8, sw.items.iter().map(|i| i.id.to_string()).collect::<Vec<_>>().join(",")),
+                    None => "closed\n".into(),
+                };
+                let _ = std::fs::write(out, s); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
+            // лаунчер: `lmode` — «list» (список всех программ), «search» или «closed»
+            Some("lmode") => {
+                let s = match (self.st.modal, self.st.launcher.list) {
+                    (Some(crate::app::Modal::Launcher), true) => "list\n",
+                    (Some(crate::app::Modal::Launcher), false) => "search\n",
+                    _ => "closed\n",
+                };
+                let _ = std::fs::write(out, s); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
+            // список окон над записью панели задач: `tbopen ID` открывает его, как после наведения; `tbstate` — «open id,id» или «closed»
+            Some("tbopen") => {
+                if let Some(id) = it.next().and_then(|x| x.parse().ok()) {
+                    let r = self.tbhover_open(id);
+                    let _ = std::fs::write(&out, format!("{r:?}\n")); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+                }
+            }
+            Some("tbstate") => {
+                let s = match &self.st.tbhover {
+                    Some(ids) => format!("open {}\n", ids.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",")),
+                    None => "closed\n".into(),
+                };
+                let _ = std::fs::write(out, s); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
+            Some("swalt") => self.switcher_commit(None),
+            Some("swnav") => {
+                use smithay_client_toolkit::seat::keyboard::Keysym as K;
+                let k = match it.next() {
+                    Some("left") => K::Left,
+                    Some("right") => K::Right,
+                    Some("up") => K::Up,
+                    Some("down") => K::Down,
+                    Some("esc") => K::Escape,
+                    Some("enter") => K::Return,
+                    Some("g") => K::g,
+                    Some("tab") => K::Tab,
+                    _ => return,
+                };
+                self.switcher_sym(k, false);
+            }
+            Some("wins") => {
+                let mut s = String::new();
+                for w in &self.st.niri.wins {
+                    let (x, y) = w.layout.pos.unwrap_or((-1.0, -1.0));
+                    s.push_str(&format!("{} {} {} {} {} {} {} {} {}\n", w.id, w.app_id, x.round(), y.round(), w.layout.size.0.round(), w.layout.size.1.round(), w.focused as u8, self.st.niri.is_min(w) as u8, w.floating as u8));
+                }
+                let _ = std::fs::write(out, s); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
+            Some("titledrag") => {
+                let v: Vec<f64> = it.filter_map(|x| x.parse().ok()).collect();
+                if let [id, tx, ty] = v[..] {
+                    let win = id as u64;
+                    let Some((sid, m, sz, o)) = self.surfs.iter().find(|(_, s)| s.kind == SKind::Title(win)).map(|(i, s)| (*i, s.margin, (s.w, s.h), s.output.clone())) else { return };
+                    let (px, py) = (m.0 as f64 + 40.0, m.1 as f64 + sz.1 as f64 / 2.0);
+                    let shift = self.snap_drag_begin(win, sid, px);
+                    self.title_drag(win, sid, (m.0 + shift, m.1), tx - px, ty - py);
+                    self.snap_update(win, &o, tx, ty);
+                }
+            }
+            Some("titledrop") => {
+                if let Some(win) = it.next().and_then(|x| x.parse::<u64>().ok()) {
+                    self.title_release(win, true);
+                }
+            }
+            // a cell of the layout flyout picked, as a click would: `t:flypick WIN LAYOUT ZONE`
+            Some("flypick") => {
+                let n: Vec<u64> = it.filter_map(|x| x.parse().ok()).collect();
+                if let [w, l, z] = n[..] {
+                    self.flyout_pick(w, l as u8, z as u8);
+                }
+            }
+            Some("snaphint") => {
+                let _ = std::fs::write(out, format!("{:?}\n", self.snap.as_ref().map(|h| (h.zone, h.rect.x, h.rect.y, h.rect.w, h.rect.h)))); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
             Some("close") => self.close_all(),
             // an application chosen for a shortcut (what the launcher's pick mode does): `t:keyapp ID NAME`
             Some("keyapp") => {
@@ -82,12 +170,32 @@ impl App {
                 }
             }
             Some("type") => {
-                let text = c.trim_start().strip_prefix("type").unwrap_or("").strip_prefix(' ').unwrap_or("").replace("\\n", "\n");
+                let text = c.trim_start().strip_prefix("type").unwrap_or("").strip_prefix(' ').unwrap_or("").replace("\\n", "\n").replace("\\x1b", "\u{1b}");
                 for ch in text.chars() {
-                    let (sym, utf8) = if ch == '\n' { (smithay_client_toolkit::seat::keyboard::Keysym::Return, None) } else { (smithay_client_toolkit::seat::keyboard::Keysym::from(ch as u32), Some(ch.to_string())) };
+                    let (sym, utf8) = if ch == '\u{1b}' { (smithay_client_toolkit::seat::keyboard::Keysym::Escape, None) } else if ch == '\n' { (smithay_client_toolkit::seat::keyboard::Keysym::Return, None) } else { (smithay_client_toolkit::seat::keyboard::Keysym::from(ch as u32), Some(ch.to_string())) };
                     let e = smithay_client_toolkit::seat::keyboard::KeyEvent { time: 0, raw_code: 0, keysym: sym, utf8 };
                     self.on_key(&e);
                 }
+            }
+            // `t:key NAME`: one named key as if it were pressed (Tab Enter Esc Space Up Down Left Right Home End PageUp PageDown); for the keyboard cases
+            Some("key") => {
+                use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
+                let sym = match it.next() {
+                    Some("Tab") => Keysym::Tab,
+                    Some("Enter") => Keysym::Return,
+                    Some("Esc") => Keysym::Escape,
+                    Some("Space") => Keysym::space,
+                    Some("Up") => Keysym::Up,
+                    Some("Down") => Keysym::Down,
+                    Some("Left") => Keysym::Left,
+                    Some("Right") => Keysym::Right,
+                    Some("Home") => Keysym::Home,
+                    Some("End") => Keysym::End,
+                    Some("PageUp") => Keysym::Page_Up,
+                    Some("PageDown") => Keysym::Page_Down,
+                    _ => return,
+                };
+                self.on_key(&KeyEvent { time: 0, raw_code: 0, keysym: sym, utf8: None });
             }
             Some("snooze") => {
                 // snooze SECS — put the newest card away for SECS seconds (the menu's entries are minutes; a test cannot wait that long)
@@ -101,6 +209,45 @@ impl App {
                 let n = &self.st.notifs;
                 let titles: Vec<String> = n.popups.iter().filter_map(|i| n.get(*i)).map(|x| x.summary.clone()).collect();
                 let _ = std::fs::write(out, format!("popups {} history {} snoozed {} titles {}\n", n.popups.len(), n.history.len(), n.snoozed.len(), titles.join("|"))); // ignore-ok: answer file of the test driver
+            }
+            Some("vizinfo") => {
+                // vizinfo — the equaliser the shell measured (bands, strongest band), the player it sees and what the island shows now
+                let v = &self.st.viz;
+                let max = v.iter().cloned().fold(0.0f32, f32::max);
+                let osd = self.st.osd.map(|(k, _)| k).unwrap_or("none");
+                let _ = std::fs::write(out, format!("bands {} max {:.3} status {} title {} osd {} pill {}\n", v.len(), max, self.st.media.status, self.st.media.title, osd, crate::island::shows(&self.st) as u8)); // ignore-ok: answer file of the test driver
+            }
+            Some("setjson") => {
+                // setjson {"barCenter":["media"]} — settings laid over the current ones, as the settings file would carry them (the same path the shot tool uses)
+                let text = c.trim_start().strip_prefix("setjson").unwrap_or("").trim();
+                if let (Ok(serde_json::Value::Object(mut base)), Ok(serde_json::Value::Object(over))) = (serde_json::to_value(&self.st.set), serde_json::from_str::<serde_json::Value>(text)) {
+                    base.extend(over);
+                    if let Ok(mut s) = serde_json::from_value::<crate::config::Settings>(serde_json::Value::Object(base)) {
+                        s.sanitize();
+                        self.st.set = s;
+                        self.settings_changed();
+                    }
+                }
+            }
+            Some("look") => {
+                // look ID — the look as the settings window changes it (orbit, hybrid, plain): the same path, `Settings::set_look` and `settings_changed`
+                let id = it.next().unwrap_or("hybrid").to_string();
+                self.st.set.set_look(&id);
+                self.settings_changed();
+            }
+            Some("replyinfo") => {
+                // replyinfo — the inline reply field: which card, whether the keyboard is on it, the text, the surfaces and how they ask for the keyboard
+                let n = &self.st.notifs;
+                let kb = self.find(&SKind::Notifs).len();
+                let _ = std::fs::write(out, format!("replying {} focus {} text {} surfs {} kb {:?}\n", n.replying.unwrap_or(0), n.reply_focus as u8, self.st.reply.field.text, kb, crate::reply::kb_mode(n.replying.is_some()))); // ignore-ok: answer file of the test driver
+            }
+            Some("replykey") => {
+                // replykey TEXT — keys straight to the toast's reply field (a nested session has no real keyboard focus to give it): not the compositor's focus path
+                let text = c.trim_start().strip_prefix("replykey").unwrap_or("").strip_prefix(' ').unwrap_or("").replace("\\n", "\n").replace("\\x1b", "\u{1b}");
+                for ch in text.chars() {
+                    let (sym, utf8) = if ch == '\u{1b}' { (smithay_client_toolkit::seat::keyboard::Keysym::Escape, None) } else if ch == '\n' { (smithay_client_toolkit::seat::keyboard::Keysym::Return, None) } else { (smithay_client_toolkit::seat::keyboard::Keysym::from(ch as u32), Some(ch.to_string())) };
+                    self.notif_key(&smithay_client_toolkit::seat::keyboard::KeyEvent { time: 0, raw_code: 0, keysym: sym, utf8 });
+                }
             }
             Some("lockinfo") => {
                 let _ = std::fs::write(out, format!("locked {} surfs {} len {} fails {} wait {}\n", self.lock.is_some() as u8, self.lock_surfs.len(), self.st.lock_field.text.chars().count(), self.st.lock_fails, self.st.lock_wait.map_or(0, |t| { let d = t.saturating_duration_since(std::time::Instant::now()); if d.is_zero() { 0 } else { d.as_secs() + 1 } }))); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test

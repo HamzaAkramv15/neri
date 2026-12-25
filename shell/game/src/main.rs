@@ -1,5 +1,7 @@
 // neri-game: the game list and the launcher.
 //   neri-game list                       the games on the list
+//   neri-game list --json                every game of every launcher it reads (Steam with times and covers, added, native), read-only
+//   neri-game fps                        the frame rate of the running game, from MangoHud's log (in-game stats on)
 //   neri-game scan                       add the games of Steam's library to the list
 //   neri-game add NAME PROGRAM [--windows|--native]   add a program (default: by its ending: .exe is Windows)
 //   neri-game info ID                    the game's file, the variables it would start with, what is missing
@@ -17,7 +19,7 @@
 //   neri-game diagnose LOGFILE           what the table of failures says about a log
 // The log of each game is ~/.local/state/neri/games/ID.log.
 
-use neri_game::{check, env_for, install, launch, record, registry, rules, run_with_retry, saves, slug, tune, Game, Kind};
+use neri_game::{library, check, env_for, install, launch, record, registry, rules, run_with_retry, saves, slug, tune, Game, Kind};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
@@ -79,7 +81,7 @@ fn start(mut g: Game, argv: Vec<String>, extra: Vec<(String, String)>, cwd: Opti
     let log = log_of(&g.id);
     // the game's own settings: gamescope, MangoHud, GameMode, the sync and cache variables; a tool that is not there is said, not fatal
     let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".cache")).join("neri/shaders");
-    let l = tune::build_launch(&g, &argv, &tools(), &cache);
+    let l = tune::build_launch(&g, &argv, &tools(), &cache, &neri_game::mangolog::dir_for(&runtime_dir(), &g.id));
     for n in &l.notes {
         eprintln!("neri-game: {n}");
     }
@@ -89,7 +91,19 @@ fn start(mut g: Game, argv: Vec<String>, extra: Vec<(String, String)>, cwd: Opti
     }
     // the memory guard: the game runs in its own cgroup with a hard memory cap that leaves the desktop a reserve (guard.rs)
     let (argv, cap) = neri_game::guard::wrap_here(&l.argv);
+    // the frame-rate logs of this game are one run's: the last run's are cleared before, ours after (tmpfs, but nothing is left behind)
+    let mango = neri_game::mangolog::dir_for(&runtime_dir(), &g.id);
+    let _ = std::fs::remove_dir_all(&mango); // ignore-ok: none yet
+    let now = neri_game::now::Now { pid: std::process::id(), id: g.id.clone(), dnd: g.dnd.clone(), kbd: g.kbd.clone() };
+    neri_game::now::write(&runtime_dir(), &now);
+    let began = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64, std::time::Instant::now());
     let result = run_with_retry(&argv, &env, cwd, &log, Duration::from_secs(25), 2);
+    // play time and the last start of the games Neri starts itself (Steam and the other launchers keep their own)
+    if let Err(e) = neri_game::playlog::add(&home(), &g.id, began.0, began.1.elapsed().as_secs()) {
+        eprintln!("neri-game: could not keep the play time: {e}");
+    }
+    neri_game::now::clear(&runtime_dir(), now.pid);
+    let _ = std::fs::remove_dir_all(&mango); // ignore-ok: none written
     if let Ok(o) = &result {
         launch::Last::from_outcome(o).write(&log);
     }
@@ -134,13 +148,51 @@ fn main() -> ExitCode {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let h = home();
     match a.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        // the frame rate of the game that is running with the in-game stats on: `ID<TAB>now<TAB>avg<TAB>1% low<TAB>samples`, or nothing
+        ["fps"] => {
+            if let Some((id, f)) = neri_game::mangolog::current(&runtime_dir()) {
+                println!("{id}\t{:.0}\t{:.0}\t{:.0}\t{}", f.now, f.avg, f.low1, f.samples);
+            }
+            ExitCode::SUCCESS
+        }
+        ["list", "--json"] => {
+            println!("{}", serde_json::to_string(&library::all(&h)).unwrap_or_else(|_| "[]".into()));
+            ExitCode::SUCCESS
+        }
         ["list"] => {
             for g in registry::load_all(&h) {
                 println!("{:<28}{:<8}{}", g.id, format!("{:?}", g.kind).to_lowercase(), g.name);
             }
             ExitCode::SUCCESS
         }
-        ["scan"] => {
+        ["find"] | ["find", "--add"] | ["find", "--json"] => {
+            let found = neri_game::gamesdir::find(&h, &registry::load_all(&h));
+            if a.get(1).map(String::as_str) == Some("--json") {
+                let v: Vec<serde_json::Value> = found.iter().map(|f| serde_json::json!({"name": f.name, "exe": f.exe, "kind": format!("{:?}", f.kind).to_lowercase()})).collect();
+                println!("{}", serde_json::to_string(&v).unwrap_or_else(|_| "[]".into()));
+                return ExitCode::SUCCESS;
+            }
+            let add = a.get(1).map(String::as_str) == Some("--add");
+            for f in &found {
+                if add {
+                    let mut g = Game::new(&f.name, f.kind);
+                    g.exe = Some(f.exe.clone());
+                    match g.save(&h) {
+                        Ok(()) => println!("added {} ({})", g.name, g.id),
+                        Err(e) => eprintln!("neri-game: {}: {e}", f.name),
+                    }
+                } else {
+                    println!("found {:<30}{}", f.name, f.exe.display());
+                }
+            }
+            if found.is_empty() {
+                println!("nothing new in ~/Games");
+            } else if !add {
+                println!("{} game(s) in ~/Games are not on the list: neri-game find --add", found.len());
+            }
+            ExitCode::SUCCESS
+        }
+        ["scan"] | ["scan", "--games"] => {
             let mut n = 0;
             for g in registry::scan_steam(&h) {
                 if registry::find(&h, &g.id).is_none() && g.save(&h).is_ok() {
@@ -149,6 +201,21 @@ fn main() -> ExitCode {
                 }
             }
             println!("{n} new game(s) from Steam");
+            // the scan button of the hub says "look for games": the Games folder too (the person asked for the look; `find` alone only lists)
+            if a.get(1).map(String::as_str) == Some("--games") {
+                for f in neri_game::gamesdir::find(&h, &registry::load_all(&h)) {
+                    let mut g = Game::new(&f.name, f.kind);
+                    g.exe = Some(f.exe.clone());
+                    if g.save(&h).is_ok() {
+                        println!("added {} from ~/Games", g.name);
+                    }
+                }
+            } else {
+                let more = neri_game::gamesdir::find(&h, &registry::load_all(&h)).len();
+                if more > 0 {
+                    println!("{more} more in ~/Games: neri-game find");
+                }
+            }
             ExitCode::SUCCESS
         }
         ["add", name, exe, rest @ ..] => {
@@ -182,7 +249,7 @@ fn main() -> ExitCode {
             match launch::command_for(&g, &h, &on_path) {
                 Ok((argv, e)) => {
                     let cache = h.join(".cache/neri/shaders");
-                    let l = tune::build_launch(&g, &argv, &tools(), &cache);
+                    let l = tune::build_launch(&g, &argv, &tools(), &cache, &neri_game::mangolog::dir_for(&runtime_dir(), &g.id));
                     println!("command: {}{}", e.iter().chain(l.env.iter()).map(|(k, v)| format!("{k}={v} ")).collect::<String>(), l.argv.join(" "));
                     for n in l.notes {
                         println!("note: {n}");
@@ -289,10 +356,31 @@ fn main() -> ExitCode {
             for (k, vals) in tune::CYCLES {
                 println!("{k}\t{}\t{}", tune::value_of(&g, k), vals.join(","));
             }
+            // the runner and the launch options are text, not a cycle (the third column is empty); a Steam game's belong to Steam: "@steam"
+            let steam = g.kind == Kind::Steam;
+            println!("runner\t{}\t", if steam { "@steam".to_string() } else { g.runner.clone() });
+            println!("options\t{}\t", if steam { "@steam".to_string() } else { g.options.clone() });
             ExitCode::SUCCESS
         }
         ["next", id, key] => {
             let Some(mut g) = registry::find(&h, id) else { eprintln!("neri-game: no game {id}"); return ExitCode::from(1) };
+            if *key == "runner" && g.kind != Kind::Steam {
+                // the installed runners in turn: the newest (empty) first
+                let mut names = vec![String::new()];
+                names.extend(launch::runner_names(&h));
+                let at = names.iter().position(|n| *n == g.runner).map_or(0, |i| (i + 1) % names.len());
+                let v = names[at].clone();
+                return match tune::set_field(&mut g, key, &v).and_then(|_| g.save(&h).map_err(|e| e.to_string())) {
+                    Ok(()) => {
+                        println!("{} · runner = {}", g.name, if v.is_empty() { "newest" } else { &v });
+                        ExitCode::SUCCESS
+                    }
+                    Err(e) => {
+                        eprintln!("neri-game: {e}");
+                        ExitCode::from(2)
+                    }
+                };
+            }
             let Some(v) = tune::next_value(&g, key) else { eprintln!("neri-game: {key} has no cycle"); return ExitCode::from(2) };
             match tune::set_field(&mut g, key, &v).and_then(|_| g.save(&h).map_err(|e| e.to_string())) {
                 Ok(()) => {
@@ -380,7 +468,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         _ => {
-            eprintln!("usage: neri-game list | scan | add NAME PROGRAM [--windows|--native] | info ID | run ID | wrap -- COMMAND… | diagnose LOGFILE");
+            eprintln!("usage: neri-game list | scan | find [--add] | add NAME PROGRAM [--windows|--native] | info ID | run ID | wrap -- COMMAND… | diagnose LOGFILE");
             ExitCode::from(2)
         }
     }

@@ -46,7 +46,7 @@ use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{zwp_keyboar
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 
 pub const BAR_H: i32 = 32;
-pub const TITLE_H: i32 = 26;
+pub const TITLE_H: i32 = 30;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Modal {
@@ -67,6 +67,8 @@ pub enum Modal {
     Colour,
     /// the clipboard history window (clipui.rs): its own surface, not a tab of the launcher
     Clipboard,
+    /// the Games hub (gamehub.rs): library, profile drawer, performance page, couch layout
+    Games,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -85,6 +87,16 @@ pub enum SKind {
     /// ручка размера в правом нижнем углу плавающего окна (titles.rs)
     Grip(u64),
     EditBar,
+    /// подсказка прилипания окна к краю (desk/hint.rs)
+    Snap,
+    /// панель задач режима «стол» (desk/taskbar.rs)
+    Taskbar,
+    /// выбор раскладки при наведении на «развернуть» (desk/flyout.rs)
+    Flyout,
+    /// Alt+Tab шелла: карточки окон, пока Alt зажат (desk/switcher.rs)
+    Switcher,
+    /// список окон записи панели задач при наведении (desk/tbhover.rs)
+    TbHover,
     /// сетка под виджетами, пока их расставляют (widgets.rs)
     EditGrid,
     /// шторка для трансляций и значок «скрыто» (curtain.rs)
@@ -195,8 +207,16 @@ pub enum Msg {
     Tray(dbus::TrayEv),
     /// the games of the list, read in a thread (the games page)
     GameList(Vec<crate::games::GameRow>),
+    /// the whole library for the Games hub (`neri-game list --json`) with the covers decoded small, read in a thread
+    HubLib(Vec<crate::gamehub::LibRow>, Vec<(String, image::RgbaImage)>),
     /// the settings of one game, read in a thread
     GameItems(String, Vec<(String, String)>),
+    /// a change of one setting of a game was tried (id, key, what `neri-game set` said when it refused) and the settings were read again
+    HubSet(String, String, Option<String>, Vec<(String, String)>),
+    /// whether an instant replay is running (`neri-game record status`)
+    HubRec(bool),
+    /// the frame rate of the running game (`neri-game fps`), or none
+    HubFps(Option<crate::gamehub::FpsRead>),
     TrayMenu(String, Vec<menu::MItem>),
     Net(net::NetState),
     Bt(net::BtState),
@@ -227,6 +247,8 @@ pub enum Msg {
     Weather(crate::weather::Weather),
     /// свои темы (themetab.rs): список, что сделано, применена ли тема (перечитать настройки)
     Themes(Vec<crate::bundle::Card>, String, bool),
+    /// the swatches of the five palette kinds for the wallpaper in use (schemeprev.rs)
+    SchemePrev(crate::schemeprev::Kinds),
     /// neri подключён к конфигу niri или убран из него (нить кнопки во вкладке «система»)
     NiriLink(crate::niricfg::Status, String),
     /// ход установки модулей из первой настройки (wizinst.rs)
@@ -234,6 +256,8 @@ pub enum Msg {
     Theme,
     /// recolor --templates закончил: итог в restyle.json (restyle.rs)
     Restyled,
+    /// the answer of `neri toolkit apply | restore`
+    Toolkit(String),
     /// превью наборов значков и курсоров (iconsets.rs)
     Sets(Box<crate::iconsets::Sets>),
     /// свой набор поставлен (имена) или нет; None — выбор отменён
@@ -289,6 +313,7 @@ pub struct State {
     pub bar_hidden: bool,
     pub launcher: launcher::LState,
     pub clip: crate::clipui::ClipState,
+    pub hub: crate::gamehub::Hub,
     pub power_cur: usize,
     /// панель режимов экранов (Super+P)
     pub dm: crate::displaymode::Dm,
@@ -346,6 +371,12 @@ pub struct State {
     pub osd_last: Instant,
     /// подсказка бара: ждёт или показана
     pub tip: Option<crate::tips::Tip>,
+    /// плашка раскладок над «развернуть»: окно и портретный ли экран (рисует desk/flyout.rs)
+    pub flyout: Option<(u64, bool)>,
+    /// Alt+Tab шелла, пока открыт (рисует desk/switcher.rs)
+    pub switcher: Option<crate::desk::switcher::Sw>,
+    /// окна записи панели задач, над которой стоит список (рисует desk/tbhover.rs)
+    pub tbhover: Option<Vec<u64>>,
     /// характер (personality.rs): лимиты реплик, последнее известное «от сети», «полная» уже сказана
     pub quip: crate::personality::Gate,
     /// обновления самого дистрибутива (sysupd.rs)
@@ -406,9 +437,8 @@ pub struct State {
     /// вкладка «цвет»: страница «темы», свои темы и последнее действие с ними (themetab.rs)
     /// раздел вкладки «цвет»: 0 — палитра, 1 — свои темы, 2 — программы (#17)
     pub color_page: u8,
-    /// Settings > network: the section (0 wi-fi, 1 saved, 2 hotspot, 3 vpn, 4 wired) and the saved network waiting for the «forget» confirmation (its uuid)
+    /// Settings > network: the section (0 wi-fi, 1 saved, 2 hotspot, 3 vpn, 4 wired)
     pub net_page: u8,
-    pub net_forget: String,
     /// итог перекраски программ и своих шаблонов (restyle.rs) и слепок папки шаблонов
     pub restyle: crate::restyle::Status,
     pub tpl_stamp: Option<u64>,
@@ -418,6 +448,9 @@ pub struct State {
     pub sets_note: String,
     pub themes: Vec<crate::bundle::Card>,
     pub theme_note: String,
+    pub toolkit_note: String,
+    /// swatches of each palette kind on the wallpaper in use (schemeprev.rs); empty until read
+    pub scheme_prev: crate::schemeprev::Kinds,
     pub viz: Vec<f32>,
     /// what the last equaliser redraw of the bar showed (bar heights, or all bands quantised while the notch card is open), and when
     pub viz_sig: Vec<i32>,
@@ -449,6 +482,14 @@ pub struct State {
     /// K-18: until when the lock refuses a new attempt (after several wrong passwords in a row)
     pub lock_wait: Option<Instant>,
     pub lock_shake: Option<Instant>,
+    /// the eye of the Orbit lock field: the typed password is shown
+    pub lock_peek: bool,
+    /// the right password was typed and the lock screen is fading out (Orbit look): the moment it began; the unlock follows when it is over
+    pub lock_leave: Option<Instant>,
+    /// the desktop comes in from black: when the shell started or the screen was unlocked (Orbit look; the bar, dock, widgets and wallpaper fade in)
+    pub intro_at: Option<Instant>,
+    /// the last intro began after a lock fade-out: the wallpaper is already in place and does not fade in with the rest
+    pub intro_wall: bool,
     pub cal_month: i32,
     pub blink: bool,
     /// кадр движения знака Neri (0..brand::FRAMES): идёт только там, где знак виден (tick.rs)
@@ -518,8 +559,8 @@ pub struct State {
     pub search_sel: (String, usize),
     /// сдвиг списка результатов поиска (страница под ним листается отдельно: sscroll)
     pub search_scroll: i32,
-    /// «сбросить страницу» нажата один раз: вкладка и когда (второй щелчок в течение пяти секунд сбрасывает)
-    pub reset_armed: Option<(&'static str, Instant)>,
+    /// the question a window asks before something destructive (ask.rs)
+    pub ask: Option<crate::ask::AskReq>,
     /// настройки neri-shot (вкладка «скриншоты»)
     pub shot_cfg: crate::shotcfg::ShotCfg,
     pub shot_field: Field,
@@ -547,6 +588,8 @@ pub struct State {
     pub launcher_entries: std::collections::HashMap<String, crate::launcher_entry::Entry>,
     /// наведение в доке для анимации: (сейчас, до этого, когда сменилось)
     pub dock_hov: std::cell::Cell<(Option<usize>, Option<usize>, Instant)>,
+    /// the pinned app being dragged to a new place in the dock (its id) once the pointer has moved far enough
+    pub dock_drag: Option<String>,
     pub trash_full: bool,
     pub upd: crate::update::Upd,
     /// новая страница обновлений (updpage.rs): ответ neri-updates, раскрытая группа
@@ -616,6 +659,12 @@ pub struct App {
     pub(crate) pointer: Option<wl_pointer::WlPointer>,
     pub(crate) keyboard: Option<wl_keyboard::WlKeyboard>,
     pub(crate) enter_serial: u32,
+    /// the serial of the last button press on one of our surfaces (an xdg-activation token request needs a recent one)
+    pub(crate) press_serial: u32,
+    /// xdg-activation-v1, when the compositor has it: a click on a notification asks for a token for the app that sent it
+    pub(crate) activation: Option<smithay_client_toolkit::activation::ActivationState>,
+    /// clicks waiting for their token: (notification, action key, when asked)
+    pub(crate) token_wait: Vec<(u32, String, Instant)>,
     pub surfs: HashMap<u32, Surf>,
     pub(crate) next_id: u32,
     /// курсор: (поверхность, x, y); для экрана блокировки sid = u32::MAX - n
@@ -658,6 +707,15 @@ pub struct App {
     pub tray_anchor: Option<(String, i32, i32)>,
     /// окно, которое тянут за заголовок или угол, и сколько сдвига (размера) niri уже отправлено
     pub tdrag: Option<(u64, (f64, f64))>,
+    /// подсказка прилипания, пока тащат заголовок к краю, и где окно стояло в начале перетаскивания
+    pub snap: Option<crate::desk::hint::SnapHint>,
+    /// плашка раскладок над «развернуть» (desk/flyout.rs)
+    pub fly: Option<crate::desk::flyout::Fly>,
+    /// список окон над записью панели задач (desk/tbhover.rs)
+    pub tbh: Option<crate::desk::tbhover::Tbh>,
+    /// размер окна до прилипания: Super+стрелка вниз возвращает его
+    pub pre_snap: std::collections::HashMap<u64, (i32, i32)>,
+    pub drag_base: Option<(u64, (f64, f64))>,
     /// окно настроек сдвинуто за заголовок: его поверхность и левый верхний угол; mdrag —
     /// угол в начале текущего перетаскивания
     pub modal_at: Option<(u32, (i32, i32))>,
@@ -684,6 +742,7 @@ impl State {
             bar_hidden: false,
             launcher: launcher::LState::default(),
             clip: Default::default(),
+            hub: Default::default(),
             power_cur: 0,
             dm: Default::default(),
             stab: "color",
@@ -719,6 +778,9 @@ impl State {
             osd: None,
             osd_last: Instant::now(),
             tip: None,
+            flyout: None,
+            switcher: None,
+            tbhover: None,
             quip: Default::default(),
             sys_upd: Default::default(),
             health: vec![],
@@ -755,7 +817,6 @@ impl State {
             weather_field: Field::default(),
             color_page: 0,
             net_page: 0,
-            net_forget: String::new(),
             restyle: crate::restyle::load(),
             tpl_stamp: None,
             sets: None,
@@ -763,6 +824,8 @@ impl State {
             sets_note: String::new(),
             themes: vec![],
             theme_note: String::new(),
+            toolkit_note: String::new(),
+            scheme_prev: Vec::new(),
             viz: vec![],
             viz_sig: vec![],
             viz_bar_at: Instant::now(),
@@ -784,6 +847,10 @@ impl State {
             lock_fails: 0,
             lock_wait: None,
             lock_shake: None,
+            lock_peek: false,
+            lock_leave: None,
+            intro_at: Some(Instant::now()),
+            intro_wall: false,
             cal_month: 0,
             blink: true,
             locked_at: None,
@@ -827,7 +894,7 @@ impl State {
             font_pick: None,
             search_sel: (String::new(), 0),
             search_scroll: 0,
-            reset_armed: None,
+            ask: None,
             shot_cfg: crate::shotcfg::ShotCfg::load(),
             shot_field: Field::default(),
             rec_field: Field::default(),
@@ -846,6 +913,7 @@ impl State {
             apps_stamp: 0,
             launcher_entries: Default::default(),
             dock_hov: std::cell::Cell::new((None, None, Instant::now())),
+            dock_drag: None,
             trash_full: false,
             upd: crate::update::Upd::load(),
             ups: Default::default(),
@@ -857,7 +925,9 @@ impl State {
 
 /// набор значков шелла: выбранный (iconTheme) или, при «авто», тот, что сейчас у системы
 pub fn icon_set(theme: &str) -> String {
-    if theme.is_empty() {
+    // Neri's own theme is a set of files: not installed (yet), the system's set draws the icons
+    let missing = theme == "Neri" && !crate::icons::icon_roots().iter().any(|r| r.join("Neri/index.theme").exists());
+    if theme.is_empty() || missing {
         crate::icons::system_theme()
     } else {
         theme.to_string()
@@ -960,6 +1030,9 @@ pub fn run() {
         pointer: None,
         keyboard: None,
         enter_serial: 0,
+        press_serial: 0,
+        activation: smithay_client_toolkit::activation::ActivationState::bind(&globals, &qh).ok(),
+        token_wait: Vec::new(),
         surfs: HashMap::new(),
         next_id: 1,
         ptr: None,
@@ -989,6 +1062,11 @@ pub fn run() {
         restart: false,
         tray_anchor: None,
         tdrag: None,
+        snap: None,
+        fly: None,
+        tbh: None,
+        drag_base: None,
+        pre_snap: Default::default(),
         look_pending: (false, false),
         modal_at: None,
         keep_dim: false,
@@ -1114,6 +1192,8 @@ pub fn run() {
             break;
         }
     }
+    // give the notification and tray names back before leaving (or re-executing): the next owner does not wait for the bus to notice
+    crate::dbus::shutdown();
     if app.restart {
         app.save_now();
         // exec вместо выхода: петля автозапуска niri после чистого выхода не перезапускает

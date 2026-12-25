@@ -15,7 +15,7 @@ impl App {
     pub fn flush(&mut self) {
         // окно на весь экран (игра): что под ним, не рисуем — останется грязным до выхода из него
         let covered = if self.st.game.fullscreen { Some(self.focus_out()) } else { None };
-        let under = |s: &Surf| covered.as_deref() == Some(s.output.as_str()) && matches!(s.kind, SKind::Bar | SKind::Widget(_) | SKind::Dock | SKind::Wall | SKind::Title(_) | SKind::Grip(_));
+        let under = |s: &Surf| covered.as_deref() == Some(s.output.as_str()) && matches!(s.kind, SKind::Bar | SKind::Widget(_) | SKind::Dock | SKind::Wall | SKind::Title(_) | SKind::Grip(_) | SKind::Taskbar);
         // всплывашка перерисовывается — значит, её данные поменялись, и размер (строки сетей, устройств,
         // программ трея, время трека) мог тоже; resize_popup ничего не делает, если он тот же
         if self.surfs.values().any(|s| s.kind == SKind::Popup && s.dirty && !s.closing) {
@@ -116,7 +116,7 @@ impl App {
                 SKind::Modal | SKind::Popup | SKind::Menu | SKind::Dim | SKind::Catcher | SKind::Osd | SKind::EditBar | SKind::Widget(_) | SKind::Dock | SKind::CurtainBadge => reveal_of(st, &s, group),
                 _ => (1.0, true),
             };
-            // the Orbit look: the OSD and the power menu open and close through the shared motion module (Pop and Window reveals)
+            // the Orbit look: the OSD, the power menu and the Settings window open and close through the shared motion module (Pop and Window reveals)
             let orbit = orbit_frame(st, &s);
             let (k, finished) = match &orbit {
                 Some((_, fin)) => (1.0, *fin),
@@ -126,7 +126,8 @@ impl App {
             if let Some((f, _)) = orbit {
                 if (f.scale - 1.0).abs() > 0.002 {
                     let c = if s.kind == SKind::Osd { crate::osd::place(st, s.w, s.h) } else { R::new(0, 0, s.w, s.h) };
-                    post = Some((f.scale, c.x + c.w / 2, c.y + c.h / 2));
+                    let py = crate::orbitkit::pivot_y(st, s.kind == SKind::Dock, s.kind == SKind::Modal && st.modal == Some(Modal::Launcher), c);
+                    post = Some((f.scale, c.x + c.w / 2, py));
                 }
             }
             if !finished {
@@ -169,6 +170,17 @@ impl App {
             if s.closing && finished {
                 done_closing = true;
             }
+            // the first frames after the shell starts (the login hands over a black screen) and after an unlock: the desktop surfaces fade in
+            // over the window token instead of cutting in
+            if matches!(s.kind, SKind::Wall | SKind::Bar | SKind::Dock | SKind::DockEdge | SKind::Widget(_) | SKind::Taskbar) {
+                let (a, running) = crate::orbitkit::intro(st);
+                // after an unlock the wallpaper is the picture the lock already showed: it stays whole, the rest fades in over it
+                let still = matches!(s.kind, SKind::Wall) && st.intro_wall;
+                if !still {
+                    ui.cv.opacity *= a;
+                }
+                ui.anim |= running;
+            }
             let (w, h) = (s.w, s.h - rise);
             // the readability guard (K-12): text on a see-through panel gets a backing, so the density behind it is what the guard promises
             // two passes when the guard has something to do: the first finds the text, the second draws one soft card behind each block of it
@@ -199,7 +211,7 @@ impl App {
                     let a = if matches!(st.modal, Some(crate::app::Modal::Settings | crate::app::Modal::Walls)) { st.set.dim * 0.7 } else if st.modal == Some(crate::app::Modal::Clipboard) && !st.set.clip_dim { 0.0 } else { st.set.dim };
                     ui.cv.opacity = 1.0;
                     ui.cv.oy = 0;
-                    ui.cv.clear(st.t.bg.alpha(a * k));
+                    ui.cv.clear(st.t.bg.alpha(a * kb));
                 }
                 SKind::Catcher => {}
                 SKind::Modal => match st.modal {
@@ -224,6 +236,7 @@ impl App {
                     Some(Modal::Cheat) => crate::bar::with_window_alpha(&mut ui, &st.set, |ui| crate::cheat::draw(ui, st, w, h)),
                     Some(Modal::Gallery) => crate::gallery::window(&mut ui, st, w, h),
                     Some(Modal::Colour) => crate::bar::as_window(&mut ui, st, |ui| crate::colourwin::draw(ui, st, w, h)),
+                    Some(Modal::Games) => crate::bar::as_window(&mut ui, st, |ui| crate::gamehub::draw(ui, st, w, h)),
                     None => {}
                 },
                 SKind::Popup => crate::popups::draw(&mut ui, st, w, h),
@@ -235,6 +248,11 @@ impl App {
                 SKind::Widget(wid) => crate::widgets::draw(&mut ui, st, *wid, w, h),
                 SKind::Title(win) => crate::titles::draw(&mut ui, st, *win, w, h),
                 SKind::Grip(win) => crate::titles::draw_grip(&mut ui, st, *win, w, h),
+                SKind::Snap => crate::desk::hint::draw(&mut ui, st, w, h),
+                SKind::Flyout => crate::desk::flyout::draw(&mut ui, st, w, h),
+                SKind::Switcher => crate::desk::switcher::draw(&mut ui, st, w, h),
+                SKind::TbHover => crate::desk::tbhover::draw(&mut ui, st, w, h),
+                SKind::Taskbar => crate::desk::taskbar::draw(&mut ui, st, &s.output, w, h),
                 SKind::EditBar => crate::widgets::draw_editbar(&mut ui, st, w, h),
                 SKind::EditGrid => crate::widgets::draw_grid(&mut ui, st, w, h),
                 SKind::Dock => crate::dock::draw(&mut ui, st, w, h),
@@ -367,12 +385,40 @@ fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
     if !crate::orbitkit::on(st) {
         return None;
     }
-    let osd = match s.kind {
-        SKind::Osd => true,
-        SKind::Modal if st.modal == Some(Modal::Power) => false,
+    use crate::orbitkit::Rv;
+    let rv = match s.kind {
+        SKind::Osd => Rv::Osd,
+        SKind::Dock => Rv::Dock,
+        SKind::Snap | SKind::Flyout | SKind::Switcher | SKind::TbHover => Rv::Fade,
+        // one language of motion for every surface: a tooltip fades quickly, the broadcast curtain and its badge fade, the edit bar pops like a
+        // drop-down, the taskbar fades in when the desk mode starts
+        SKind::Tip => Rv::Tip,
+        SKind::Curtain | SKind::CurtainBadge | SKind::Taskbar => Rv::Fade,
+        // the dimming behind a window and the grid under the widgets fade over the same token as the window that comes with them; a widget pops
+        SKind::Dim | SKind::EditGrid => Rv::Fade,
+        SKind::Widget(_) => Rv::Widget,
+        SKind::EditBar => Rv::Pop,
+        SKind::Modal => match st.modal {
+            // the power menu, settings and the games hub are centred windows: the shared window reveal
+            Some(Modal::Power | Modal::Settings | Modal::Games) => Rv::Power,
+            Some(Modal::Launcher | Modal::Clipboard) => Rv::Pop,
+            Some(Modal::Walls) => Rv::Fade,
+            // the reply box, the key cheat sheet, the gallery and the display modes are centred windows too
+            Some(Modal::Reply | Modal::Cheat | Modal::Gallery | Modal::Displays) => Rv::Power,
+            _ => return None,
+        },
         _ => return None,
     };
-    Some(crate::orbitkit::reveal_frame(st, osd, s.closing, s.born.elapsed().as_secs_f32() * 1000.0))
+    // a pixel pattern chosen for the group keeps its dissolve
+    if matches!(rv, Rv::Dock | Rv::Pop | Rv::Tip | Rv::Widget) && st.set.reveal_for(anim_group(&s.kind), s.closing) != "fade" {
+        return None;
+    }
+    let (mut f, fin) = crate::orbitkit::reveal_frame(st, rv, s.closing, s.born.elapsed().as_secs_f32() * 1000.0);
+    // a capsule that hangs on a rail fades but does not zoom: it would come loose from the rail
+    if rv == Rv::Osd && crate::island::side(st) {
+        (f.scale, f.dy) = (1.0, 0.0);
+    }
+    Some((f, fin))
 }
 
 /// the finished picture scaled by `scale` about the physical point (px, py): the zoom of a Pop or Window reveal
@@ -424,7 +470,7 @@ fn frame_hash(px: &[u32], dims: [i32; 4]) -> u64 {
 /// группа анимаций поверхности (config::ANIM_GROUPS); шторка — как окна
 pub fn anim_group(k: &SKind) -> &'static str {
     match k {
-        SKind::Popup | SKind::Catcher => "popups",
+        SKind::Popup | SKind::Catcher | SKind::Tip => "popups",
         SKind::Menu => "menus",
         SKind::Osd => "notifs",
         SKind::Widget(_) | SKind::EditBar => "widgets",
@@ -445,8 +491,9 @@ pub fn orbit_reveal(st: &State, s: &Surf, group: &str) -> Option<(neri_px::motio
     }
     let g = Group::of_anim_id(group);
     let m = Motion::new(true, st.set.anim_speed.max(0.1), st.set.motion_spring).with_mult(g, st.set.anims.get(group).map_or(1.0, |a| a.speed));
-    let kind = if s.kind == SKind::Popup && st.popup_is("control") { Reveal::Slide } else { Reveal::Pop };
-    let dur = if s.closing { m.close(g) } else { m.normal(g) };
+    // bar popups and the control center follow the measured tokens (MOTION-CATALOGUE.md); menus and the OSD keep the pop
+    let kind = if s.kind != SKind::Popup { Reveal::Pop } else if st.popup_is("control") { Reveal::Drop } else { Reveal::Fade };
+    let dur = if s.kind == SKind::Popup { m.reveal_ms(kind, !s.closing, g) } else if s.closing { m.close(g) } else { m.normal(g) };
     let elapsed = s.born.elapsed().as_secs_f32() * 1000.0;
     Some((m.reveal(kind, elapsed, dur, !s.closing, s.h as f32), elapsed >= dur))
 }

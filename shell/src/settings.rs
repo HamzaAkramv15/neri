@@ -192,7 +192,14 @@ fn side_w(ui: &mut Ui, st: &State) -> i32 {
 }
 
 /// прокрутка открытой вкладки (сдвиг запомнен для неё; другая вкладка начинается сверху)
+/// the scroll the shot bench (NERI_SHOT_BENCH) forces; -1 = the page's own
+pub static BENCH_SCROLL: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
 pub fn scroll_of(st: &State) -> i32 {
+    let b = BENCH_SCROLL.load(std::sync::atomic::Ordering::Relaxed);
+    if b >= 0 {
+        return b;
+    }
     if st.sscroll.1 == st.stab {
         st.sscroll.0
     } else {
@@ -238,6 +245,7 @@ pub fn matching(st: &State, query: &str) -> Vec<&'static Tab> {
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     neri_px::ui::SETTINGS_POLISH.store(true, std::sync::atomic::Ordering::Relaxed);
     draw_window(ui, st, w, h);
+    crate::ask::overlay(ui, st, w, h);
     neri_px::ui::SETTINGS_POLISH.store(false, std::sync::atomic::Ordering::Relaxed);
 }
 
@@ -286,10 +294,9 @@ fn draw_window(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
     // «сбросить страницу»: у страниц с ключами настроек; первый щелчок спрашивает, второй (пять секунд) сбрасывает
     if !crate::config::page_keys(st.stab).is_empty() && st.search_field.text.trim().is_empty() {
-        let armed = st.reset_armed.is_some_and(|(tab, at)| tab == st.stab && at.elapsed().as_secs() < 5);
-        let label = if armed { "нажми ещё раз: сбросить" } else { "сбросить страницу" };
+        let label = "сбросить страницу";
         let bw = (ui.w(PX, label) + 40).min(fr.w - 330);
-        ui.button(R::new(fr.right() - 42 - bw, bar_y, bw, bar_h), label, "reboot", if armed { Tone::Primary } else { Tone::Ghost }, armed, true, Act::SCycle("reset_page"));
+        ui.button(R::new(fr.right() - 42 - bw, bar_y, bw, bar_h), label, "reboot", Tone::Ghost, false, true, Act::SCycle("reset_page"));
     }
     // вкладки группами; список длиннее окна — листается колесом (flat looks: setchrome.rs)
     let sw = if flat { 0 } else { side_w(ui, st) };
@@ -380,7 +387,8 @@ fn draw_window(ui: &mut Ui, st: &State, w: i32, h: i32) {
             None => Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now),
         };
         st.page_fx.set(Some((tb.id, at)));
-        let m = neri_px::motion::Motion::new(st.set.anim(), st.set.anim_speed, false);
+        // the same motion as every other page: the speed, the group's multiplier and the spring of the person's settings
+        let m = crate::orbitkit::motion(st, "windows", neri_px::motion::Group::Tab);
         let dur = m.fast(neri_px::motion::Group::Tab);
         let el = at.elapsed().as_secs_f32() * 1000.0;
         if dur > 0.0 && el < dur {
@@ -609,6 +617,10 @@ impl App {
     }
 
     pub fn settings_key(&mut self, e: &KeyEvent) {
+        // an open confirm card takes every key first
+        if self.ask_key(e) {
+            return;
+        }
         if self.keys_key(e) {
             return;
         }

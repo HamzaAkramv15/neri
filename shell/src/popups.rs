@@ -225,7 +225,9 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
     }
     let cr = R::new(b.x, b.y + 66, 290, b.h - 66);
     let acc = if crate::popkit::on(st) { crate::popkit::safe(ui, st, t.red) } else { t.red };
+    widgets::HIJRI_SHOWN.with(|h| h.set(st.set.hijri));
     widgets::calendar(ui, st, cr, st.cal_month, acc, true);
+    widgets::HIJRI_SHOWN.with(|h| h.set(false));
     // уведомления
     let nx = b.x + 310;
     ui.cv.fill(R::new(nx - 10, b.y, 1, b.h), t.border);
@@ -251,12 +253,28 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
         ui.field(R::new(nr.x, y, nr.w, 26), &st.notif_q, "поиск по уведомлениям", st.field_focus == Some("notifq"), false, Act::SField("notifq"));
         y += 34;
     }
+    let orb = crate::orbitkit::on(st);
+    let fxm = crate::orbitkit::motion(st, "notifs", neri_px::motion::Group::Element);
     if n == 0 {
-        ui.text_center(PX, R::new(nr.x, y + 60, nr.w, 20), "тихо. ничего нового", t.text_faint);
-        ui.cv.icon_in("bell", R::new(nr.x, y + 20, nr.w, 30), 3, t.border);
+        // the last rows are still closing: the empty note waits below the room they hold
+        let held = if orb {
+            crate::listfx::begin(crate::listfx::SLOT_CENTRE);
+            let h = crate::listfx::ghosts(ui, crate::listfx::SLOT_CENTRE, None, y, &fxm, neri_px::motion::Group::Element);
+            crate::listfx::end(crate::listfx::SLOT_CENTRE, &fxm, neri_px::motion::Group::Element, &mut ui.anim);
+            h
+        } else {
+            0
+        };
+        y += held;
+        neri_px::states::show(ui, R::new(nr.x, y, nr.w, (nr.bottom() - y).clamp(120, 220)), neri_px::states::State::<Act>::empty("bell", "всё тихо", "новые уведомления появятся здесь"));
         return;
     }
     ui.cv.push_clip(R::new(nr.x, y, nr.w, nr.bottom() - y));
+    let clip = R::new(nr.x, y, nr.w, nr.bottom() - y);
+    if orb {
+        crate::listfx::begin(crate::listfx::SLOT_CENTRE);
+        y += crate::listfx::ghosts(ui, crate::listfx::SLOT_CENTRE, None, y, &fxm, neri_px::motion::Group::Element);
+    }
     // по программам: одна запись — карточка как есть; несколько — заголовок группы с числом и последним уведомлением, щелчок раскрывает
     // найденное: группы без совпадений пропадают, в группе остаются только подходящие
     let q = st.notif_q.text.trim().to_string();
@@ -273,17 +291,19 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
             break;
         }
         if idx.len() == 1 {
-            y += note_card(ui, st, &st.notifs.history[idx[0]], R::new(nr.x, y, nr.w, 0), 0);
+            let note = &st.notifs.history[idx[0]];
+            y += fx_row(ui, st, &fxm, clip, 0, y, note.id as u64, centre_h(note), |ui| note_card(ui, st, note, R::new(nr.x, y, nr.w, 0), 0));
             continue;
         }
         let open = st.notif_open.as_deref() == Some(key.as_str());
         let latest = &st.notifs.history[idx[0]];
         let r = R::new(nr.x, y, nr.w, 52);
         if crate::orbitkit::on(st) {
-            y += group_head_orbit(ui, st, r, &key, latest, idx.len(), open, idx.iter().any(|i| st.notifs.history[*i].critical));
+            y += fx_row(ui, st, &fxm, clip, 0, y, crate::listfx::key_of(&key), 58, |ui| group_head_orbit(ui, st, r, &key, latest, idx.len(), open, idx.iter().any(|i| st.notifs.history[*i].critical)));
             if open {
                 for i in &idx {
-                    y += note_card(ui, st, &st.notifs.history[*i], R::new(nr.x + 14, y, nr.w - 14, 0), 0);
+                    let note = &st.notifs.history[*i];
+                    y += fx_row(ui, st, &fxm, clip, 14, y, note.id as u64, centre_h(note), |ui| note_card(ui, st, note, R::new(nr.x + 14, y, nr.w - 14, 0), 0));
                 }
             }
             continue;
@@ -316,7 +336,47 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
             }
         }
     }
+    if orb {
+        crate::listfx::end(crate::listfx::SLOT_CENTRE, &fxm, neri_px::motion::Group::Element, &mut ui.anim);
+    }
     ui.cv.pop_clip();
+}
+
+/// the height a card of the centre takes, the gap included (what `note_card_orbit` returns)
+fn centre_h(note: &crate::notif::Note) -> i32 {
+    (if note.body.is_empty() { 58 } else { 78 }) + 6
+}
+
+/// one row of a list in the Orbit look: it draws itself as `draw` says (which returns the height it took) and, while it comes in, opens its room
+/// first and fades up after; the room of a row that has just left is held after it and closes (listfx, the element group)
+#[allow(clippy::too_many_arguments)]
+fn fx_row(ui: &mut Ui, st: &State, m: &neri_px::motion::Motion, clip: R, ind: i32, y: i32, id: u64, h: i32, draw: impl FnOnce(&mut Ui) -> i32) -> i32 {
+    if !crate::orbitkit::on(st) {
+        return draw(ui);
+    }
+    let slot = crate::listfx::SLOT_CENTRE;
+    let g = neri_px::motion::Group::Element;
+    let f = crate::listfx::row(slot, id, h, m, g);
+    let below = |ui: &mut Ui, at: i32| crate::listfx::ghosts(ui, slot, Some(id), at, m, g);
+    if f.grow >= 1.0 && f.alpha >= 1.0 {
+        let adv = draw(ui);
+        // what it looks like now, for the moment it is removed (the card without the gap under it)
+        if y >= clip.y && y + h - 6 <= clip.bottom() && m.fast(g) > 0.0 {
+            crate::listfx::remember(ui, slot, id, R::new(clip.x + ind, y, clip.w - ind, h - 6));
+        }
+        return adv + below(ui, y + adv);
+    }
+    ui.anim = true;
+    let was = ui.cv.opacity;
+    let z0 = ui.zones.len();
+    ui.cv.opacity = was * f.alpha;
+    let shown = (h as f32 * f.grow).round() as i32;
+    ui.cv.push_clip(R::new(clip.x, y.max(clip.y), clip.w, shown.min(clip.bottom() - y.max(clip.y)).max(0)));
+    draw(ui);
+    ui.cv.pop_clip();
+    ui.cv.opacity = was;
+    ui.zones.truncate(z0);
+    shown + below(ui, y + shown)
 }
 
 /// одна карточка уведомления в истории; возвращает занятую высоту с зазором
@@ -369,7 +429,7 @@ fn group_head_orbit(ui: &mut Ui, st: &State, r: R, key: &str, latest: &crate::no
 fn note_card_orbit(ui: &mut Ui, st: &State, note: &crate::notif::Note, at: R) -> i32 {
     use crate::orbitkit as ok;
     let tk = ok::tok(ui, st);
-    let ch = if note.body.is_empty() { 58 } else { 78 };
+    let ch = centre_h(note) - 6;
     let r = R::new(at.x, at.y, at.w, ch);
     centre_card(ui, st, r, ui.hover(r), note.critical, st.notif_sel == Some(note.id));
     ui.zone(r, Act::NotifClick(note.id), Cur::Pointer);
@@ -607,7 +667,7 @@ fn media(ui: &mut Ui, st: &State, b: R) {
         "lyrics" => lyrics(ui, st, R::new(b.x, y, b.w, LYR_TALL)),
         "both" => lyrics(ui, st, R::new(b.x, y, b.w, LYR_SHORT)),
         _ if lyrics_none(st) => {
-            ui.text_in(PX, R::new(b.x, y, b.w, 20), "текста не нашлось", t.text_faint);
+            neri_px::states::show(ui, R::new(b.x, y, b.w, 56), neri_px::states::State::<Act>::empty("lyrics", "текста не нашлось", "").size(neri_px::states::Size::Compact));
         }
         _ => {}
     }
@@ -704,8 +764,12 @@ fn net(ui: &mut Ui, st: &State, b: R) {
     let sub = if s.online { s.ip.clone() } else { "нет сети".to_string() };
     let mut y = head(ui, st, b, "net", "сеть", &sub);
     if st.net.active.is_empty() {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), if st.net.loaded { "не подключено" } else { "смотрю…" }, if crate::popkit::on(st) { crate::popkit::tokens(ui, &st.set).roles.text_sub } else { t.text_faint });
-        y += 22;
+        if st.net.loaded {
+            neri_px::states::show(ui, R::new(b.x, y, b.w, 56), neri_px::states::State::<Act>::offline("не подключено", "").size(neri_px::states::Size::Compact));
+        } else {
+            neri_px::states::skeleton(ui, R::new(b.x, y, b.w, 48), 1);
+        }
+        y += 60;
     }
     for (name, kind, dev) in &st.net.active {
         if crate::popkit::on(st) {
@@ -811,7 +875,7 @@ fn bt(ui: &mut Ui, st: &State, b: R) {
     let sub = if !s.present { "нет адаптера".to_string() } else if conn > 0 { crate::tf!("подключено {conn}", "{conn} connected", "{conn} conectados") } else { String::new() };
     let mut y = head(ui, st, b, "bt", "bluetooth", &sub);
     if !s.present {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), "адаптер не найден (bluez не запущен?)", t.text_faint);
+        neri_px::states::show(ui, R::new(b.x, y, b.w, (b.bottom() - y).clamp(120, 200)), neri_px::states::State::<Act>::unavailable("bt", "адаптер не найден", "в машине нет bluetooth или не запущена служба bluez"));
         return;
     }
     let orbits = orbit_view(ui, st, b, s.powered);
@@ -832,9 +896,9 @@ fn bt(ui: &mut Ui, st: &State, b: R) {
         return;
     }
     if !s.powered {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), "выключен", t.text_faint);
+        neri_px::states::show(ui, R::new(b.x, y, b.w, 56), neri_px::states::State::<Act>::unavailable("bt", "выключен", "").size(neri_px::states::Size::Compact));
     } else if s.devices.is_empty() {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), "устройств нет — нажми «искать»", t.text_faint);
+        neri_px::states::show(ui, R::new(b.x, y, b.w, 56), neri_px::states::State::<Act>::empty("bt", "устройств нет", "нажми «искать»").size(neri_px::states::Size::Compact));
     }
     if s.powered {
         for d in s.devices.iter().take(8) {
@@ -916,6 +980,8 @@ fn sys(ui: &mut Ui, st: &State, b: R) {
         ("gauge", "видеокарта", if s.gpu_sleep { "сон".into() } else if s.gpu_temp > 0.0 { format!("{:.0}°C  {:.0}%", s.gpu_temp, s.gpu_load * 100.0) } else { "—".into() }, "gpu"),
     ];
     for (icon, label, val, src) in rows {
+        // a click on a card opens Neri Monitor on the matching page
+        ui.zone(R::new(b.x - 4, y - 2, b.w + 8, 70), Act::SysMon(match src { "cpu" => "cpu", "ram" => "memory", _ => "sensors" }), Cur::Pointer);
         ui.cv.icon(icon, b.x, y + 3, 2, t.red);
         ui.text_in(PX, R::new(b.x + 22, y, 200, 20), label, t.text_dim);
         ui.text_right(PX, R::new(b.x, y, b.w, 20), &val, t.text);
@@ -928,7 +994,7 @@ fn sys(ui: &mut Ui, st: &State, b: R) {
     ui.text_in(PX, R::new(b.x, y, 140, 20), "диск /", t.text_dim);
     ui.cv.gauge(R::new(b.x + 90, y + 4, b.w - 150, 12), 24, s.disk, t.red, t.surface.lerp(t.border, 0.3), 2);
     ui.text_right(PX, R::new(b.x, y, b.w, 20), &format!("{:.0}%", s.disk * 100.0), t.text);
-    ui.button(R::new(b.x, b.bottom() - 28, b.w, 28), "процессы", "cpu", Tone::Plain, false, true, Act::SysMon);
+    ui.button(R::new(b.x, b.bottom() - 28, b.w, 28), "процессы", "cpu", Tone::Plain, false, true, Act::SysMon("processes"));
 }
 
 impl App {

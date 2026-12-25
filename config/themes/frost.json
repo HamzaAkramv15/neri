@@ -1,0 +1,21 @@
+{
+  "format": "neri-bundle",
+  "version": 1,
+  "kind": "theme",
+  "neri": "3.0.0",
+  "name": "Frost",
+  "keepWallpaper": true,
+  "settings": {
+    "palette": "ice",
+    "wallAccent": false,
+    "light": false,
+    "corners": "round",
+    "radius": 12,
+    "shadow": "soft",
+    "glass": 0.85,
+    "lift": 0.2,
+    "tint": 0.8,
+    "scanlines": false,
+    "widgetPanel": "glass"
+  }
+}

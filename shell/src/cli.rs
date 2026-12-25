@@ -132,6 +132,7 @@ pub fn config(args: &[String]) -> i32 {
                 }
             }
         }
+        ["set", k, v] if k.starts_with("iconFrames.") || *k == "iconFrames" => return set_icon_frames(k, v),
         ["set", k, v] => {
             if !defaults().contains_key(*k) {
                 eprintln!("no such key: {k} (neri-shell config list)");
@@ -240,6 +241,44 @@ pub fn config(args: &[String]) -> i32 {
         }
     }
     0
+}
+
+/// `iconFrames auto|on|off` (all icons), `iconFrames.<program or place> ...` (files, view, play, shot, calc, monitor, bar, settings, games,
+/// notif, clipboard) and `iconFrames.<kind> ...` (empty, error, warn, unavailable, success, hint, loading, danger, info, critical): one word
+/// for the three maps of the setting; `auto` on a single entry removes it
+fn set_icon_frames(k: &str, v: &str) -> i32 {
+    use neri_px::frames::{app_ix, kind_ix, Mode};
+    let Some(mode) = Mode::from_id(v) else {
+        eprintln!("bad value for {k}: {v} (auto, on or off)");
+        return 2;
+    };
+    let mut cur = serde_json::to_value(Settings::load()).unwrap_or_default();
+    match k.strip_prefix("iconFrames.") {
+        None => cur["iconFrames"] = Value::String(mode.id().into()),
+        Some(id) => {
+            let map = if app_ix(id).is_some() {
+                "iconFrameApps"
+            } else if kind_ix(id).is_some() {
+                "iconFrameKinds"
+            } else {
+                eprintln!("no such program or kind: {id} (files, view, play, shot, calc, monitor, bar, settings, games, notif, clipboard; empty, error, warn, unavailable, success, hint, loading, danger, info, critical)");
+                return 2;
+            };
+            let Some(o) = cur[map].as_object_mut() else { return 1 };
+            if mode == Mode::Auto {
+                o.remove(id);
+            } else {
+                o.insert(id.into(), Value::String(mode.id().into()));
+            }
+        }
+    }
+    match serde_json::from_value::<Settings>(cur) {
+        Ok(s) if save(&s) => {
+            tell_shell();
+            0
+        }
+        _ => 1,
+    }
 }
 
 pub fn binds(args: &[String]) -> i32 {

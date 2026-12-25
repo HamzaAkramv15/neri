@@ -31,6 +31,14 @@ pub fn set_icon_container(shape: usize, fill: usize, accent: C) {
     ICON_ACCENT.store(accent.0, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// `f` runs with no container behind line icons (a glyph that sits inside a bigger container of its module)
+pub fn without_icon_container<T>(f: impl FnOnce() -> T) -> T {
+    let old = ICON_BOX.swap(0, std::sync::atomic::Ordering::Relaxed);
+    let v = f();
+    ICON_BOX.store(old, std::sync::atomic::Ordering::Relaxed);
+    v
+}
+
 pub fn icon_container() -> (usize, usize) {
     let v = ICON_BOX.load(std::sync::atomic::Ordering::Relaxed);
     ((v & 0xff) as usize, ((v >> 8) & 0xff) as usize)
@@ -933,6 +941,12 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// a 1 px ring with round corners (the border of a tile or a pill drawn without the glass plate)
+    pub fn round_outline(&mut self, r: R, rad: i32, c: C) {
+        let rad = rad.min(r.w / 2).min(r.h / 2).max(1);
+        self.round_ring(r, rad, 1, c);
+    }
+
     /// контур толщиной s со скруглёнными углами
     fn round_ring(&mut self, r: R, rad: i32, s: i32, c: C) {
         self.fill(R::new(r.x + rad, r.y, r.w - 2 * rad, s), c);
@@ -1355,6 +1369,34 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// a picture already made in buffer pixels (its size is `scale` times the layout size), put with its top left at the layout point (x, y):
+    /// copied 1:1 instead of resampled on every frame. At scale 1 (and under a mirror) it is `image`
+    pub fn image_px(&mut self, img: &Img, x: i32, y: i32, k: f32) {
+        if self.s <= 1.0 || self.mirror {
+            return self.image(img, x, y, k);
+        }
+        let d = self.dev(R::new(x + self.ox, y + self.oy, 1, 1));
+        let o = R::new(d.x, d.y, img.w, img.h);
+        let dd = o.inter(&self.dclip());
+        if dd.empty() || img.px.len() < (img.w as usize) * (img.h as usize) {
+            return;
+        }
+        let k = k * self.opacity;
+        for yy in dd.y..dd.bottom() {
+            let sy = (yy - o.y) as usize * img.w as usize;
+            let row = yy as usize * self.pw as usize;
+            for xx in dd.x..dd.right() {
+                let p = img.px[sy + (xx - o.x) as usize];
+                if p >> 24 == 0 {
+                    continue;
+                }
+                let p = if k >= 1.0 { p } else { scale_premul(p, k) };
+                let i = row + xx as usize;
+                self.buf[i] = over(self.buf[i], p);
+            }
+        }
+    }
+
     /// картинка в прямоугольник буфера (пиксели буфера, не раскладки): соседом в пиксельном
     /// стиле, сглаженно — в гладком. blend — накладывать, иначе заменить; k — прозрачность
     fn stretch(&mut self, img: &Img, d: R, k: f32, blend: bool) {
@@ -1451,6 +1493,23 @@ impl<'a> Canvas<'a> {
         if sw <= 0 || sh <= 0 || r.empty() || src.len() < (sw as usize) * (sh as usize) {
             return;
         }
+        // the picture is exactly as big as its place (a cached sample at scale 1): no resampling, one pixel in, one pixel out
+        if sw == r.w && sh == r.h && self.s <= 1.0 {
+            let (x0, y0) = (self.dx(r.x + self.ox), self.dx(r.y + self.oy));
+            let cl = self.dclip();
+            let k = self.opacity;
+            for j in 0..sh {
+                for i in 0..sw {
+                    let q = src[(j * sw + i) as usize];
+                    if q >> 24 == 0 {
+                        continue;
+                    }
+                    let q = if k >= 1.0 { q } else { scale_premul(q, k) };
+                    self.put_dev(x0 + i, y0 + j, q, cl);
+                }
+            }
+            return;
+        }
         let k = self.opacity;
         for j in 0..r.h {
             let fy = ((j as f32 + 0.5) * sh as f32 / r.h as f32 - 0.5).clamp(0.0, (sh - 1) as f32);
@@ -1477,6 +1536,59 @@ impl<'a> Canvas<'a> {
                 }
                 let q = if k >= 1.0 { q } else { scale_premul(q, k) };
                 self.put(r.x + i, r.y + j, q);
+            }
+        }
+    }
+
+    /// the size of the buffer in physical pixels (w x h at scale 1)
+    /// the buffer size a canvas of this layout size and scale needs
+    pub fn phys_of(w: i32, h: i32, s: f32) -> (i32, i32) {
+        phys(w, h, s.max(1.0) as f64)
+    }
+
+    pub fn phys_size(&self) -> (i32, i32) {
+        (self.pw, self.ph)
+    }
+
+    /// the physical pixels now lying under the layout rectangle `r` (the canvas offset and scale applied): a picture of a row that may leave the
+    /// screen, to be laid back with `blit_dev` while it fades. None when the rectangle is not wholly inside the buffer, or the canvas is mirrored
+    pub fn copy_dev(&self, r: R) -> Option<(Vec<u32>, i32, i32)> {
+        if self.mirror || r.w <= 0 || r.h <= 0 {
+            return None;
+        }
+        let (x0, y0) = (self.dx(r.x + self.ox), self.dx(r.y + self.oy));
+        let (x1, y1) = (self.dx(r.x + self.ox + r.w), self.dx(r.y + self.oy + r.h));
+        if x0 < 0 || y0 < 0 || x1 > self.pw || y1 > self.ph || x1 <= x0 || y1 <= y0 {
+            return None;
+        }
+        let (w, h) = (x1 - x0, y1 - y0);
+        let mut out = Vec::with_capacity((w * h) as usize);
+        for j in y0..y1 {
+            let a = (j * self.pw + x0) as usize;
+            out.extend_from_slice(self.buf.get(a..a + w as usize)?);
+        }
+        Some((out, w, h))
+    }
+
+    /// a picture drawn in physical pixels (by a canvas of the same scale) laid on `r` as it is: no resampling, so text stays sharp at 1.25, 1.5, 2
+    pub fn blit_dev(&mut self, src: &[u32], sw: i32, sh: i32, r: R) {
+        if self.mirror || self.s <= 1.0 {
+            return self.image_smooth(src, sw, sh, r);
+        }
+        if sw <= 0 || sh <= 0 || src.len() < (sw as usize) * (sh as usize) {
+            return;
+        }
+        let (x0, y0) = (self.dx(r.x + self.ox), self.dx(r.y + self.oy));
+        let cl = self.dclip();
+        let k = self.opacity;
+        for j in 0..sh {
+            for i in 0..sw {
+                let q = src[(j * sw + i) as usize];
+                if q >> 24 == 0 {
+                    continue;
+                }
+                let q = if k >= 1.0 { q } else { scale_premul(q, k) };
+                self.put_dev(x0 + i, y0 + j, q, cl);
             }
         }
     }
@@ -2232,7 +2344,7 @@ pub fn icon7(name: &str) -> Option<&'static [&'static str; 7]> {
         "user" => &["..###..", "..###..", "..###..", ".......", ".#####.", "#######", "#######"],
         "bolt" => &["....##.", "...##..", "..##...", ".#####.", "...##..", "..##...", ".##...."],
         "leaf" => &["....###", "..#####", ".###..#", ".##..##", "#.#.##.", "#..##..", "#......"],
-        "gauge" => &[".......", "..###..", ".#...#.", "#..#..#", "#.#...#", "#.....#", "#######"],
+        "gauge" => &["..###..", ".#...#.", "#...#.#", "#..#..#", "#.....#", ".#...#.", "..#.#.."],
         "lock" => &["..###..", ".#...#.", ".#...#.", "#######", "###.###", "###.###", "#######"],
         "speaker" => &["...#...", "..##.#.", "####..#", "####..#", "####..#", "..##.#.", "...#..."],
         "mute" => &["...#...", "..##...", "####.#.", "####..#", "####.#.", "..##...", "...#..."],
@@ -2346,7 +2458,16 @@ fn parse_ppm(b: &[u8]) -> Option<Img> {
 
 /// снимок монитора через grim (скриншотер, шторка трансляций)
 pub fn grab_output(out: &str) -> Option<Img> {
-    let o = std::process::Command::new("grim").args(["-o", out, "-t", "ppm", "-"]).output().ok()?;
+    grab_output_with(out, false)
+}
+
+/// the same, with the mouse pointer in the picture when `cursor` (grim -c)
+pub fn grab_output_with(out: &str, cursor: bool) -> Option<Img> {
+    let mut c = std::process::Command::new("grim");
+    if cursor {
+        c.arg("-c");
+    }
+    let o = c.args(["-o", out, "-t", "ppm", "-"]).output().ok()?;
     if !o.status.success() {
         return None;
     }

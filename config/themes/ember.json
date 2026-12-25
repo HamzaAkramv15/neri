@@ -1,0 +1,21 @@
+{
+  "format": "neri-bundle",
+  "version": 1,
+  "kind": "theme",
+  "neri": "3.0.0",
+  "name": "Ember",
+  "keepWallpaper": true,
+  "settings": {
+    "palette": "amber",
+    "wallAccent": false,
+    "light": false,
+    "corners": "notch",
+    "radius": -1,
+    "shadow": "hard",
+    "glass": 0.96,
+    "lift": 0.08,
+    "tint": 1.2,
+    "scanlines": false,
+    "widgetPanel": "pixel"
+  }
+}
