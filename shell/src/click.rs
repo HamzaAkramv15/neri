@@ -326,13 +326,17 @@ impl App {
                 crate::dbus::notif_closed(id, 2);
                 self.sync_notifs();
             }
+            // on a toast card the reply is typed in the card itself; elsewhere (the notification centre) it is the small window
+            Act::NotifAction(id, key) if key == "inline-reply" && kind == Some(SKind::Notifs) => self.reply_inline_open(id),
             Act::NotifAction(id, key) if key == "inline-reply" => self.reply_open(id),
+            Act::NotifReplyField(_) => {}
+            Act::NotifReplySend(_) => self.reply_inline_send(),
             Act::NotifAction(id, key) => {
-                if !self.update_note_action(id) {
-                    crate::dbus::notif_action(id, &key);
-                }
+                let deferred = !self.update_note_action(id) && self.notif_invoke(id, &key, Some(sid));
                 self.st.notifs.remove(id, false);
-                crate::dbus::notif_closed(id, 2);
+                if !deferred {
+                    crate::dbus::notif_closed(id, 2);
+                }
                 self.sync_notifs();
             }
             Act::NotifMute(id) => self.notif_mute_app(id),

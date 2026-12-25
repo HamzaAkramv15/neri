@@ -115,6 +115,9 @@ pub fn copy_text(n: &Note) -> String {
     if n.body.is_empty() { n.summary.clone() } else { format!("{}\n{}", n.summary, n.body) }
 }
 
+/// how long a click waits for its activation token before the action goes out without one
+pub const TOKEN_WAIT_MS: u128 = 800;
+
 /// how long the pointer may be away from the pill and its card before the card folds back
 pub const PILL_GRACE_MS: u64 = 400;
 
@@ -123,6 +126,9 @@ pub type Snoozed = (Instant, Note);
 
 #[derive(Default)]
 pub struct Notifs {
+    /// the card whose inline reply field is open, and whether the keyboard is on it (the surface asks for it only then)
+    pub replying: Option<u32>,
+    pub reply_focus: bool,
     pub popups: Vec<u32>,
     pub history: Vec<Note>,
     pub hover: bool,
@@ -751,7 +757,8 @@ impl App {
                     continue;
                 }
                 if let Some(n) = ns.history.iter_mut().find(|n| n.id == id) {
-                    if n.critical {
+                    // a card with its reply field open does not run out of time while the person types
+                    if n.critical || (ns.replying == Some(id) && ns.reply_focus) {
                         continue;
                     }
                     n.left -= dt;
@@ -837,6 +844,13 @@ impl App {
         if shown <= crate::toast::FULL + 1 {
             self.st.notifs.more = false;
         }
+        // the card whose reply field is open went away (time, closed from elsewhere): the field goes with it
+        if self.st.notifs.replying.is_some_and(|id| !self.st.notifs.popups.contains(&id)) {
+            self.st.notifs.replying = None;
+            self.st.notifs.reply_focus = false;
+            self.st.reply.field.wipe();
+            self.notif_kb();
+        }
         let empty = shown == 0 || self.st.locked;
         let ids = self.find(&SKind::Notifs);
         if empty {
@@ -851,7 +865,7 @@ impl App {
             let out = self.focus_out();
             let (anchor, margin) = self.notif_place(&out, w);
             let excl = if crate::island::side(&self.st) { -1 } else { 0 };
-            self.mk(SKind::Notifs, &out, Layer::Overlay, "neri-notif", anchor, (w, h), margin, excl, KeyboardInteractivity::None);
+            self.mk(SKind::Notifs, &out, Layer::Overlay, "neri-notif", anchor, (w, h), margin, excl, crate::reply::kb_mode(self.st.notifs.replying.is_some()));
         } else {
             for id in ids {
                 if let Some(s) = self.surfs.get_mut(&id) {
@@ -874,6 +888,7 @@ impl App {
     /// puts a card aside for `secs`: it leaves the screen and the history, and a small card says when it comes back
     /// the pill under the pointer drops the card, a short time after the pointer is gone the card folds back (so it does not flicker)
     pub fn pill_tick(&mut self) {
+        self.token_flush();
         let hov = crate::island::pill_hovered();
         let ns = &mut self.st.notifs;
         if ns.popups.is_empty() {
@@ -1013,7 +1028,34 @@ impl App {
         }
     }
 
+    /// the person invoked action `key` of notification `id`: the program gets an xdg-activation token first (so it may raise its own window),
+    /// then ActionInvoked, then the card is closed. Returns true when all of that is left to the compositor's answer (the caller must not
+    /// send NotificationClosed itself); without the protocol or a seat it sends ActionInvoked at once and returns false
+    pub fn notif_invoke(&mut self, id: u32, key: &str, surface: Option<u32>) -> bool {
+        let seat = self.seat.seats().next();
+        let wl = surface.and_then(|s| self.surfs.get(&s)).map(|s| s.layer.wl_surface().clone());
+        let (Some(act), Some(seat)) = (self.activation.as_ref(), seat) else {
+            crate::dbus::notif_action(id, key);
+            return false;
+        };
+        self.token_wait.push((id, key.to_string(), Instant::now()));
+        let data = crate::wayland::NotifToken { base: smithay_client_toolkit::activation::RequestData { app_id: Some("neri-shell".into()), seat_and_serial: Some((seat, self.press_serial)), surface: wl }, id, key: key.to_string() };
+        act.request_token_with_data::<App, crate::wayland::NotifToken>(&self.qh, data);
+        true
+    }
+
+    /// a token that never came (a compositor that ignores the request) must not lose the click: after this long the action goes out without it
+    pub fn token_flush(&mut self) {
+        let stale: Vec<(u32, String)> = self.token_wait.iter().filter(|w| w.2.elapsed().as_millis() > TOKEN_WAIT_MS).map(|w| (w.0, w.1.clone())).collect();
+        self.token_wait.retain(|w| w.2.elapsed().as_millis() <= TOKEN_WAIT_MS);
+        for (id, key) in stale {
+            crate::dbus::notif_action(id, &key);
+            crate::dbus::notif_closed(id, 2);
+        }
+    }
+
     pub fn notif_click(&mut self, id: u32, default: bool) {
+        let mut deferred = false;
         if default {
             let target = self.st.notifs.get(id).map(|n| (n.actions.iter().any(|a| a.0 == "default"), n.app.clone(), n.entry.clone(), n.summary.clone(), n.body.clone()));
             if let Some((has_default, app, entry, summary, body)) = target {
@@ -1029,12 +1071,14 @@ impl App {
                 }
                 // the app's own default action (a browser raises the right tab)
                 if has_default {
-                    crate::dbus::notif_action(id, "default");
+                    deferred = self.notif_invoke(id, "default", self.kb_surf.or(self.ptr.map(|p| p.0)));
                 }
             }
         }
         self.st.notifs.remove(id, false);
-        crate::dbus::notif_closed(id, 2);
+        if !deferred {
+            crate::dbus::notif_closed(id, 2);
+        }
         self.sync_notifs();
     }
 }

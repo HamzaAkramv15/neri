@@ -29,6 +29,12 @@ const BODY_LINES: usize = 3;
 /// how far a finished card slips towards its screen edge while it fades
 const SIDE_OUT: f32 = 12.0;
 
+/// the card whose reply field is open (0: none), set by `sync`: the height of a card and its buttons depend on it
+static REPLYING: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// the height of the reply field row under the buttons, and the gap above it
+const REPLY_H: i32 = 30;
+
 static CARD_W: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(W);
 
 /// the width of a card for a bar of this thickness: the spec's 352 at the usual 40, wider for a thicker bar, narrower for a thin one
@@ -44,6 +50,7 @@ pub fn card_w() -> i32 {
 /// take the card width from the bar the cards belong to
 pub fn sync(st: &State) {
     CARD_W.store(width_for(st.set.num("bar_height")), std::sync::atomic::Ordering::Relaxed);
+    REPLYING.store(st.notifs.replying.unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
 }
 
 /// the corner radius of a card for a bar radius (-1: the bar follows the theme): the bar's own, kept inside what a card can carry
@@ -63,8 +70,13 @@ fn img_size(n: &Note) -> (i32, i32) {
     (((w as f32 * k).round() as i32).max(1), ((h as f32 * k).round() as i32).max(1))
 }
 
+/// the card's own reply field is open: the "reply" button gives way to it
+fn replying(n: &Note) -> bool {
+    n.id != 0 && REPLYING.load(std::sync::atomic::Ordering::Relaxed) == n.id
+}
+
 fn action_labels(n: &Note) -> Vec<&String> {
-    n.actions.iter().filter(|a| a.0 != "default").map(|a| &a.1).collect()
+    n.actions.iter().filter(|a| a.0 != "default" && !(a.0 == "inline-reply" && replying(n))).map(|a| &a.1).collect()
 }
 
 /// the height of a card: padding, header, title (2 lines), body (4), image, progress, action rows, padding; never below the icon box
@@ -85,6 +97,9 @@ pub fn card_h(f: &mut Fonts, n: &Note) -> i32 {
     let rows = pack_actions(&widths, tw + ok::ACTION_PAD, ok::ACTION_GAP).len() as i32;
     if rows > 0 {
         h += 4 + rows * ok::ACTION_H + (rows - 1) * ok::ACTION_GAP;
+    }
+    if replying(n) {
+        h += 6 + REPLY_H;
     }
     (h + PADY).max(ok::HOLDER + 2 * PADY)
 }
@@ -500,7 +515,7 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
         ui.text_right(ok::small(), R::new(r.right() - PADX - lw, y - 6, lw, 18), &format!("{p}%"), tk.roles.text_sub);
         y += 6;
     }
-    let acts: Vec<&(String, String)> = n.actions.iter().filter(|a| a.0 != "default").collect();
+    let acts: Vec<&(String, String)> = n.actions.iter().filter(|a| a.0 != "default" && !(a.0 == "inline-reply" && replying(n))).collect();
     if !acts.is_empty() {
         y += 4;
         let widths: Vec<i32> = acts.iter().map(|(_, l)| ok::action_w(ui.f, l)).collect();
@@ -516,6 +531,33 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
             }
             y += ok::ACTION_H + ok::ACTION_GAP;
         }
+    }
+    if replying(n) {
+        reply_row(ui, st, n, R::new(r.x + PADX, r.bottom() - PADY - REPLY_H, r.w - 2 * PADX, REPLY_H));
+    }
+}
+
+/// the reply field inside the card: a rounded field in the glass of the cards with the focus ring once the keyboard is on it, the typed text with a
+/// slim cursor, and the round send button at its end (Enter sends too, Escape closes)
+fn reply_row(ui: &mut Ui, st: &State, n: &Note, row: R) {
+    let tk = ok::tok(ui, st);
+    let btn = row.h;
+    let field = R::new(row.x, row.y, row.w - btn - 6, row.h);
+    let rad = tk.radii.md.min(field.h / 2);
+    let focus = st.notifs.reply_focus;
+    let f = &st.reply.field;
+    ui.note(neri_px::a11y::Role::TextInput, crate::i18n::tr("напиши ответ… Enter — отправить"), &f.text, field, false, true, true, 0.0);
+    crate::widgetpanel::round_fill(ui, field, rad, tk.glass.card);
+    crate::widgetpanel::round_ring(ui, field, rad, 1, if focus { tk.border.focus } else { tk.border.soft });
+    let tx = field.x + 12;
+    ui.field_text(R::new(tx, field.y, (field.right() - 12 - tx).max(0), field.h), f, crate::i18n::tr("напиши ответ… Enter — отправить"), focus, false, Some((tk.roles.text_sub, tk.roles.accent)));
+    ui.zone(field, Act::NotifReplyField(n.id), Cur::Text);
+    let b = R::new(row.right() - btn, row.y, btn, btn);
+    let ready = !f.text.trim().is_empty();
+    crate::widgetpanel::round_fill(ui, b, btn / 2, tk.roles.accent.alpha(if ready { 0.9 } else { 0.18 }));
+    ok::glyph(ui, "send", b, 14, if ready { tk.on_accent } else { tk.roles.text_sub });
+    if ready {
+        ui.zone(b, Act::NotifReplySend(n.id), Cur::Pointer);
     }
 }
 

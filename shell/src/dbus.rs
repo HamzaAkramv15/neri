@@ -237,6 +237,11 @@ pub fn notif_closed(id: u32, reason: u32) {
 pub fn notif_replied(id: u32, text: &str) {
     emit_to(id, "NotificationReplied", &(id, text));
 }
+/// the xdg-activation token the shell asked the compositor for on the person's click: the program that sent the notification gets it before
+/// ActionInvoked (org.freedesktop.Notifications, ActivationToken), so it can raise its own window
+pub fn notif_token(id: u32, token: &str) {
+    emit_to(id, "ActivationToken", &(id, token));
+}
 pub fn notif_action(id: u32, key: &str) {
     emit_to(id, "ActionInvoked", &(id, key));
 }

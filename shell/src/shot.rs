@@ -527,6 +527,8 @@ const TARGETS: &[&str] = &[
     "notif:orbit-actions",
     "notif:orbit-progress",
     "notif:orbit-island-mix",
+    "notif:orbit-reply",
+    "notif:orbit-reply-typed",
     "notif:orbit-island-h28",
     "notif:orbit-island-h56",
     "notif:orbit-stack",
@@ -2118,6 +2120,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         }
         "notif" if arg != "shot" => {
             (st.notifs.leaving, st.notifs.more, st.notifs.leave_s) = (Vec::new(), false, 0.0);
+            (st.notifs.replying, st.notifs.reply_focus) = (None, false);
+            st.reply.field.wipe();
             st.set.island = arg.starts_with("island");
             // `island-hNN`: the hanging card of a bar NN px high (the card width and the fillets follow the bar)
             if let Some(h) = arg.strip_prefix("island-h").and_then(|v| v.parse::<i32>().ok()) {
@@ -2136,6 +2140,19 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if st.notifs.history.is_empty() {
                 st.notifs.history.push(mock_note());
                 st.notifs.popups.push(1);
+            }
+            // the reply field open inside a toast card: empty with the keyboard on it, and with text typed
+            if arg.starts_with("reply") {
+                st.notifs.history.clear();
+                st.notifs.popups.clear();
+                let mut n = mock_note();
+                (n.app, n.summary, n.body) = ("Chat".into(), "Rina: are you coming tonight?".into(), "We keep a table by the window.".into());
+                n.actions = vec![("inline-reply".into(), "reply".into()), ("mute".into(), "mute".into())];
+                st.notifs.history.push(n);
+                st.notifs.popups.push(1);
+                st.notifs.replying = Some(1);
+                st.notifs.reply_focus = true;
+                st.reply.field.set(if arg == "reply-typed" { "Yes, see you at eight" } else { "" });
             }
             // много длинных кнопок: переносятся в несколько строк и не выходят за карточку
             if arg == "actions" {
