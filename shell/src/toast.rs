@@ -112,6 +112,15 @@ fn chip_room(total: usize, hidden: usize) -> i32 {
     STACK_GAP + hidden.min(2) as i32 * PEEK + CHIP_H
 }
 
+/// the gap between a detached card and the bar's plate
+const DETACH: i32 = 6;
+
+/// a card under a split or pills bar: the plate it would hang on is only the small groups at the ends (the pill in the middle is its own plate), so the
+/// card does not claim to be part of the bar: a whole rounded card a little under it, not a flat top with fillets onto nothing
+fn detached(st: &State) -> bool {
+    crate::island::on(st) && st.set.bar_split
+}
+
 /// the cards of the stack that take part: in the island look the short ones are the pill's business
 fn visible(st: &State) -> Vec<&Note> {
     // beside a vertical rail every note is shown: the short ones as a pill, the others as a card
@@ -151,7 +160,7 @@ pub fn size(st: &State, f: &mut Fonts) -> (i32, i32) {
         let w = cards.iter().take(full).map(|n| shown_w(st, f, n)).max().unwrap_or(card_w());
         (w + crate::island::SEAM, h.max(1) + 2 * EAR)
     } else if island {
-        (card_w() + 16, h.max(1) + 8)
+        (card_w() + 16, h.max(1) + 8 + if detached(st) { DETACH } else { 0 })
     } else {
         (card_w() + 2 * MARGIN, h.max(1) + 2 * MARGIN)
     }
@@ -193,7 +202,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
     let side = if pos.ends_with("left") { -1.0 } else if matches!(pos, "top" | "bottom") { 0.0 } else { 1.0 };
     let cards = visible(st);
     let (full, hidden) = fold(cards.len(), st.notifs.more);
-    let top = if island { 0 } else if rail { EAR } else { MARGIN };
+    let top = if island { if detached(st) { DETACH } else { 0 } } else if rail { EAR } else { MARGIN };
     let mut y = top as f32;
     let mut last_bottom = top;
     for n in cards.iter().take(full) {
@@ -262,7 +271,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
             side_ears(ui, r, flat_l, fill);
             ui.cv.push_clip(r);
             rad
-        } else if island {
+        } else if island && !detached(st) {
             // the flat side hangs on the bar, the far side is rounded: bar and card read as one shape
             ui.cv.push_clip(r);
             let (rt, rb) = if low { (tk.radii.lg, 0) } else { (0, tk.radii.lg) };
@@ -286,7 +295,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
             rad
         };
         // under the pointer the plate brightens a little (it eases in and out), a press darkens it: the card answers before it does anything
-        if !island {
+        if !island || detached(st) {
             let (up, down) = if pressed { (0.0, 0.07) } else { (0.045 * lift, 0.0) };
             // beside a rail the shape reaches past its flat side (clipped there), so the tint has no rounded corners at the rail
             let tint = if rail { if flat_l { R::new(r.x - rad - 2, r.y, r.w + rad + 2, r.h) } else { R::new(r.x, r.y, r.w + rad + 2, r.h) } } else { r };
@@ -305,7 +314,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
         } else {
             draw_card(ui, st, n, r, true);
         }
-        if island || rail {
+        if (island && !detached(st)) || rail {
             ui.cv.pop_clip();
         }
         if shutting {
