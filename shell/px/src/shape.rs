@@ -167,7 +167,7 @@ pub fn hard_shadow(cv: &mut Canvas, r: R, rad: i32, d: i32, color: C) {
     for y in r.y..r.bottom() + d {
         let py = y as f32 + 0.5;
         let mut run: Option<(i32, u32)> = None;
-        let mut flush = |run: &mut Option<(i32, u32)>, end: i32, cv: &mut Canvas| {
+        let flush = |run: &mut Option<(i32, u32)>, end: i32, cv: &mut Canvas| {
             if let Some((start, q)) = run.take() {
                 if q > 0 {
                     cv.fill(R::new(start, y, end - start, 1), color.alpha(color.a() as f32 / 255.0 * q as f32 / 255.0));
