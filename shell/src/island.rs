@@ -2,7 +2,7 @@
 // короткое уведомление одной строкой, громкость и яркость шкалой, раскладка, шторка. Если у уведомления есть
 // что показать (картинка, кнопки, длинный текст), под таблеткой на баре висит карточка вплотную (notif.rs), и
 // бар с ней читаются одной фигурой. Таблетка раскрывается из середины, звук и яркость идут без анимации.
-// Работает при горизонтальном баре; у бара сбоку, спрятанного бара или при выключенной настройке всё как раньше.
+// Работает при горизонтальном баре. У бара сбоку (Orbit) остров живёт рядом со столбцом: см. `side` и toast.rs.
 
 use crate::app::State;
 use crate::font::PX;
@@ -26,6 +26,18 @@ pub const MIN_PILL: i32 = 150;
 /// модули занимают весь бар, таблетка не лезет поверх них, уведомления идут карточкой, громкость — обычной плашкой
 pub fn on(st: &State) -> bool {
     st.set.island && !crate::bar::vert(&st.set) && !st.bar_hidden && (notch_hosts(st) || fits())
+}
+
+/// the island next to a vertical (left or right) rail: a 28..56 px column cannot carry a pill with text, so the pill, the volume capsule and
+/// the cards open beside it, flat side on the rail, with fillets where they meet its plate (toast.rs draws them, the Notifs and Osd surfaces
+/// are placed by `side_place`). Orbit look only: the older looks keep their own cards at `notifPos`
+pub fn side(st: &State) -> bool {
+    st.set.island && crate::bar::vert(&st.set) && !st.bar_hidden && crate::orbitkit::on(st)
+}
+
+/// something hangs on the bar: the pill on a horizontal bar or the capsule and cards beside a vertical one
+pub fn hangs(st: &State) -> bool {
+    on(st) || side(st)
 }
 
 /// the dynamic notch inside the bar hosts the pill itself: it is narrow while idle and widens when an event comes, so the free span
@@ -220,6 +232,11 @@ thread_local! {
     static PILL_HOVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// a new frame of the stack beside a rail starts: no pill has been under the pointer yet
+pub fn pill_hover_reset() {
+    PILL_HOVER.with(|h| h.set(false));
+}
+
 pub fn pill_hovered() -> bool {
     PILL_HOVER.with(|h| h.get())
 }
@@ -285,6 +302,121 @@ pub struct Metrics {
 
 pub fn metrics(bar_h: i32) -> Metrics {
     Metrics { pill_max: (bar_h * 6).clamp(180, 320), pill_min: (bar_h * 15 / 4).clamp(110, 200), osd_w: crate::osd::width_for(bar_h), card_w: crate::toast::width_for(bar_h), tile: (bar_h - 10).clamp(16, 22) }
+}
+
+/// where a surface that hangs beside a vertical rail goes: (from the top of the screen, from the screen edge the rail is on), both of the
+/// surface's own rectangle. The rail is `br` on an output `out`; a stack starts a little under the rail's top (clear of its rounded end), a
+/// capsule (`centred`) stands on the middle of the rail; neither leaves the screen
+pub fn side_place(br: R, left: bool, out: (i32, i32), surf: (i32, i32), centred: bool) -> (i32, i32) {
+    let top = if centred { br.y + br.h / 2 - surf.1 / 2 } else { br.y + SIDE_TOP };
+    // one column over the rail's own border, so the card can cover it and the two read as one shape
+    let inset = if left { br.right() - SEAM } else { out.0 - br.x - SEAM };
+    (top.clamp(0, (out.1 - surf.1).max(0)), inset.clamp(0, out.0))
+}
+
+/// the column of the surface that lies over the rail's border
+pub const SEAM: i32 = 1;
+
+/// how far under the rail's top end a stack of beside-the-rail cards starts (the fillet needs the straight part of the rail)
+pub const SIDE_TOP: i32 = 14;
+
+/// the height of a capsule beside the rail (the pill of a short note, the volume capsule): a little under the rail's thickness, 28..44
+pub fn side_h(bar_h: i32) -> i32 {
+    (bar_h - 6).clamp(28, 44)
+}
+
+/// the kind tile of a pill of height `h`
+fn side_tile(h: i32) -> i32 {
+    (h - 8).clamp(16, 22)
+}
+
+/// which side of a drawing the flat edge of a hanging shape is on: the rail's side, turned round when the whole surface is mirrored
+/// (right-to-left languages mirror the canvas, so what is drawn at the left lands at the right)
+pub fn flat_left(bar_pos: &str, mirrored: bool) -> bool {
+    (bar_pos == "left") != mirrored
+}
+
+/// the width of the pill of a short note beside a vertical rail: the kind tile, the one line, the chips; as wide as the content needs
+/// between the pill minimum and maximum of the bar's metrics
+pub fn side_pill_w(f: &mut crate::font::Fonts, n: &Note, bar_h: i32) -> i32 {
+    let m = metrics(bar_h);
+    let (count, extra) = chips_of(n);
+    let chips = chip_w(f, &count) + chip_w(f, &extra);
+    let tile = side_tile(side_h(bar_h));
+    let text = f.elide(PX, &line(n), m.pill_max - 36 - tile - 8 - chips);
+    pill_width(tile + 8 + f.width(PX, &text) + chips, 4096, bar_h)
+}
+
+fn chips_of(n: &Note) -> (String, String) {
+    (if n.count > 1 { format!("×{}", n.count) } else { String::new() }, n.progress.map(|p| format!("{}%", p.min(100))).unwrap_or_default())
+}
+
+fn chip_w(f: &mut crate::font::Fonts, c: &str) -> i32 {
+    if c.is_empty() { 0 } else { f.width(PX, c) + 8 }
+}
+
+/// the pill of a short note beside a vertical rail, drawn inside the capsule `r` (the shape and its fillets are the caller's): the kind tile,
+/// the app in the quiet tone and the title in the loud one, the repeat count and the percent as chips, a thin progress line on the bottom
+/// edge; under the pointer the copy / snooze / close buttons take the right end. Reports the pointer to the card logic (hover drops the card)
+pub fn side_pill(ui: &mut Ui, st: &State, n: &Note, r: R) {
+    let t = ui.t;
+    let (count, pct) = chips_of(n);
+    let accent = if n.critical { t.ember } else { t.red };
+    let hov = ui.hover(r);
+    PILL_HOVER.with(|h| h.set(h.get() || hov));
+    let buttons = st.set.island_hover && hov;
+    let pad = 12;
+    let side = side_tile(r.h);
+    let tile = R::new(r.x + pad, r.y + (r.h - side) / 2, side, side);
+    if n.icon.is_empty() {
+        crate::widgetpanel::round_fill(ui, tile, side / 4 + 2, accent.alpha(if n.critical { 0.22 } else { 0.14 }));
+        let name = if crate::gfx::vector_icons() || neri_px::gfx::icon7(crate::notif::kind_icon(n)).is_some() { crate::notif::kind_icon(n) } else { "bell" };
+        crate::orbitkit::glyph(ui, name, tile, side - 8, accent);
+    } else {
+        let icon = n.icon.clone();
+        ui.app_icon(&icon, tile.x + (side - 16) / 2, r.y + (r.h - 16) / 2, 16, 1.0);
+    }
+    let (bw, bh) = hover_buttons_size(r.h);
+    let bw = bw + bh;
+    let mut right = r.right() - pad;
+    if buttons {
+        let b = R::new(r.right() - bw - 6, r.y + (r.h - bh) / 2, bw, bh);
+        pill(ui, b, bh / 2, t.surface, t.border);
+        for (i, (icon, act)) in [("copy", Act::NotifCopy(n.id)), ("clock", Act::NotifSnooze(n.id)), ("close", Act::NotifDismiss(n.id))].into_iter().enumerate() {
+            let cell = R::new(b.x + i as i32 * (bw / 3), b.y, bw / 3, bh);
+            crate::popkit::icon_in(ui, icon, cell, 14, if ui.hover(cell) { t.text_hi } else { t.text_dim });
+            ui.zone(cell, act, Cur::Pointer);
+        }
+        right = b.x - 6;
+    } else {
+        for (chip, col) in [(&pct, t.text_faint), (&count, t.red)] {
+            if !chip.is_empty() {
+                let cw = ui.w(PX, chip);
+                right -= cw;
+                ui.text_in(PX, R::new(right, r.y, cw + 4, r.h), chip, col);
+                right -= 8;
+            }
+        }
+    }
+    let x = tile.right() + 8;
+    let room = (right - x).max(24);
+    let shown = ui.f.elide(PX, &line(n), room);
+    let app_len = shown.find(" · ").map(|i| i + " · ".len()).unwrap_or(0);
+    // a mirrored canvas (right-to-left) would swap the two pieces: there the line is one text
+    if app_len > 0 && !ui.cv.mirror {
+        let (a, b) = shown.split_at(app_len);
+        let aw = ui.w(PX, a);
+        ui.text_in(PX, R::new(x, r.y, aw + 4, r.h), a, t.text_dim);
+        ui.text_in(PX, R::new(x + aw, r.y, (room - aw).max(0) + 4, r.h), b, t.text_hi);
+    } else {
+        ui.text_in(PX, R::new(x, r.y, room + 4, r.h), &shown, t.text_hi);
+    }
+    if let Some(p) = n.progress {
+        let lw = (r.w - 2 * pad - r.h / 2).max(0);
+        let lx = r.x + pad + r.h / 4;
+        ui.cv.fill(R::new(lx, r.bottom() - 4, lw, 2), t.border);
+        ui.cv.fill(R::new(lx, r.bottom() - 4, lw * p.min(100) as i32 / 100, 2), accent);
+    }
 }
 
 /// ширина таблетки с полным содержимым `inner` px: поля с обеих сторон, не уже 150 и не шире 520 или бара
@@ -682,5 +814,55 @@ mod tests {
         assert!(peak > 1.0 && peak < 1.2, "a small overshoot: {peak}");
         assert!((at(1.0) - 1.0).abs() < 1e-3);
         assert_eq!(neri_px::motion::Motion::off().normal(neri_px::motion::Group::Popup), 0.0, "reduce motion: no duration");
+    }
+
+    #[test]
+    fn a_surface_beside_a_rail_sits_on_its_inner_edge_for_every_bar_and_screen() {
+        for left in [true, false] {
+            for th in [28, 36, 44, 56] {
+                for scale in [1.0f32, 1.5, 2.0] {
+                    let out = ((1920.0 / scale).round() as i32, (1080.0 / scale).round() as i32);
+                    for float in [0, 8] {
+                        let br = if left { R::new(float, float, th, out.1 - 2 * float) } else { R::new(out.0 - float - th, float, th, out.1 - 2 * float) };
+                        for (sw, sh, centred) in [(side_h(th) * 8, side_h(th) + 16, true), (400, 300, false), (400, 5000, false)] {
+                            let (top, inset) = side_place(br, left, out, (sw, sh), centred);
+                            assert!(top >= 0 && top + sh.min(out.1) <= out.1, "{left} {th} x{scale}: top {top}");
+                            // the surface starts one column over the rail's border
+                            let edge = if left { inset + SEAM } else { out.0 - inset - SEAM };
+                            assert_eq!(edge, if left { br.right() } else { br.x }, "{left} {th} x{scale}");
+                            if centred {
+                                assert!((top + sh / 2 - (br.y + br.h / 2)).abs() <= 1, "centred on the rail");
+                            } else if sh < out.1 - SIDE_TOP - float {
+                                assert_eq!(top, br.y + SIDE_TOP);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_flat_side_stays_on_the_rail_when_the_canvas_is_mirrored() {
+        assert!(flat_left("left", false) && !flat_left("right", false));
+        assert!(!flat_left("left", true) && flat_left("right", true), "mirrored: drawn on the other side, lands on the rail's");
+    }
+
+    #[test]
+    fn the_capsule_beside_a_rail_grows_with_the_bar_within_its_limits() {
+        let mut last = side_h(24);
+        for h in 25..=80 {
+            let v = side_h(h);
+            assert!(v >= last && (28..=44).contains(&v) && v <= h.max(28), "{h}");
+            last = v;
+        }
+        assert_eq!(side_h(40), 34, "the usual bar keeps the spec capsule");
+        let mut f = neri_px::font::Fonts::new();
+        for h in [28, 40, 56] {
+            let long = note("mail", &"Very long title ".repeat(10), "");
+            let w = side_pill_w(&mut f, &long, h);
+            assert!(w <= metrics(h).pill_max && w >= metrics(h).pill_min, "{h}: {w}");
+            assert!(side_pill_w(&mut f, &note("a", "b", ""), h) <= w);
+        }
     }
 }

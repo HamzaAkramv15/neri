@@ -237,3 +237,5 @@ gamehub.rs HERO_H allow a layout measure of the games hub, kept in step with its
 gamehub.rs LABEL_H allow a layout measure of the games hub, kept in step with its drawing
 gamehub.rs COVER_W allow a layout measure of the games hub, kept in step with its drawing
 gamehub.rs MAX_COVERS allow a limit on memory, not a look
+island.rs SEAM allow one column of the card over the rail's border line: geometry of the join, not a taste
+island.rs SIDE_TOP allow how far under the rail's top end a stack starts: clears the rail's rounded end, geometry
