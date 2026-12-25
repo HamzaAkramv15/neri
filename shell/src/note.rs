@@ -76,10 +76,8 @@ pub(crate) fn draw(ui: &mut Ui, st: &crate::app::State, w: &Widget, r: R, c: C) 
     let body = text();
     let width = r.w - 2 * pad;
     if body.trim().is_empty() {
-        ui.cv.icon("menu", pad, pad + 2, 2, t.text_faint);
         let path = file().display().to_string().replace(&std::env::var("HOME").unwrap_or_default(), "~");
-        let p = ui.f.elide(PX, &path, width - 24);
-        ui.text(PX, pad + 24, pad, &p, t.text_faint); // i18n-ok
+        crate::widgets::empty_state(ui, R::new(pad, pad, width, r.h - 2 * pad), "menu", "пока пусто", &path, c);
         return;
     }
     let lh = ui.f.line(PX);

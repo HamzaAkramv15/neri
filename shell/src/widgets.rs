@@ -170,13 +170,61 @@ pub fn widget_menu(w: &Widget) -> Vec<MItem> {
 
 // ── погода и скрипт (#6) ────────────────────────────────────────────────────
 /// погода на столе: значок, температура, что за погода и где; средний и большой — ещё дни
+/// the one empty state of the widgets (nothing playing, no city, no note, no script, nothing connected): a soft accent disc with the
+/// glyph, a line of text and an optional dimmer hint, the group centred in the card as a whole. A card too short for the stack lays the
+/// disc and the text side by side
+pub(crate) fn empty_state(ui: &mut Ui, r: R, icon: &str, title: &str, hint: &str, c: C) {
+    let t = ui.t;
+    let lh = ui.f.line(PX);
+    // a long line (a hint on how to set the widget up, a long language) wraps to two lines instead of being cut
+    let room = (r.w - 16).max(40);
+    let shown = (ui.tr)(title).to_string();
+    let lines = if ui.f.width(PX, &shown) <= room { vec![shown] } else { ui.f.wrap(PX, &shown, room, 2) };
+    let hint_h = if hint.is_empty() { 0 } else { lh + 2 };
+    let text_h = lines.len() as i32 * lh + hint_h;
+    let (disc, gap) = if r.h >= 96 { (44, 10) } else { (32, 10) };
+    let stacked = r.h >= disc + gap + text_h + 8;
+    let round = |ui: &mut Ui, d: R| {
+        // the disc is the accent, the glyph leans toward the text colour so it stays readable on an accent-coloured plate too
+        crate::widgetpanel::round_fill(ui, d, d.w / 2, c.alpha(0.16));
+        crate::widgetpanel::round_ring(ui, d, d.w / 2, 1, c.alpha(0.34));
+        let g = (d.w / 2).max(14) & !1;
+        ui.cv.icon_px(icon, d.x + (d.w - g) / 2, d.y + (d.h - g) / 2, g, c.lerp(t.text, 0.5));
+    };
+    if stacked {
+        let top = r.y + (r.h - (disc + gap + text_h)) / 2;
+        round(ui, R::new(r.x + (r.w - disc) / 2, top, disc, disc));
+        let mut y = top + disc + gap;
+        for l in &lines {
+            ui.text_center(PX, R::new(r.x, y, r.w, lh), l, t.text_dim);
+            y += lh;
+        }
+        if !hint.is_empty() {
+            ui.text_center(PX, R::new(r.x, y + 2, r.w, lh), hint, t.text_faint);
+        }
+    } else {
+        let top = r.y + (r.h - disc) / 2;
+        round(ui, R::new(r.x, top, disc, disc));
+        let tx = r.x + disc + 12;
+        let lines = if ui.f.width(PX, (ui.tr)(title)) <= r.right() - tx { lines } else { let sh = (ui.tr)(title).to_string(); ui.f.wrap(PX, &sh, r.right() - tx, 2) };
+        let text_h = lines.len() as i32 * lh + hint_h;
+        let mut y = r.y + (r.h - text_h) / 2;
+        for l in &lines {
+            ui.text_in(PX, R::new(tx, y, r.right() - tx, lh), l, t.text_dim);
+            y += lh;
+        }
+        if !hint.is_empty() {
+            ui.text_in(PX, R::new(tx, y + 2, r.right() - tx, lh), hint, t.text_faint);
+        }
+    }
+}
+
 pub(crate) fn weather(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     let t = ui.t;
     let Some(wt) = crate::weather::ready(st) else {
         // на столе только нейтральная строка: инструкции для настройки на рабочем столе не место
         let msg = crate::weather::status(st, "города ещё нет");
-        ui.cv.icon("cloud", r.x, r.y + 2, 2, t.text_faint);
-        ui.wrap(PX, R::new(r.x + 22, r.y, r.w - 22, r.h), &msg, t.text_faint, 3);
+        empty_state(ui, r, "cloud", &msg, "", c);
         return;
     };
     let (cell, face) = match w.size.as_str() {
@@ -184,12 +232,21 @@ pub(crate) fn weather(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
         "l" => (7, font::px(64)),
         _ => (5, font::px(48)),
     };
-    ui.cv.icon(crate::weather::icon(wt.code, wt.day), r.x, r.y + 4, cell, c);
-    let x = r.x + cell * 7 + 12;
-    let tw = ui.cv.text(ui.f, face, x, r.y, &crate::weather::deg(wt.temp), t.text);
-    let tx = x + tw + 12;
-    ui.text_in(PX, R::new(tx, r.y + 2, r.right() - tx, 18), crate::weather::text(wt.code), t.text_dim);
-    ui.cv.text_in(ui.f, PX, R::new(tx, r.y + 22, r.right() - tx, 18), &wt.place, t.text_faint);
+    // the headline row: the drawn glyph, the big degrees and the words, all centred on one line (the pixel glyph only when no drawing exists)
+    let g = cell * 7;
+    let lh = ui.f.line(face).max(g);
+    let top = r.y + 2;
+    let name = crate::weather::icon(wt.code, wt.day);
+    if !crate::widgetdesign::weather_glyph(ui, name, (r.x + g / 2, top + lh / 2), g, c) {
+        ui.cv.icon(name, r.x, top + (lh - g) / 2, cell, c);
+    }
+    let x = r.x + g + 14;
+    let tw = ui.cv.text(ui.f, face, x, top + (lh - ui.f.line(face)) / 2, &crate::weather::deg(wt.temp), t.text);
+    let tx = x + tw + 14;
+    let (l1, l2) = (ui.f.line(PX), ui.f.line(PX));
+    let by = top + (lh - (l1 + 2 + l2)) / 2;
+    ui.text_in(PX, R::new(tx, by, r.right() - tx, l1), crate::weather::text(wt.code), t.text_dim);
+    ui.cv.text_in(ui.f, PX, R::new(tx, by + l1 + 2, r.right() - tx, l2), &wt.place, t.text_faint);
     let n = match w.size.as_str() {
         "s" => 0,
         "l" => 5,
@@ -204,7 +261,10 @@ pub(crate) fn weather(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     for (i, d) in wt.days.iter().take(n).enumerate() {
         let b = R::new(r.x + i as i32 * cw, y, cw, 54);
         ui.text_center(PX, R::new(b.x, b.y, b.w, 16), crate::weather::day_name(i, d), t.text_dim);
-        ui.cv.icon(crate::weather::icon(d.code, true), b.x + b.w / 2 - 7, b.y + 18, 2, c);
+        let dn = crate::weather::icon(d.code, true);
+        if !crate::widgetdesign::weather_glyph(ui, dn, (b.x + b.w / 2, b.y + 26), 16, c) {
+            ui.cv.icon(dn, b.x + b.w / 2 - 7, b.y + 18, 2, c);
+        }
         ui.cv.text_center(ui.f, PX, R::new(b.x, b.y + 36, b.w, 16), &format!("{} {}", crate::weather::deg(d.hi), crate::weather::deg(d.lo)), t.text_faint);
     }
 }
@@ -216,7 +276,11 @@ fn bt(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     ui.zone(r, Act::BtSettings, Cur::Pointer);
     let on: Vec<&crate::net::BtDev> = s.devices.iter().filter(|d| d.connected).collect();
     let head = if !s.present { "нет адаптера".to_string() } else if !s.powered { crate::i18n::tr("выключен").to_string() } else if on.is_empty() { crate::i18n::tr("ничего не подключено").to_string() } else { crate::tf!("подключено {}", "{} connected", "{} conectados", on.len()) };
-    ui.cv.icon("bt", r.x, r.y + 2, 2, if on.is_empty() { t.text_faint } else { c });
+    if on.is_empty() {
+        empty_state(ui, r, "bt", &head, "", c);
+        return;
+    }
+    ui.cv.icon("bt", r.x, r.y + 2, 2, c);
     ui.text_in(PX, R::new(r.x + 22, r.y, r.w - 22, 18), &head, t.text_dim);
     let n = match w.size.as_str() {
         "s" => 1,
@@ -247,8 +311,7 @@ fn script(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     let p = st.plugins.shown.get(&format!("x:{}", w.source));
     let Some(p) = p.filter(|p| !p.text.is_empty() || !p.icon.is_empty()) else {
         let msg = if w.source.is_empty() { crate::i18n::tr("скрипт не выбран: настройки виджета → скрипт").to_string() } else { crate::tf!("{}: ждёт вывода", "{}: waiting for output", "{}: aguardando saída", w.source) };
-        ui.cv.icon("term", r.x, r.y + 2, 2, t.text_faint);
-        ui.wrap(PX, R::new(r.x + 22, r.y, r.w - 22, r.h), &msg, t.text_faint, 3);
+        empty_state(ui, r, "term", &msg, "", c);
         return;
     };
     let (cell, face) = match w.size.as_str() {
@@ -816,7 +879,7 @@ pub(crate) fn draw_net(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
 
 pub(crate) fn draw_media(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     panel(ui, st, w, r);
-    media_card(ui, st, R::new(10, 10, r.w - 20, r.h - 20), &w.style, c, w.label, true);
+    media_card_t(ui, st, R::new(10, 10, r.w - 20, r.h - 20), &w.style, c, w.label, true, true);
 }
 
 pub(crate) fn draw_cal(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
@@ -1086,16 +1149,25 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
 /// плеер: обложка (show_art; без неё строки начинаются от края), название, исполнитель, кнопки,
 /// полоса позиции и под ними эквалайзер стилем style ("off" — без него)
 #[allow(clippy::too_many_arguments)]
+/// `m:ss` (or `h:mm:ss`) of a position in seconds
+fn mmss(sec: f64) -> String {
+    let s = sec.max(0.0) as u64;
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
+}
+
 pub fn media_card(ui: &mut Ui, st: &State, r: R, style: &str, c: C, label: bool, show_art: bool) {
+    media_card_t(ui, st, r, style, c, label, show_art, false)
+}
+
+/// the media card; `times`: elapsed and total time at the ends of the position bar (the popups have their own time row)
+#[allow(clippy::too_many_arguments)]
+pub fn media_card_t(ui: &mut Ui, st: &State, r: R, style: &str, c: C, label: bool, show_art: bool, times: bool) {
     let t = ui.t;
     let m = &st.media;
     if m.title.is_empty() {
-        // пусто: значок и строка посередине карточки (раньше — одна строка у верхнего края и пустота ниже)
+        // empty: the shared empty state above the idle visualiser line
         let room = if style != "off" { r.h - 28 } else { r.h };
-        let block = 22 + 8 + 18;
-        let top = r.y + ((room - block) / 2).max(0);
-        ui.cv.icon("music", r.x + (r.w - 22) / 2, top, 3, t.text_faint);
-        ui.text_center(PX, R::new(r.x, top + 30, r.w, 18), "тишина — ничего не играет", t.text_faint);
+        empty_state(ui, R::new(r.x, r.y, r.w, room), "music", "тишина — ничего не играет", "", c);
         if style != "off" {
             viz(ui, R::new(r.x, r.bottom() - 24, r.w, 24), &[], style, t.border, true);
         }
@@ -1112,16 +1184,22 @@ pub fn media_card(ui: &mut Ui, st: &State, r: R, style: &str, c: C, label: bool,
                 ui.cv.outline(a, t.border, 1);
             }
             None => {
-                ui.cv.pxbox(a, &BoxStyle::new(t.surface, t.border));
-                ui.cv.icon_in("music", a, 3, t.dim);
+                // no cover: a tile of the accent with the note, not a dark box with a dim pixel glyph
+                ui.cv.fill(a, t.surface.lerp(c, 0.16));
+                ui.cv.outline(a, c.alpha(0.35), 1);
+                let g = ((side * 5 / 11) & !1).max(16);
+                ui.cv.icon_px("music", a.x + (a.w - g) / 2, a.y + (a.h - g) / 2, g, c);
             }
         }
         x += side + 10;
     }
     let tw = r.right() - x;
-    ui.text_in(PX, R::new(x, r.y, tw, 18), &m.title, t.text);
+    // hierarchy: the title one step larger and bright, the artist a step quieter
+    let tf = font::px(16);
+    let tl = ui.f.line(tf);
+    ui.cv.text_in(ui.f, tf, R::new(x, r.y, tw, tl), &m.title, t.text);
     if label || !m.artist.is_empty() {
-        ui.text_in(PX, R::new(x, r.y + 20, tw, 18), if m.artist.is_empty() { &m.player } else { &m.artist }, t.text_dim);
+        ui.text_in(PX, R::new(x, r.y + tl + 1, tw, 18), if m.artist.is_empty() { &m.player } else { &m.artist }, t.text_dim);
     }
     // кнопки
     let by = r.y + side - 22;
@@ -1130,8 +1208,17 @@ pub fn media_card(ui: &mut Ui, st: &State, r: R, style: &str, c: C, label: bool,
     ui.button(R::new(x + 64, by, 26, 22), "", "next", Tone::Ghost, false, true, Act::MediaNext);
     // полоса позиции: щёлкнуть или потянуть — перемотка (пока тянут, бегунок там, где курсор)
     if m.length > 0.0 {
-        let px0 = x + 100;
-        let pw = r.right() - px0;
+        let mut px0 = x + 100;
+        let mut pw = r.right() - px0;
+        // elapsed and total time at the ends of the bar when there is room
+        if times && pw > 150 {
+            let (a, b) = (mmss(m.now_pos()), mmss(m.length));
+            let (wa, wb) = (ui.f.width(PX, &a), ui.f.width(PX, &b));
+            ui.cv.text_in(ui.f, PX, R::new(px0, by, wa, 22), &a, t.text);
+            ui.cv.text_in(ui.f, PX, R::new(r.right() - wb, by, wb, 22), &b, t.text);
+            px0 += wa + 8;
+            pw = r.right() - wb - 8 - px0;
+        }
         if pw > 40 {
             let k = st.seek.unwrap_or((m.now_pos() / m.length) as f32).clamp(0.0, 1.0);
             let zr = R::new(px0, by, pw, 22);

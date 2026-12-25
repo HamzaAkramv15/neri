@@ -354,6 +354,9 @@ const TARGETS: &[&str] = &[
     "widget:quote-editorial-s",
     "widget:quote-editorial-l",
     "widget:media-idle",
+    "widget:media-play",
+    "widget:media-play-s",
+    "widget:media-play-l",
     "widget:cal-washi",
     "widget:cal-washi-s",
     "widget:cal-washi-l",
@@ -610,7 +613,7 @@ pub fn run(args: &[String]) -> i32 {
             }
             // widget:КИНД-СУФФИКС — любой вид любого размера (s, m, l) с подложкой (f): `widget:graph-lf`; для проверки всех видов подряд
             // games:orbit-live: the real library of this machine (for looking at it; never in the recorded pictures)
-            t if TARGETS.contains(&t) || t == "games:orbit-live" || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.split('-').next().unwrap_or("")).is_some()) || t.strip_prefix("bar:orbit-side-").is_some_and(|r| side_kind(r.split_once('@').map_or(r, |x| x.0)).is_some()) => targets.push(t.to_string()),
+            t if TARGETS.contains(&t) || t == "games:orbit-live" || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.strip_prefix("orbit-").unwrap_or(r).split('-').next().unwrap_or("")).is_some()) || t.strip_prefix("bar:orbit-side-").is_some_and(|r| side_kind(r.split_once('@').map_or(r, |x| x.0)).is_some()) => targets.push(t.to_string()),
             t => {
                 eprintln!("shot: unknown target {t}; `neri-shell shot list`");
                 return 2;
@@ -805,6 +808,16 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             shoot(st, res, &inner, path);
             (st.set, st.t) = saved;
             return;
+        }
+    }
+    // the playing-track mock of `widget:media-play` must not leak into the pictures after it
+    static MEDIA_SAVED: std::sync::Mutex<Option<crate::media::MediaState>> = std::sync::Mutex::new(None);
+    if let Some(m) = MEDIA_SAVED.lock().ok().and_then(|mut g| g.take()) {
+        st.media = m;
+    }
+    if target.starts_with("widget:media-play") {
+        if let Ok(mut g) = MEDIA_SAVED.lock() {
+            *g = Some(st.media.clone());
         }
     }
     neri_px::motion::reset_follow();
@@ -1971,6 +1984,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if k == "media" && var == "idle" {
                 st.media.title.clear();
                 st.media.artist.clear();
+            }
+            // music: a track is playing (the card with art, buttons and the position bar)
+            if k == "media" && var.contains("play") {
+                st.media.title = "Midnight City".into();
+                st.media.artist = "M83".into();
+                st.media.status = "Playing".into();
+                st.media.length = 243.0;
+                st.media.pos = 96.0;
             }
             if k == "year" {
                 crate::yearbar::set_mock(Some((2026, 12, 9)));
