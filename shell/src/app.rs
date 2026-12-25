@@ -473,6 +473,8 @@ pub struct State {
     /// K-18: until when the lock refuses a new attempt (after several wrong passwords in a row)
     pub lock_wait: Option<Instant>,
     pub lock_shake: Option<Instant>,
+    /// the eye of the Orbit lock field: the typed password is shown
+    pub lock_peek: bool,
     pub cal_month: i32,
     pub blink: bool,
     /// кадр движения знака Neri (0..brand::FRAMES): идёт только там, где знак виден (tick.rs)
@@ -829,6 +831,7 @@ impl State {
             lock_fails: 0,
             lock_wait: None,
             lock_shake: None,
+            lock_peek: false,
             cal_month: 0,
             blink: true,
             locked_at: None,

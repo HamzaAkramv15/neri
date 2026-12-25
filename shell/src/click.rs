@@ -456,6 +456,12 @@ impl App {
             }
             Act::LockField => {}
             Act::LockSubmit => self.lock_submit(),
+            Act::LockPeek => {
+                self.st.lock_peek = !self.st.lock_peek;
+                for l in self.lock_surfs.iter_mut() {
+                    l.dirty = true;
+                }
+            }
             Act::Prof(p) => self.prof_set(p),
             Act::Disp(_) | Act::DispSel(_) | Act::DispDrag(_) => self.disp_click(&a),
             _ => {}

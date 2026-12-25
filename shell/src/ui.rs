@@ -307,6 +307,8 @@ pub enum Act {
     LockField,
     /// the round arrow of the Orbit lock field: the same as Enter
     LockSubmit,
+    /// the eye in the Orbit lock field: show or hide what is typed
+    LockPeek,
     Prof(String),
     Disp(&'static str),
     DispSel(usize),

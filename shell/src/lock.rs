@@ -188,9 +188,19 @@ fn orbit_lock_field(ui: &mut Ui, st: &State, fx: i32, fy: i32, fw: i32, user: &s
         ui.text_center(neri_px::font::px(11), b, &label, c);
         right -= bw + 6;
     }
-    let inner = R::new(fr.x + 50, fr.y, (right - fr.x - 56).max(40), fr.h);
     let n = st.lock_field.text.chars().count() as i32;
+    // the eye: look at what is typed (a mistake in a long password is found by looking, not by trying)
     if n > 0 {
+        let eye = R::new(right - 28, fr.y + (fr.h - 28) / 2, 28, 28);
+        if ui.hover(eye) || st.lock_peek {
+            orbit::pill(ui, eye, t.text_faint.alpha(0.16), t.border);
+        }
+        orbit::glyph(ui, "eye", eye, 16, if st.lock_peek { accent } else { t.text_dim });
+        ui.zone(eye, Act::LockPeek, Cur::Pointer);
+        right -= 34;
+    }
+    let inner = R::new(fr.x + 50, fr.y, (right - fr.x - 56).max(40), fr.h);
+    if n > 0 && !st.lock_peek {
         let step = 15;
         let visible = (inner.w / step).max(1);
         let from = (n - visible).max(0);
@@ -203,7 +213,7 @@ fn orbit_lock_field(ui: &mut Ui, st: &State, fx: i32, fy: i32, fw: i32, user: &s
         }
         ui.cv.pop_clip();
     } else {
-        ui.field_text(inner, &st.lock_field, "пароль", true, true, Some((t.text_faint, ring)));
+        ui.field_text(inner, &st.lock_field, "пароль", true, !st.lock_peek, Some((t.text_faint, ring)));
     }
     ui.zone(R::new(fr.x, fr.y, send.x - fr.x, fr.h), Act::LockField, Cur::Text);
     let ready = n > 0 && st.lock_status != "проверяю…";
@@ -280,6 +290,7 @@ impl App {
             }
             return;
         }
+        self.st.lock_peek = false;
         self.st.lock_status = "проверяю…".into();
         let tx = self.tx.clone();
         std::thread::spawn(move || {
@@ -338,6 +349,7 @@ impl App {
             let d = lock_delay(self.st.lock_fails);
             self.st.lock_wait = (d > 0).then(|| Instant::now() + std::time::Duration::from_secs(d));
             self.st.lock_field.wipe();
+            self.st.lock_peek = false;
             self.st.lock_shake = Some(Instant::now());
             for l in self.lock_surfs.iter_mut() {
                 l.dirty = true;
@@ -361,6 +373,7 @@ impl App {
         // первый кадр — на копии обоев, полная догонит
         self.wall_need();
         self.st.lock_field.wipe();
+        self.st.lock_peek = false;
         self.st.lock_status.clear();
         match self.lock_state.lock(&self.qh) {
             Ok(l) => {
@@ -402,6 +415,7 @@ impl App {
         self.st.locked = false;
         crate::lock::flag(false);
         self.st.lock_field.wipe();
+        self.st.lock_peek = false;
         let _ = self.conn.roundtrip();
         self.dirty_all();
     }
