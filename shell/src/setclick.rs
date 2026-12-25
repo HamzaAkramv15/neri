@@ -144,6 +144,10 @@ impl App {
                         s.titlebars = !s.titlebars;
                         self.sync_titles();
                     }
+                    "desk_taskbar" => {
+                        s.desk_taskbar = !s.desk_taskbar;
+                        self.sync_taskbar();
+                    }
                     "title_left" => {
                         s.title_left = !s.title_left;
                         self.sync_titles();

@@ -85,6 +85,8 @@ pub enum SKind {
     EditBar,
     /// подсказка прилипания окна к краю (desk/hint.rs)
     Snap,
+    /// панель задач режима «стол» (desk/taskbar.rs)
+    Taskbar,
     /// сетка под виджетами, пока их расставляют (widgets.rs)
     EditGrid,
     /// шторка для трансляций и значок «скрыто» (curtain.rs)

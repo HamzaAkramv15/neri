@@ -194,6 +194,7 @@
   "titlebars": true,
   "deskSnap": true,
   "titleLeft": false,
+  "deskTaskbar": true,
   "floatMedia": true,
   "floatPip": true,
   "floatApps": "",

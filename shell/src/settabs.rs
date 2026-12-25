@@ -1073,6 +1073,9 @@ pub(crate) fn tab_windows(ui: &mut Ui, st: &State, b: R) {
     ui.toggle(R::new(b.x + half + 20, y, half, 40), "заголовки окон", "полоса с кнопками над окном", s.titlebars, Act::SBool("titlebars"));
     y += 52;
     ui.toggle(R::new(b.x + half + 20, y, half, 40), "кнопки окна слева", "закрыть, свернуть, развернуть слева от названия", s.title_left, Act::SBool("title_left"));
+    y += 52;
+    ui.toggle(R::new(b.x, y, half, 40), "панель задач", "окна внизу экрана: щелчок прячет или возвращает окно", s.desk_taskbar, Act::SBool("desk_taskbar"));
+    y -= 52;
     ui.toggle(R::new(b.x, y, half, 40), "прилипание к краям", "тащишь заголовок к краю: окно встаёт на половину, четверть или во весь экран", s.desk_snap, Act::SBool("desk_snap"));
 }
 

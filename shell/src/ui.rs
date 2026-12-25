@@ -263,6 +263,8 @@ pub enum Act {
     SysMon(&'static str),
     // заголовки окон
     TDrag(u64),
+    /// запись окна на панели задач (desk/taskbar.rs)
+    TbWin(u64),
     TMin(u64),
     TMax(u64),
     TClose(u64),

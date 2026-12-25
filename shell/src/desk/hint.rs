@@ -40,7 +40,9 @@ impl App {
     pub fn work_area(&self, out: &str) -> R {
         let (ow, oh) = self.output_size(out);
         let (t, r, b, l) = self.bar_reserve(out);
-        R::new(l, t, (ow - l - r).max(0), (oh - t - b).max(0))
+        // панель задач держит нижний край: окна ложатся над ней
+        let tb = if self.find_on(&SKind::Taskbar, out).is_some() { super::taskbar::TB_H } else { 0 };
+        R::new(l, t, (ow - l - r).max(0), (oh - t - b - tb).max(0))
     }
 
     /// отступ между зонами и от краёв: тот же, что между окнами ленты

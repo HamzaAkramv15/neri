@@ -167,6 +167,7 @@ fn piece(id: u64, out: &str, r: R, above: &[R]) -> Option<Want> {
 
 impl App {
     pub fn sync_titles(&mut self) {
+        self.sync_taskbar();
         let on = self.st.niri.stacking && self.st.set.titlebars && !self.st.locked && !self.st.niri.overview;
         let (mut titles, mut grips): (Vec<Want>, Vec<Want>) = (vec![], vec![]);
         if on {

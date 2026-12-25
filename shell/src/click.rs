@@ -413,6 +413,7 @@ impl App {
                     }
                 }
             },
+            Act::TbWin(id) => self.taskbar_click(id, button, &out, ax, ay),
             Act::TSize(id) => self.st.niri.act(serde_json::json!({"FocusWindow": {"id": id}})),
             Act::TMin(id) => self.st.niri.minimize(id),
             Act::TMax(id) => self.window_op(id, "maximize"),

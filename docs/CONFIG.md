@@ -349,6 +349,7 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `titlebars` | `true` | title bars and the resize corner in desk mode. Desk mode focuses a window on click (and raises it); focus follows the mouse only in tiling |
 | `deskSnap` | `true` | desk mode: a title bar let go at a screen edge snaps the window (left or right edge: half, corner: quarter, top edge: the whole work area); a soft frame shows the place while you drag |
 | `titleLeft` | `false` | desk mode: the window buttons sit left of the title (close first, as on macOS and Ubuntu) instead of on the right |
+| `deskTaskbar` | `true` | desk mode: a taskbar along the bottom edge with one entry per window (click: focus, minimize or restore; middle click: close; right click: window menu) |
 | `floatMedia`, `floatPip` | `true` | photo/video viewers and picture-in-picture open floating |
 | `floatApps` | `""` | more app-ids to open floating, comma separated |
 | `castHide` | `""` | app-ids that viewers of a screen share never see: niri paints them black in the stream (`block-out-from "screencast"`), on your screen they stay as they are; screenshots still show them. Settings → windows, or `neri msg cast-hide` and a click on the window |
