@@ -422,6 +422,23 @@ pub fn step(since: std::time::Duration) -> u32 {
     ((since.as_secs_f32() / TRANSITION.as_secs_f32()) * STEPS as f32).ceil().clamp(0.0, STEPS as f32) as u32
 }
 
+/// the wallpaper fade of the Orbit look: a smooth cross-fade over the shared window token (the dither above is the pixel look's), cut into one
+/// picture per 60 Hz frame so a surface redraws only when the picture would differ. (step, steps)
+pub fn phase(st: &State) -> (u32, u32) {
+    if !crate::orbitkit::on(st) {
+        return (step(st.wall_changed.elapsed()), STEPS);
+    }
+    let dur = crate::orbitkit::motion(st, "windows", neri_px::motion::Group::Window).slow(neri_px::motion::Group::Window);
+    if dur <= 0.0 {
+        return (1, 1);
+    }
+    let steps = (dur / FRAME_MS).ceil().max(1.0);
+    let k = (st.wall_changed.elapsed().as_secs_f32() * 1000.0 / dur * steps).ceil().clamp(0.0, steps);
+    (k as u32, steps as u32)
+}
+/// one frame of a 60 Hz screen, in ms: the grain of the Orbit cross-fade
+const FRAME_MS: f32 = 1000.0 / 60.0;
+
 /// картинка, заполняющая прямоугольник r (лишнее по краям обрезано): большая картинка колоды обоев
 pub fn cover_in(ui: &mut Ui, img: &Img, r: R) {
     ui.cv.push_clip(r);
@@ -437,7 +454,8 @@ pub fn cover(ui: &mut Ui, img: &Img, w: i32, h: i32) {
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
-    let fading = st.wall_prev.is_some() && step(st.wall_changed.elapsed()) < STEPS;
+    let (stp, total) = phase(st);
+    let fading = st.wall_prev.is_some() && stp < total;
     if !fading {
         ui.cv.fill(R::new(0, 0, w, h), t.bg);
         if let Some(img) = &st.wall {
@@ -448,8 +466,18 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     // Картинка меняется только на шаге матрицы (16 ступеней): между шагами кадр тот же, и его не перерисовывают (wayland.rs).
     // Каждая точка пишется один раз: прежние обои целиком, поверх них — клетки, которые уже растаяли
     if let Some(old) = &st.wall_prev {
-        let stp = step(st.wall_changed.elapsed());
-        if stp < STEPS {
+        if stp < total && crate::orbitkit::on(st) {
+            // Orbit: the old picture under, the new one over it, fading in on the ease of the shared motion
+            ui.anim = true;
+            ui.cv.fill(R::new(0, 0, w, h), t.bg);
+            cover(ui, old, w, h);
+            if let Some(img) = &st.wall {
+                let k = neri_px::motion::ease_out_cubic(stp as f32 / total as f32);
+                let sc = (w as f32 / img.w.max(1) as f32).max(h as f32 / img.h.max(1) as f32);
+                let (dw, dh) = ((img.w as f32 * sc).ceil() as i32, (img.h as f32 * sc).ceil() as i32);
+                ui.cv.image_scaled(img, R::new((w - dw) / 2, (h - dh) / 2, dw, dh), k);
+            }
+        } else if stp < total {
             ui.anim = true;
             ui.cv.fill(R::new(0, 0, w, h), t.bg);
             cover(ui, old, w, h);
@@ -639,6 +667,7 @@ impl App {
         }
         self.wall_key = full;
         self.wall_job += 1;
+        self.st.wall_busy = true;
         LATEST_JOB.store(self.wall_job, std::sync::atomic::Ordering::SeqCst);
         let (n, tx) = (self.wall_job, self.tx.clone());
         let ljob = match lmode {
@@ -686,6 +715,7 @@ impl App {
         // переход (DH2): прежние обои тают клетками поверх новых — только при включённых анимациях и если было что показывать
         let old = self.st.wall.take();
         let instant = std::mem::take(&mut self.st.wall_instant);
+        self.st.wall_busy = false;
         self.st.wall_prev = if self.st.set.anim() && img.is_some() && !instant { old } else { None };
         self.st.wall_changed = std::time::Instant::now();
         self.st.wall = img.map(std::rc::Rc::new);

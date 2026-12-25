@@ -371,6 +371,146 @@ fn round_corners(px: &mut [u32], w: i32, h: i32, r: i32) {
     }
 }
 
+/// Orbit card: picture, name, five colour dots (no table of codes: the colours are read from the dots and the desktop behind the deck)
+const O_PIC_H: i32 = 124;
+const O_DOT: i32 = 10;
+const O_CARD_H: i32 = CARD_PAD + O_PIC_H + 10 + 18 + 8 + O_DOT + 12;
+
+/// round the corners of `r` inside a premultiplied bitmap of width `w`, anti-aliased: the pixels outside the arc fade out by their coverage
+fn round_mask(px: &mut [u32], w: i32, r: R, rad: i32) {
+    let rad = rad.min(r.w / 2).min(r.h / 2).max(0);
+    for j in 0..rad {
+        for i in 0..rad {
+            let (dx, dy) = ((rad - i) as f32 - 0.5, (rad - j) as f32 - 0.5);
+            let cov = (rad as f32 - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
+            if cov >= 1.0 {
+                continue;
+            }
+            for (x, y) in [(r.x + i, r.y + j), (r.right() - 1 - i, r.y + j), (r.x + i, r.bottom() - 1 - j), (r.right() - 1 - i, r.bottom() - 1 - j)] {
+                let q = &mut px[(y * w + x) as usize];
+                *q = crate::gfx::scale_premul(*q, cov);
+            }
+        }
+    }
+}
+
+/// the Orbit card of the deck: a glass-toned plate with round corners, the picture with round corners, the name, the extension and the five
+/// colours the picture would give the desktop; a card whose picture is still being made is a quiet skeleton
+#[allow(clippy::too_many_arguments)]
+fn card_bmp_orbit(wl: &Walls, i: usize, f: &mut crate::font::Fonts, tr: fn(&str) -> &str, th: &neri_px::theme::Theme, name: &str, thumb: Option<Option<&Img>>, on: bool, fav: bool, radius: i32) -> Rc<Bmp> {
+    use std::hash::{Hash, Hasher};
+    let mut hs = std::collections::hash_map::DefaultHasher::new();
+    (radius, 1u8).hash(&mut hs);
+    (name, thumb.is_some(), thumb.flatten().is_some(), on, fav, tr("сейчас"), th.bg.0, th.surface.0, th.red.0, th.ember.0, th.text.0, th.border.0).hash(&mut hs);
+    let sig = hs.finish();
+    if let Some((s, b)) = wl.cards.borrow().get(&i) {
+        if *s == sig {
+            return b.clone();
+        }
+    }
+    let mut px = vec![0u32; (CARD_W * O_CARD_H) as usize];
+    let pic = R::new(CARD_PAD, CARD_PAD, CARD_W - 2 * CARD_PAD, O_PIC_H);
+    let inner = (radius - CARD_PAD / 2).max(3);
+    // the picture is drawn on its own, rounded, then laid on the plate (rounding it in place would cut holes in the plate)
+    let mut ppx = vec![0u32; (pic.w * pic.h) as usize];
+    {
+        let mut cv = crate::gfx::Canvas::new(&mut ppx, pic.w, pic.h);
+        let all = R::new(0, 0, pic.w, pic.h);
+        match thumb {
+            Some(Some(img)) => cv.image_scaled(img, all, 1.0),
+            Some(None) => {
+                cv.fill(all, th.bg);
+                cv.icon_in("image", R::new(0, 0, pic.w, pic.h - 20), 2, th.text_faint);
+                cv.text_in(f, PX, R::new(4, pic.h - 22, pic.w - 8, 20), tr("не читается"), th.warn);
+            }
+            None => cv.fill(all, th.bg),
+        }
+    }
+    round_mask(&mut ppx, pic.w, R::new(0, 0, pic.w, pic.h), inner);
+    {
+        let mut cv = crate::gfx::Canvas::new(&mut px, CARD_W, O_CARD_H);
+        cv.fill(R::new(0, 0, CARD_W, O_CARD_H), crate::gfx::C(0xff00_0000 | th.surface.0 & 0xff_ffff));
+        cv.outline(R::new(0, 0, CARD_W, O_CARD_H), th.border, 1);
+        cv.image(&Img { w: pic.w, h: pic.h, px: ppx }, pic.x, pic.y, 1.0);
+        if thumb.is_none() {
+            // skeleton: two bars where the name and the colours will be
+            cv.fill(R::new(CARD_PAD, pic.bottom() + 12, pic.w * 3 / 5, 10), th.border.alpha(0.6));
+            cv.fill(R::new(CARD_PAD, pic.bottom() + 34, pic.w / 4, 8), th.border.alpha(0.4));
+        }
+    }
+    {
+        let mut cv = crate::gfx::Canvas::new(&mut px, CARD_W, O_CARD_H);
+        if on {
+            let label = tr("сейчас").to_string();
+            let lw = f.width(PX, &label) + 18;
+            let br = R::new(pic.x + 8, pic.bottom() - 26, lw, 20);
+            cv.fill(br, th.red);
+            cv.text_in(f, PX, R::new(br.x + 9, br.y + 1, lw, 18), &label, th.on_accent);
+        }
+        if fav {
+            const H: [&str; 6] = [" ## ## ", "#######", "#######", " ##### ", "  ###  ", "   #   "];
+            for (j, row) in H.iter().enumerate() {
+                for (k, ch) in row.chars().enumerate() {
+                    if ch == '#' {
+                        cv.fill(R::new(pic.right() - 24 + k as i32 * 2, pic.y + 8 + j as i32 * 2, 2, 2), th.red);
+                    }
+                }
+            }
+        }
+        if thumb.is_some() {
+            let y = pic.bottom() + 10;
+            let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_uppercase()).unwrap_or_default();
+            let ew = f.width(PX, &ext);
+            let el = f.elide(PX, name, pic.w - ew - 10);
+            cv.text_in(f, PX, R::new(pic.x, y, pic.w - ew - 8, 18), &el, th.text_hi);
+            cv.text_in(f, PX, R::new(pic.right() - ew, y, ew + 2, 18), &ext, th.text_dim);
+            for (k, c) in [th.bg, th.surface, th.red, th.ember, th.text].into_iter().enumerate() {
+                let d = R::new(pic.x + k as i32 * (O_DOT + 6), y + 18 + 8, O_DOT, O_DOT);
+                cv.fill(d, crate::gfx::C(0xff00_0000 | c.0 & 0xff_ffff));
+                cv.outline(d, th.border, 1);
+            }
+        }
+    }
+    // the dots and the badge are square: round the dots and the whole card last
+    round_mask(&mut px, CARD_W, R::new(0, 0, CARD_W, O_CARD_H), radius);
+    let b = Rc::new(Bmp { w: CARD_W, h: O_CARD_H, px, sh: vec![] });
+    wl.cards.borrow_mut().insert(i, (sig, b.clone()));
+    b
+}
+
+/// how far below its place the `k`-th card from the front still is while the deck opens (px), and how visible it is already: every card follows the
+/// deck's spring `STAGGER_MS` later than the one before it (the shared stagger), the front card first
+fn stagger_rise(st: &State, wl: &Walls, k: usize, ui: &mut Ui) -> (i32, f32) {
+    let Some(at) = wl.opened.filter(|_| st.set.anim()) else { return (0, 1.0) };
+    let m = crate::orbitkit::motion(st, "windows", neri_px::motion::Group::Window);
+    let el = (at.elapsed().as_secs_f32() - m.stagger(k, neri_px::motion::Group::Window) / 1000.0).max(0.0);
+    let e = m.deck_rise(el);
+    if e < 0.997 {
+        ui.anim = true;
+    }
+    (((1.0 - e) * RISE_PX) as i32, e.clamp(0.0, 1.0))
+}
+/// how far below its place a card starts when the deck opens
+const RISE_PX: f32 = 320.0;
+
+/// the Orbit hand: cards stand in one straight row on the bottom edge, the front one larger and lifted, the others smaller and fainter the
+/// further they are; `df` is the place relative to the front (fractional while the hand slides). Returns the place and the card's alpha
+fn flat(df: f32, w: i32, h: i32, card: f32, bh: i32) -> (Fan, f32) {
+    let u = (w as f32 / 1920.0).min(h as f32 / 1080.0).clamp(0.55, 1.3);
+    let ad = df.abs();
+    let near = (1.0 - ad).max(0.0);
+    let base = 1.35 * u * card / (CARD_W as f32 / 212.0);
+    let side = base * (1.0 - 0.1 * ad.min(2.0) / 2.0) * 0.9;
+    let scale = side + (base * 1.16 - side) * near;
+    let (cw_f, cw_s) = (CARD_W as f32 * base * 1.16, CARD_W as f32 * base * 0.9);
+    let gap = 18.0 * u;
+    let d1 = (cw_f + cw_s) / 2.0 + gap;
+    let d2 = cw_s * 0.95 + gap;
+    let x = df.signum() * (ad.min(1.0) * d1 + (ad - 1.0).max(0.0) * d2);
+    let bottom = h as f32 - 36.0 * u - 12.0 * u * near;
+    (Fan { cx: (w as f32 / 2.0 + x).round() as i32, cy: (bottom - bh as f32 * scale / 2.0).round() as i32, angle: 0.0, scale }, 1.0 - 0.42 * (ad.min(2.5) / 2.5))
+}
+
 /// the card's bitmap, from the cache while nothing it shows has changed
 #[allow(clippy::too_many_arguments)]
 fn card_bmp(wl: &Walls, i: usize, f: &mut crate::font::Fonts, tr: fn(&str) -> &str, th: &neri_px::theme::Theme, name: &str, thumb: Option<Option<&Img>>, on: bool, fav: bool, radius: i32, shadow: bool) -> Rc<Bmp> {
@@ -753,7 +893,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let xs = |i: usize| rb.x + (rb.w as i64 * i as i64 / n as i64) as i32;
         let spans: Vec<(usize, usize)> = if a < b { vec![(a, b)] } else { vec![(a, n), (0, b)] };
         for (a, b) in spans {
-            ui.cv.outline(R::new(xs(a) - 2, rb.y - 2, xs(b) - xs(a) + 4, rb.h + 4), t.text_hi, 1);
+            if orb {
+                ui.cv.outline(R::new(xs(a) - 2, rb.y - 2, xs(b) - xs(a) + 4, rb.h + 4), tk.roles.accent, 2);
+            } else {
+                ui.cv.outline(R::new(xs(a) - 2, rb.y - 2, xs(b) - xs(a) + 4, rb.h + 4), t.text_hi, 1);
+            }
         }
     }
     if wl.peek {
@@ -786,9 +930,11 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
             ui.cv.outline(R::new(pr.x - 1, pr.y - 1, pr.w + 2, pr.h + 2), t.red, 1);
         }
         let done = wl.set_now == Some(wl.cur);
-        let label = if done { "✓ поставлено" } else { "поставить обои" };
+        // Orbit says what is going on: the picture is being made ("applying"), then it stands ("applied")
+        let applying = orb && st.wall_busy && !done;
+        let label = if done { "✓ поставлено" } else if applying { "применяю…" } else { "поставить обои" };
         let lw = ui.w(PX, label) + 50;
-        ui.button(R::new((w - lw) / 2, pr.bottom() + 12, lw, 32), label, if done { "" } else { "check" }, Tone::Primary, done, !done, Act::WallPick(wl.cur));
+        ui.button(R::new((w - lw) / 2, pr.bottom() + 12, lw, 32), label, if done { "" } else { "check" }, Tone::Primary, done, !done && !applying, Act::WallPick(wl.cur));
         // the palette this wallpaper gives in the chosen mode, as it was extracted: click a colour to make it the accent (the desktop above follows), the
         // button under it changes the mode; the hex is the colour that will lead the desktop
         if !live && !done && st.set.wall_accent {
@@ -840,7 +986,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
             ((1.0 - e) * 320.0) as i32
         }
         _ => 0,
-    } + leave.map_or(0, |k| (k * k * (h as f32 * 0.45 + 160.0)) as i32);
+    };
+    let lift_out = leave.map_or(0, |k| (k * k * (h as f32 * 0.45 + 160.0)) as i32);
     // по кругу: за последней картой — первая, без конца в обе стороны
     let (rl, rr) = reach_lr(n);
     let mut order: Vec<i32> = (1..=hand() as i32 + 1).rev().flat_map(|d| [-d, d]).collect();
@@ -862,31 +1009,51 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         if df.abs() > hand() as f32 + 0.5 {
             continue;
         }
-        let g = fan(df, w, h, st.set.wall_card.clamp(0.6, 1.4));
+        let (g, fade) = if orb { flat(df, w, h, st.set.wall_card.clamp(0.6, 1.4), O_CARD_H) } else { (fan(df, w, h, st.set.wall_card.clamp(0.6, 1.4)), 1.0) };
+        // Orbit: the cards come up one after another from the middle outwards (the shared stagger), each on the deck's spring
+        let (rise, fade_in) = if orb { stagger_rise(st, wl, d.unsigned_abs() as usize, ui) } else { (rise, 1.0) };
+        let rise = rise + lift_out;
+        let fade = fade * fade_in;
         let radius = crate::overrides::effective(st.set.wall_radius, neri_px::style::current().radius as i32, crate::overrides::mode_of(&st.set, crate::overrides::Group::Radius));
         let (cx, mut cy) = (g.cx, g.cy + rise);
         // the card under the pointer steps out of the hand a little (the front one already stands out)
-        let (zw0, zh0) = (((CARD_W as f32) * g.scale * 0.6) as i32, ((CARD_H as f32) * g.scale * 0.8) as i32);
+        let (zw0, zh0) = if orb { (((CARD_W as f32) * g.scale) as i32, ((O_CARD_H as f32) * g.scale) as i32) } else { (((CARD_W as f32) * g.scale * 0.6) as i32, ((CARD_H as f32) * g.scale * 0.8) as i32) };
         if d != 0 && live && ui.hover(R::new(cx - zw0 / 2, cy - zh0 / 2, zw0, zh0)) {
-            cy -= (CARD_H as f32 * g.scale * 0.07) as i32;
+            cy -= (zh0 as f32 * if orb { 0.05 } else { 0.07 }) as i32;
         }
         let acc = chosen(wl, i);
         let th = card_theme(st, acc);
         let name = if i == 0 { crate::i18n::tr("пиксельные из палитры").to_string() } else { file_name(&wl.tiles[i]) };
-        let bmp = card_bmp(wl, i, ui.f, ui.tr, &th, &name, wl.thumbs.get(&i).map(|t| t.as_deref()), is_on(i), fav(i), radius, st.set.wall_shadow > 0);
+        let thumb = wl.thumbs.get(&i).map(|t| t.as_deref());
+        let bmp = if orb { card_bmp_orbit(wl, i, ui.f, ui.tr, &th, &name, thumb, is_on(i), fav(i), radius.max(tk.radii.md)) } else { card_bmp(wl, i, ui.f, ui.tr, &th, &name, thumb, is_on(i), fav(i), radius, st.set.wall_shadow > 0) };
+        // a card still waiting for its picture breathes a little (the clock only runs while one is on screen)
+        let fade = if orb && thumb.is_none() && live {
+            ui.anim = true;
+            fade * (0.8 + 0.2 * (wl.opened.map_or(0.0, |a| a.elapsed().as_secs_f32()) * std::f32::consts::TAU / 1.2).sin().abs())
+        } else {
+            fade
+        };
         // дальние карты притемнены, как карты позади в руке
         if !bmp.sh.is_empty() {
             // a soft drop shadow: the card's silhouette, a little lower and larger, at the setting's strength
             let o = (6.0 * g.scale) as i32;
             pending.push(Turned { bmp: bmp.clone(), shadow: true, cx: cx + o / 2, cy: cy + o, angle: g.angle, scale: g.scale * 1.03, k: 0.6 * st.set.wall_shadow as f32 / 100.0 });
         }
-        pending.push(Turned { bmp: bmp.clone(), shadow: false, cx, cy, angle: g.angle, scale: g.scale, k: st.set.wall_card_alpha.clamp(0.5, 1.0) });
+        pending.push(Turned { bmp: bmp.clone(), shadow: false, cx, cy, angle: g.angle, scale: g.scale, k: st.set.wall_card_alpha.clamp(0.5, 1.0) * fade });
         // the front card is the last of the hand: everything is laid over the picture now (the rings below go on top of it)
         if d == 0 {
             lay_hand(ui, &mut pending);
         }
-        let (zw, zh) = ((bmp.w as f32 * g.scale * 0.6) as i32, (bmp.h as f32 * g.scale * 0.8) as i32);
+        let k_hit = if orb { (1.0, 1.0) } else { (0.6, 0.8) };
+        let (zw, zh) = ((bmp.w as f32 * g.scale * k_hit.0) as i32, (bmp.h as f32 * g.scale * k_hit.1) as i32);
         let zr = R::new(cx - zw / 2, cy - zh / 2, zw, zh);
+        // Orbit: the front card wears the accent ring its picture gives the desktop; the card under the pointer a faint one
+        if orb && (d == 0 || (live && ui.hover(zr))) {
+            let (bw, bh) = ((bmp.w as f32 * g.scale) as i32, (bmp.h as f32 * g.scale) as i32);
+            let rr = R::new(cx - bw / 2 - 4, cy - bh / 2 - 4, bw + 8, bh + 8);
+            let c = if d == 0 { th.red.alpha(fade) } else { tk.border.focus };
+            crate::widgetpanel::round_ring(ui, rr, radius.max(tk.radii.md) + 4, 2, c);
+        }
         // только что поставлена: кольца шагают от карты наружу и гаснут, по картинке проходит полоса света
         if d == 0 && wl.set_now == Some(i) && st.set.anim() {
             if let Some(at) = wl.set_at {
@@ -1079,7 +1246,7 @@ impl App {
     pub fn walls_free(&mut self) {
         // закрыли, не выбрав: вернуть свои обои и свои цвета, сразу
         if self.st.wall_preview.take().is_some() {
-            self.st.wall_instant = true;
+            self.st.wall_instant = !crate::orbitkit::on(&self.st);
             self.preview_accent(None);
             self.sync_wall();
         }
@@ -1215,7 +1382,7 @@ impl App {
         }
         let Some(p) = self.st.walls.tiles.get(i).cloned() else { return };
         self.st.wall_preview = None;
-        self.st.wall_instant = true;
+        self.st.wall_instant = !crate::orbitkit::on(&self.st);
         // сначала обои (иначе пересчёт настроек на миг вернул бы прежние), потом примеренный акцент становится настоящим
         self.walls_set(&if i == 0 { String::new() } else { p.to_string_lossy().to_string() });
         if let Some((a, a2)) = self.st.accent_preview.take() {
@@ -1299,7 +1466,7 @@ impl App {
         self.st.walls.set_now = None;
         self.st.wall_preview = Some(if i == 0 { None } else { Some(p) });
         // trying a card shows it at once (the e2e case `walltrans` holds this); the set celebration marks the choice
-        self.st.wall_instant = true;
+        self.st.wall_instant = !crate::orbitkit::on(&self.st);
         self.sync_wall();
         self.dirty(&SKind::Modal);
     }

@@ -489,6 +489,8 @@ pub struct State {
     pub wall_preview: Option<Option<std::path::PathBuf>>,
     /// следующая смена обоев — сразу, без таяния (колода: и примерка, и выбор — мгновенно, как просил человек)
     pub wall_instant: bool,
+    /// a wallpaper picture is being made on its thread (the deck's button says so)
+    pub wall_busy: bool,
     /// акцент примеряемых обоев (колода, «цвета по обоям»): тема стола уже в нём, но в настройки он ещё не записан
     pub accent_preview: Option<crate::wallpal::Colours>,
     /// когда сменились обои (начало перехода)
@@ -843,6 +845,7 @@ impl State {
             wall_prev: None,
             wall_preview: None,
             wall_instant: false,
+            wall_busy: false,
             accent_preview: None,
             wall_changed: std::time::Instant::now(),
             wall_parked: false,

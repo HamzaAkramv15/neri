@@ -272,6 +272,7 @@ const TARGETS: &[&str] = &[
     "popup:tray",
     "walls",
     "wall-transition",
+    "wall-transition:orbit",
     "walls-accent",
     "walls-skipped",
     "walls-1080",
@@ -1940,7 +1941,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             let t = st.t;
             st.wall = Some(std::rc::Rc::new(img(t.red.0 & 0xffffff, t.ember.0 & 0xffffff)));
             st.wall_prev = Some(std::rc::Rc::new(img(t.bg.0 & 0xffffff, t.panel.0 & 0xffffff)));
-            st.wall_changed = Instant::now() - std::time::Duration::from_millis(350);
+            st.wall_changed = Instant::now() - std::time::Duration::from_millis(if crate::orbitkit::on(st) { 140 } else { 350 });
             st.set.wall_kanji = false;
             (w, h)
         }
