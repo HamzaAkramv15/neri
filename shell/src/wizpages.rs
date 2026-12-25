@@ -11,6 +11,16 @@ use crate::ui::{Act, Cur, Tone, Ui};
 use crate::welcome::Welcome;
 use neri_px::style::Style;
 
+/// is the wizard drawn in the Orbit look (set by `welcome::draw` at the top of every frame: the pages below only have the painter, and the global
+/// look flag of the px crate says which look was applied last, not which one this window uses)
+static ORBIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn set_orbit(on: bool) {
+    ORBIT.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+fn orb() -> bool {
+    ORBIT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// the Orbit card of the wizard: a round glass plate, the chosen one tinted with the accent and ringed twice as thick (the display-mode
 /// window's anatomy); the hover lifts the plate. Returns the tokens for the caller's inks
 fn orb_plate(ui: &mut Ui, r: R, on: bool, rad: i32) -> neri_px::tokens::Tokens {
@@ -39,7 +49,7 @@ fn orb_mark(ui: &mut Ui, k: &neri_px::tokens::Tokens, x: i32, y: i32, on: bool) 
 /// карточка выбора: сверху миниатюра, снизу имя и пояснение; выбранная — в рамке акцента
 fn pick(ui: &mut Ui, r: R, name: &str, desc: &str, on: bool, act: Act, art: impl FnOnce(&mut Ui, R)) {
     let t = ui.t;
-    let orb = neri_px::orbit::on();
+    let orb = orb();
     let hov = ui.hover(r);
     let k = if orb {
         Some(orb_plate(ui, r, on, 16))
@@ -70,7 +80,7 @@ fn pick(ui: &mut Ui, r: R, name: &str, desc: &str, on: bool, act: Act, art: impl
 /// карточка без миниатюры: значок, имя, пояснение
 fn card(ui: &mut Ui, r: R, icon: &str, name: &str, desc: &str, on: bool, act: Act) {
     let t = ui.t;
-    if neri_px::orbit::on() {
+    if orb() {
         let k = orb_plate(ui, r, on, 16);
         neri_px::orbit::file_tile(&mut ui.cv, &k, icon, R::new(r.x + 16, r.y + (r.h - 32) / 2, 32, 32), if on { k.roles.accent } else { k.roles.text_sub }, on);
         ui.text_in(PX, R::new(r.x + 62, r.y + (r.h - 42) / 2, r.w - 76, 20), name, k.roles.text);
@@ -256,7 +266,7 @@ pub fn hello(ui: &mut Ui, st: &State, b: R) {
         let (col, row) = (i as i32 % 4, i as i32 / 4);
         let r = R::new(b.x + col * (bw + 10), y + row * 38, bw, 30);
         let (on, hov) = (cur == code, ui.hover(r));
-        if neri_px::orbit::on() {
+        if orb() {
             let k = orb_plate(ui, r, on, r.h / 2);
             ui.cv.text_in(ui.f, PX, R::new(r.x + 16, r.y, r.w - 26, r.h), name, k.roles.text);
         } else {
@@ -271,7 +281,7 @@ pub fn hello(ui: &mut Ui, st: &State, b: R) {
     let rows = [("drop", "вид", "стиль, цвет, обои"), ("window", "рабочий стол", "бар, док, окна"), ("keys", "управление", "клавиши, niri"), ("gear", "система", "программы, службы")];
     for (i, (icon, name, what)) in rows.into_iter().enumerate() {
         let r = R::new(b.x + i as i32 * (q + 10), y, q, 74);
-        if neri_px::orbit::on() {
+        if orb() {
             let k = orb_plate(ui, r, false, 16);
             neri_px::orbit::file_tile(&mut ui.cv, &k, icon, R::new(r.x + 10, r.y + 10, 22, 22), k.roles.accent, false);
             ui.text_in(PX, R::new(r.x + 40, r.y + 10, r.w - 46, 22), name, k.roles.text);
@@ -305,7 +315,7 @@ pub fn color(ui: &mut Ui, st: &State, b: R) {
         let r = R::new(b.x + i as i32 * (cw + 8), b.y, cw, 150);
         let (on, hov) = (s.accent.is_empty() && s.palette == p.id, ui.hover(r));
         let c = crate::gfx::C(0xff000000 | p.accent);
-        if neri_px::orbit::on() {
+        if orb() {
             let k = orb_plate(ui, r, on, 16);
             crate::widgetpanel::round_fill(ui, R::new(r.x + 8, r.y + 8, r.w - 16, 104), 11, c);
             crate::widgetpanel::round_ring(ui, R::new(r.x + 8, r.y + 8, r.w - 16, 104), 11, 1, c.lerp(crate::theme::WHITE, 0.3).alpha(0.5));
@@ -326,7 +336,7 @@ pub fn color(ui: &mut Ui, st: &State, b: R) {
     let tw = (b.w - (tones.len() as i32 - 1) * 4) / tones.len() as i32;
     for (i, c) in tones.into_iter().enumerate() {
         let cell = R::new(b.x + i as i32 * (tw + 4), y, tw, 86);
-        if neri_px::orbit::on() {
+        if orb() {
             crate::widgetpanel::round_fill(ui, cell, 10, c);
             crate::widgetpanel::round_ring(ui, cell, 10, 1, neri_px::orbit::tok(ui).border.glass);
         } else {
@@ -891,7 +901,7 @@ fn summary(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
             y += 32;
         }
         let r = R::new(x, y, w, 26);
-        if neri_px::orbit::on() {
+        if orb() {
             orb_plate(ui, r, false, 13);
         } else {
             ui.cv.pxbox(r, &BoxStyle::new(t.surface, t.border));

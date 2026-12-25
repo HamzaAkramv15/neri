@@ -260,6 +260,7 @@ fn progress(ui: &mut Ui, st: &State, wz: &Welcome, r: R) {
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let Some(wz) = &st.welcome else { return };
+    crate::wizpages::set_orbit(crate::orbitkit::on(st));
     let t = ui.t;
     let fr = R::new(0, 0, w - 6, h - 6);
     let x = col_x(w);
@@ -355,7 +356,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let (label, icon) = if last { ("закрыть", "check") } else if wz.step == 0 { ("начать", "right") } else { ("дальше", "right") };
     ui.button(R::new(x + COL - 144, by, 144, 30), label, icon, Tone::Primary, false, true, Act::WNext);
     if wz.ask {
-        leave_sheet(ui, fr);
+        leave_sheet(ui, st, fr);
     }
 }
 
@@ -379,14 +380,14 @@ fn burst(ui: &mut Ui, (cx, cy): (i32, i32), el: f32) {
 }
 
 /// вопрос перед выходом: поверх всего окна, главная кнопка — остаться
-fn leave_sheet(ui: &mut Ui, fr: R) {
+fn leave_sheet(ui: &mut Ui, st: &State, fr: R) {
     let t = ui.t;
     neri_px::gfx::text_layer();
     ui.cv.fill(R::new(1, 1, fr.w - 2, fr.h - 2), t.bg.alpha(0.82));
     ui.zone(fr, Act::Block, Cur::Default);
     let (w, h) = (470, 218);
     let r = R::new(fr.x + (fr.w - w) / 2, fr.y + (fr.h - h) / 2, w, h);
-    if neri_px::orbit::on() {
+    if crate::orbitkit::on(st) {
         let k = neri_px::orbit::tok(ui);
         crate::widgetpanel::round_fill(ui, r, k.radii.lg + 4, k.glass.popup_solid);
         crate::widgetpanel::round_ring(ui, r, k.radii.lg + 4, 1, k.border.glass);
