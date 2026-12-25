@@ -774,13 +774,18 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let pw = (w as f32 * if live { 0.38 } else { 0.27 }) as i32;
         let ph = pw * h.max(1) / w.max(1);
         let pr = R::new((w - pw) / 2, rb.bottom() + 36, pw, ph);
-        ui.cv.fill(R::new(pr.x - 4, pr.y - 4, pr.w + 8, pr.h + 8), t.bg.alpha(0.7));
-        crate::wall::cover_in(ui, img, pr);
-        if !live {
-            let acc = if st.set.wall_accent { chosen(wl, wl.cur) } else { None };
-            desk_preview(ui, st, &card_theme(st, acc), pr, w, h);
+        // Orbit: no small picture of the desktop in the middle of the desktop. The whole screen behind the deck already is the preview (the wallpaper and
+        // the accent follow the front card), as in the wallpaper-engine video; the button and the colours sit in its place
+        let pr = if orb { R::new(pr.x, pr.y, pr.w, 0) } else { pr };
+        if !orb {
+            ui.cv.fill(R::new(pr.x - 4, pr.y - 4, pr.w + 8, pr.h + 8), t.bg.alpha(0.7));
+            crate::wall::cover_in(ui, img, pr);
+            if !live {
+                let acc = if st.set.wall_accent { chosen(wl, wl.cur) } else { None };
+                desk_preview(ui, st, &card_theme(st, acc), pr, w, h);
+            }
+            ui.cv.outline(R::new(pr.x - 1, pr.y - 1, pr.w + 2, pr.h + 2), t.red, 1);
         }
-        ui.cv.outline(R::new(pr.x - 1, pr.y - 1, pr.w + 2, pr.h + 2), t.red, 1);
         let done = wl.set_now == Some(wl.cur);
         let label = if done { "✓ поставлено" } else { "поставить обои" };
         let lw = ui.w(PX, label) + 50;
