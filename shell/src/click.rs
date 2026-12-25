@@ -479,7 +479,7 @@ impl App {
                 self.dirty(&SKind::Popup);
             }
             Act::Clip(..) => self.clip_scroll(up),
-            Act::Hub(..) => self.hub_scroll(up),
+            Act::Hub(op, _) => self.hub_scroll(op, up),
             Act::LRun(_) => {
                 let n = self.st.launcher.items.len();
                 if n > 0 {

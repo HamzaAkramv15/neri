@@ -197,6 +197,12 @@ pub enum Msg {
     HubLib(Vec<crate::gamehub::LibRow>, Vec<(String, image::RgbaImage)>),
     /// the settings of one game, read in a thread
     GameItems(String, Vec<(String, String)>),
+    /// a change of one setting of a game was tried (id, key, what `neri-game set` said when it refused) and the settings were read again
+    HubSet(String, String, Option<String>, Vec<(String, String)>),
+    /// whether an instant replay is running (`neri-game record status`)
+    HubRec(bool),
+    /// the frame rate of the running game (`neri-game fps`), or none
+    HubFps(Option<crate::gamehub::FpsRead>),
     TrayMenu(String, Vec<menu::MItem>),
     Net(net::NetState),
     Bt(net::BtState),
