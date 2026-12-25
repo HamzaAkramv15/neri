@@ -208,20 +208,20 @@ impl App {
             Act::MediaView => self.media_view_next(),
             Act::Wifi(on) => net::wifi_cmd(vec!["radio".into(), "wifi".into(), if on { "on" } else { "off" }.into()], self.tx.clone(), self.st.net.clone()),
             Act::Net(op) => {
-                if matches!(op, crate::netx::NetOp::Forget(_)) {
-                    self.st.net_forget.clear();
-                }
                 if !self.st.net.busy {
                     crate::netx::start(op, self.tx.clone(), self.st.net.clone());
                 }
             }
             Act::NetForgetAsk(u) => {
-                self.st.net_forget = u;
-                self.dirty(&SKind::Modal);
-            }
-            Act::NetForgetCancel => {
-                self.st.net_forget.clear();
-                self.dirty(&SKind::Modal);
+                let name = self.st.net.saved.iter().find(|k| k.uuid == u).map(|k| k.name.clone()).unwrap_or_default();
+                self.ask_open(crate::ask::AskReq::new(
+                    "wifi",
+                    crate::tf!("забыть сеть «{}»?", "forget the network “{}”?", "esquecer a rede “{}”?", name),
+                    "пароль сети будет удалён с этого компьютера: чтобы подключиться снова, его придётся ввести заново",
+                    "забыть",
+                    "оставить",
+                    Act::Net(crate::netx::NetOp::Forget(u)),
+                ));
             }
             Act::WifiNet(ssid) => self.wifi_connect(&ssid),
             Act::WifiRescan => {

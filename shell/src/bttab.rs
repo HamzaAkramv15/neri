@@ -17,18 +17,18 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     let x2 = b.x + half + 20;
     let mut y = title(ui, b.x, b.y, b.w, "адаптер");
     if !s.present {
-        ui.wrap(PX, R::new(b.x, y, b.w, 60), "адаптер не найден: в машине нет bluetooth или не запущена служба bluetooth (systemctl enable --now bluetooth)", t.text_faint, 3);
+        neri_px::states::show(ui, R::new(b.x, y, b.w, 200), neri_px::states::State::<Act>::unavailable("bt", "адаптер не найден", "в машине нет bluetooth или не запущена служба bluetooth").fix("systemctl enable --now bluetooth"));
         return;
     }
     ui.toggle(R::new(b.x, y, half, 40), "bluetooth", if s.powered { "включён" } else { "выключен" }, s.powered, Act::BtPower(!s.powered));
     ui.toggle(R::new(x2, y, half, 40), "переподключать сопряжённые", "наушники и мыши сразу", st.set.bt_reconnect, Act::SBool("bt_reconnect"));
     y += 46;
     if !s.msg.is_empty() {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), &crate::tf!("не вышло: {}", "failed: {}", "falhou: {}", crate::i18n::tr(&s.msg)), t.warn);
-        y += 26;
+        neri_px::states::show(ui, R::new(b.x, y, b.w, 64), neri_px::states::State::<Act>::error("не вышло", crate::i18n::tr(&s.msg)).size(neri_px::states::Size::Inline));
+        y += 74;
     }
     if !s.powered {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), "выключен: устройства появятся, когда включишь", t.text_faint);
+        neri_px::states::show(ui, R::new(b.x, y, b.w, 200), neri_px::states::State::<Act>::unavailable("bt", "bluetooth выключен", "устройства появятся, когда включишь").action("включить", Act::BtPower(true)));
         return;
     }
     ui.button(R::new(b.x, y, 220, 28), if s.discovering { "ищу рядом…" } else { "искать устройства" }, "search", Tone::Plain, s.discovering, !s.discovering, Act::BtScan);

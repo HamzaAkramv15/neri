@@ -227,6 +227,7 @@ impl App {
         }
         // следующее окно снова откроется по центру
         self.modal_at = None;
+        self.st.ask = None;
         if self.st.modal == Some(Modal::Games) {
             self.hub_close();
         }

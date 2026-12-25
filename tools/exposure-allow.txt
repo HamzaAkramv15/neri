@@ -299,3 +299,4 @@ listfx.rs SLOT_TASKS allow list id for the motion memory of the taskbar (an inte
 listfx.rs SLOT_LAUNCH allow list id for the motion memory of the launcher results (an internal key)
 listfx.rs SLOT_CLIP allow list id for the motion memory of the clipboard rows (an internal key)
 listfx.rs CAP allow most remembered rows or pages before the memory is cleared (a safety bound, not a look value)
+statesheet.rs W allow the width of the picture sheet of the state kit (a picture, not a look)

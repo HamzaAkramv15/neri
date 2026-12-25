@@ -100,6 +100,9 @@ pub enum Act {
     WallFront(usize),
     CheatScroll,
     GalleryScroll,
+    /// the confirm card (ask.rs): the destructive button, the safe button (and a click outside the card)
+    AskYes,
+    AskNo,
     WallsDir,
     WallsFile,
     WallsBack,
@@ -218,7 +221,6 @@ pub enum Act {
     Net(crate::netx::NetOp),
     /// ask «forget this network?» (its uuid), and take the question back
     NetForgetAsk(String),
-    NetForgetCancel,
     /// the Privacy page: switch one permission of a script (the script's name, "net" / "sys" / "read:PATH" / "write:PATH")
     ScriptGrant(String, String),
     /// the History page: undo this journal entry

@@ -1241,7 +1241,7 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
         if compact {
             ui.text_in(PX, R::new(list.x + 10, list.y, list.w - 20, g.row), msg, c_.text_sub);
         } else {
-            neri_px::states::empty_lines(ui, list, msg, None);
+            neri_px::states::empty_lines_i(ui, list, msg_icon(msg), msg, None);
         }
     }
     if compact {
@@ -1437,7 +1437,7 @@ fn draw_pixel(ui: &mut Ui, st: &State, w: i32, h: i32) {
         if compact {
             ui.text_in(PX, R::new(list.x + 10, list.y, list.w - 20, g.row), crate::i18n::tr(msg), t.text_faint);
         } else {
-            neri_px::states::empty_lines(ui, list, msg, help);
+            neri_px::states::empty_lines_i(ui, list, msg_icon(msg), msg, help);
         }
     }
 
@@ -1680,3 +1680,14 @@ mod file_search_tests {
     }
 }
 
+
+/// the icon of the line the launcher shows under a query that has no results (a search that found nothing, a search that is still going, a hint)
+fn msg_icon(msg: &str) -> &'static str {
+    match msg {
+        "ищу файлы…" => "folder",
+        "/имя — файлы в домашней папке" => "folder",
+        ">команда — выполнить в терминале" => "term",
+        "у этого нет своих действий" => "sparkle",
+        _ => "search",
+    }
+}
