@@ -54,16 +54,32 @@ pub fn step_of(s: &str) -> (Option<(u32, u32)>, &str) {
     }
 }
 
+/// every program the installer puts in the bin folder: all of them go to the rollback point and come back from it (a program missing
+/// here stayed at the NEW version after a rollback, next to an old shell)
+pub(crate) const BINS: [&str; 11] = ["neri-shell", "neri-setup", "neri-files", "neri-view", "neri-calc", "neri-play", "neri-shot", "neri-monitor", "neri-agents", "neri-game", "neri-updates"];
+
+/// Copies the programs from one folder to another in two phases: first every file is copied under a temporary name (a full disk or a
+/// read error stops here and nothing in `to` has changed yet), then the names are swapped by rename (a running program is replaced
+/// whole, never rewritten). A program that is not in `from` is left alone in `to`.
 pub(crate) fn copy_bins(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
-    for b in ["neri-shell", "neri-setup", "neri-files", "neri-view", "neri-calc", "neri-play", "neri-shot", "neri-agents"] {
+    let mut staged: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for b in BINS {
         let src = from.join(b);
         if src.exists() {
-            // через временное имя: работающий бинарь подменяется целиком (rename), не переписывается
             let tmp = to.join(format!(".{b}.new"));
-            std::fs::copy(&src, &tmp)?;
-            std::fs::rename(&tmp, to.join(b))?;
+            if let Err(e) = std::fs::copy(&src, &tmp) {
+                for (t, _) in &staged {
+                    crate::config::rm_file(t);
+                }
+                crate::config::rm_file(&tmp);
+                return Err(e);
+            }
+            staged.push((tmp, to.join(b)));
         }
+    }
+    for (tmp, dst) in staged {
+        std::fs::rename(tmp, dst)?;
     }
     Ok(())
 }
@@ -559,5 +575,58 @@ mod goback_tests {
         assert!(super::crosses_rename("3.3.1", "3.4.2"));
         assert!(!super::crosses_rename("3.4.1", "3.4.2"));
         assert!(!super::crosses_rename("3.3.0", "3.3.1"));
+    }
+}
+
+#[cfg(test)]
+mod copy_tests {
+    use super::{copy_bins, BINS};
+
+    fn tmp(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("neri-upinstall-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d); // ignore-ok: the folder may not exist yet
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_rollback_puts_back_every_program_the_installer_installs() {
+        let (prev, bin) = (tmp("prev"), tmp("bin"));
+        for b in BINS {
+            std::fs::write(prev.join(b), format!("old {b}")).unwrap();
+            std::fs::write(bin.join(b), format!("new {b}")).unwrap();
+        }
+        copy_bins(&prev, &bin).unwrap();
+        for b in BINS {
+            assert_eq!(std::fs::read_to_string(bin.join(b)).unwrap(), format!("old {b}"), "{b} is back at the previous version");
+        }
+        let left: Vec<_> = std::fs::read_dir(&bin).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".new")).collect();
+        assert!(left.is_empty(), "no temporary files stay behind");
+        for b in ["neri-monitor", "neri-game", "neri-updates"] {
+            assert!(BINS.contains(&b), "{b} belongs to the rollback point");
+        }
+    }
+
+    #[test]
+    fn a_failed_copy_changes_nothing_in_the_install() {
+        let (prev, bin) = (tmp("prev2"), tmp("bin2"));
+        std::fs::write(bin.join("neri-shell"), "new shell").unwrap();
+        std::fs::write(bin.join("neri-files"), "new files").unwrap();
+        std::fs::write(prev.join("neri-shell"), "old shell").unwrap();
+        // the second program cannot be read: a directory where the file should be
+        std::fs::create_dir(prev.join("neri-files")).unwrap();
+        assert!(copy_bins(&prev, &bin).is_err());
+        assert_eq!(std::fs::read_to_string(bin.join("neri-shell")).unwrap(), "new shell", "the shell was not swapped half way");
+        assert_eq!(std::fs::read_to_string(bin.join("neri-files")).unwrap(), "new files");
+        assert!(!bin.join(".neri-shell.new").exists(), "the staged copy is removed");
+    }
+
+    #[test]
+    fn programs_missing_in_the_rollback_point_are_left_alone() {
+        let (prev, bin) = (tmp("prev3"), tmp("bin3"));
+        std::fs::write(prev.join("neri-shell"), "old").unwrap();
+        std::fs::write(bin.join("neri-calc"), "kept").unwrap();
+        copy_bins(&prev, &bin).unwrap();
+        assert_eq!(std::fs::read_to_string(bin.join("neri-calc")).unwrap(), "kept");
     }
 }

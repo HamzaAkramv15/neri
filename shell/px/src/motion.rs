@@ -16,6 +16,29 @@ pub const NORMAL: f32 = 240.0;
 pub const SLOW: f32 = 350.0;
 /// a close is faster than an open (fade only)
 pub const CLOSE: f32 = 110.0;
+/// measured from the owner's reference video (docs: MOTION-CATALOGUE.md, 30 fps, +-33 ms)
+/// the control center slides down from under the bar: 6 frames, out-cubic
+pub const SLIDE_MS: f32 = 200.0;
+/// a panel that closes in place (control center before Settings opens): fade, 5 frames
+pub const PANEL_CLOSE_MS: f32 = 165.0;
+/// a window (Settings) fades in over 9 frames, out-cubic
+pub const WINDOW_MS: f32 = 270.0;
+/// a bar popup (sound, network, Bluetooth) is on screen in 3-4 frames: fade only, at its final size and place
+pub const POPUP_OPEN_MS: f32 = 120.0;
+/// and leaves in 7-8 frames: fade only, no movement
+pub const POPUP_CLOSE_MS: f32 = 240.0;
+/// the wallpaper deck rises like a critically damped spring of this rate (1/s): no overshoot, within 1 % at 0.55 s
+pub const DECK_RISE_W: f32 = 13.0;
+/// the island / notch morphs between its states (pill to panel, panel to panel) as a first-order exponential approach of this rate (1/s):
+/// measured on the island video, three morphs, the remaining distance shrinks by 0.69-0.72 per frame at 30 fps (about 10.7/s); no overshoot;
+/// within 2 % after 11 frames (370 ms). Token for the island helper (branch notif-motion), not used by the shell core
+pub const ISLAND_MORPH_RATE: f32 = 10.7;
+/// the volume OSD fades in over 4 frames (about 135 ms) with a small settle, from the QOL video; a bar slider steps 4 % per press
+pub const OSD_OPEN_MS: f32 = 135.0;
+/// the wallpaper deck leaves (hand down, header up, the screen's own wallpaper comes back) in this long; not in the video, kept from the first design
+pub const DECK_LEAVE_MS: f32 = 300.0;
+/// the celebration of a wallpaper that was just set (rings, light sweep) before the deck closes; the video has only the cross-fade (230 ms), kept
+pub const SET_FX_MS: f32 = 700.0;
 /// the on-screen display holds this long; a toast this long
 pub const OSD_HOLD: f32 = 1800.0;
 pub const TOAST_HOLD: f32 = 5000.0;
@@ -151,6 +174,33 @@ impl Motion {
     pub fn close(&self, g: Group) -> f32 {
         self.ms(CLOSE, g)
     }
+    /// duration of the reveal `kind` opening / closing, from the measured tokens (0 with motion off)
+    pub fn reveal_ms(&self, kind: Reveal, opening: bool, g: Group) -> f32 {
+        let t = match (kind, opening) {
+            (Reveal::Drop, true) => SLIDE_MS,
+            (Reveal::Drop, false) => PANEL_CLOSE_MS,
+            (Reveal::Window, true) => WINDOW_MS,
+            (Reveal::Fade, true) => POPUP_OPEN_MS,
+            (Reveal::Fade, false) => POPUP_CLOSE_MS,
+            (_, true) => NORMAL,
+            (_, false) => CLOSE,
+        };
+        self.ms(t, g)
+    }
+    /// how far an island morph has come, 0..1, `secs` after it began (first-order approach, never above 1)
+    pub fn island_morph(&self, secs: f32) -> f32 {
+        if !self.enabled {
+            return 1.0;
+        }
+        (1.0 - (-ISLAND_MORPH_RATE * secs.max(0.0) / self.speed.clamp(0.1, 5.0)).exp()).clamp(0.0, 1.0)
+    }
+    /// the deck's rise 0..1 after `secs` (critically damped spring, never above 1)
+    pub fn deck_rise(&self, secs: f32) -> f32 {
+        if !self.enabled {
+            return 1.0;
+        }
+        spring_at(secs / self.speed.clamp(0.1, 5.0), DECK_RISE_W * DECK_RISE_W, 2.0 * DECK_RISE_W).min(1.0)
+    }
 
     /// the curve of a movement: out_cubic, or the spring when the person chose it
     pub fn ease(&self, t: f32) -> f32 {
@@ -182,6 +232,8 @@ impl Motion {
             Reveal::Pop => Frame { alpha: ease_out_cubic(t), scale: POP_FROM + (1.0 - POP_FROM) * self.back(t, OVERSHOOT_POPUP), dy: -POP_RISE * (1.0 - self.ease(t).min(1.0)), clip: false, ..Frame::IDENTITY },
             Reveal::Window => Frame { alpha: ease_out_cubic(t), scale: WINDOW_FROM + (1.0 - WINDOW_FROM) * self.back(t, OVERSHOOT_BUTTON), ..Frame::IDENTITY },
             Reveal::Side => Frame { alpha: ease_out_cubic(t), dx: SIDE_FROM * (1.0 - self.ease(t).min(1.0)), ..Frame::IDENTITY },
+            // measured: an opaque slab at its final size slides down from behind the bar edge (clipped there); no fade, no scale
+            Reveal::Drop => Frame { dy: -extent * (1.0 - ease_out_cubic(t)), clip: true, ..Frame::IDENTITY },
             Reveal::Slide => Frame {
                 alpha: SLIDE_ALPHA_FROM + (1.0 - SLIDE_ALPHA_FROM) * ease_out_cubic(t),
                 scale: SLIDE_SCALE_FROM + (1.0 - SLIDE_SCALE_FROM) * self.back(t, OVERSHOOT_PANEL),
@@ -215,6 +267,8 @@ pub enum Reveal {
     Pop,
     /// from under the bar by its own height (clipped by the bar's edge), fade 0.35 -> 1, scale 0.97 -> 1: the control center
     Slide,
+    /// the control center as the reference video shows it: the finished slab slides from behind the bar edge, opaque, unscaled, clipped
+    Drop,
     /// fade only
     Fade,
     /// from the screen edge it hangs on: fade and a slide of `SIDE_FROM` px along x (toasts); a close fades only
@@ -443,13 +497,48 @@ mod tests {
         for g in GROUPS {
             assert_eq!(m.fast(g) + m.normal(g) + m.slow(g) + m.close(g), 0.0);
         }
-        for kind in [Reveal::Pop, Reveal::Slide, Reveal::Fade, Reveal::Window, Reveal::Side] {
+        for kind in [Reveal::Pop, Reveal::Slide, Reveal::Drop, Reveal::Fade, Reveal::Window, Reveal::Side] {
             let f = m.reveal(kind, 0.0, m.normal(Group::Popup), true, 300.0);
             assert_eq!((f.alpha, f.scale, f.dy, f.dx), (1.0, 1.0, 0.0, 0.0), "{kind:?}");
         }
         assert_eq!(m.page(0.0, m.fast(Group::Tab)).alpha, 1.0);
         let c = m.colour(C::hex(0x000000), C::hex(0xffffff), 0.0, 0.0);
         assert_eq!(c, C::hex(0xffffff));
+    }
+
+    #[test]
+    fn the_measured_tokens_are_sampled_at_fixed_times() {
+        let m = Motion::default();
+        // control center: out-cubic over 200 ms, measured bottom edge .33/.63/.80/.92/.99 of the travel at frames 1..5 after f210
+        let at = |ms: f32| ease_out_cubic(progress(ms, SLIDE_MS));
+        assert!((at(100.0) - 0.875).abs() < 1e-3 && at(200.0) == 1.0);
+        assert_eq!(m.reveal_ms(Reveal::Drop, true, Group::Panel), 200.0);
+        assert_eq!(m.reveal_ms(Reveal::Drop, false, Group::Panel), 165.0);
+        // the slab is opaque and unscaled the whole way (video f211: already solid), its bottom edge follows the out-cubic
+        let d0 = m.reveal(Reveal::Drop, 33.3, 200.0, true, 300.0);
+        assert_eq!((d0.alpha, d0.scale, d0.clip), (1.0, 1.0, true));
+        assert!(((300.0 + d0.dy) / 300.0 - 0.42).abs() < 0.01);
+        assert_eq!(m.reveal_ms(Reveal::Window, true, Group::Window), 270.0);
+        // window alpha after 4 frames (133 ms) is about .88 (video .85)
+        assert!((ease_out_cubic(progress(133.3, WINDOW_MS)) - 0.867).abs() < 0.01);
+        // popup: fade only, full size from the first frame, 120 ms open, 240 close
+        let o = m.reveal(Reveal::Fade, 40.0, m.reveal_ms(Reveal::Fade, true, Group::Popup), true, 0.0);
+        assert_eq!((o.scale, o.dy), (1.0, 0.0));
+        assert_eq!(m.reveal_ms(Reveal::Fade, false, Group::Popup), 240.0);
+        let c = m.reveal(Reveal::Fade, 100.0, 240.0, false, 0.0);
+        assert!(c.alpha > 0.1 && c.alpha < 0.4, "tail of the close at 100 ms: {}", c.alpha);
+        // deck rise: a critically damped spring, monotone, no overshoot, settled by 0.55 s
+        let mut last = 0.0;
+        for i in 1..=14 {
+            let v = m.deck_rise(i as f32 / 30.0);
+            assert!(v >= last && v <= 1.0);
+            last = v;
+        }
+        assert!(m.deck_rise(0.55) > 0.99 && m.deck_rise(0.1) < 0.65);
+        // motion off: everything instant
+        let off = Motion::off();
+        assert_eq!(off.reveal_ms(Reveal::Fade, true, Group::Popup), 0.0);
+        assert_eq!(off.deck_rise(0.0), 1.0);
     }
 
     #[test]
@@ -521,6 +610,17 @@ mod tests {
     }
 
     #[test]
+    fn a_drop_is_opaque_and_unscaled_and_ends_in_place() {
+        let m = Motion::default();
+        for i in 0..=20 {
+            let f = m.reveal(Reveal::Drop, 10.0 * i as f32, 200.0, true, 264.0);
+            assert_eq!((f.alpha, f.scale, f.dx), (1.0, 1.0, 0.0));
+            assert!(f.dy <= 0.0 && f.dy >= -264.0);
+        }
+        assert_eq!(m.reveal(Reveal::Drop, 200.0, 200.0, true, 264.0).dy, 0.0);
+    }
+
+    #[test]
     fn a_slide_starts_hidden_under_its_edge_and_is_clipped() {
         let m = Motion::default();
         let d = m.normal(Group::Panel);
@@ -548,6 +648,18 @@ mod tests {
         assert!((m.button_scale(HOVER_SCALE, 1.0) - HOVER_SCALE).abs() < 1e-5);
         assert!((m.button_scale(PRESS_SCALE, 1.0) - PRESS_SCALE).abs() < 1e-5);
         assert_eq!(m.button_scale(HOVER_SCALE, 0.0), 1.0);
+    }
+
+    #[test]
+    fn the_island_morph_follows_the_measured_decay() {
+        let m = Motion::default();
+        // video: the remaining distance after 1, 2, 3, 5, 8 frames (33.3 ms each) is about .52 .37 .26 .13 .06 of the first step's start
+        let rem = |f: f32| 1.0 - m.island_morph(f / 30.0);
+        for (f, want) in [(1.0, 0.70), (3.0, 0.34), (5.0, 0.17), (8.0, 0.07)] {
+            assert!((rem(f) - want).abs() < 0.04, "frame {f}: {}", rem(f));
+        }
+        assert!(rem(11.0) < 0.03 && m.island_morph(5.0) <= 1.0);
+        assert_eq!(Motion::off().island_morph(0.0), 1.0);
     }
 
     #[test]
@@ -580,6 +692,34 @@ mod tests {
         assert_eq!(m.colour(a, b, 240.0, 240.0), b);
         let mid = m.colour(a, b, 120.0, 240.0);
         assert!(mid.0 & 0xff > 0x80, "out_cubic is ahead of linear");
+    }
+
+    #[test]
+    fn nothing_asks_for_another_frame_once_settled_or_when_never_moved() {
+        // every reveal is the identity frame once its time is up, and a zero duration (motion off, hidden, idle) is done at the first call
+        let m = Motion::default();
+        for kind in [Reveal::Pop, Reveal::Slide, Reveal::Drop, Reveal::Fade, Reveal::Window, Reveal::Side] {
+            let d = m.reveal_ms(kind, true, Group::Popup);
+            assert_eq!(m.reveal(kind, d, d, true, 200.0), Frame { alpha: 1.0, scale: 1.0, dy: 0.0, clip: m.reveal(kind, d, d, true, 200.0).clip, dx: 0.0 }, "{kind:?}");
+            assert_eq!(progress(d + 1.0, d), 1.0);
+            assert_eq!(progress(0.0, 0.0), 1.0, "a zero duration is done");
+        }
+        assert_eq!(m.deck_rise(5.0), 1.0);
+        assert_eq!((DECK_LEAVE_MS, SET_FX_MS), (300.0, 700.0));
+        // a slower speed setting stretches the rise
+        assert!(Motion::new(true, 2.0, false).deck_rise(0.2) < m.deck_rise(0.2));
+        // a control that was only scrolled into view never asks for frames; a settled one stops after FAST; one that moves asks until FAST is over
+        let mut f = Follower::default();
+        assert_eq!(f.step((1, 1), 0.0, 1000.0, true), (0.0, false));
+        assert_eq!(f.step((1, 1), 0.0, 1016.0, true), (0.0, false), "first sight: no animation");
+        let (_, run) = f.step((1, 1), 1.0, 1100.0, true);
+        assert!(run);
+        let (_, run) = f.step((1, 1), 1.0, 1100.0 + FAST * 0.5, true);
+        assert!(run);
+        let (v, run) = f.step((1, 1), 1.0, 1100.0 + FAST + 1.0, true);
+        assert_eq!((v, run), (1.0, false), "settled: no more frames are wanted");
+        // motion off: always the target, never running
+        assert_eq!(f.step((1, 1), 0.0, 5000.0, false), (0.0, false));
     }
 
     #[test]

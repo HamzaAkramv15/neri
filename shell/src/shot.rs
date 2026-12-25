@@ -2141,7 +2141,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         use crate::orbitkit::Rv;
         let rv = match kind {
             "osd" => Rv::Osd,
-            "power" => Rv::Power,
+            "power" | "settings" => Rv::Power,
             "dock" if arg != "hover" => Rv::Dock,
             "launcher" if arg != "grow" => Rv::Pop,
             "clip" => Rv::Pop,
@@ -2278,8 +2278,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 let frame = rv.map(|(ms, closing)| {
                     use neri_px::motion::{Group, Motion, Reveal};
                     let m = Motion::new(true, 1.0, false);
-                    let dur = if closing { m.close(Group::Popup) } else { m.normal(Group::Popup) };
-                    m.reveal(if arg.starts_with("control") { Reveal::Slide } else { Reveal::Pop }, ms, dur, !closing, h as f32)
+                    let kind = if arg.starts_with("control") { Reveal::Drop } else { Reveal::Fade };
+                    m.reveal(kind, ms, m.reveal_ms(kind, !closing, Group::Popup), !closing, h as f32)
                 });
                 if let Some(f) = &frame {
                     ui.cv.opacity = f.alpha;
