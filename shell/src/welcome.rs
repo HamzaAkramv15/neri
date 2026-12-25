@@ -149,6 +149,8 @@ pub struct Welcome {
     pub more: Option<usize>,
     /// с какого мгновения показана страница: она появляется, а не вспыхивает
     pub since: Instant,
+    /// the way the last step went (1 forward, -1 back): the Orbit page comes in from that side
+    pub dir: i32,
     /// открыт вопрос «выйти из настройки?»
     pub ask: bool,
     /// пройден до конца или закрыт насовсем: ждать его больше не надо
@@ -220,8 +222,10 @@ pub fn body_rect(wz: &Welcome, w: i32, h: i32) -> R {
 }
 
 /// полоса шагов: клетка на шаг, части разделены; пройденные — акцентом, открытые нажимаются
-fn progress(ui: &mut Ui, wz: &Welcome, r: R) {
+fn progress(ui: &mut Ui, st: &State, wz: &Welcome, r: R) {
     let t = ui.t;
+    let orb = crate::orbitkit::on(st);
+    let tk = crate::orbitkit::tok(ui, st);
     let n = wz.steps.len() as i32;
     let parts = wz.steps.windows(2).filter(|p| ALL[p[0]].chapter != ALL[p[1]].chapter).count() as i32;
     let (gap, part_gap) = (3, 13);
@@ -240,7 +244,13 @@ fn progress(ui: &mut Ui, wz: &Welcome, r: R) {
         } else {
             t.border
         };
-        ui.cv.fill(R::new(x, r.y, cw, r.h), c);
+        if orb {
+            // Orbit: round 6 px cells; the current one in the accent, the passed ones fainter, the unopened ones on the rail colour
+            let c = if i == wz.step { tk.roles.accent } else if i < wz.step { tk.roles.accent.alpha(0.5) } else if i <= wz.seen { tk.roles.text_sub.alpha(0.6) } else { tk.border.soft };
+            crate::widgetpanel::round_fill(ui, R::new(x, r.y, cw, r.h), r.h / 2, c);
+        } else {
+            ui.cv.fill(R::new(x, r.y, cw, r.h), c);
+        }
         if i <= wz.seen {
             ui.zone(R::new(x - 1, r.y - 8, cw + gap, r.h + 16), Act::WStep(i), Cur::Pointer);
         }
@@ -250,15 +260,24 @@ fn progress(ui: &mut Ui, wz: &Welcome, r: R) {
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let Some(wz) = &st.welcome else { return };
+    crate::wizpages::set_orbit(crate::orbitkit::on(st));
     let t = ui.t;
     let fr = R::new(0, 0, w - 6, h - 6);
     let x = col_x(w);
-    ui.frame(fr, false);
+    let orb = crate::orbitkit::on(st);
+    let tk = crate::orbitkit::tok(ui, st);
+    if orb {
+        // the glass plate of the window; the settings window keeps its own shadow room, so the plate itself casts none
+        let own = crate::orbitkit::Own { radius: -1, alpha: st.set.window_alpha, border: -1, shadow: 0, blur: st.set.blur_shell && !st.set.lite, room: 0 };
+        crate::orbitkit::plate(ui, st, fr, neri_px::tokens::Plate::Window, &own);
+    } else {
+        ui.frame(fr, false);
+    }
     ui.zone(R::new(1, 1, fr.w - 2, 34), Act::MDrag, Cur::Default);
     ui.ghost(R::new(fr.right() - 30, 8, 24, 22), "close", Act::CloseModal);
-    progress(ui, wz, R::new(x, 16, COL, 6));
+    progress(ui, st, wz, R::new(x, 16, COL, 6));
     let cur = wz.cur();
-    let nw = ui.text_in(PX, R::new(x, 38, COL / 2, 18), cur.chapter, t.red);
+    let nw = ui.text_in(PX, R::new(x, 38, COL / 2, 18), cur.chapter, if orb { tk.roles.accent } else { t.red });
     let count = crate::tf!("шаг {} из {}", "step {} of {}", "passo {} de {}", wz.step + 1, wz.steps.len());
     ui.cv.text_in(ui.f, PX, R::new(x + nw + 12, 38, COL / 2, 18), &count, t.text_faint);
     ui.text_in(PX24, R::new(x, 58, COL - 80, 30), cur.title, t.text_hi);
@@ -296,9 +315,21 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     if k < 1.0 {
         ui.anim = true;
     }
-    let shift = (((1.0 - k) * (1.0 - k) * 16.0 / 2.0).round() as i32) * 2;
+    let (mut shift, mut alpha) = ((((1.0 - k) * (1.0 - k) * 16.0 / 2.0).round() as i32) * 2, k);
+    if orb {
+        // Orbit: the page comes in from the side the person is going to, on the shared page tokens
+        let m = crate::orbitkit::motion(st, "windows", neri_px::motion::Group::Tab);
+        let dur = m.fast(neri_px::motion::Group::Tab);
+        let el = wz.since.elapsed().as_secs_f32() * 1000.0;
+        let dir = wz.dir;
+        let f = m.page_dir(el, dur, dir);
+        if dur > 0.0 && el < dur {
+            ui.anim = true;
+        }
+        (shift, alpha) = (f.dx.round() as i32, f.alpha);
+    }
     let was = ui.cv.opacity;
-    ui.cv.opacity = was * k;
+    ui.cv.opacity = was * alpha;
     let area = R::new(body.x + shift, body.y - off, body.w, body.h);
     match tab {
         Some(tb) => (tb.draw)(ui, st, area),
@@ -311,7 +342,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     scrollbar(ui, R::new(body.right() + 14, body.y, 4, body.h), body.h, full, off);
     // низ: назад · все настройки шага · дальше
     let fy = fr.bottom() - FOOT;
-    ui.cv.fill(R::new(1, fy, fr.w - 2, 1), t.border);
+    ui.cv.fill(R::new(1, fy, fr.w - 2, 1), if orb { tk.border.soft } else { t.border });
     ui.zone(R::new(1, fy, fr.w - 2, FOOT - 1), Act::Block, Cur::Default);
     let by = fy + (FOOT - 30) / 2;
     ui.button(R::new(x, by, 124, 30), "назад", "left", Tone::Plain, false, wz.step > 0 || wz.more.is_some(), Act::WBack);
@@ -325,7 +356,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let (label, icon) = if last { ("закрыть", "check") } else if wz.step == 0 { ("начать", "right") } else { ("дальше", "right") };
     ui.button(R::new(x + COL - 144, by, 144, 30), label, icon, Tone::Primary, false, true, Act::WNext);
     if wz.ask {
-        leave_sheet(ui, fr);
+        leave_sheet(ui, st, fr);
     }
 }
 
@@ -349,14 +380,20 @@ fn burst(ui: &mut Ui, (cx, cy): (i32, i32), el: f32) {
 }
 
 /// вопрос перед выходом: поверх всего окна, главная кнопка — остаться
-fn leave_sheet(ui: &mut Ui, fr: R) {
+fn leave_sheet(ui: &mut Ui, st: &State, fr: R) {
     let t = ui.t;
     neri_px::gfx::text_layer();
     ui.cv.fill(R::new(1, 1, fr.w - 2, fr.h - 2), t.bg.alpha(0.82));
     ui.zone(fr, Act::Block, Cur::Default);
     let (w, h) = (470, 218);
     let r = R::new(fr.x + (fr.w - w) / 2, fr.y + (fr.h - h) / 2, w, h);
-    ui.cv.pxbox(r, &BoxStyle::new(t.surface, t.red).shadow(3));
+    if crate::orbitkit::on(st) {
+        let k = neri_px::orbit::tok(ui);
+        crate::widgetpanel::round_fill(ui, r, k.radii.lg + 4, k.glass.popup_solid);
+        crate::widgetpanel::round_ring(ui, r, k.radii.lg + 4, 1, k.border.glass);
+    } else {
+        ui.cv.pxbox(r, &BoxStyle::new(t.surface, t.red).shadow(3));
+    }
     ui.zone(r, Act::Block, Cur::Default);
     ui.text_in(PX24, R::new(r.x + 24, r.y + 18, r.w - 48, 30), "выйти из настройки?", t.text_hi);
     ui.wrap(PX, R::new(r.x + 24, r.y + 54, r.w - 48, 44), "всё выбранное сохранено. Вернуться можно в любой момент: откроется этот же шаг.", t.text_dim, 2);
@@ -395,7 +432,7 @@ impl App {
         let mut mods = modules();
         probe_mods(&mut mods);
         let step = steps.iter().position(|&i| ALL[i].id == at).unwrap_or(0);
-        let wz = Welcome { step, seen: step, steps, mods, inst: Inst { sudo: crate::wizinst::has_sudo(), ..Default::default() }, pass: Field::default(), others: vec![], more: None, since: Instant::now(), ask: false, finished: false };
+        let wz = Welcome { step, seen: step, steps, mods, inst: Inst { sudo: crate::wizinst::has_sudo(), ..Default::default() }, pass: Field::default(), others: vec![], more: None, since: Instant::now(), dir: 1, ask: false, finished: false };
         if self.st.modal != Some(Modal::Settings) {
             self.toggle_modal(Modal::Settings, false);
         }
@@ -406,6 +443,7 @@ impl App {
     fn welcome_go(&mut self, i: usize) {
         let Some(wz) = self.st.welcome.as_mut() else { return };
         let i = i.min(wz.steps.len().saturating_sub(1));
+        wz.dir = if i >= wz.step { 1 } else { -1 };
         wz.step = i;
         wz.seen = wz.seen.max(i);
         wz.more = None;
@@ -704,7 +742,7 @@ pub fn mock(st: &mut State, arg: &str) {
     st.sscroll = (0, st.stab);
     st.mods_here = Here { files: true, view: false, calc: false, play: false, shot: true, monitor: false, agents: true, greet: false };
     let more = (state == "more").then_some(0);
-    st.welcome = Some(Welcome { step, seen: step, steps, mods, inst, pass: Field::default(), others, more, since: Instant::now().checked_sub(Duration::from_secs(9)).unwrap_or_else(Instant::now), ask: state == "leave", finished: false });
+    st.welcome = Some(Welcome { step, seen: step, steps, mods, inst, pass: Field::default(), others, more, since: Instant::now().checked_sub(Duration::from_secs(9)).unwrap_or_else(Instant::now), dir: 1, ask: state == "leave", finished: false });
     if state == "more" {
         if let Some(id) = ALL[st.welcome.as_ref().map_or(0, |w| w.steps[w.step])].more.first() {
             st.stab = id;
