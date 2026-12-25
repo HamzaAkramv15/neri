@@ -418,6 +418,13 @@ impl App {
                     }
                 }
             },
+            Act::TbPick(id) => self.tbhover_pick(id),
+            Act::TbCloseWin(id) => self.tbhover_close_win(id),
+            Act::SwPick(i) if button == 0x112 => self.switcher_close_card(i),
+            Act::SwPick(i) => self.switcher_commit(Some(i)),
+            Act::SwMode(a) => self.switcher_mode(a),
+            Act::TbStart if button == RMB => self.toggle_modal(Modal::Launcher, false),
+            Act::TbStart => self.toggle_list(false),
             Act::TbWin(id) => self.taskbar_click(id, button, &out, ax, ay),
             Act::TSize(id) => self.st.niri.act(serde_json::json!({"FocusWindow": {"id": id}})),
             Act::TMin(id) => self.st.niri.minimize(id),

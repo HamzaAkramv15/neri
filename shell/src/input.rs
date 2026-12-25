@@ -481,6 +481,7 @@ impl App {
             }
             Act::PowerDo(i) => self.st.power_cur = *i,
             Act::TMax(id) => self.flyout_hover(*id),
+            Act::TbWin(id) => self.tbhover_hover(*id),
             Act::Menu(i) => {
                 if let Some(m) = self.st.menu.as_mut() {
                     m.cur = Some(*i);
@@ -512,6 +513,7 @@ impl App {
                 None => {}
             },
             Some(SKind::Notifs) if self.st.notifs.replying.is_some() => self.notif_key(e),
+            Some(SKind::Switcher) => self.switcher_key(e),
             Some(SKind::Popup) => self.popup_key(e),
             Some(SKind::Menu) => self.menu_key(e),
             Some(SKind::Widget(_)) => self.widget_key(e),

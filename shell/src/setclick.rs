@@ -160,6 +160,11 @@ impl App {
                         self.sync_titles();
                         self.dirty_where(|k| matches!(k, SKind::Title(_)));
                     }
+                    "desk_switcher" => {
+                        s.desk_switcher = !s.desk_switcher;
+                        crate::keys::write(s);
+                        self.write_fx();
+                    }
                     "desk_snap" => {
                         s.desk_snap = !s.desk_snap;
                         crate::keys::write(s);
@@ -508,6 +513,9 @@ impl App {
                     self.resync_taskbar();
                     self.sync_titles();
                     self.dirty_all();
+                }
+                "desk_switcher_mode" => {
+                    s.desk_switcher_mode = cycle(crate::desk::switcher::MODES, &s.desk_switcher_mode).into();
                 }
                 "desk_group" => {
                     s.desk_group = cycle(crate::desk::taskbar::GROUPS, &s.desk_group).into();

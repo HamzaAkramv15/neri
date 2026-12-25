@@ -553,6 +553,11 @@ const TARGETS: &[&str] = &[
     "desk:orbit-taskbar-many",
     "desk:orbit-flyout",
     "desk:orbit-taskbar-group",
+    "desk:orbit-tbhover",
+    "desk:orbit-switcher",
+    "desk:orbit-switcher-apps",
+    "desk:orbit-switcher-hover",
+    "desk:orbit-switcher-many",
     "desk:orbit-taskbar-left",
     "desk:orbit-taskbar-right",
     "desk:orbit-taskbar-top",
@@ -2409,7 +2414,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.desk_group = if arg.contains("group") { "always" } else { "never" }.into();
                 crate::desk::preview::taskbar_setup(st, arg);
             }
-            if arg.starts_with("flyout") {
+            if arg.starts_with("tbhover") {
+                crate::desk::tbhover::demo(st);
+                dock_ptr = Some((crate::desk::tbhover::W as f64 / 2.0 + 28.0, 28.0 + 8.0 + 32.0 + 16.0));
+            } else if arg.starts_with("switcher") {
+                dock_ptr = crate::desk::preview::switcher_setup(st, arg);
+            } else if arg.starts_with("flyout") {
                 st.flyout = Some((1, false));
                 dock_ptr = Some(crate::desk::flyout::zone_centre(1, 1, false));
             } else if arg.contains("hover") {

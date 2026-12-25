@@ -193,6 +193,10 @@ impl KeyboardHandler for App {
         let sid = self.surf_of(surface);
         if self.kb_surf == sid {
             self.kb_surf = None;
+            // клавиатура ушла с плашки Alt+Tab (другое окно взяло фокус): отмена
+            if self.st.switcher.as_ref().is_some_and(|s| Some(s.sid) == sid) {
+                self.switcher_cancel();
+            }
         }
         // the keyboard went elsewhere: the reply field closes (and the toast gives up asking for the keyboard)
         if sid.and_then(|s| self.surf_kind(s)) == Some(SKind::Notifs) && self.st.notifs.replying.is_some() {
@@ -214,6 +218,10 @@ impl KeyboardHandler for App {
     fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
     fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, m: Modifiers, _: RawModifiers, _: u32) {
         self.mods = m;
+        // Alt отпущен — плашка Alt+Tab выбирает карточку (в том числе когда Alt отпустили, пока она ещё открывалась)
+        if !m.alt && self.st.switcher.is_some() && !crate::desk::switcher::test_hold() {
+            self.switcher_commit(None);
+        }
         if self.st.locked && crate::lock::set_mods(m.caps_lock, m.num_lock, m.shift) {
             for l in self.lock_surfs.iter_mut() {
                 l.dirty = true;

@@ -31,6 +31,8 @@ fn kind_of(k: &str) -> Option<SKind> {
         "menu" => SKind::Menu,
         "editbar" => SKind::EditBar,
         "taskbar" => SKind::Taskbar,
+        "switcher" => SKind::Switcher,
+        "tbhover" => SKind::TbHover,
         w if w.starts_with("title:") => SKind::Title(w.strip_prefix("title:")?.parse().ok()?),
         w => SKind::Widget(w.strip_prefix("widget:")?.parse().ok()?),
     })
@@ -72,6 +74,53 @@ impl App {
             }
             // режим «стол»: `wins` — окна niri (id приложение x y w h фокус свёрнуто плавает), `titledrag ID X Y` — потянуть заголовок так,
             // чтобы указатель оказался в (X, Y) монитора, `titledrop ID` — отпустить, `snaphint` — зона под подсказкой
+            // Alt+Tab шелла: `swstate` — «open|closed выбор программы? id,id,…», `swalt` — отпустить Alt, `swnav left|right|up|down|esc|enter|g|tab`
+            Some("swstate") => {
+                let s = match &self.st.switcher {
+                    Some(sw) => format!("open {} {} {}\n", sw.sel, sw.apps as u8, sw.items.iter().map(|i| i.id.to_string()).collect::<Vec<_>>().join(",")),
+                    None => "closed\n".into(),
+                };
+                let _ = std::fs::write(out, s); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
+            // лаунчер: `lmode` — «list» (список всех программ), «search» или «closed»
+            Some("lmode") => {
+                let s = match (self.st.modal, self.st.launcher.list) {
+                    (Some(crate::app::Modal::Launcher), true) => "list\n",
+                    (Some(crate::app::Modal::Launcher), false) => "search\n",
+                    _ => "closed\n",
+                };
+                let _ = std::fs::write(out, s); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
+            // список окон над записью панели задач: `tbopen ID` открывает его, как после наведения; `tbstate` — «open id,id» или «closed»
+            Some("tbopen") => {
+                if let Some(id) = it.next().and_then(|x| x.parse().ok()) {
+                    let r = self.tbhover_open(id);
+                    let _ = std::fs::write(&out, format!("{r:?}\n")); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+                }
+            }
+            Some("tbstate") => {
+                let s = match &self.st.tbhover {
+                    Some(ids) => format!("open {}\n", ids.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",")),
+                    None => "closed\n".into(),
+                };
+                let _ = std::fs::write(out, s); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
+            Some("swalt") => self.switcher_commit(None),
+            Some("swnav") => {
+                use smithay_client_toolkit::seat::keyboard::Keysym as K;
+                let k = match it.next() {
+                    Some("left") => K::Left,
+                    Some("right") => K::Right,
+                    Some("up") => K::Up,
+                    Some("down") => K::Down,
+                    Some("esc") => K::Escape,
+                    Some("enter") => K::Return,
+                    Some("g") => K::g,
+                    Some("tab") => K::Tab,
+                    _ => return,
+                };
+                self.switcher_sym(k, false);
+            }
             Some("wins") => {
                 let mut s = String::new();
                 for w in &self.st.niri.wins {

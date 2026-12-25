@@ -238,6 +238,8 @@ impl App {
                 SKind::Grip(win) => crate::titles::draw_grip(&mut ui, st, *win, w, h),
                 SKind::Snap => crate::desk::hint::draw(&mut ui, st, w, h),
                 SKind::Flyout => crate::desk::flyout::draw(&mut ui, st, w, h),
+                SKind::Switcher => crate::desk::switcher::draw(&mut ui, st, w, h),
+                SKind::TbHover => crate::desk::tbhover::draw(&mut ui, st, w, h),
                 SKind::Taskbar => crate::desk::taskbar::draw(&mut ui, st, &s.output, w, h),
                 SKind::EditBar => crate::widgets::draw_editbar(&mut ui, st, w, h),
                 SKind::EditGrid => crate::widgets::draw_grid(&mut ui, st, w, h),
@@ -374,7 +376,7 @@ fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
     let rv = match s.kind {
         SKind::Osd => Rv::Osd,
         SKind::Dock => Rv::Dock,
-        SKind::Snap | SKind::Flyout => Rv::Fade,
+        SKind::Snap | SKind::Flyout | SKind::Switcher | SKind::TbHover => Rv::Fade,
         SKind::Modal => match st.modal {
             // the power menu, settings and the games hub are centred windows: the shared window reveal
             Some(Modal::Power | Modal::Settings | Modal::Games) => Rv::Power,

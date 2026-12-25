@@ -91,6 +91,10 @@ pub enum SKind {
     Taskbar,
     /// выбор раскладки при наведении на «развернуть» (desk/flyout.rs)
     Flyout,
+    /// Alt+Tab шелла: карточки окон, пока Alt зажат (desk/switcher.rs)
+    Switcher,
+    /// список окон записи панели задач при наведении (desk/tbhover.rs)
+    TbHover,
     /// сетка под виджетами, пока их расставляют (widgets.rs)
     EditGrid,
     /// шторка для трансляций и значок «скрыто» (curtain.rs)
@@ -359,6 +363,10 @@ pub struct State {
     pub tip: Option<crate::tips::Tip>,
     /// плашка раскладок над «развернуть»: окно и портретный ли экран (рисует desk/flyout.rs)
     pub flyout: Option<(u64, bool)>,
+    /// Alt+Tab шелла, пока открыт (рисует desk/switcher.rs)
+    pub switcher: Option<crate::desk::switcher::Sw>,
+    /// окна записи панели задач, над которой стоит список (рисует desk/tbhover.rs)
+    pub tbhover: Option<Vec<u64>>,
     /// характер (personality.rs): лимиты реплик, последнее известное «от сети», «полная» уже сказана
     pub quip: crate::personality::Gate,
     /// обновления самого дистрибутива (sysupd.rs)
@@ -686,6 +694,8 @@ pub struct App {
     pub snap: Option<crate::desk::hint::SnapHint>,
     /// плашка раскладок над «развернуть» (desk/flyout.rs)
     pub fly: Option<crate::desk::flyout::Fly>,
+    /// список окон над записью панели задач (desk/tbhover.rs)
+    pub tbh: Option<crate::desk::tbhover::Tbh>,
     /// размер окна до прилипания: Super+стрелка вниз возвращает его
     pub pre_snap: std::collections::HashMap<u64, (i32, i32)>,
     pub drag_base: Option<(u64, (f64, f64))>,
@@ -750,6 +760,8 @@ impl State {
             osd_last: Instant::now(),
             tip: None,
             flyout: None,
+            switcher: None,
+            tbhover: None,
             quip: Default::default(),
             sys_upd: Default::default(),
             health: vec![],
@@ -1028,6 +1040,7 @@ pub fn run() {
         tdrag: None,
         snap: None,
         fly: None,
+        tbh: None,
         drag_base: None,
         pre_snap: Default::default(),
         look_pending: (false, false),

@@ -137,6 +137,7 @@ impl crate::app::App {
         match cmd.trim() {
             "launcher" => self.toggle_modal(Modal::Launcher, false),
             "list" => self.toggle_list(false),
+            c if c.starts_with("switcher ") => self.switcher_cmd(c["switcher ".len()..].trim()),
             "cheat" => self.toggle_modal(Modal::Cheat, false),
             "games" => self.toggle_modal(Modal::Games, false),
             "gallery" => self.toggle_modal(Modal::Gallery, false),
@@ -278,7 +279,7 @@ mod locked_tests {
         for ok in ["ping", "lock", "restart", "quit", "reload", "profile", "night", "night off", "caffeine 30", "media play-pause", "t:lockinfo", "t:type abc", "t:zones modal"] {
             assert!(locked_ok(ok), "{ok}");
         }
-        for no in ["t:click modal Act", "t:nav activate", "t:slider glass 0.1", "launcher", "launcher rm -rf", "settings", "settings keys", "power", "clipboard", "wallpaper /x.png", "curtain on", "popup net", "displays", "display mirror", "edit", "walls", "welcome", "notif clear", "undo", "dock 1", "screenshot", "cast-hide", "bar", "stacking", "minimize", "gallery", "cheat", "games", ""] {
+        for no in ["t:click modal Act", "t:nav activate", "t:slider glass 0.1", "launcher", "launcher rm -rf", "switcher next", "settings", "settings keys", "power", "clipboard", "wallpaper /x.png", "curtain on", "popup net", "displays", "display mirror", "edit", "walls", "welcome", "notif clear", "undo", "dock 1", "screenshot", "cast-hide", "bar", "stacking", "minimize", "gallery", "cheat", "games", ""] {
             assert!(!locked_ok(no), "{no}");
         }
     }
