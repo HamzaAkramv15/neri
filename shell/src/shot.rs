@@ -435,6 +435,12 @@ const TARGETS: &[&str] = &[
     "settings:bar-drag",
     "settings:keys",
     "settings:clipboard",
+    "games:orbit-library",
+    "games:orbit-detail",
+    "games:orbit-perf",
+    "games:orbit-couch",
+    "games:orbit-empty",
+    "games:library",
     "settings:games",
     "settings:games-eco",
     "settings:games-eco-ok",
@@ -603,7 +609,8 @@ pub fn run(args: &[String]) -> i32 {
                 return 0;
             }
             // widget:КИНД-СУФФИКС — любой вид любого размера (s, m, l) с подложкой (f): `widget:graph-lf`; для проверки всех видов подряд
-            t if TARGETS.contains(&t) || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.split('-').next().unwrap_or("")).is_some()) || t.strip_prefix("bar:orbit-side-").is_some_and(|r| side_kind(r.split_once('@').map_or(r, |x| x.0)).is_some()) => targets.push(t.to_string()),
+            // games:orbit-live: the real library of this machine (for looking at it; never in the recorded pictures)
+            t if TARGETS.contains(&t) || t == "games:orbit-live" || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.split('-').next().unwrap_or("")).is_some()) || t.strip_prefix("bar:orbit-side-").is_some_and(|r| side_kind(r.split_once('@').map_or(r, |x| x.0)).is_some()) => targets.push(t.to_string()),
             t => {
                 eprintln!("shot: unknown target {t}; `neri-shell shot list`");
                 return 2;
@@ -1643,6 +1650,11 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             crate::clipui::mock(st, arg);
             crate::clipui::size(&st.set)
         }
+        "games" => {
+            st.modal = Some(Modal::Games);
+            crate::gamehub::mock(st, arg);
+            crate::gamehub::SIZE
+        }
         "launcher" => {
             st.modal = Some(Modal::Launcher);
             st.keys.pick_app = false;
@@ -2409,6 +2421,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 crate::launcher::draw(&mut ui, st, w, h)
             }
             "clip" => crate::clipui::draw(&mut ui, st, w, h),
+            "games" => crate::gamehub::draw(&mut ui, st, w, h),
             "reply" => crate::reply::draw(&mut ui, st, w, h),
             "power" | "power-armed" => crate::power::draw(&mut ui, st, w, h),
             "displays" => crate::displaymode::draw(&mut ui, st, w, h),

@@ -124,3 +124,9 @@ code, the sentence, the fix and the notification, and that the shell still answe
 ## What Neri does not do
 No cracks, no key generators, no patched executables, and no help with taking a repacked installer apart. A game you own runs through Steam or its
 own installer.
+
+## The Games hub
+`neri msg games` opens one window for all of it: your games as covers, a profile drawer per game (the settings above), a performance page and a
+couch layout (F1). It only reads libraries and starts programs. A launcher that does not say when or how long you played shows "Not available";
+nothing is shown as 0 when it is only unknown. Esc closes the drawer, then the window. Design and screens: the Orbit look; the same window
+draws in the other looks without a change of layout.

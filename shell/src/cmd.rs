@@ -180,7 +180,7 @@ pub fn msg_ok(cmd: &str) -> bool {
     match head {
         // лаунчер с набранным текстом: любые слова
         "launcher" => true,
-        "clipboard" | "cheat" | "gallery" | "power" | "lock" | "bar" | "stacking" | "minimize" | "restore" | "edit" | "reload" | "quit" | "ping" | "restart" | "profile" | "walls" | "cast-hide" | "displays" | "kbd-repaint" => one(&mut w),
+        "clipboard" | "cheat" | "games" | "gallery" | "power" | "lock" | "bar" | "stacking" | "minimize" | "restore" | "edit" | "reload" | "quit" | "ping" | "restart" | "profile" | "walls" | "cast-hide" | "displays" | "kbd-repaint" => one(&mut w),
         "undo" => w.next().is_none_or(|n| n.parse::<u64>().is_ok()) && one(&mut w),
         // an application shortcut: the desktop id, and optionally one of its own desktop actions (letters, digits, . _ - only)
         "launch" => {
@@ -225,7 +225,7 @@ fn send(y: &Sty, cmd: &str) -> i32 {
 fn open(y: &Sty, what: &str) -> i32 {
     let (a, b) = what.split_once(':').unwrap_or((what, ""));
     let cmd = match a {
-        "launcher" | "clipboard" | "power" | "lock" | "walls" | "cheat" | "gallery" => a.to_string(),
+        "launcher" | "clipboard" | "power" | "lock" | "walls" | "cheat" | "games" | "gallery" => a.to_string(),
         "settings" if b.is_empty() => "settings".into(),
         "settings" => format!("settings {b}"),
         "screenshot" => format!("screenshot {}", if b.is_empty() { "area" } else { b }).trim().to_string(),
