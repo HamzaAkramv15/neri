@@ -70,7 +70,7 @@ pub fn reveal_frame(st: &State, osd: bool, closing: bool, el: f32) -> (neri_px::
     use neri_px::motion::Reveal;
     let (anim, group, kind) = if osd { ("notifs", Group::Popup, Reveal::Pop) } else { ("windows", Group::Window, Reveal::Window) };
     let m = motion(st, anim, group);
-    let dur = if closing { m.close(group) } else { m.normal(group) };
+    let dur = if closing { m.close(group) } else if osd { m.normal(group) } else { m.reveal_ms(Reveal::Window, true, group) };
     (m.reveal(kind, el, dur, !closing, 0.0), dur <= 0.0 || el >= dur)
 }
 

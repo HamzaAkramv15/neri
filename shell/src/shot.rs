@@ -2068,7 +2068,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     let reveal = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| {
         let (m, ms) = v.split_once(':')?;
         let ms: f32 = ms.parse().ok()?;
-        (crate::orbitkit::on(st) && matches!(kind, "osd" | "power")).then(|| crate::orbitkit::reveal_frame(st, kind == "osd", m == "close", ms).0)
+        (crate::orbitkit::on(st) && matches!(kind, "osd" | "power" | "settings")).then(|| crate::orbitkit::reveal_frame(st, kind == "osd", m == "close", ms).0)
     });
     {
         let mut ui = Ui {
@@ -2197,7 +2197,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 let frame = rv.map(|(ms, closing)| {
                     use neri_px::motion::{Group, Motion, Reveal};
                     let m = Motion::new(true, 1.0, false);
-                    let kind = if arg.starts_with("control") { Reveal::Slide } else { Reveal::Fade };
+                    let kind = if arg.starts_with("control") { Reveal::Drop } else { Reveal::Fade };
                     m.reveal(kind, ms, m.reveal_ms(kind, !closing, Group::Popup), !closing, h as f32)
                 });
                 if let Some(f) = &frame {
