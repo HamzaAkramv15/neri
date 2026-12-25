@@ -781,6 +781,16 @@ impl App {
     fn notif_place(&self, out: &str, sw: i32) -> (Anchor, (i32, i32, i32, i32)) {
         // от края — notifOffset; бар niri сам вычитает (исключительная зона), карточки — под ним
         let o = self.st.set.num("notif_offset");
+        if crate::island::side(&self.st) {
+            // beside a vertical rail: flush on its inner edge, a little under its top end; the surface ignores the exclusive zones (-1) so the
+            // margins below are measured from the screen edge
+            if let Some(br) = self.bar_rect(out) {
+                let (ow, oh) = self.output_size(out);
+                let left = self.st.set.bar_pos == "left";
+                let (top, inset) = crate::island::side_place(br, left, (ow, oh), (sw, 0), false);
+                return if left { (Anchor::TOP | Anchor::LEFT, (top, 0, 0, inset)) } else { (Anchor::TOP | Anchor::RIGHT, (top, inset, 0, 0)) };
+            }
+        }
         if crate::island::on(&self.st) {
             // остров: карточка висит на баре, вплотную, по его середине (у нижнего бара — над ним)
             if let Some(br) = self.bar_rect(out) {
@@ -840,7 +850,8 @@ impl App {
         if ids.is_empty() {
             let out = self.focus_out();
             let (anchor, margin) = self.notif_place(&out, w);
-            self.mk(SKind::Notifs, &out, Layer::Overlay, "neri-notif", anchor, (w, h), margin, 0, KeyboardInteractivity::None);
+            let excl = if crate::island::side(&self.st) { -1 } else { 0 };
+            self.mk(SKind::Notifs, &out, Layer::Overlay, "neri-notif", anchor, (w, h), margin, excl, KeyboardInteractivity::None);
         } else {
             for id in ids {
                 if let Some(s) = self.surfs.get_mut(&id) {
@@ -1102,22 +1113,35 @@ impl App {
             let p = self.st.set.osd_pos.clone();
             let mut anchor = Anchor::empty();
             let (mut mt, mut mr, mut mb, mut ml) = (0, 0, 0, 0);
-            if p.starts_with("top") {
+            let side_osd = crate::island::side(&self.st) && (kind == "media" || self.st.set.island_osd);
+            let side_rect = if side_osd { self.bar_rect(&out) } else { None };
+            let mut size = (308, 64 + 8);
+            if let Some(brect) = side_rect {
+                // beside a vertical rail: the capsule on the middle of the rail, flush on its inner edge
+                size = crate::osd::side_size(&self.st);
+                let (ow, oh) = self.output_size(&out);
+                let left = self.st.set.bar_pos == "left";
+                let (top, inset) = crate::island::side_place(brect, left, (ow, oh), size, true);
+                anchor = Anchor::TOP | if left { Anchor::LEFT } else { Anchor::RIGHT };
+                (mt, mr, ml) = (top, if left { 0 } else { inset }, if left { inset } else { 0 });
+            } else if p.starts_with("top") {
                 anchor |= Anchor::TOP;
                 mt = bt + o;
             } else if p.starts_with("bottom") {
                 anchor |= Anchor::BOTTOM;
                 mb = bb + o;
             }
-            if p.ends_with("left") {
-                anchor |= Anchor::LEFT;
-                ml = bl + 12;
-            } else if p.ends_with("right") {
-                anchor |= Anchor::RIGHT;
-                mr = br + 12;
+            if side_rect.is_none() {
+                if p.ends_with("left") {
+                    anchor |= Anchor::LEFT;
+                    ml = bl + 12;
+                } else if p.ends_with("right") {
+                    anchor |= Anchor::RIGHT;
+                    mr = br + 12;
+                }
             }
             let margin = (mt, mr, mb, ml);
-            let id = self.mk(SKind::Osd, &out, Layer::Overlay, "neri-osd", anchor, (308, 64 + 8), margin, -1, KeyboardInteractivity::None);
+            let id = self.mk(SKind::Osd, &out, Layer::Overlay, "neri-osd", anchor, size, margin, -1, KeyboardInteractivity::None);
             if let Some(s) = self.surfs.get(&id) {
                 if let Ok(r) = smithay_client_toolkit::compositor::Region::new(&self.compositor) {
                     s.layer.wl_surface().set_input_region(Some(r.wl_region()));

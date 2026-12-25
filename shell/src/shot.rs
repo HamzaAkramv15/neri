@@ -543,6 +543,12 @@ const TARGETS: &[&str] = &[
     "clip:orbit-search",
     "bar:orbit-island-vol",
     "bar:orbit-island-note",
+    "bar:orbit-side-note",
+    "bar:orbit-side-drop",
+    "bar:orbit-side-card",
+    "bar:orbit-side-stack",
+    "bar:orbit-side-vol",
+    "bar:orbit-side-media",
 ];
 
 /// снимки тесноты: обрезка многоточием там задумана (--fit её не считает)
@@ -588,7 +594,7 @@ pub fn run(args: &[String]) -> i32 {
                 return 0;
             }
             // widget:КИНД-СУФФИКС — любой вид любого размера (s, m, l) с подложкой (f): `widget:graph-lf`; для проверки всех видов подряд
-            t if TARGETS.contains(&t) || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.split('-').next().unwrap_or("")).is_some()) => targets.push(t.to_string()),
+            t if TARGETS.contains(&t) || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.split('-').next().unwrap_or("")).is_some()) || t.strip_prefix("bar:orbit-side-").is_some_and(|r| side_kind(r.split_once('@').map_or(r, |x| x.0)).is_some()) => targets.push(t.to_string()),
             t => {
                 eprintln!("shot: unknown target {t}; `neri-shell shot list`");
                 return 2;
@@ -698,6 +704,78 @@ pub fn run(args: &[String]) -> i32 {
     0
 }
 
+/// the kinds of the island beside a vertical rail the pictures know: a short note, a card with image and buttons, a short note whose card is
+/// dropped, the volume capsule, the brightness capsule, the track capsule, a stack of a pill, a card and a pill
+fn side_kind(r: &str) -> Option<&'static str> {
+    ["note", "card", "drop", "vol", "bright", "media", "stack", "crit"].into_iter().find(|k| *k == r)
+}
+
+/// the state of one picture of the island beside a rail: the island on, a left rail unless the settings say otherwise, the messages or the capsule
+fn set_side(st: &mut State, kind: &str) {
+    // the Orbit icons and corners, as the shell has them in this look (restored by the caller)
+    neri_px::gfx::set_vector_icons(true);
+    neri_px::style::set(neri_px::style::Style::ORBIT);
+    st.set.island = true;
+    if !crate::bar::vert(&st.set) {
+        st.set.bar_pos = "left".into();
+    }
+    st.set.island_osd = true;
+    st.notifs.history.clear();
+    st.notifs.popups.clear();
+    (st.notifs.leaving, st.notifs.more, st.notifs.leave_s, st.notifs.expanded) = (Vec::new(), false, 0.0, kind == "drop");
+    st.bright = Some(0.65);
+    (st.audio.volume, st.audio.muted) = (0.65, false);
+    let mut add = |app: &str, sum: &str, body: &str, f: &dyn Fn(&mut crate::notif::Note)| {
+        let mut n = mock_note();
+        n.id = st.notifs.history.len() as u32 + 1;
+        (n.app, n.summary, n.body) = (app.into(), sum.into(), body.into());
+        f(&mut n);
+        st.notifs.popups.push(n.id);
+        st.notifs.history.push(n);
+    };
+    let card = |n: &mut crate::notif::Note| {
+        n.actions = vec![("open".into(), "open".into()), ("later".into(), "later".into())];
+        let img = image::RgbaImage::from_fn(160, 90, |x, y| image::Rgba([(x * 255 / 160) as u8, 90, (y * 255 / 90) as u8, 255]));
+        n.image = Some(std::rc::Rc::new(crate::icons::fit_in(img, crate::notif::IMG_W, crate::notif::IMG_H)));
+    };
+    match kind {
+        "note" | "drop" => add("mail", "New mail", "From Sam", &|_| {}),
+        "crit" => add("system", "Battery is low", "", &|n| n.critical = true),
+        "card" => add("mail", "Weekly report is ready", "The numbers for the last seven days are in the shared folder.", &card),
+        "stack" => {
+            add("mail", "Weekly report is ready", "The numbers for the last seven days are in the shared folder.", &card);
+            add("neri", "Plugged in", "", &|n| n.count = 3);
+            add("files", "Copying 128 files", "", &|n| n.progress = Some(64));
+        }
+        "vol" => st.osd = Some(("volume", Instant::now())),
+        "bright" => st.osd = Some(("bright", Instant::now())),
+        _ => {
+            st.media.title = "Midnight City".into();
+            st.media.artist = "M83".into();
+            st.media.status = "Playing".into();
+            st.media.length = 243.0;
+            st.media.pos = 96.0;
+            st.osd = Some(("media", Instant::now()));
+        }
+    }
+}
+
+/// the picture of the island beside a vertical rail: the width and height of the whole picture and the size of the surface that hangs on the
+/// rail; None when nothing hangs on it (then the bar column alone is drawn, as before)
+fn side_pic(st: &State, f: &mut crate::font::Fonts) -> Option<(i32, i32, (i32, i32), bool)> {
+    if !crate::island::side(st) {
+        return None;
+    }
+    let osd = st.osd.is_some_and(|(k, _)| k == "media" || st.set.island_osd);
+    if !osd && st.notifs.popups.is_empty() {
+        return None;
+    }
+    let sz = if osd { crate::osd::side_size(st) } else { crate::toast::size(st, f) };
+    let h = if osd { 240 } else { (crate::island::SIDE_TOP + sz.1 + 60).max(240) };
+    let m = crate::bar::geo(&st.set, h).0;
+    Some((m + crate::bar::bar_h() + sz.0 + 24, h, sz, osd))
+}
+
 /// --fit: надписи, которым не хватило места (длинные языки): обрезаны многоточием или по
 /// строкам, вылезли за свою обрезку, легли на другую надпись того же холста
 fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
@@ -750,12 +828,15 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     }
     // образцы формы бара: свои настройки — только на этот снимок
     if kind == "bar" && !arg.is_empty() {
+        let (vec_icons, style0) = (crate::gfx::vector_icons(), neri_px::style::current());
         let (set, media, wins) = (st.set.clone(), st.media.title.clone(), st.niri.wins.clone());
         let (unread0, snoozed0) = (st.notifs.unread, std::mem::take(&mut st.notifs.snoozed));
         let v = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         // NERI_SHOT_SET with a bar option keeps the owner's float/split/pills choice (matrix pictures of one style)
         // `d-<id>@<state>`: the same design with the notch in the bar and one state forced (closed, open0..4, note), for the matrix over the whole library
+        let side_design = arg.strip_prefix("side-").and_then(|r| r.split_once('@')).map(|x| x.1);
         let (design, notch_state) = match arg.strip_prefix("d-") {
+            _ if side_design.is_some() => (side_design, None),
             Some(r) => match r.split_once('@') {
                 Some((id, s)) => (Some(id), Some(s)),
                 None => (Some(r), None),
@@ -768,6 +849,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             crate::barlib::apply(&mut st.set, &d);
             st.media.title = "Midnight City".into();
             mock_weather(st, true);
+        }
+        // `side-KIND[@DESIGN]`: the island beside a vertical rail (the bar column and what hangs on it), KIND from `side_kind`
+        if let Some(r) = arg.strip_prefix("side-") {
+            if let Some(kind) = side_kind(r.split_once('@').map_or(r, |x| x.0)) {
+                set_side(st, kind);
+            }
         }
         if let Some(state) = notch_state {
             st.set.bar_notch = true;
@@ -1059,6 +1146,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.set.bar_width_pc = 100;
         }
         shoot(st, res, "bar", path);
+        if arg.starts_with("side-") {
+            neri_px::gfx::set_vector_icons(vec_icons);
+            neri_px::style::set(style0);
+        }
         st.set = set;
         st.ups.state = None;
         st.osd = None;
@@ -1089,6 +1180,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     let mut dock_ptr: Option<(f64, f64)> = None;
     let (w, h) = match kind {
         // бар как на мониторе 1920: с отступом и тенью, если он плашкой
+        "bar" if side_pic(st, &mut res.fonts).is_some() => side_pic(st, &mut res.fonts).map_or((1, 1), |p| (p.0, p.1)),
         "bar" if crate::bar::vert(&st.set) => {
             // боковой — столбец монитора 1080 в высоту и полоска стола рядом
             let (m, _, th) = crate::bar::geo(&st.set, 1080);
@@ -2226,7 +2318,29 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     let _ = neri_px::gfx::take_text();
                 }
                 neri_px::gfx::text_layer();
-                if crate::bar::vert(&st.set) {
+                if let Some((_, _, sz, osd)) = side_pic(st, ui.f) {
+                    // the island beside a rail: the rail column, then the stack or the capsule where the shell puts its surface (a mirrored canvas
+                    // keeps the rail and the surface on their own sides: each is mirrored inside its own rectangle, as two surfaces are)
+                    let (m, side, th) = crate::bar::geo(&st.set, h);
+                    let left = st.set.bar_pos != "right";
+                    let mir = ui.cv.mirror;
+                    let rail_x = if left { m } else { w - m - th };
+                    ui.cv.ox = if mir { w - rail_x - th } else { rail_x };
+                    ui.cv.oy = side;
+                    crate::bar::draw(&mut ui, st, "", th, h - 2 * side);
+                    let br = crate::gfx::R::new(rail_x, side, crate::bar::bar_h(), h - 2 * side - (th - crate::bar::bar_h()));
+                    let (top, _) = crate::island::side_place(br, left, (w, h), sz, osd);
+                    let x0 = if left { br.right() } else { br.x - sz.0 };
+                    ui.cv.ox = if mir { w - x0 - sz.0 } else { x0 };
+                    ui.cv.oy = top;
+                    ui.cv.push_clip(crate::gfx::R::new(0, 0, sz.0, sz.1));
+                    if osd {
+                        crate::osd::draw(&mut ui, st, sz.0, sz.1);
+                    } else {
+                        crate::toast::draw(&mut ui, st, sz.0);
+                    }
+                    ui.cv.pop_clip();
+                } else if crate::bar::vert(&st.set) {
                     let (m, side, th) = crate::bar::geo(&st.set, h);
                     ui.cv.ox = if st.set.bar_pos == "right" { w - m - th } else { m };
                     ui.cv.oy = side;

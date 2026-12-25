@@ -382,7 +382,12 @@ fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
     if matches!(rv, Rv::Dock | Rv::Pop) && st.set.reveal_for(anim_group(&s.kind), s.closing) != "fade" {
         return None;
     }
-    Some(crate::orbitkit::reveal_frame(st, rv, s.closing, s.born.elapsed().as_secs_f32() * 1000.0))
+    let (mut f, fin) = crate::orbitkit::reveal_frame(st, rv, s.closing, s.born.elapsed().as_secs_f32() * 1000.0);
+    // a capsule that hangs on a rail fades but does not zoom: it would come loose from the rail
+    if rv == Rv::Osd && crate::island::side(st) {
+        (f.scale, f.dy) = (1.0, 0.0);
+    }
+    Some((f, fin))
 }
 
 /// the finished picture scaled by `scale` about the physical point (px, py): the zoom of a Pop or Window reveal
