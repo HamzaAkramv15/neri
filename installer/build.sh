@@ -36,7 +36,7 @@ need_rust() {
     rustup toolchain install stable --profile minimal && rustup default stable
   else
     echo "rustc older than $RUST_MIN or missing: installing rustup into ~/.cargo"
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
+    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
   fi
   export PATH="$HOME/.cargo/bin:$PATH"
   rust_ok

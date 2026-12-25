@@ -336,24 +336,34 @@ impl App {
                 self.sync_notifs();
             }
             Act::NotifMute(id) => self.notif_mute_app(id),
+            Act::NotifCopy(id) => {
+                if let Some(n) = self.st.notifs.get(id) {
+                    let text = crate::notif::copy_text(n);
+                    crate::clipui::wl_copy(text.into_bytes(), "text/plain");
+                    self.toast_note(crate::i18n::tr("текст скопирован"), "");
+                }
+            }
             Act::NotifSnooze(id) => {
-                // left: 10 minutes, right: 1 hour, middle: tomorrow at 9:00
+                // a click opens a small menu of choices; the mouse buttons stay as shortcuts (right: 1 hour, middle: tomorrow at 9:00)
                 let tm = neri_px::time::local_now();
-                let secs = crate::notif::snooze_secs(button, tm.hour, tm.min, tm.sec);
-                if self.st.notifs.snooze(id, secs) {
-                    crate::dbus::notif_closed(id, 2);
-                    self.sync_notifs();
-                    let msg = if button == MMB {
-                        crate::i18n::tr("напомню завтра в 9:00").to_string()
-                    } else if button == RMB {
-                        crate::tf!("напомню через {} ч", "will remind you in {} h", "lembro em {} h", 1)
-                    } else {
-                        crate::tf!("напомню через {} мин", "will remind you in {} min", "lembro em {} min", 10)
-                    };
-                    self.toast_note(&msg, "");
+                if button == RMB || button == MMB {
+                    let secs = crate::notif::snooze_secs(button, tm.hour, tm.min, tm.sec);
+                    self.notif_snooze(id, secs);
+                } else {
+                    use crate::menu::{MAct, MItem};
+                    let tomorrow = crate::notif::snooze_secs(MMB, tm.hour, tm.min, tm.sec);
+                    let items = vec![
+                        MItem::new(crate::i18n::tr("на 10 минут"), "clock", MAct::Snooze(id, 600)),
+                        MItem::new(crate::i18n::tr("на 30 минут"), "clock", MAct::Snooze(id, 1800)),
+                        MItem::new(crate::i18n::tr("на час"), "clock", MAct::Snooze(id, 3600)),
+                        MItem::new(crate::i18n::tr("на 3 часа"), "clock", MAct::Snooze(id, 10800)),
+                        MItem::new(crate::i18n::tr("до завтра, 9:00"), "cal", MAct::Snooze(id, tomorrow)),
+                    ];
+                    self.open_menu(crate::menu::MenuState::new(&out, ax, ay, crate::i18n::tr("отложить"), items));
                 }
             }
             Act::NotifDismiss(id) => self.notif_click(id, false),
+            Act::PillExpand => self.pill_expand_toggle(),
             Act::NotifClick(id) => {
                 if button == MMB {
                     // средняя кнопка: заглушить программу — дальше её карточки не всплывают, а идут в историю

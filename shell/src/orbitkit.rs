@@ -175,9 +175,10 @@ pub fn text_button(ui: &mut Ui, st: &State, r: R, label: &str, act: Act, ink: C)
     ui.note(neri_px::a11y::Role::Button, label, "", r, false, false, true, 0.0);
     let hot = ui.hover(r);
     let tk = tok(ui, st);
-    if hot {
-        round_fill(ui, r, tk.radii.sm.min(r.h / 2), tk.roles.accent.alpha(0.16));
-    }
+    // a button at rest (a faint accent plate and hairline), clearer under the pointer
+    let rad = tk.radii.sm.min(r.h / 2);
+    round_fill(ui, r, rad, tk.roles.accent.alpha(if hot { 0.20 } else { 0.07 }));
+    crate::widgetpanel::round_ring(ui, r, rad, 1, tk.roles.accent.alpha(if hot { 0.55 } else { 0.22 }));
     let shown = ui.f.elide(small(), crate::i18n::tr(label), r.w - 2 * ACTION_PAD);
     ui.text_center(small(), r, &shown, if hot { tk.accent_hover } else { ink });
     ui.zone(r, act, Cur::Pointer);
@@ -186,7 +187,7 @@ pub fn text_button(ui: &mut Ui, st: &State, r: R, label: &str, act: Act, ink: C)
 
 /// the padding on each side of an action label, and its height
 pub const ACTION_PAD: i32 = 10;
-pub const ACTION_H: i32 = 22;
+pub const ACTION_H: i32 = BTN;
 pub const ACTION_GAP: i32 = 4;
 
 pub fn action_w(f: &mut font::Fonts, label: &str) -> i32 {

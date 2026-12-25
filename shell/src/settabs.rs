@@ -550,6 +550,16 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     // анимации — своя вкладка (animtab.rs); развёртка — только шелл
     ui.toggle(R::new(b.x, y, b.w, 26), "строки развёртки на панелях шелла (как на старом мониторе)", "", s.scanlines, Act::SBool("scanlines"));
     y += 38;
+    if s.scanlines {
+        for f in ["crt_strength", "crt_pitch", "crt_grille", "crt_vignette"] {
+            crate::schema::slider(ui, st, R::new(b.x, y, b.w, 40), f);
+            y += 48;
+        }
+        for f in ["crt_vertical", "crt_bar", "crt_panels", "crt_auto"] {
+            crate::schema::toggle(ui, st, R::new(b.x, y, b.w, 40), f, None);
+            y += 46;
+        }
+    }
     y = title(ui, b.x, y, b.w, "значки программ");
     y = crate::iconsets::draw_icons(ui, st, b, y);
     y = title(ui, b.x, y, b.w, "курсор");
@@ -852,6 +862,13 @@ pub(crate) fn tab_notif(ui: &mut Ui, st: &State, b: R) {
     y += 38;
     ui.text_in(PX, R::new(b.x, y, b.w, 20), "их уведомления сразу идут в историю (средняя кнопка по карточке — заглушить)", ui.t.text_faint);
     y += 34;
+    y = title(ui, b.x, y, b.w, "всегда падают сразу");
+    let df = st.field_focus == Some("notif_always_drop");
+    ui.field(R::new(b.x, y, b.w - 130, 30), &st.drop_field, "программы через запятую: calendar, alarm", df, false, Act::SField("notif_always_drop"));
+    ui.button(R::new(b.right() - 120, y + 2, 120, 26), "применить", "check", Tone::Primary, false, true, Act::SCycle("drop_apply"));
+    y += 38;
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "их карточка не ждёт таблетку (кроме тихих минут)", ui.t.text_faint);
+    y += 34;
     y = title(ui, b.x, y, b.w, "остров");
     ui.toggle(R::new(b.x, y, b.w, 40), "остров", "уведомления и громкость вверху по центру, пилюлей под баром", s.island, Act::SBool("island"));
     y += 50;
@@ -866,6 +883,11 @@ pub(crate) fn tab_notif(ui: &mut Ui, st: &State, b: R) {
     opt_btn(ui, R::new(lx, y, half, 26), "вид острова", match s.island_style.as_str() { "notch" => "выемка", "capsule" => "капсула", _ => "плашка" }, Act::SCycle("island_style"));
     opt_btn(ui, R::new(rx, y, half, 26), "размытие острова", match s.island_blur { 1 => "вкл", 0 => "выкл", _ => "как у бара" }, Act::SCycle("island_blur"));
     y += 36;
+    opt_btn(ui, R::new(lx, y, half, 26), "уведомление", match s.notif_style.as_str() { "card" => "карточка", "both" => "оба", _ => "таблетка" }, Act::SCycle("notif_style"));
+    opt_btn(ui, R::new(rx, y, half, 26), "карточка падает", match s.notif_drop_on.as_str() { "click" => "по щелчку", "never" => "никогда", _ => "по наведению" }, Act::SCycle("notif_drop_on"));
+    y += 36;
+    ui.toggle(R::new(lx, y, half, 40), "тишина без падений", "срочные ждут таблеткой", s.notif_quiet, Act::SBool("notif_quiet"));
+    y += 50;
     let like = |on: bool, v: String| if on { v } else { crate::i18n::tr("как у бара").to_string() };
     ui.slider(R::new(lx, y, half, 40), "непрозрачность острова", (s.island_alpha - 0.25).max(0.0) / 0.75, &like(s.island_alpha > 0.0, format!("{}%", (s.island_alpha * 100.0).round())), 12, Act::SSlider("island_alpha", 0.25, 1.0, 15));
     ui.slider(R::new(rx, y, half, 40), "радиус острова", (s.island_radius + 1) as f32 / 31.0, &like(s.island_radius >= 0, format!("{} px", s.island_radius)), 12, Act::SSlider("island_radius", -1.0, 30.0, 31));

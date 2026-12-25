@@ -98,7 +98,7 @@ pub struct Walls {
     /// когда её поставили: короткое празднование на карте (кольца и полоса света, SET_FX)
     pub set_at: Option<std::time::Instant>,
     /// рука скользит: на сколько карт сдвинулась передняя и когда (рисование доводит до места за SLIDE)
-    pub slide: Option<(f32, std::time::Instant)>,
+    pub slide: Option<Slide>,
     /// the drawn cards (bitmap per card, with the signature of what it shows); redrawn only when that changes
     pub cards: std::cell::RefCell<HashMap<usize, (u64, Rc<Bmp>)>>,
     /// когда колода открылась (рука поднимается снизу за RISE)
@@ -238,8 +238,10 @@ fn make(p: &Path) -> Option<Img> {
 
 /// нить миниатюр: берёт несделанную клетку (видимые строки, потом запасные), ждёт, когда окно
 /// сдвинут; send — отдать готовую (false — получателя нет, выйти)
-fn spawn(tiles: Arc<[PathBuf]>, q: Arc<(Mutex<Q>, Condvar)>, send: impl Fn(usize, Option<Img>) -> bool + Send + 'static) {
+/// the palette of a card is made here, next to the thumbnail (about 30 ms each): on the drawing thread it made the deck hitch once per arriving card
+fn spawn(tiles: Arc<[PathBuf]>, q: Arc<(Mutex<Q>, Condvar)>, scheme: String, send: impl Fn(usize, Option<Img>, Option<crate::wallpal::Palette>) -> bool + Send + 'static) {
     let _ = std::thread::Builder::new().name("walls".into()).spawn(move || {
+        crate::wall::lower_priority();
         let mut made = 0;
         loop {
             let i = {
@@ -264,7 +266,9 @@ fn spawn(tiles: Arc<[PathBuf]>, q: Arc<(Mutex<Q>, Condvar)>, send: impl Fn(usize
                     g = n;
                 }
             };
-            if !send(i, make(&tiles[i])) {
+            let img = make(&tiles[i]);
+            let pal = img.as_ref().map(|im| crate::wallpal::palette_of_img(im, &scheme));
+            if !send(i, img, pal) {
                 return;
             }
             made += 1;
@@ -444,27 +448,75 @@ fn card_bmp(wl: &Walls, i: usize, f: &mut crate::font::Fonts, tr: fn(&str) -> &s
     b
 }
 
+/// one card (or its shadow) waiting to be turned and laid over the picture
+struct Turned {
+    bmp: Rc<Bmp>,
+    shadow: bool,
+    cx: i32,
+    cy: i32,
+    angle: f32,
+    scale: f32,
+    k: f32,
+}
+
+/// all the waiting cards, in order, in one threaded pass (a hand is a million blended pixels at 1080p: on a 144 Hz screen one core is not enough)
+fn lay_hand(ui: &mut Ui, pending: &mut Vec<Turned>) {
+    if pending.is_empty() {
+        return;
+    }
+    let items: Vec<crate::gfx::Xform> = pending
+        .iter()
+        .map(|t| crate::gfx::Xform { src: if t.shadow { &t.bmp.sh } else { &t.bmp.px }, sw: t.bmp.w, sh: t.bmp.h, cx: t.cx, cy: t.cy, angle: t.angle, scale: t.scale, k: t.k })
+        .collect();
+    ui.cv.image_xform_batch(&items);
+    pending.clear();
+}
+
 fn slide_secs(wl: &Walls) -> f32 {
     wl.slide_ms.clamp(60, 800) as f32 / 1000.0
 }
 
-/// the offset of the hand at this moment (for a slide that starts before the last one ended)
-fn hand_offset_now(wl: &Walls) -> f32 {
+/// the hand's slide: a critically damped spring toward "resting on the front card" (offset 0), started with the position `x0` (cards) and speed
+/// `v0` (cards per second) the hand had when the front card changed. A step taken while the hand is still moving carries both on, so holding an
+/// arrow key flows on in one motion instead of restarting a fresh ease at full speed for every card
+#[derive(Clone, Copy, Debug)]
+pub struct Slide {
+    x0: f32,
+    v0: f32,
+    at: std::time::Instant,
+}
+
+/// position and speed of a critically damped spring after `t` seconds: x(t) = (x0 + (v0 + w x0) t) e^(-w t)
+fn spring(x0: f32, v0: f32, t: f32, w: f32) -> (f32, f32) {
+    let e = (-w * t).exp();
+    let b = v0 + w * x0;
+    ((x0 + b * t) * e, (v0 - w * b * t) * e)
+}
+
+/// the spring's rate: the hand has come to rest (under 1 percent of the way left) at about 8 / ω seconds, so ω follows the person's slide time
+fn spring_rate(wl: &Walls) -> f32 {
+    8.0 / slide_secs(wl)
+}
+
+/// the hand's position and speed at this moment (for a slide that starts before the last one ended)
+fn hand_state_now(wl: &Walls) -> (f32, f32) {
     match wl.slide {
-        Some((k, at)) => k * (1.0 - ease(at.elapsed().as_secs_f32() / slide_secs(wl))),
-        None => 0.0,
+        Some(s) => spring(s.x0, s.v0, s.at.elapsed().as_secs_f32(), spring_rate(wl)),
+        None => (0.0, 0.0),
     }
 }
 
-/// how far the hand still is from resting on the front card, in cards (it slides over SLIDE); keeps the frame loop going
+/// how far the hand still is from resting on the front card, in cards; keeps the frame loop going until it has come to rest
 fn hand_offset(wl: &Walls, live: bool, ui: &mut Ui) -> f32 {
     match wl.slide {
-        Some((k, at)) if live => {
-            let e = ease(at.elapsed().as_secs_f32() / slide_secs(wl));
-            if e < 1.0 {
+        Some(_) if live => {
+            let (x, v) = hand_state_now(wl);
+            if x.abs() > 0.003 || v.abs() > 0.03 {
                 ui.anim = true;
+                x
+            } else {
+                0.0
             }
-            k * (1.0 - e)
         }
         _ => 0.0,
     }
@@ -766,6 +818,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     order.push(0);
     // a small folder has fewer cards than the hand has places: each card is drawn once
     let mut seen: Vec<usize> = vec![];
+    // the turned cards of the hand are collected and blended together, over several threads (see `lay_hand`)
+    let mut pending: Vec<Turned> = vec![];
     for d in order {
         if (d < 0 && d.unsigned_abs() as usize > rl + 1) || (d > 0 && d as usize > rr + 1) || n == 0 {
             continue;
@@ -795,9 +849,13 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         if !bmp.sh.is_empty() {
             // a soft drop shadow: the card's silhouette, a little lower and larger, at the setting's strength
             let o = (6.0 * g.scale) as i32;
-            ui.cv.image_xform(&bmp.sh, bmp.w, bmp.h, cx + o / 2, cy + o, g.angle, g.scale * 1.03, 0.6 * st.set.wall_shadow as f32 / 100.0);
+            pending.push(Turned { bmp: bmp.clone(), shadow: true, cx: cx + o / 2, cy: cy + o, angle: g.angle, scale: g.scale * 1.03, k: 0.6 * st.set.wall_shadow as f32 / 100.0 });
         }
-        ui.cv.image_xform(&bmp.px, bmp.w, bmp.h, cx, cy, g.angle, g.scale, st.set.wall_card_alpha.clamp(0.5, 1.0));
+        pending.push(Turned { bmp: bmp.clone(), shadow: false, cx, cy, angle: g.angle, scale: g.scale, k: st.set.wall_card_alpha.clamp(0.5, 1.0) });
+        // the front card is the last of the hand: everything is laid over the picture now (the rings below go on top of it)
+        if d == 0 {
+            lay_hand(ui, &mut pending);
+        }
         let (zw, zh) = ((bmp.w as f32 * g.scale * 0.6) as i32, (bmp.h as f32 * g.scale * 0.8) as i32);
         let zr = R::new(cx - zw / 2, cy - zh / 2, zw, zh);
         // только что поставлена: кольца шагают от карты наружу и гаснут, по картинке проходит полоса света
@@ -832,6 +890,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
             ui.zone(zr, Act::WallFront(i), Cur::Pointer);
         }
     }
+    lay_hand(ui, &mut pending);
     // строка под лентой: слева — все / избранное, справа — поиск по имени, между ними подсказка (сколько влезет)
     let fy = rb.bottom() + 6;
     let nf = st.set.wall_favs.len();
@@ -912,6 +971,7 @@ impl App {
         let f = Filter { favs: self.st.set.wall_favs.clone(), favs_only: self.st.walls.favs_only, query: self.st.walls.query.clone(), scheme: self.st.set.wall_scheme.clone() };
         let (wd, cur, tx, sort) = (self.st.set.wall_dir.clone(), crate::wall::own(&self.st.set), self.tx.clone(), self.st.set.wall_sort.clone());
         let _ = std::thread::Builder::new().name("walls-list".into()).spawn(move || {
+            crate::wall::lower_priority();
             let d = dir(&wd, cur.as_deref());
             let (files, more, skipped) = list(&d, &sort, &f);
             let _ = tx.send(Msg::WallsListed(gen, d, files, more, skipped));
@@ -932,7 +992,7 @@ impl App {
         let top = cur;
         let q = Arc::new((Mutex::new(Q { top, have: vec![false; tiles.len()], stop: false }), Condvar::new()));
         let tx = self.tx.clone();
-        spawn(tiles.clone(), q.clone(), move |i, img| tx.send(Msg::WallThumb(gen, i, img)).is_ok());
+        spawn(tiles.clone(), q.clone(), self.st.set.wall_scheme.clone(), move |i, img, pal| tx.send(Msg::WallThumb(gen, i, img, pal)).is_ok());
         let o = std::mem::take(&mut self.st.walls);
         let opened = if o.listed { None } else { Some(std::time::Instant::now()) };
         let scheme = self.st.set.wall_scheme.clone();
@@ -981,7 +1041,7 @@ impl App {
         neri_px::trim_heap();
     }
 
-    pub fn walls_thumb(&mut self, gen: u64, i: usize, img: Option<Img>) {
+    pub fn walls_thumb(&mut self, gen: u64, i: usize, img: Option<Img>, pal: Option<crate::wallpal::Palette>) {
         let wl = &mut self.st.walls;
         if gen != wl.gen || self.st.modal != Some(Modal::Walls) {
             return;
@@ -989,8 +1049,9 @@ impl App {
         // рука — кольцо (после последней карты первая): то же окно, что у нити миниатюр. Прежняя проверка по окну сетки
         // выбрасывала карты слева от передней, и нить делала их снова и снова (≈100 мс процессора на каждую карту)
         if ring(wl.top, wl.tiles.len(), hand() + SPARE).contains(&i) {
-            if let Some(im) = &img {
-                wl.pals.insert(i, crate::wallpal::palette_of_img(im, &self.st.set.wall_scheme));
+            // the palette came with the thumbnail; if the mode was changed meanwhile, walls_mode made the cards' palettes again and this one is for the old mode
+            if let (Some(p), true) = (pal, img.is_some()) {
+                wl.pals.insert(i, p);
             }
             wl.thumbs.insert(i, img.map(Rc::new));
             // запасные карты не видны: перерисовывать нечего
@@ -1054,10 +1115,11 @@ impl App {
         } else if k < -n / 2.0 {
             k += n;
         }
-        // a new step during a slide carries on from where the hand is now
-        let k = (k + hand_offset_now(&self.st.walls)).clamp(-(hand() as f32), hand() as f32);
+        // a new step during a slide carries on from where the hand is now, at the speed it has now
+        let (x, v) = hand_state_now(&self.st.walls);
+        let k = (k + x).clamp(-(hand() as f32), hand() as f32);
         if k != 0.0 {
-            self.st.walls.slide = Some((k, std::time::Instant::now()));
+            self.st.walls.slide = Some(Slide { x0: k, v0: v, at: std::time::Instant::now() });
         }
         self.st.walls.cur = i;
         self.st.walls.peek = false;
@@ -1498,7 +1560,7 @@ mod tests {
         let tiles: Arc<[PathBuf]> = (0..60).map(|i| d.join(format!("{i}.png"))).collect();
         let q = Arc::new((Mutex::new(Q { top: 0, have: vec![false; tiles.len()], stop: false }), Condvar::new()));
         let (tx, rx) = std::sync::mpsc::channel();
-        spawn(tiles, q.clone(), move |i, _| tx.send(i).is_ok());
+        spawn(tiles, q.clone(), String::new(), move |i, _, _| tx.send(i).is_ok());
         let w = Worker(q.clone());
         let got = |n: usize| -> Vec<usize> { (0..n).map(|_| rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap()).collect() };
         // передняя — первой, потом по кругу: у первой карты соседи слева — последние в папке
@@ -1563,5 +1625,25 @@ mod tests {
         assert_eq!(reach_lr(100), (hand(), hand()));
         assert_eq!(reach_lr(1), (0, 0));
     }
-}
 
+    #[test]
+    fn the_hand_slide_is_one_continuous_motion() {
+        let w = 30.0;
+        // it comes to rest on the front card and never runs past it by more than a hair
+        let (x, v) = spring(2.0, 0.0, 1.0, w);
+        assert!(x.abs() < 0.001 && v.abs() < 0.01, "rest after a second: {x} {v}");
+        let mut worst = 0.0f32;
+        for i in 0..200 {
+            let (x, _) = spring(2.0, 0.0, i as f32 / 100.0, w);
+            worst = worst.min(x);
+        }
+        assert!(worst > -0.001, "no overshoot from rest: {worst}");
+        // a retarget half-way keeps position and speed: the new slide begins exactly where the old one was
+        let (x1, v1) = spring(2.0, 0.0, 0.05, w);
+        let (xa, va) = spring(x1 + 1.0, v1, 0.0, w);
+        assert!((xa - (x1 + 1.0)).abs() < 1e-6 && (va - v1).abs() < 1e-6);
+        // the speed is continuous across a retarget that changes only the distance
+        let (_, v2) = spring(x1, v1, 0.001, w);
+        assert!((v2 - v1).abs() < 1.0, "speed jumps: {v1} -> {v2}");
+    }
+}

@@ -137,6 +137,10 @@ pub struct Surf {
     /// отпечаток последнего отданного кадра (0 — не было): тот же кадр второй раз не отдаётся —
     /// бар перерисовывается раз в секунду, а меняется обычно раз в минуту
     pub drawn: u64,
+    /// the pixels the compositor has from the last commit of a bar (and their size), to tell it which part changed: a whole-surface damage makes
+    /// it redo the blur behind the whole wide bar for every frame of an equaliser
+    pub prev_px: Vec<u32>,
+    pub prev_dims: (i32, i32),
 }
 
 pub struct LockSurf {
@@ -239,7 +243,7 @@ pub enum Msg {
     /// папка выбора обоев прочитана (walls.rs): номер открытия, папка, картинки, сколько сверх MAX
     WallsListed(u64, std::path::PathBuf, Vec<std::path::PathBuf>, usize, usize),
     /// миниатюра для выбора обоев (walls.rs): номер открытия, клетка, картинка
-    WallThumb(u64, usize, Option<crate::gfx::Img>),
+    WallThumb(u64, usize, Option<crate::gfx::Img>, Option<crate::wallpal::Palette>),
     /// the accents of the deck's cards, read ahead (walls.rs, wallcolour.rs): opening number, (card, accent)
     WallsColours(u64, Vec<(usize, Option<u32>)>),
     /// ответ окна выбора neri-files из выбора обоев: папка ли, что выбрано, вернуться ли в настройки
@@ -328,6 +332,8 @@ pub struct State {
     /// образец во вкладке анимаций: группа и когда пошёл (animtab.rs)
     pub anim_demo: Option<(u8, std::time::Instant)>,
     pub osd: Option<(&'static str, Instant)>,
+    /// when the pill last changed: it holds 1.2 s after that and then goes
+    pub osd_last: Instant,
     /// подсказка бара: ждёт или показана
     pub tip: Option<crate::tips::Tip>,
     /// характер (personality.rs): лимиты реплик, последнее известное «от сети», «полная» уже сказана
@@ -403,6 +409,9 @@ pub struct State {
     pub themes: Vec<crate::bundle::Card>,
     pub theme_note: String,
     pub viz: Vec<f32>,
+    /// what the last equaliser redraw of the bar showed (bar heights, or all bands quantised while the notch card is open), and when
+    pub viz_sig: Vec<i32>,
+    pub viz_bar_at: Instant,
     /// куда тянут полосу позиции (доля трека); перемотка — когда отпустят
     pub seek: Option<f32>,
     pub net: net::NetState,
@@ -414,6 +423,8 @@ pub struct State {
     pub notif_sel: Option<u32>,
     /// подпись истории, что лежит на диске (0 — ничего не записано), и когда писали в последний раз (notifcentre.rs)
     pub notif_sig: u64,
+    /// the snoozed list as last written (ids and counts), so it is saved when it changes
+    pub snooze_sig: u64,
     pub notif_saved: Instant,
     pub wifi_target: String,
     /// о низком заряде уже сказали: 1 — на 10%, 2 — на 5%; сбрасывается на зарядке
@@ -511,6 +522,7 @@ pub struct State {
     pub bar_name: Field,
     /// поле «тихие программы» (настройки → уведомления)
     pub muted_field: Field,
+    pub drop_field: Field,
     pub cast_field: Field,
     /// идёт прицел niri «какое окно спрятать из трансляций»; true — потом вернуть настройки
     pub cast_pick: Option<bool>,
@@ -693,6 +705,7 @@ impl State {
             notifs: notif::Notifs::default(),
             anim_demo: None,
             osd: None,
+            osd_last: Instant::now(),
             tip: None,
             quip: Default::default(),
             sys_upd: Default::default(),
@@ -739,6 +752,8 @@ impl State {
             themes: vec![],
             theme_note: String::new(),
             viz: vec![],
+            viz_sig: vec![],
+            viz_bar_at: Instant::now(),
             seek: None,
             net: net::NetState::default(),
             bt: net::BtState::default(),
@@ -746,6 +761,7 @@ impl State {
             notif_q: Field::default(),
             notif_sel: None,
             notif_sig: 0,
+            snooze_sig: 0,
             notif_saved: Instant::now() - Duration::from_secs(60),
             wifi_target: String::new(),
             bat_warn: 0,
@@ -808,6 +824,7 @@ impl State {
             wcat: 0,
             bar_name: Field::default(),
             muted_field: Field::default(),
+            drop_field: Field::default(),
             cast_field: Field::default(),
             cast_pick: None,
             dock_hover: false,
@@ -1172,6 +1189,8 @@ impl App {
                 scale: 1.0,
                 frac,
                 drawn: 0,
+                prev_px: Vec::new(),
+                prev_dims: (0, 0),
             },
         );
         if over_curtain {

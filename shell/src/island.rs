@@ -216,6 +216,15 @@ pub fn pick(st: &State) -> Pick<'_> {
 }
 
 thread_local! {
+    /// the pointer was on the notification pill the last time it was drawn (read by `App::pill_tick`: hover drops the card)
+    static PILL_HOVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn pill_hovered() -> bool {
+    PILL_HOVER.with(|h| h.get())
+}
+
+thread_local! {
     /// последняя нарисованная таблетка: какое уведомление, с какой ширины оно начало раскрываться, какой ширины сейчас и когда
     static LAST: std::cell::Cell<Option<(u32, i32, i32, std::time::Instant)>> = const { std::cell::Cell::new(None) };
     /// самая узкая таблетка за время ухода (для проверки, что она сжимается, а не пропадает): -1 — уход не шёл
@@ -253,18 +262,36 @@ fn pill_remember(id: u32, start: i32, cur: i32) {
 
 /// одна строка для таблетки: программа, заголовок и, если влезает как строка, текст; без переводов строк
 pub fn line(n: &Note) -> String {
-    let mut s = format!("{} · {}", if n.app.is_empty() { crate::i18n::tr("система").to_string() } else { n.app.to_lowercase() }, n.summary);
-    if !n.body.is_empty() && !rich(n) {
-        s.push_str(" — ");
-        s.push_str(&n.body);
-    }
+    // app and title only: the body is for the card (hover or click), the pill stays short and calm
+    let s = format!("{} · {}", if n.app.is_empty() { crate::i18n::tr("система").to_string() } else { n.app.to_lowercase() }, n.summary);
     s.replace(['\n', '\r'], " ")
 }
 
 
+/// every size of the island's content (pill, volume capsule, message card, icon tile), derived from the bar's thickness and nothing else, so
+/// the pill, the volume and brightness capsule, the player and the message never disagree and a thin or thick bar scales them all
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Metrics {
+    /// the widest an arriving pill gets, and the narrowest
+    pub pill_max: i32,
+    pub pill_min: i32,
+    /// the volume / brightness capsule
+    pub osd_w: i32,
+    /// the message card
+    pub card_w: i32,
+    /// the kind-glyph tile in a pill
+    pub tile: i32,
+}
+
+pub fn metrics(bar_h: i32) -> Metrics {
+    Metrics { pill_max: (bar_h * 6).clamp(180, 320), pill_min: (bar_h * 15 / 4).clamp(110, 200), osd_w: crate::osd::width_for(bar_h), card_w: crate::toast::width_for(bar_h), tile: (bar_h - 10).clamp(16, 22) }
+}
+
 /// ширина таблетки с полным содержимым `inner` px: поля с обеих сторон, не уже 150 и не шире 520 или бара
-pub fn pill_width(inner: i32, bar_w: i32) -> i32 {
-    (inner + 36).clamp(150, 520.min((bar_w - 40).max(150)))
+pub fn pill_width(inner: i32, bar_w: i32, bar_h: i32) -> i32 {
+    // never wider than the metrics' cap or a quarter of the bar (a long title is cut with an ellipsis, the full text is in the card and the tooltip)
+    let m = metrics(bar_h);
+    (inner + 36).clamp(m.pill_min, (bar_w / 4).clamp(m.pill_min, m.pill_max))
 }
 
 /// просвет между содержимым выемки (часы) и таблеткой острова внутри неё
@@ -309,10 +336,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let pct = n.progress.map(|p| format!("{}%", p.min(100))).unwrap_or_default();
             let (extra, count) = (if pct.is_empty() { extra } else if extra.is_empty() { pct.clone() } else { format!("{pct} {extra}") }, count);
             let chips = if count.is_empty() { 0 } else { ui.w(PX, &count) + 8 } + if extra.is_empty() { 0 } else { ui.w(PX, &extra) + 8 };
-            let room = (span.1 - span.0).min(520) - 36 - icon_w - chips;
+            let room = (span.1 - span.0).min(metrics(bar_h).pill_max) - 36 - icon_w - chips;
             let text = ui.f.elide(PX, &line(n), room);
             let inner = icon_w + ui.w(PX, &text) + chips;
-            let (px, full) = placed(inset, pill_width(inner, w), span, w);
+            let (px, full) = placed(inset, pill_width(inner, w, bar_h), span, w);
             let cx = px + full / 2;
             let age = n.born.elapsed().as_secs_f32();
             // the motion tokens: OutBack on the width (a small overshoot, never past the slot), the content fades in after the shape
@@ -349,21 +376,38 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             ui.cv.push_clip(r);
             let x = cx - full / 2 + 18;
             if n.icon.is_empty() {
-                ui.cv.icon("bell", x, py + (ph - 14) / 2, 2, accent);
+                // the kind of message on a small rounded tile (a faint accent tint for an urgent one): mail, chat, download, calendar, bell
+                let side = metrics(bar_h).tile.min(ph - 4);
+                let tile = R::new(x - 3, py + (ph - side) / 2, side, side);
+                crate::widgetpanel::round_fill(ui, tile, side / 4 + 2, accent.alpha(if n.critical { 0.22 } else { 0.14 }));
+                let name = if crate::gfx::vector_icons() || neri_px::gfx::icon7(crate::notif::kind_icon(n)).is_some() { crate::notif::kind_icon(n) } else { "bell" };
+                crate::orbitkit::glyph(ui, name, tile, side - 8, accent);
             } else {
                 let icon = n.icon.clone();
                 ui.app_icon(&icon, x, py + (ph - 16) / 2, 16, 1.0);
             }
             // under the pointer the buttons take the right end: the text is shortened to end before them
             let shown = if buttons {
-                let (bw, _) = hover_buttons_size(ph);
+                let (bw, bh) = hover_buttons_size(ph);
+                let bw = bw + bh;
                 let avail = (full - 36 - icon_w - chips - bw - 8).max(40);
                 let tw = ui.w(PX, &text);
                 ui.f.elide(PX, &text, avail.min(tw))
             } else {
-                text.clone()
+                // one line that fits: a longer one ends with an ellipsis (the whole text is in the card on hover)
+                let avail = (full - 36 - icon_w - chips).max(40);
+                ui.f.elide(PX, &text, avail)
             };
-            ui.text_in(PX, R::new(x + icon_w, py, full, ph), &shown, t.text);
+            // two tones: the app in the quiet colour, the title in the loud one
+            let app_len = shown.find(" · ").map(|i| i + " · ".len()).unwrap_or(0);
+            if app_len > 0 {
+                let (a, b) = shown.split_at(app_len);
+                let aw = ui.w(PX, a);
+                ui.text_in(PX, R::new(x + icon_w, py, aw + 4, ph), a, t.text);
+                ui.text_in(PX, R::new(x + icon_w + aw, py, full, ph), b, t.text_hi);
+            } else {
+                ui.text_in(PX, R::new(x + icon_w, py, full, ph), &shown, t.text);
+            }
             // a message with a value (download, copy): a thin bar along the bottom edge of the pill
             if let Some(p) = n.progress {
                 let tw = (cur - 28).max(0);
@@ -381,18 +425,21 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             }
             // уходящая таблетка уже не ловит нажатий; зоны кнопок ниже добавлены позже и перехватывают свои щелчки (последняя зона сверху)
             if gone == 0.0 {
-                ui.zone(r, Act::NotifClick(n.id), Cur::Pointer);
+                PILL_HOVER.with(|h| h.set(ui.hover(r)));
+                let drops_on_click = st.set.notif_drop_on == "click" && st.set.notif_style != "card";
+                ui.zone(r, if drops_on_click && !st.notifs.expanded { Act::PillExpand } else { Act::NotifClick(n.id) }, Cur::Pointer);
             }
             // под курсором на готовой таблетке справа две кнопки: отложить на 10 минут и закрыть
 
             if buttons {
                 let (bw, bh) = hover_buttons_size(ph);
+                let bw = bw + bh; // copy, snooze, close
                 let b = R::new(r.right() - bw - 6, py + (ph - bh) / 2, bw, bh);
                 pill(ui, b, bh / 2, t.surface, t.border);
-                for (i, (icon, act)) in [("clock", Act::NotifSnooze(n.id)), ("close", Act::NotifDismiss(n.id))].into_iter().enumerate() {
-                    let cell = R::new(b.x + i as i32 * (bw / 2), b.y, bw / 2, bh);
+                for (i, (icon, act)) in [("copy", Act::NotifCopy(n.id)), ("clock", Act::NotifSnooze(n.id)), ("close", Act::NotifDismiss(n.id))].into_iter().enumerate() {
+                    let cell = R::new(b.x + i as i32 * (bw / 3), b.y, bw / 3, bh);
                     let hot = ui.hover(cell);
-                    ui.cv.icon(icon, cell.x + (cell.w - 14) / 2, cell.y + (cell.h - 14) / 2, 2, if hot { t.text_hi } else { t.text_dim });
+                    crate::popkit::icon_in(ui, icon, cell, 14, if hot { t.text_hi } else { t.text_dim });
                     ui.zone(cell, act, Cur::Pointer);
                 }
             }
@@ -405,7 +452,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let label = if me.artist.is_empty() { me.title.clone() } else { format!("{} — {}", me.artist, me.title) };
             let (bw, bh) = hover_buttons_size(ph);
             let tw = ui.w(PX, &label);
-            let (px, full) = placed(inset, pill_width(22 + tw, w), span, w);
+            let (px, full) = placed(inset, pill_width(22 + tw, w, bar_h), span, w);
             let r = R::new(px, py, full, ph);
             paint_plate(ui, st, r, plated, inset, t.border);
             let hov = st.set.island_hover && ui.hover(r);
@@ -434,7 +481,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
         Pick::Osd(kind) if crate::orbitkit::on(st) => {
             // the same capsule as the floating OSD, as wide as it and as high as the pill
             let m = crate::osd::model(st, kind);
-            let (px, full) = placed(inset, crate::osd::W.min(span.1 - span.0).max(MIN_PILL.min(crate::osd::W)), span, w);
+            let (px, full) = placed(inset, metrics(bar_h).osd_w.min(span.1 - span.0).max(MIN_PILL.min(metrics(bar_h).osd_w)), span, w);
             let r = R::new(px, py, full, ph);
             paint_plate(ui, st, r, plated, inset, t.border);
             crate::osd::content(ui, st, r, &m);
@@ -458,7 +505,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, bar_h: i32, span: (i32, i32), inset
             let gauge_w = if value.is_some() { 120 } else { 0 };
             let lw = ui.w(PX, &label);
             let inner = 22 + if gauge_w > 0 { gauge_w + 10 } else { 0 } + lw;
-            let (px, full) = placed(inset, pill_width(inner, w), span, w);
+            let (px, full) = placed(inset, pill_width(inner, w, bar_h), span, w);
             let cx = px + full / 2;
             let r = R::new(cx - full / 2, py, full, ph);
             paint_plate(ui, st, r, plated, inset, t.border);
@@ -577,7 +624,7 @@ mod tests {
 
     #[test]
     fn the_line_joins_app_summary_and_a_short_text_without_breaks() {
-        assert_eq!(line(&note("Steam", "Download complete", "Cyberpunk is ready")), "steam · Download complete — Cyberpunk is ready");
+        assert_eq!(line(&note("Steam", "Download complete", "Cyberpunk is ready")), "steam · Download complete", "no body in the pill");
         assert_eq!(line(&note("steam", "Done", "")), "steam · Done");
         let l = line(&note("a", "multi\nline", ""));
         assert!(!l.contains('\n'));
@@ -587,10 +634,42 @@ mod tests {
 
     #[test]
     fn the_pill_is_never_tiny_or_wider_than_the_bar() {
-        assert_eq!(pill_width(10, 1920), 150);
-        assert_eq!(pill_width(2000, 1920), 520);
-        assert_eq!(pill_width(2000, 400), 360, "a narrow bar bounds it");
-        assert_eq!(pill_width(200, 1920), 236);
+        assert_eq!(pill_width(10, 1920, 40), 150);
+        assert_eq!(pill_width(2000, 1920, 40), 240, "a long title stops at 240 px");
+        assert_eq!(pill_width(2000, 800, 40), 200, "and at a quarter of a narrow bar");
+        assert_eq!(pill_width(2000, 300, 40), 150, "never narrower than the minimum");
+        assert_eq!(pill_width(200, 1920, 40), 236);
+        assert_eq!(pill_width(120, 1920, 40), 156);
+    }
+
+    #[test]
+    fn every_island_size_comes_from_the_bar_and_grows_with_it() {
+        let m40 = metrics(40);
+        assert_eq!((m40.pill_max, m40.pill_min, m40.osd_w, m40.card_w), (240, 150, 280, 352), "the usual bar keeps the spec sizes");
+        let mut last = metrics(24);
+        for h in 25..=80 {
+            let m = metrics(h);
+            assert!(m.pill_max >= last.pill_max && m.pill_min >= last.pill_min && m.osd_w >= last.osd_w && m.card_w >= last.card_w && m.tile >= last.tile, "{h}: nothing shrinks as the bar grows");
+            assert!(m.pill_min < m.pill_max && m.tile <= h - 4 + 2, "{h}");
+            last = m;
+        }
+    }
+
+    #[test]
+    fn a_title_of_any_length_in_any_language_fits_the_short_pill() {
+        let mut f = neri_px::font::Fonts::new();
+        let words = ["Привет мир ", "Hello world ", "Olá, mundo inteiro "]; // i18n-ok
+        for w in words {
+            for len in [5usize, 40, 150] {
+                let title: String = w.chars().cycle().take(len).collect();
+                let l = line(&note("mail", &title, "a long body that never reaches the pill"));
+                assert!(!l.contains("long body"));
+                let room = metrics(40).pill_max - 36 - 22;
+                let shown = f.elide(PX, &l, room);
+                assert!(f.width(PX, &shown) <= room, "{len} chars of {w}");
+                assert_eq!(pill_width(22 + f.width(PX, &shown), 1920, 40).min(metrics(40).pill_max), pill_width(22 + f.width(PX, &shown), 1920, 40));
+            }
+        }
     }
 
     #[test]

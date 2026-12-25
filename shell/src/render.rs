@@ -64,8 +64,9 @@ impl App {
         let dev = if scaled || s.viewport.is_none() || s.scale < 1.0 { 1.0 } else { s.scale as f32 };
         let (pw, ph) = if dev == 1.0 { (bw, bh) } else { crate::gfx::phys(bw, bh, dev as f64) };
         let need = (pw * ph * 4) as usize;
-        if s.pool.as_ref().map(|p| p.len() < need).unwrap_or(true) {
+        if s.pool.as_ref().map(|p| !pool_fits(p.len(), need)).unwrap_or(true) {
             s.pool = SlotPool::new(need * 2, &self.shm).ok();
+            crate::prof::note(&format!("POOL new {:?} {}x{} need={} kB", s.kind, pw, ph, need / 1024));
         }
         let Some(pool) = s.pool.as_mut() else {
             self.surfs.insert(id, s);
@@ -242,8 +243,10 @@ impl App {
             }
             }
             // развёртка — только панели: не обои, не оверлей скриншота, не шторка; виджеты кладут её сами на подложку (widgets::panel_box), чтобы строки не резали цифры
-            if st.set.scanlines && !matches!(s.kind, SKind::Dim | SKind::Catcher | SKind::Wall | SKind::EditGrid | SKind::Curtain | SKind::CurtainBadge | SKind::DockEdge | SKind::Dock | SKind::Title(_) | SKind::Grip(_) | SKind::Widget(_)) {
-                ui.cv.scanlines(if st.t.light { 0.06 } else { 0.22 });
+            if !matches!(s.kind, SKind::Dim | SKind::Catcher | SKind::Wall | SKind::EditGrid | SKind::Curtain | SKind::CurtainBadge | SKind::DockEdge | SKind::Dock | SKind::Title(_) | SKind::Grip(_) | SKind::Widget(_)) {
+                if let Some(crt) = st.set.crt(st.t.light, s.kind == SKind::Bar) {
+                    ui.cv.crt_in(R::new(0, 0, w, h), &crt);
+                }
             }
             if let Some((f, _)) = &orbit {
                 // grows out of the bar: about the top edge of the plate, in the middle
@@ -291,7 +294,21 @@ impl App {
         if let Some(vp) = &s.viewport {
             vp.set_destination(s.w.max(1), s.h.max(1));
         }
-        surf.damage_buffer(0, 0, pw, ph);
+        // only what changed since the last commit is damaged (bars: an equaliser frame is a few pixels of a wide, blurred surface); the first
+        // frame, a new size, and any change of the blur or input region damage everything
+        let partial = matches!(s.kind, SKind::Bar) && s.prev_dims == (pw, ph) && s.prev_px.len() == buf.len() && blur == s.blur_set && s.input == s.input_set;
+        if partial {
+            if let Some((x0, y0, x1, y1)) = changed_box(&s.prev_px, buf, pw as usize) {
+                surf.damage_buffer(x0 as i32, y0 as i32, (x1 - x0 + 1) as i32, (y1 - y0 + 1) as i32);
+            }
+        } else {
+            surf.damage_buffer(0, 0, pw, ph);
+        }
+        if matches!(s.kind, SKind::Bar) {
+            s.prev_px.clear();
+            s.prev_px.extend_from_slice(buf);
+            s.prev_dims = (pw, ph);
+        }
         // поверхность ввода (заголовки окон: только видимые куски)
         if s.input != s.input_set {
             if let Ok(r) = Region::new(&self.compositor) {
@@ -362,6 +379,26 @@ pub(crate) fn zoom_about(buf: &mut [u32], pw: i32, ph: i32, scale: f32, px: i32,
     buf.fill(0);
     let (cx, cy) = (px + ((pw / 2 - px) as f32 * scale).round() as i32, py + ((ph / 2 - py) as f32 * scale).round() as i32);
     Canvas::new(buf, pw, ph).image_xform(&src, pw, ph, cx, cy, 0.0, scale, 1.0);
+}
+
+/// the smallest box (x0, y0, x1, y1, inclusive) holding every pixel that differs between two frames of the same width; None when they are equal
+fn changed_box(old: &[u32], new: &[u32], w: usize) -> Option<(usize, usize, usize, usize)> {
+    if w == 0 || old.len() != new.len() {
+        return Some((0, 0, w.saturating_sub(1), (new.len() / w.max(1)).saturating_sub(1)));
+    }
+    let (mut x0, mut x1, mut y0, mut y1) = (usize::MAX, 0, usize::MAX, 0);
+    for (y, (a, b)) in old.chunks_exact(w).zip(new.chunks_exact(w)).enumerate() {
+        if a == b {
+            continue;
+        }
+        let first = a.iter().zip(b).position(|(p, q)| p != q).unwrap_or(0);
+        let last = a.iter().zip(b).rposition(|(p, q)| p != q).unwrap_or(0);
+        x0 = x0.min(first);
+        x1 = x1.max(last);
+        y0 = y0.min(y);
+        y1 = y;
+    }
+    (y0 != usize::MAX).then_some((x0, y0, x1, y1))
 }
 
 /// отпечаток кадра: размер и пиксели (FNV по 64-битным словам — на бар ~30 мкс)
@@ -441,4 +478,45 @@ pub fn reveal_of(st: &State, s: &Surf, group: &str) -> (f32, bool) {
 /// зеркалятся поверхности с интерфейсом (бар, окна, меню, уведомления, док); картинка рабочего стола и его виджеты остаются как есть
 pub fn mirrors(k: &SKind) -> bool {
     matches!(k, SKind::Bar | SKind::Modal | SKind::Popup | SKind::Menu | SKind::Notifs | SKind::Osd | SKind::Tip | SKind::Dock)
+}
+
+/// a pool is kept while it holds the picture twice (one buffer on screen, one being drawn) with some room: too small is replaced, and so is
+/// one that has grown past three pictures (a compositor that is slow to release buffers makes SCTK's pool double again and again; the pages
+/// stay resident) or that is left over from a much bigger surface
+pub(crate) fn pool_fits(len: usize, need: usize) -> bool {
+    len >= need && len <= need * 3 + (64 << 10)
+}
+
+#[cfg(test)]
+mod pool_tests {
+    use super::pool_fits;
+    #[test]
+    fn pool_is_replaced_when_too_small_or_grown() {
+        assert!(pool_fits(2000, 1000));
+        assert!(pool_fits(3000, 1000));
+        assert!(!pool_fits(900, 1000));
+        assert!(!pool_fits(8 << 20, 1 << 20));
+        assert!(!pool_fits(40 << 20, 4 << 20));
+    }
+}
+
+#[cfg(test)]
+mod damage_tests {
+    use super::changed_box;
+
+    #[test]
+    fn the_damage_is_the_box_of_the_pixels_that_changed() {
+        let (w, h) = (10usize, 6usize);
+        let a = vec![0u32; w * h];
+        assert_eq!(changed_box(&a, &a, w), None, "equal frames damage nothing");
+        let mut b = a.clone();
+        b[2 * w + 3] = 1;
+        b[4 * w + 7] = 1;
+        assert_eq!(changed_box(&a, &b, w), Some((3, 2, 7, 4)));
+        let mut c = a.clone();
+        c[0] = 9;
+        c[h * w - 1] = 9;
+        assert_eq!(changed_box(&a, &c, w), Some((0, 0, w - 1, h - 1)), "the corners give the whole surface");
+        assert_eq!(changed_box(&a, &a[..w], w), Some((0, 0, w - 1, 0)), "a different size is a full damage of the new frame");
+    }
 }

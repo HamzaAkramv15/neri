@@ -211,3 +211,10 @@ control.rs O_FOOT allow bar-position row of the Control Center in the Orbit look
 menu.rs ROW_H allow row height of the pixel looks' menu (unchanged)
 menu.rs ORBIT_ROW_H allow menu row height of the Orbit look: 32 px, the hit target and row floor
 orbitkit.rs BTN allow hit target of a round icon button in a card or toast: 28 px floor (glyph is the GLYPH token)
+modchip.rs SHEET_W allow width of the contact sheet picture (a shot target, not a user surface)
+modchip.rs SHEET_ROW allow row height of the contact sheet picture (a shot target, not a user surface)
+notif.rs PILL_GRACE_MS allow a flicker guard of 400 ms, a motion constant (moves to the shared Motion tokens)
+tick.rs IDLE_SHED_SECS allow internal memory housekeeping interval, not a look or behaviour choice
+bar.rs DROP_JOIN allow rows of the bar's bottom edge handed to the open card's drop: geometry of the join, not a taste
+bar.rs DROP_FILLET allow radius of the concave corners of the drop: geometry of the join, follows the bar radius family
+island.rs PILL_MAX allow the widest arriving pill, a layout cap (a quarter of the bar at most), not a taste

@@ -145,7 +145,7 @@ fn cliphist(args: &[&str], input: &str) -> Vec<u8> {
     c.wait_with_output().map(|o| o.stdout).unwrap_or_default()
 }
 
-fn wl_copy(data: Vec<u8>, mime: &str) {
+pub(crate) fn wl_copy(data: Vec<u8>, mime: &str) {
     use std::io::Write;
     if let Ok(mut c) = std::process::Command::new("setsid").args(["-f", "wl-copy", "--type", mime]).stdin(std::process::Stdio::piped()).spawn() {
         if let Some(mut i) = c.stdin.take() {
@@ -299,6 +299,38 @@ impl ClipState {
 }
 
 /// the entries: pinned copies first, then the history newest first, with the notes (time, app) of each
+/// Ctrl+C on a picture in a file manager puts the file's PATH on the clipboard (text, not image data): such a line is an image of its own,
+/// shown with its thumbnail, listed under Images and pasted as the picture. Only a path that exists and has a picture's extension counts.
+pub fn image_file(text: &str) -> Option<PathBuf> {
+    let t = text.trim();
+    if t.is_empty() || t.contains('\n') || binary_label(t).is_some() {
+        return None;
+    }
+    let raw = t.strip_prefix("file://").unwrap_or(t).as_bytes();
+    let mut bytes = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        let hex = (raw[i] == b'%' && i + 2 < raw.len()).then(|| std::str::from_utf8(&raw[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok())).flatten();
+        match hex {
+            Some(v) => {
+                bytes.push(v);
+                i += 3;
+            }
+            None => {
+                bytes.push(raw[i]);
+                i += 1;
+            }
+        }
+    }
+    let path = String::from_utf8(bytes).ok()?;
+    let path = match path.strip_prefix("~/") {
+        Some(rest) => neri_px::paths::home().join(rest),
+        None => PathBuf::from(&path),
+    };
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    (path.is_absolute() && ["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif", "tif", "tiff"].contains(&ext.as_str()) && path.is_file()).then_some(path)
+}
+
 pub fn build_entries(lines: &[String], pins: &[Pin], meta: &HashMap<String, (i64, String)>) -> Vec<Entry> {
     let mut out = vec![];
     for p in pins {
@@ -314,7 +346,7 @@ pub fn build_entries(lines: &[String], pins: &[Pin], meta: &HashMap<String, (i64
         if id.is_empty() || same(&text) {
             continue;
         }
-        let kind = classify(&text);
+        let kind = if image_file(&text).is_some() { ClipKind::Image } else { classify(&text) };
         let (ts, app) = meta.get(id).cloned().unwrap_or((0, String::new()));
         out.push(Entry { key: format!("c:{id}"), line: Some(l.clone()), pinned: false, text, kind, ts, app });
         if out.len() > 600 {
@@ -464,6 +496,20 @@ fn kind_icon(k: ClipKind) -> &'static str {
     }
 }
 
+/// the vector glyph of a kind in the Orbit look (the hybrid look keeps its pixel glyphs)
+fn orbit_kind_icon(k: ClipKind) -> &'static str {
+    match k {
+        ClipKind::Text => "text",
+        ClipKind::Link => "link",
+        ClipKind::Code => "code",
+        ClipKind::Colour => "palette",
+        ClipKind::Image => "image",
+        ClipKind::Path => "folder",
+        ClipKind::Number => "calc",
+        ClipKind::Email => "mail",
+    }
+}
+
 pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     let t = ui.t;
     let set = &st.set;
@@ -476,8 +522,15 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
         ui.frame(fr, true);
     }
     let now = neri_px::time::unix_now() as i64;
+    let orbit = crate::orbitkit::on(st);
+    let wiping = c.confirm.is_some_and(|(k, t0)| k == OP_WIPE && t0.elapsed().as_secs() < 3);
+    if orbit {
+        orbit_head(ui, st, &lay, wiping);
+    }
     // header: title, the count, buttons
-    ui.header(lay.head, "", "история буфера", &c.shown.len().to_string());
+    if !orbit {
+        ui.header(lay.head, "", "история буфера", &c.shown.len().to_string());
+    }
     let mut bx = lay.head.right() - 6;
     let mut btn = |ui: &mut Ui, label: &str, icon: &str, tone: Tone, sel: bool, act: Act| {
         let bw = if label.is_empty() { 22 } else { ui.f.width(PX, label) + 14 };
@@ -485,14 +538,19 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
         ui.button(R::new(bx, lay.head.y + 5, bw, 20), label, icon, tone, sel, true, act);
         bx -= 6;
     };
-    btn(ui, "", "close", Tone::Danger, false, Act::CloseModal);
-    btn(ui, "", "gear", Tone::Ghost, false, Act::Clip(OP_SETTINGS, 0));
-    btn(ui, "", if c.paused { "play" } else { "pause" }, Tone::Ghost, c.paused, Act::Clip(OP_PAUSE, 0));
-    let wiping = c.confirm.is_some_and(|(k, t0)| k == OP_WIPE && t0.elapsed().as_secs() < 3);
-    btn(ui, "", "trash", Tone::Ghost, wiping, Act::Clip(OP_WIPE, 0));
+    if !orbit {
+        btn(ui, "", "close", Tone::Danger, false, Act::CloseModal);
+        btn(ui, "", "gear", Tone::Ghost, false, Act::Clip(OP_SETTINGS, 0));
+        btn(ui, "", if c.paused { "play" } else { "pause" }, Tone::Ghost, c.paused, Act::Clip(OP_PAUSE, 0));
+        btn(ui, "", "trash", Tone::Ghost, wiping, Act::Clip(OP_WIPE, 0));
+    }
 
     if let Some(p) = &c.preview {
         draw_preview(ui, st, &lay, p);
+        return;
+    }
+    if orbit {
+        orbit_page(ui, st, &lay, now, wiping);
         return;
     }
     // search
@@ -653,6 +711,232 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     }
 }
 
+/// the Orbit header: a tile with the clipboard glyph, the title, the count as a soft chip, and the round icon buttons on the right
+fn orbit_head(ui: &mut Ui, st: &State, lay: &Layout, wiping: bool) {
+    use crate::orbitkit::{body, caption, icon_button, BTN};
+    let t = crate::popkit::tokens(ui, &st.set);
+    let c = t.roles;
+    let h = lay.head;
+    let tile = R::new(h.x + 13, h.y + (h.h - 24) / 2, 24, 24);
+    crate::popkit::fill(ui, tile, t.radii.sm.min(12), t.tile_on_fill);
+    crate::popkit::ring(ui, tile, t.radii.sm.min(12), t.tile_on_border);
+    crate::popkit::icon_in(ui, "clipboard", tile, 14, c.accent);
+    let tx = tile.right() + 10;
+    let title = crate::tf!("Буфер обмена", "Clipboard", "Área de transferência");
+    let wd = ui.text_in(body(), R::new(tx, h.y, 160, h.h), &title, c.text);
+    let n = st.clip.shown.len().to_string();
+    let cw = ui.f.width(caption(), &n) + 14;
+    let chip = R::new(tx + wd + 8, h.y + (h.h - 18) / 2, cw, 18);
+    crate::popkit::fill(ui, chip, 9, t.glass.card);
+    ui.cv.text_center(ui.f, caption(), chip, &n, c.text_sub);
+    let mut bx = h.right() - 8 - BTN;
+    let y = h.y + (h.h - BTN) / 2;
+    let paused = st.clip.paused;
+    for (icon, act, on) in [
+        ("close", Act::CloseModal, false),
+        ("gear", Act::Clip(OP_SETTINGS, 0), false),
+        (if paused { "play" } else { "pause" }, Act::Clip(OP_PAUSE, 0), paused),
+        ("trash", Act::Clip(OP_WIPE, 0), wiping),
+    ] {
+        let ink = if on { c.accent } else { c.text_sub };
+        icon_button(ui, st, R::new(bx, y, BTN, BTN), icon, act, ink, c.text);
+        bx -= BTN + 2;
+    }
+}
+
+/// the Orbit page: tabs as one soft strip with a raised pill, a quiet group caption, calm rows (a rounded kind tile, the text, "app · age",
+/// a small key cap), the selected row outlined in the accent, key hints as key caps
+fn orbit_page(ui: &mut Ui, st: &State, lay: &Layout, now: i64, wiping: bool) {
+    use crate::orbitkit::{body, caption, icon_button, small, BTN};
+    let t = crate::popkit::tokens(ui, &st.set);
+    let (r0, set, c) = (t.roles, &st.set, &st.clip);
+    let hint = crate::tf!("ищи в истории…", "Search your clipboard…", "Busque no histórico…");
+    ui.field(lay.field, &c.field, &hint, true, false, Act::Block);
+    // tabs
+    let tabs = tabs(set);
+    let labels: Vec<String> = tabs.iter().map(|tb| tb.label()).collect();
+    let need: Vec<i32> = labels.iter().map(|l| ui.f.width(small(), l) + 18).collect();
+    let spare = (lay.tabs.w - 6 - need.iter().sum::<i32>()).max(0) / tabs.len() as i32;
+    crate::popkit::fill(ui, lay.tabs, lay.tabs.h / 2, t.glass.card);
+    let mut tx = lay.tabs.x + 3;
+    for (i, label) in labels.iter().enumerate() {
+        let last = i + 1 == labels.len();
+        let wd = if last { lay.tabs.right() - 3 - tx } else { need[i] + spare };
+        let r = R::new(tx, lay.tabs.y + 3, wd, lay.tabs.h - 6);
+        tx += wd;
+        let on = i == c.tab;
+        if on {
+            crate::popkit::fill(ui, r, r.h / 2, t.tile_on_fill);
+            crate::popkit::ring(ui, r, r.h / 2, t.tile_on_border);
+        } else if ui.hover(r) {
+            crate::popkit::fill(ui, r, r.h / 2, t.glass.card_hover);
+        }
+        ui.zone(r, Act::Clip(OP_TAB, i), Cur::Pointer);
+        ui.cv.text_center(ui.f, small(), r, label, if on { r0.accent } else { r0.text_sub });
+    }
+    // group caption + count
+    if let Some(e) = c.shown.get(c.scroll).and_then(|&i| c.entries.get(i)) {
+        let up = group_label(e, now).to_uppercase();
+        ui.cv.text_in(ui.f, caption(), lay.ghead, &up, r0.text_sub);
+        ui.cv.text_right(ui.f, caption(), R::new(lay.ghead.x, lay.ghead.y, lay.ghead.w - if c.paused { 52 } else { 0 }, lay.ghead.h), &c.shown.len().to_string(), r0.text_sub);
+    }
+    if c.paused {
+        let msg = crate::tf!("на паузе", "paused", "em pausa");
+        ui.cv.text_right(ui.f, caption(), lay.ghead, &msg, ui.t.warn);
+    }
+    // rows
+    let rh = row_h(set);
+    let rows = set.clip_rows.max(1) as usize;
+    let scroll = c.scroll.min(c.shown.len().saturating_sub(rows));
+    let q = c.field.text.trim().to_string();
+    let now_ts = now;
+    ui.cv.push_clip(lay.list);
+    for (vi, &ei) in c.shown.iter().enumerate().skip(scroll).take(rows + 1) {
+        let Some(e) = c.entries.get(ei) else { continue };
+        let r = R::new(lay.list.x, lay.list.y + (vi - scroll) as i32 * rh, lay.list.w, rh);
+        if r.y >= lay.list.bottom() {
+            break;
+        }
+        let cur = vi == c.cur;
+        let hov = ui.hover(r);
+        let picked = c.sel.contains(&e.key);
+        let card = R::new(r.x, r.y + 1, r.w, r.h - 2);
+        let rad = t.radii.md.min(card.h / 2);
+        if cur || picked {
+            crate::popkit::fill(ui, card, rad, t.tile_on_fill);
+            crate::popkit::ring(ui, card, rad, t.tile_on_border);
+        } else if hov {
+            crate::popkit::fill(ui, card, rad, t.glass.card_hover);
+        }
+        ui.zone(r, Act::Clip(OP_ROW, vi), Cur::Pointer);
+        let mut x = r.x + 10;
+        let cy = r.y + r.h / 2;
+        if set.clip_kind_tiles {
+            let tile = R::new(x, cy - TILE / 2, TILE, TILE);
+            let trad = t.radii.sm.min(TILE / 2);
+            match (e.kind, c.thumbs.get(&e.key)) {
+                (ClipKind::Image, Some(Some(img))) => {
+                    crate::popkit::fill(ui, R::new(tile.x - 1, tile.y - 1, TILE + 2, TILE + 2), trad, t.border.soft);
+                    ui.cv.blit(img, tile.x, tile.y);
+                }
+                (ClipKind::Colour, _) if hex_colour(&e.text).is_some() => {
+                    crate::popkit::fill(ui, tile, trad, hex_colour(&e.text).unwrap_or(t.glass.card));
+                    crate::popkit::ring(ui, tile, trad, t.border.soft);
+                }
+                _ => {
+                    crate::popkit::fill(ui, tile, trad, t.glass.card);
+                    crate::popkit::ring(ui, tile, trad, t.border.soft);
+                    let ic = match e.kind {
+                        ClipKind::Link => r0.accent,
+                        ClipKind::Code => ui.t.ok,
+                        _ => r0.text_sub,
+                    };
+                    crate::popkit::icon_in(ui, orbit_kind_icon(e.kind), tile, 16, ic);
+                }
+            }
+            x += TILE + 12;
+        } else {
+            x += 4;
+        }
+        let right_pad = 10 + if set.clip_show_badges && vi < SWATCH_MAX { 30 } else { 0 } + if !c.sel.is_empty() { 24 } else { 0 } + if cur || hov { 64 } else { 0 };
+        let maxw = (r.right() - right_pad - x).max(10);
+        let first = if e.kind == ClipKind::Image { binary_label(&e.text).unwrap_or_else(|| ClipKind::Image.label()) } else { e.text.clone() };
+        let sub = sub_line(set, e, now_ts);
+        let two = !sub.is_empty();
+        let line1 = R::new(x, if two { r.y + 6 } else { r.y }, maxw, if two { 20 } else { r.h });
+        let shown = ui.f.elide(body(), &first, maxw);
+        for (a, z) in neri_px::matchx::spans(&shown, &q) {
+            let x0 = x + ui.f.width(body(), &shown[..a]);
+            let wd = ui.f.width(body(), &shown[a..z]);
+            if x0 + wd <= x + maxw {
+                crate::popkit::fill(ui, R::new(x0, line1.y + 3, wd, line1.h - 6), 3, r0.accent.alpha(0.28));
+            }
+        }
+        ui.cv.text_in(ui.f, body(), line1, &shown, r0.text);
+        if two {
+            let s2 = ui.f.elide(small(), &sub, maxw);
+            ui.cv.text_in(ui.f, small(), R::new(x, r.y + 6 + 20, maxw, 16), &s2, r0.text_sub);
+        }
+        // the right edge: key cap, check, hover buttons
+        let mut rx = r.right() - 10;
+        if set.clip_show_badges && vi < SWATCH_MAX {
+            let b = R::new(rx - 22, cy - 11, 22, 22);
+            crate::popkit::fill(ui, b, 7, if cur { r0.accent } else { t.glass.card });
+            if !cur {
+                crate::popkit::ring(ui, b, 7, t.border.soft);
+            }
+            ui.cv.text_center(ui.f, caption(), b, &(vi + 1).to_string(), if cur { t.on_accent } else { r0.text_sub });
+            rx -= 30;
+        }
+        if !c.sel.is_empty() {
+            let b = R::new(rx - 16, cy - 8, 16, 16);
+            crate::popkit::fill(ui, b, 5, if picked { r0.accent } else { t.glass.card });
+            if !picked {
+                crate::popkit::ring(ui, b, 5, t.border.glass);
+            } else {
+                crate::popkit::icon_in(ui, "check", b, 12, t.on_accent);
+            }
+            ui.zone(R::new(b.x - 4, b.y - 4, b.w + 8, b.h + 8), Act::Clip(OP_CHECK, vi), Cur::Pointer);
+            rx -= 24;
+        }
+        if cur || hov {
+            let by = cy - BTN / 2;
+            icon_button(ui, st, R::new(rx - BTN, by, BTN, BTN), "trash", Act::Clip(OP_DEL, vi), r0.text_sub, r0.text);
+            icon_button(ui, st, R::new(rx - 2 * BTN - 2, by, BTN, BTN), "pin", Act::Clip(OP_PIN, vi), if e.pinned { r0.accent } else { r0.text_sub }, r0.text);
+        } else if e.pinned {
+            crate::popkit::icon_in(ui, "pin", R::new(rx - 20, cy - 10, 20, 20), 14, r0.accent);
+        }
+    }
+    ui.cv.pop_clip();
+    if c.shown.is_empty() {
+        let msg = if !c.loaded {
+            crate::tf!("читаю историю…", "reading the history…", "lendo o histórico…")
+        } else if !q.is_empty() {
+            crate::tf!("в буфере такого нет", "nothing like that in the clipboard", "nada assim na área de transferência")
+        } else if c.tab > 0 {
+            crate::tf!("в этой вкладке пусто", "nothing in this tab", "nada nesta aba")
+        } else {
+            crate::tf!("буфер пуст", "the clipboard is empty", "a área de transferência está vazia")
+        };
+        ui.cv.text_center(ui.f, body(), R::new(lay.list.x, lay.list.y + 24, lay.list.w, 22), &msg, r0.text_sub);
+        if q.is_empty() && c.tab == 0 && c.loaded {
+            let help = crate::tf!("скопируй что-нибудь — оно появится здесь", "copy something and it shows up here", "copie algo e aparece aqui");
+            ui.cv.text_center(ui.f, small(), R::new(lay.list.x, lay.list.y + 50, lay.list.w, 20), &help, r0.text_sub);
+        }
+    }
+    // key hints as key caps
+    if set.clip_show_footer {
+        let del_n = if c.sel.is_empty() { 1 } else { c.sel.len() };
+        if c.confirm.is_some_and(|(k, t0)| k == OP_DEL && t0.elapsed().as_secs() < 3) {
+            let m = crate::tf!("Del ещё раз — удалить: {}", "Press Del again to delete {}", "Del de novo para apagar {}", del_n);
+            ui.cv.text_in(ui.f, small(), lay.foot, &m, ui.t.warn);
+        } else if wiping {
+            let m = crate::tf!("нажми корзину ещё раз — стереть всё", "press the bin again to erase all", "toque na lixeira de novo para apagar tudo");
+            ui.cv.text_in(ui.f, small(), lay.foot, &m, ui.t.warn);
+        } else {
+            let hints: [(&str, String); 4] = [
+                ("Alt+1–9", crate::tf!("копия", "copy", "copiar")),
+                ("Space", crate::tf!("вид", "preview", "ver")),
+                ("Tab", crate::tf!("вкладки", "tabs", "abas")),
+                ("^P", crate::tf!("пин", "pin", "fixar")),
+            ];
+            let mut x = lay.foot.x;
+            let cy = lay.foot.y + lay.foot.h / 2;
+            for (k, label) in hints.iter() {
+                let kw = ui.f.width(caption(), k) + 12;
+                let kr = R::new(x, cy - 10, kw, 20);
+                crate::popkit::fill(ui, kr, 6, t.glass.card);
+                crate::popkit::ring(ui, kr, 6, t.border.soft);
+                ui.cv.text_center(ui.f, caption(), kr, k, r0.text_sub);
+                x += kw + 6;
+                let lw = ui.f.width(small(), label);
+                ui.cv.text_in(ui.f, small(), R::new(x, cy - 10, lw + 2, 20), label, r0.text_sub);
+                x += lw + 14;
+            }
+        }
+    }
+}
+
 fn sub_line(set: &Settings, e: &Entry, now: i64) -> String {
     let mut parts: Vec<String> = vec![];
     if set.clip_show_source && !e.app.is_empty() {
@@ -795,7 +1079,10 @@ fn thumbs_start(st: &mut ClipState, tx: Sender<Msg>) {
         .take(MAX_THUMBS)
         .map(|e| {
             let file = e.key.strip_prefix("p:").and_then(|id| load_pins().into_iter().find(|p| p.id == id)).map(|p| clip_dir().join(p.file));
-            (e.key.clone(), e.line.clone(), file)
+            match image_file(&e.text) {
+                Some(f) => (e.key.clone(), None, Some(f)),
+                None => (e.key.clone(), e.line.clone(), file),
+            }
         })
         .collect();
     if jobs.is_empty() {
@@ -889,6 +1176,9 @@ impl App {
 
     /// the data of an entry (a history line or a pinned copy)
     fn clip_data(e: &Entry) -> Vec<u8> {
+        if let Some(f) = e.line.as_ref().and(image_file(&e.text)) {
+            return neri_px::paths::read_capped(&f, crate::icons::MAX_FILE).unwrap_or_default();
+        }
         match (&e.line, e.key.strip_prefix("p:")) {
             (Some(l), _) => cliphist(&["decode"], l),
             (_, Some(id)) => load_pins().into_iter().find(|p| p.id == id).and_then(|p| std::fs::read(clip_dir().join(p.file)).ok()).unwrap_or_default(),
@@ -1457,6 +1747,22 @@ mod tests {
     fn colours_parse() {
         assert!(hex_colour("#fff").is_some() && hex_colour("#FF5C8A").is_some());
         assert!(hex_colour("fff").is_none() && hex_colour("#12").is_none());
+    }
+
+    #[test]
+    fn a_copied_picture_path_is_an_image_entry() {
+        let dir = std::env::temp_dir().join(format!("neri-clip-img-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("a b.png");
+        std::fs::write(&f, b"x").unwrap();
+        let plain = f.to_string_lossy().to_string();
+        assert_eq!(image_file(&plain), Some(f.clone()));
+        assert_eq!(image_file(&format!("file://{}", plain.replace(' ', "%20"))), Some(f.clone()), "a file:// uri with %20");
+        assert!(image_file(&format!("{}.txt", plain)).is_none() && image_file("/nope/x.png").is_none() && image_file("hello.png").is_none());
+        let lines = vec![format!("9\t{plain}")];
+        let e = build_entries(&lines, &[], &HashMap::new());
+        assert_eq!(e[0].kind, ClipKind::Image, "listed under Images");
+        let _ = std::fs::remove_dir_all(&dir); // ignore-ok: test cleanup of a temp folder
     }
 
     #[test]
