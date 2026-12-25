@@ -650,6 +650,14 @@ pub(crate) fn natural_len(ui: &mut Ui, st: &State, out: &str, notch_clear: bool)
         let room = if l.iter().any(|m| m == "tasks") { nat } else { 0 };
         g[i] = row(ui, st, out, &mut l.iter(), Flow { from: 0, dir: 1, draw: false, room });
     }
+    // an embedded notch replaces the centre group when the bar is drawn (draw_bar): the bar must be as long as the notch needs, measured with
+    // all the room it could want. Measured as the clock it replaces, the sample came out too short, the notch was squeezed to the room left
+    // between the side groups and its modules were laid over their neighbours (the orbs over the clock glyph, the control icon over Wi-Fi)
+    if embedded(set) {
+        let was = BAR_W.with(|b| b.replace(1 << 20));
+        g[1] = module(ui, st, out, "notch", 0, true);
+        BAR_W.with(|b| b.set(was));
+    }
     let mids = mid * ((g[0] > 0 && (g[1] > 0 || g[2] > 0)) as i32 + (g[1] > 0 && g[2] > 0) as i32);
     let sum = g.iter().sum::<i32>() + mids + set.num("bar_pad_l") + set.num("bar_pad_r") + 2 * ins + plate_edge(set, "bar_pad_l") + plate_edge(set, "bar_pad_r") + shade(set);
     if !notch_clear || !embedded(set) {
