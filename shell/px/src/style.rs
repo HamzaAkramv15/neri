@@ -109,6 +109,14 @@ pub fn set(s: Style) {
     STYLE.store(s.pack(), Ordering::Relaxed);
 }
 
+static ORBIT_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// the look in force is Orbit (set with the style by look.rs): modules lay their windows out as glass cards only then
+pub fn set_orbit(on: bool) {
+    ORBIT_ON.store(on, Ordering::Relaxed);
+}
+pub fn is_orbit() -> bool {
+    ORBIT_ON.load(Ordering::Relaxed)
+}
 pub fn current() -> Style {
     Style::unpack(STYLE.load(Ordering::Relaxed))
 }

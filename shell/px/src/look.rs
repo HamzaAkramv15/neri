@@ -187,6 +187,7 @@ impl Look {
             smooth: b("smooth", base.smooth),
         };
         style::set(style);
+        style::set_orbit(id == LookId::Orbit);
         let reveal = s("reveal");
         let reveal = if reveal.is_empty() && plain { "fade" } else { &reveal };
         crate::gfx::set_reveal(crate::gfx::Reveal::from_id(reveal), v.get("revealGrain").and_then(|x| x.as_i64()).unwrap_or(1) as i32);

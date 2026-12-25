@@ -941,6 +941,12 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// a 1 px ring with round corners (the border of a tile or a pill drawn without the glass plate)
+    pub fn round_outline(&mut self, r: R, rad: i32, c: C) {
+        let rad = rad.min(r.w / 2).min(r.h / 2).max(1);
+        self.round_ring(r, rad, 1, c);
+    }
+
     /// контур толщиной s со скруглёнными углами
     fn round_ring(&mut self, r: R, rad: i32, s: i32, c: C) {
         self.fill(R::new(r.x + rad, r.y, r.w - 2 * rad, s), c);
@@ -2404,7 +2410,16 @@ fn parse_ppm(b: &[u8]) -> Option<Img> {
 
 /// снимок монитора через grim (скриншотер, шторка трансляций)
 pub fn grab_output(out: &str) -> Option<Img> {
-    let o = std::process::Command::new("grim").args(["-o", out, "-t", "ppm", "-"]).output().ok()?;
+    grab_output_with(out, false)
+}
+
+/// the same, with the mouse pointer in the picture when `cursor` (grim -c)
+pub fn grab_output_with(out: &str, cursor: bool) -> Option<Img> {
+    let mut c = std::process::Command::new("grim");
+    if cursor {
+        c.arg("-c");
+    }
+    let o = c.args(["-o", out, "-t", "ppm", "-"]).output().ok()?;
     if !o.status.success() {
         return None;
     }
