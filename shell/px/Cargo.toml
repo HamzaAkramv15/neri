@@ -2,7 +2,7 @@
 name = "neri-px"
 # своя версия, не VERSION шелла: модули (neri-files, neri-view, …) берут библиотеку по тегу
 # px-vX.Y.Z этого репозитория, и новая версия нужна, только когда меняется то, чем они пользуются
-version = "3.3.3"
+version = "3.3.4"
 edition = "2021"
 description = "Canvas, styles, fonts, theme and immediate-mode UI shared by the neri shell and its modules"
 license = "MIT"
