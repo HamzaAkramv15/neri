@@ -1270,14 +1270,34 @@ pub fn calendar(ui: &mut Ui, st: &State, r: R, month_shift: i32, c: C, nav: bool
     m = m.rem_euclid(12);
     let title = format!("{} {}", crate::i18n::tr(RU_MON_NOM[m as usize]), y);
     let head = R::new(r.x, r.y, r.w, 22);
+    // the Orbit look: the month that arrives slides in from the side the person is going to and fades up (the shared page motion, tab group)
+    let page = if nav && crate::orbitkit::on(st) {
+        let m = crate::orbitkit::motion(st, "popups", neri_px::motion::Group::Tab);
+        crate::listfx::page_dir(&m, crate::listfx::key_of("cal-month"), month_shift as i64, neri_px::motion::Group::Tab, &mut ui.anim)
+    } else {
+        None
+    };
+    let (pdx, palpha) = page.map_or((0, 1.0), |f| (f.dx.round() as i32, f.alpha));
     if nav {
         ui.button(R::new(head.x, head.y, 24, 22), "", "left", Tone::Ghost, false, true, Act::CalMonth(-1));
         ui.button(R::new(head.right() - 24, head.y, 24, 22), "", "right", Tone::Ghost, false, true, Act::CalMonth(1));
-        ui.text_center(PX, head, &title, if month_shift == 0 { t.text } else { c });
+        let was = ui.cv.opacity;
+        ui.cv.opacity = was * palpha;
+        ui.cv.push_clip(R::new(head.x + 24, head.y, head.w - 48, head.h));
+        ui.text_center(PX, R::new(head.x + pdx, head.y, head.w, head.h), &title, if month_shift == 0 { t.text } else { c });
+        ui.cv.pop_clip();
+        ui.cv.opacity = was;
         ui.zone(R::new(head.x + 30, head.y, head.w - 60, head.h), Act::CalMonth(0), Cur::Pointer);
     } else {
         ui.text_in(PX, head, &title, t.text);
     }
+    let grid_was = ui.cv.opacity;
+    let grid_clip = R::new(r.x, r.y + 24, r.w, r.h - 24);
+    ui.cv.opacity = grid_was * palpha;
+    if page.is_some() {
+        ui.cv.push_clip(grid_clip);
+    }
+    let r = R::new(r.x + pdx, r.y, r.w, r.h);
     // слева — колонка номеров недель, если включена
     let wn = if st.set.week_numbers { 26 } else { 0 };
     let r = R::new(r.x + wn, r.y, r.w - wn, r.h);
@@ -1318,6 +1338,10 @@ pub fn calendar(ui: &mut Ui, st: &State, r: R, month_shift: i32, c: C, nav: bool
         let col = if today { t.on_accent } else if is_weekend((first_col + cell % 7) % 7, &st.set.weekend) { ar.lerp(t.text, 0.4) } else { t.text };
         ui.text_center(PX, rr, &d.to_string(), col);
     }
+    if page.is_some() {
+        ui.cv.pop_clip();
+    }
+    ui.cv.opacity = grid_was;
 }
 
 /// выходной ли день (0 = пн … 6 = вс) при настройке weekend: «satsun» — сб и вс, «frisat» — пт и сб

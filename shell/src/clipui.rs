@@ -611,6 +611,16 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     let scroll = c.scroll.min(c.shown.len().saturating_sub(rows));
     let q = c.field.text.trim().to_string();
     ui.cv.push_clip(lay.list);
+    let ge = neri_px::motion::Group::Element;
+    let fxm = crate::orbitkit::motion(st, "windows", ge);
+    if orb {
+        // the chosen row's plate glides between rows; the rows stagger in when the window opens (listfx)
+        if c.cur >= scroll && c.cur <= scroll + rows && c.cur < c.shown.len() {
+            let r = R::new(lay.list.x, lay.list.y + (c.cur - scroll) as i32 * rh, lay.list.w, rh);
+            crate::popkit::chosen_glide(ui, st, 2, Some(R::new(r.x, r.y + 1, r.w, r.h - 2)), true);
+        }
+        crate::listfx::begin(crate::listfx::SLOT_CLIP);
+    }
     for (vi, &ei) in c.shown.iter().enumerate().skip(scroll).take(rows + 1) {
         let Some(e) = c.entries.get(ei) else { continue };
         let r = R::new(lay.list.x, lay.list.y + (vi - scroll) as i32 * rh, lay.list.w, rh);
@@ -621,8 +631,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
         let cur = vi == c.cur;
         let hov = ui.hover(r);
         let picked = c.sel.contains(&e.key);
+        let was_op = ui.cv.opacity;
         if orb {
-            crate::popkit::list_row(ui, st, R::new(r.x, r.y + 1, r.w, r.h - 2), cur || picked, hov, cur);
+            ui.cv.opacity = was_op * crate::listfx::fade_row(crate::listfx::SLOT_CLIP, crate::listfx::key_of(&e.key), vi - scroll, &fxm, ge);
+            crate::popkit::list_row(ui, st, R::new(r.x, r.y + 1, r.w, r.h - 2), picked && !cur, hov && !cur, false);
         } else if cur || hov || picked {
             ui.cv.pxbox(R::new(r.x, r.y, r.w, r.h - 2), &BoxStyle::new(if cur || picked { t.selection } else { t.surface_hi }, if cur { t.red } else { t.border }).bevel(cur));
         }
@@ -733,6 +745,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
             ui.button(R::new(rx - 24, r.y + (r.h - 2 - 22) / 2, 24, 22), "", "trash", Tone::Ghost, false, true, Act::Clip(OP_DEL, vi));
             ui.button(R::new(rx - 52, r.y + (r.h - 2 - 22) / 2, 24, 22), "", "pin", Tone::Ghost, e.pinned, true, Act::Clip(OP_PIN, vi));
         }
+        ui.cv.opacity = was_op;
+    }
+    if orb {
+        crate::listfx::end(crate::listfx::SLOT_CLIP, &fxm, ge, &mut ui.anim);
     }
     ui.cv.pop_clip();
     if c.shown.is_empty() {
@@ -860,6 +876,19 @@ fn orbit_page(ui: &mut Ui, st: &State, lay: &Layout, now: i64, wiping: bool) {
     let q = c.field.text.trim().to_string();
     let now_ts = now;
     ui.cv.push_clip(lay.list);
+    let ge = neri_px::motion::Group::Element;
+    let fxm = crate::orbitkit::motion(st, "windows", ge);
+    // the chosen row's plate glides between rows (the measured hover token); the rows stagger in when the window opens (listfx)
+    if c.cur >= scroll && c.cur <= scroll + rows && c.cur < c.shown.len() {
+        let r = R::new(lay.list.x, lay.list.y + (c.cur - scroll) as i32 * rh, lay.list.w, rh);
+        let (y, run) = neri_px::motion::follow_ms((crate::listfx::ns::LIST + 2, 0), (r.y + 1) as f32, crate::panel_look::fill_ms(st));
+        ui.anim |= run;
+        let card = R::new(r.x, y.round() as i32, r.w, r.h - 2);
+        let rad = t.radii.md.min(card.h / 2);
+        crate::popkit::fill(ui, card, rad, t.tile_on_fill);
+        crate::popkit::ring(ui, card, rad, t.tile_on_border);
+    }
+    crate::listfx::begin(crate::listfx::SLOT_CLIP);
     for (vi, &ei) in c.shown.iter().enumerate().skip(scroll).take(rows + 1) {
         let Some(e) = c.entries.get(ei) else { continue };
         let r = R::new(lay.list.x, lay.list.y + (vi - scroll) as i32 * rh, lay.list.w, rh);
@@ -871,10 +900,12 @@ fn orbit_page(ui: &mut Ui, st: &State, lay: &Layout, now: i64, wiping: bool) {
         let picked = c.sel.contains(&e.key);
         let card = R::new(r.x, r.y + 1, r.w, r.h - 2);
         let rad = t.radii.md.min(card.h / 2);
-        if cur || picked {
+        let was_op = ui.cv.opacity;
+        ui.cv.opacity = was_op * crate::listfx::fade_row(crate::listfx::SLOT_CLIP, crate::listfx::key_of(&e.key), vi - scroll, &fxm, ge);
+        if picked && !cur {
             crate::popkit::fill(ui, card, rad, t.tile_on_fill);
             crate::popkit::ring(ui, card, rad, t.tile_on_border);
-        } else if hov {
+        } else if hov && !cur {
             crate::popkit::fill(ui, card, rad, t.glass.card_hover);
         }
         ui.zone(r, Act::Clip(OP_ROW, vi), Cur::Pointer);
@@ -955,7 +986,9 @@ fn orbit_page(ui: &mut Ui, st: &State, lay: &Layout, now: i64, wiping: bool) {
         } else if e.pinned {
             crate::popkit::icon_in(ui, "pin", R::new(rx - 20, cy - 10, 20, 20), 14, r0.accent);
         }
+        ui.cv.opacity = was_op;
     }
+    crate::listfx::end(crate::listfx::SLOT_CLIP, &fxm, ge, &mut ui.anim);
     ui.cv.pop_clip();
     if c.shown.is_empty() {
         let msg = if !c.loaded {

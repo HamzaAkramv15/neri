@@ -126,7 +126,7 @@ pub fn under(ui: &mut Ui, st: &State, module: &str, r: R) {
 /// one design on a rectangle, in the given pointer state (also used by the picker tiles and the contact sheet)
 pub fn draw(ui: &mut Ui, st: &State, id: &str, r: R, hov: bool, down: bool, tween_key: (i32, i32)) {
     let t = ui.t;
-    let k = crate::panel_look::tween(ui, st, tween_key, if down { 1.6 } else if hov { 1.0 } else { 0.0 }, 140.0).clamp(0.0, 1.6);
+    let k = crate::panel_look::tween(ui, st, tween_key, if down { 1.6 } else if hov { 1.0 } else { 0.0 }, crate::panel_look::hover_ms(st)).clamp(0.0, 1.6);
     let ink = if t.light { C(0xff00_0000) } else { t.text_hi };
     let acc = t.red;
     let rad = r.h / 2;

@@ -309,6 +309,7 @@ impl App {
             Act::NotifGroupDel(k) => {
                 let ids: Vec<u32> = self.st.notifs.history.iter().filter(|n| crate::notif::group_key(&n.app) == k).map(|n| n.id).collect();
                 self.st.notifs.take_for_undo(|n| ids.contains(&n.id));
+                crate::listfx::vanish(crate::listfx::key_of(&k));
                 for id in ids {
                     crate::dbus::notif_closed(id, 2);
                 }

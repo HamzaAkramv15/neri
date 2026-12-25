@@ -1136,11 +1136,21 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let labw = if l.heads.is_empty() || !l.opts.labels { 0 } else { LABEL_W };
     let isz = l.opts.icon;
     ui.cv.push_clip(list);
+    // the chosen row's plate glides between rows; the results come in one after another when the window opens, and a new result fades up
+    let ge = neri_px::motion::Group::Element;
+    let fxm = ok::motion(st, "windows", ge);
+    if l.cur >= scroll && l.cur <= scroll + rows {
+        let r = R::new(list.x, list.y + (l.cur - scroll) as i32 * rowh, list.w, rowh);
+        pk::chosen_glide(ui, st, 1, Some(R::new(r.x, r.y + 1, r.w, r.h - 2)), false);
+    }
+    crate::listfx::begin(crate::listfx::SLOT_LAUNCH);
     for (vi, it) in l.items.iter().enumerate().skip(scroll).take(rows + 1) {
         let r = R::new(list.x, list.y + (vi - scroll) as i32 * rowh, list.w, rowh);
         let sel = R::new(r.x, r.y + 1, r.w, r.h - 2);
         let cur = vi == l.cur;
-        pk::list_row(ui, st, sel, cur, ui.hover(r), false);
+        let was_op = ui.cv.opacity;
+        ui.cv.opacity = was_op * crate::listfx::fade_row(crate::listfx::SLOT_LAUNCH, crate::listfx::key_of(&format!("{}\u{1f}{}", it.name, it.sub)), vi - scroll, &fxm, ge);
+        pk::list_row(ui, st, sel, false, ui.hover(r) && !cur, false);
         ui.zone(r, Act::LRun(vi), Cur::Pointer);
         if let Some((_, title)) = l.heads.iter().find(|h| h.0 == vi).filter(|_| labw > 0) {
             let tw = ui.w(PX, title).min(LABEL_W - 16);
@@ -1196,7 +1206,9 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
             let kr = R::new(r.right() - 10 - 18, r.y + vicon_centre(r.h, pk::KEY_H), 18, pk::KEY_H);
             pk::keycap(ui, st, kr, &(vi + 1).to_string());
         }
+        ui.cv.opacity = was_op;
     }
+    crate::listfx::end(crate::listfx::SLOT_LAUNCH, &fxm, ge, &mut ui.anim);
     ui.cv.pop_clip();
     if l.items.is_empty() && (!compact || want_rows > 0) {
         let q = l.field.text.trim();

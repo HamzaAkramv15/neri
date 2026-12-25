@@ -387,7 +387,8 @@ fn draw_window(ui: &mut Ui, st: &State, w: i32, h: i32) {
             None => Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now),
         };
         st.page_fx.set(Some((tb.id, at)));
-        let m = neri_px::motion::Motion::new(st.set.anim(), st.set.anim_speed, false);
+        // the same motion as every other page: the speed, the group's multiplier and the spring of the person's settings
+        let m = crate::orbitkit::motion(st, "windows", neri_px::motion::Group::Tab);
         let dur = m.fast(neri_px::motion::Group::Tab);
         let el = at.elapsed().as_secs_f32() * 1000.0;
         if dur > 0.0 && el < dur {

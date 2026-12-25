@@ -1217,20 +1217,20 @@ fn notch_card(ui: &mut Ui, st: &State, out: &str, r: R) {
     for (i, (name, icon)) in TABS.iter().enumerate().filter(|_| !crate::orbitkit::on(st)) {
         ui.button(R::new(r.x + i as i32 * tw, r.y, tw - 4, 24), name, icon, Tone::Ghost, i == tab, true, Act::NotchTab(i));
     }
-    // скольжение: содержимое выезжает со стороны новой вкладки и проявляется за ~0,14 с
+    // the content comes in from the side of the new tab: the shared page motion (tab group: the fast token, a fade from 0.55, a 12 px slide)
     let (prev, at) = NOTCH_TABCHG.with(|c| c.get());
-    let k = match at {
-        Some(a) if st.set.anim() => (a.elapsed().as_secs_f32() / 0.14).min(1.0),
-        _ => 1.0,
-    };
-    let (dx, old_op) = if k < 1.0 {
+    let m = crate::orbitkit::motion(st, "popups", neri_px::motion::Group::Tab);
+    let dur = m.fast(neri_px::motion::Group::Tab);
+    let el = at.map_or(f32::MAX, |a| a.elapsed().as_secs_f32() * 1000.0);
+    let old_op = ui.cv.opacity;
+    let (dx, k) = if dur > 0.0 && el < dur {
         ui.anim = true;
-        let dir = if tab > prev { 1.0 } else { -1.0 };
-        ((dir * 26.0 * (1.0 - ease(k))).round() as i32, ui.cv.opacity)
+        let f = m.page_dir(el, dur, if tab > prev { 1 } else { -1 });
+        (f.dx.round() as i32, f.alpha)
     } else {
-        (0, ui.cv.opacity)
+        (0, 1.0)
     };
-    ui.cv.opacity = old_op * (0.25 + 0.75 * k);
+    ui.cv.opacity = old_op * k;
     ui.cv.ox += dx;
     let top = if crate::orbitkit::on(st) { 36 } else { 32 };
     let body = R::new(r.x, r.y + top, r.w, r.h - top);
@@ -1251,15 +1251,15 @@ fn orbit_tabs(ui: &mut Ui, st: &State, r: R, tabs: &[(&str, &str)], active: usiz
     pk::fill(ui, r, r.h / 2, t.glass.card);
     pk::ring(ui, r, r.h / 2, t.border.soft);
     let n = tabs.len() as i32;
-    for (i, cell) in pk::cells(r.x + 2, r.y + 2, r.w - 4, r.h - 4, n, 0).into_iter().enumerate() {
+    let all = pk::cells(r.x + 2, r.y + 2, r.w - 4, r.h - 4, n, 0);
+    let cover = pk::capsule(ui, st, &all, active);
+    for (i, cell) in all.into_iter().enumerate() {
         let on_ = i == active;
         let hv = pk::hot(ui, st, cell, !on_);
-        if on_ {
-            pk::fill(ui, cell, cell.h / 2, t.roles.accent);
-        } else if hv.0 > 0.0 {
+        if !on_ && hv.0 > 0.0 {
             pk::fill(ui, cell, cell.h / 2, t.glass.card_hover.alpha(t.glass.card_hover.a() as f32 / 255.0 * hv.0));
         }
-        let ink = if on_ { t.on_accent } else { t.roles.text };
+        let ink = t.roles.text.lerp(t.on_accent, cover[i]);
         let badge = if i == 4 && st.notifs.unread > 0 { (cell.h * 7 / 10).clamp(12, 18) + 4 } else { 0 };
         let label = crate::i18n::tr(tabs[i].0);
         let mut lw = ui.w(PX, label);
@@ -1446,8 +1446,22 @@ fn orbit_notifs(ui: &mut Ui, st: &State, body: R) {
     let rh = (m.tile + 16).clamp(36, 52);
     let gap = 4;
     let rows = (((body.bottom() - foot - top) + gap) / (rh + gap)).max(1) as usize;
-    for (i, n) in hist.iter().take(rows).enumerate() {
-        let row = R::new(body.x, top + i as i32 * (rh + gap), body.w, rh);
+    // rows come in and go out through the shared list motion: a new one opens its room and fades up, a removed one leaves its room that closes
+    let fxm = crate::orbitkit::motion(st, "notifs", neri_px::motion::Group::Element);
+    let ge = neri_px::motion::Group::Element;
+    let slot = crate::listfx::SLOT_NOTCH;
+    crate::listfx::begin(slot);
+    let mut ry = top + crate::listfx::spacer(slot, None, &fxm, ge);
+    for n in hist.iter().take(rows) {
+        let f = crate::listfx::row(slot, n.id as u64, rh + gap, &fxm, ge);
+        let row = R::new(body.x, ry, body.w, rh);
+        let (was_op, z0) = (ui.cv.opacity, ui.zones.len());
+        let moving = f.grow < 1.0 || f.alpha < 1.0;
+        if moving {
+            ui.anim = true;
+            ui.cv.opacity = was_op * f.alpha;
+            ui.cv.push_clip(R::new(body.x - 2, ry, body.w + 4, (((rh + gap) as f32 * f.grow).round() as i32).min(rh + 2)));
+        }
         let hv = pk::hot(ui, st, row, true);
         pk::fill(ui, row, rh / 3, pk::card_fill(&t, t.glass.card, hv));
         pk::ring(ui, row, rh / 3, t.border.soft);
@@ -1470,7 +1484,14 @@ fn orbit_notifs(ui: &mut Ui, st: &State, body: R) {
             pk::icon_in(ui, icon, b, b.w * 6 / 10, c.text_sub);
             ui.zone(b, act, Cur::Pointer);
         }
+        if moving {
+            ui.cv.pop_clip();
+            ui.cv.opacity = was_op;
+            ui.zones.truncate(z0);
+        }
+        ry += ((rh + gap) as f32 * f.grow).round() as i32 + crate::listfx::spacer(slot, Some(n.id as u64), &fxm, ge);
     }
+    crate::listfx::end(slot, &fxm, ge, &mut ui.anim);
     if snoozed > 0 {
         let s = crate::tf!("отложено: {}", "snoozed: {}", "adiadas: {}", snoozed);
         ui.text_in(font::px(12), R::new(body.x + 2, body.bottom() - lh, body.w, lh), &s, c.text_sub);

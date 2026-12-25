@@ -113,6 +113,7 @@ mod niri;
 mod niricfg;
 mod notif;
 mod notifcentre;
+mod listfx;
 mod orbitkit;
 mod osd;
 mod toast;

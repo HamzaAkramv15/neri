@@ -73,6 +73,11 @@ pub const PAGE_ALPHA_FROM: f32 = 0.55;
 pub const PAGE_SHIFT: f32 = 4.0;
 /// a toast slides this far along x from the edge it hangs on
 pub const SIDE_FROM: f32 = 24.0;
+/// a page switched along an axis (a calendar month) slides this far: half of a toast's slide
+pub const PAGE_SLIDE: f32 = SIDE_FROM / 2.0;
+/// the rows of a list that opens come in one after another: this many ms apart, for the first `STAGGER_ROWS` rows
+pub const STAGGER_MS: f32 = 24.0;
+pub const STAGGER_ROWS: usize = 6;
 
 /// the six groups of the person's animation settings (the old ids map onto them: `Group::of_anim_id`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -410,6 +415,44 @@ impl Motion {
     pub fn level(&self, from: f32, to: f32, elapsed: f32, g: Group) -> f32 {
         from + (to - from) * ease_out_cubic(progress(elapsed, self.fast(g)))
     }
+
+    /// a page that is switched along an axis (the calendar's month): the page that arrives comes from the side the person is going to
+    /// (`dir` > 0: from the right), fades from `PAGE_ALPHA_FROM` and slides `PAGE_SLIDE` px; no movement up or down
+    pub fn page_dir(&self, elapsed: f32, dur: f32, dir: i32) -> Frame {
+        let t = ease_out_cubic(progress(elapsed, dur));
+        Frame { alpha: PAGE_ALPHA_FROM + (1.0 - PAGE_ALPHA_FROM) * t, dx: PAGE_SLIDE * dir.signum() as f32 * (1.0 - t), ..Frame::IDENTITY }
+    }
+
+    /// a row of a list that comes in (`entering`) or goes out: its opacity and how much of its height it takes (0..1). An entering row
+    /// opens its space first and fades in after; a leaving row fades out first and closes its space after, so a neighbour never
+    /// slides under text that is still readable
+    pub fn row(&self, elapsed: f32, dur: f32, entering: bool) -> RowFrame {
+        let t = progress(elapsed, dur);
+        if entering {
+            RowFrame { alpha: ease_out_cubic(((t - 0.25) / 0.75).max(0.0)), grow: ease_in_out_quad((t / 0.75).min(1.0)) }
+        } else {
+            RowFrame { alpha: 1.0 - ease_out_cubic((t / 0.6).min(1.0)), grow: 1.0 - ease_in_out_quad(((t - 0.25) / 0.75).max(0.0)) }
+        }
+    }
+
+    /// the wait before row `i` of a list that has just opened starts to come in: `STAGGER_MS` per row, the first `STAGGER_ROWS` rows only
+    /// (the rest come with the last of them, a long list never makes the person wait), 0 with motion off
+    pub fn stagger(&self, i: usize, g: Group) -> f32 {
+        self.ms(STAGGER_MS, g) * i.min(STAGGER_ROWS) as f32
+    }
+
+    /// a position gliding from `from` to `to` (a dock icon, a workspace pill): the movement curve of the person's choice
+    pub fn glide(&self, from: f32, to: f32, elapsed: f32, dur: f32) -> f32 {
+        from + (to - from) * self.ease(progress(elapsed, dur))
+    }
+}
+
+/// what a row of a list shows at a moment of its entry or exit
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RowFrame {
+    pub alpha: f32,
+    /// the part of its height the row takes (the rows after it are `1 - grow` of a row higher while it closes)
+    pub grow: f32,
 }
 
 // ---- controls that follow a target (switch knob, hover grow, card lift) ----
@@ -658,6 +701,66 @@ mod tests {
         assert_eq!((a.alpha, a.dy), (PAGE_ALPHA_FROM, PAGE_SHIFT));
         let z = m.page(140.0, 140.0);
         assert_eq!((z.alpha, z.dy), (1.0, 0.0));
+    }
+
+    #[test]
+    fn a_month_comes_from_the_side_the_person_is_going_to() {
+        let m = Motion::default();
+        let (a, b) = (m.page_dir(0.0, 140.0, 1), m.page_dir(0.0, 140.0, -1));
+        assert_eq!((a.alpha, a.dx, a.dy), (PAGE_ALPHA_FROM, PAGE_SLIDE, 0.0));
+        assert_eq!(b.dx, -PAGE_SLIDE);
+        let z = m.page_dir(140.0, 140.0, 1);
+        assert_eq!((z.alpha, z.dx), (1.0, 0.0));
+        // half-way it has done more than half (out-cubic) and never overshoots
+        let h = m.page_dir(70.0, 140.0, 1);
+        assert!(h.dx < PAGE_SLIDE / 2.0 && h.alpha > 0.55 + 0.45 / 2.0 && h.alpha <= 1.0);
+    }
+
+    #[test]
+    fn a_row_opens_its_space_first_and_a_leaving_row_fades_before_it_closes() {
+        let m = Motion::default();
+        let (e0, e1) = (m.row(0.0, 200.0, true), m.row(200.0, 200.0, true));
+        assert_eq!((e0.alpha, e0.grow, e1.alpha, e1.grow), (0.0, 0.0, 1.0, 1.0));
+        let (x0, x1) = (m.row(0.0, 200.0, false), m.row(200.0, 200.0, false));
+        assert_eq!((x0.alpha, x0.grow, x1.alpha, x1.grow), (1.0, 1.0, 0.0, 0.0));
+        // a third of the way out the text is mostly gone but the space is still there
+        let x = m.row(70.0, 200.0, false);
+        assert!(x.alpha < 0.5 && x.grow > 0.9, "{x:?}");
+        // a third of the way in the space is open but the row has hardly appeared
+        let e = m.row(70.0, 200.0, true);
+        assert!(e.grow > 0.3 && e.alpha < 0.4, "{e:?}");
+        // monotone both ways
+        for kind in [true, false] {
+            let mut last = m.row(0.0, 200.0, kind);
+            for i in 1..=20 {
+                let f = m.row(i as f32 * 10.0, 200.0, kind);
+                let s = if kind { 1.0 } else { -1.0 };
+                assert!(s * (f.alpha - last.alpha) >= -1e-5 && s * (f.grow - last.grow) >= -1e-5);
+                last = f;
+            }
+        }
+        // motion off: done at once (a zero duration is "finished")
+        assert_eq!(Motion::off().row(0.0, 0.0, false), RowFrame { alpha: 0.0, grow: 0.0 });
+        assert_eq!(Motion::off().row(0.0, 0.0, true), RowFrame { alpha: 1.0, grow: 1.0 });
+    }
+
+    #[test]
+    fn a_list_staggers_its_first_rows_only_and_scales_with_the_speed() {
+        let m = Motion::default();
+        assert_eq!(m.stagger(0, Group::Popup), 0.0);
+        assert_eq!(m.stagger(3, Group::Popup), 3.0 * STAGGER_MS);
+        assert_eq!(m.stagger(500, Group::Popup), STAGGER_ROWS as f32 * STAGGER_MS);
+        assert_eq!(Motion::new(true, 2.0, false).stagger(2, Group::Popup), 4.0 * STAGGER_MS);
+        assert_eq!(Motion::off().stagger(5, Group::Popup), 0.0);
+    }
+
+    #[test]
+    fn a_glide_goes_from_one_place_to_the_other_and_stops_there() {
+        let m = Motion::default();
+        assert_eq!(m.glide(10.0, 50.0, 0.0, 140.0), 10.0);
+        assert_eq!(m.glide(10.0, 50.0, 140.0, 140.0), 50.0);
+        assert!(m.glide(10.0, 50.0, 40.0, 140.0) > 30.0, "out-cubic is past half-way early");
+        assert_eq!(m.glide(10.0, 50.0, 0.0, 0.0), 50.0, "a zero duration is done");
     }
 
     #[test]

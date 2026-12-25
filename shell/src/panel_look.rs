@@ -425,38 +425,44 @@ pub fn hover_under(ui: &mut Ui, st: &State, r: R) {
 
 // ── motion ──────────────────────────────────────────────────────────────────
 
-thread_local! {
-    static TWEEN: std::cell::RefCell<std::collections::HashMap<(i32, i32), (f32, std::time::Instant)>> = std::cell::RefCell::new(std::collections::HashMap::new());
-}
-
-/// a value that follows `target` over `ms` (140 for hover and workspace changes, the shell's `fast`), per `key`: asks for more frames
-/// until it arrives and jumps straight there when motion is off. Returns 0..1 (a little over 1 on the way: the small spring of a button)
+/// a value that follows `target` over `ms` (a token of the motion module, see `hover_ms` and `fill_ms`), per `key`: the shared follower, so a
+/// change of target in flight starts from where the value is. Asks for more frames until it arrives and jumps straight there when motion is off.
+/// Returns 0..1 (the press of a chip goes to 1.6)
 pub fn tween(ui: &mut Ui, st: &State, key: (i32, i32), target: f32, ms: f32) -> f32 {
     if !st.set.anim() || previewing() {
         return target;
     }
-    let now = std::time::Instant::now();
-    TWEEN.with(|m| {
-        let mut m = m.borrow_mut();
-        let e = m.entry(key).or_insert((target, now));
-        let dt = now.duration_since(e.1).as_secs_f32() * 1000.0;
-        e.1 = now;
-        let step = (dt / ms).min(1.0);
-        e.0 += (target - e.0) * (1.0 - (1.0 - step).powi(3));
-        if (target - e.0).abs() < 0.01 {
-            e.0 = target;
-        } else {
-            ui.anim = true;
-        }
-        e.0
-    })
+    let (v, run) = neri_px::motion::follow_ms((key.0 + crate::listfx::ns::HOVER, key.1), target, ms);
+    if run {
+        ui.anim = true;
+    }
+    v
+}
+
+fn hover_motion(st: &State) -> neri_px::motion::Motion {
+    neri_px::motion::Motion::new(st.set.anim(), st.set.anim_speed.max(0.1), false)
+}
+
+/// the length of a hover that grows or lifts a thing (a ring, a chip): the fast token of the hover group
+pub fn hover_ms(st: &State) -> f32 {
+    hover_motion(st).fast(neri_px::motion::Group::Hover).max(1.0)
+}
+
+/// the length of a hover fill, a row or a tab under the pointer: the measured `FOLLOW_MS` of the hover group
+pub fn fill_ms(st: &State) -> f32 {
+    hover_motion(st).ms(neri_px::motion::FOLLOW_MS, neri_px::motion::Group::Hover).max(1.0)
+}
+
+/// the length of a change of workspace (the pill, the dot, the orb): the fast token of the panel group
+pub fn ws_ms(st: &State) -> f32 {
+    crate::orbitkit::motion(st, "windows", neri_px::motion::Group::Panel).fast(neri_px::motion::Group::Panel).max(1.0)
 }
 
 /// a round ring button of 24 px with the icon inside: the ring in `c` (the state colour), a faint fill when `on`, a stronger one under the pointer
 pub fn ring(ui: &mut Ui, st: &State, x: i32, cy: i32, c: crate::gfx::C, on: bool, hov: bool) {
     // hover: the ring grows a little (the video's 1.08 scale), whole pixels only
     // an even step (2 px, one on each side) so the ring stays centred on the icon to the pixel
-    let grow = 2 * tween(ui, st, (1, x), if hov { 1.0 } else { 0.0 }, 140.0).round() as i32;
+    let grow = 2 * tween(ui, st, (1, x), if hov { 1.0 } else { 0.0 }, hover_ms(st)).round() as i32;
     let r = R::new(x - grow / 2, cy - RING / 2 - grow / 2, RING + grow, RING + grow);
     if on || hov {
         crate::widgetpanel::round_fill(ui, r, r.w / 2, c.alpha(if hov { 0.22 } else { 0.10 }));
@@ -529,6 +535,9 @@ pub fn workspaces(ui: &mut Ui, st: &State, out: &str, x: i32, cy: i32, measure: 
         return w;
     }
     let mut wx = if style == "dots" { x + 4 } else { x };
+    // numbers and circles: the accent cell is one marker that glides to the active workspace, the numbers are drawn over it afterwards
+    let mut marker: Option<(R, i32)> = None;
+    let mut labels: Vec<(R, String, crate::gfx::C)> = vec![];
     for ws in list {
         let busy = st.niri.has_windows(ws.id);
         let blink = ws.urgent && !ws.active && (st.started.elapsed().as_millis() / 400) % 2 == 1;
@@ -539,38 +548,37 @@ pub fn workspaces(ui: &mut Ui, st: &State, out: &str, x: i32, cy: i32, measure: 
         let cell = if style == "orbs" {
             let slot = R::new(wx, cy - 11, ORB_SLOT, 22);
             let hov = ui.hover(slot);
-            let grow = tween(ui, st, (2, ws.id as i32), if ws.active { 1.0 } else if hov { 0.5 } else { 0.0 }, 140.0);
+            let grow = tween(ui, st, (2, ws.id as i32), if ws.active { 1.0 } else if hov { 0.5 } else { 0.0 }, ws_ms(st));
             let d = ORB + (grow * (ORB_ACTIVE - ORB) as f32).round() as i32;
-            let c = if blink {
-                CLEAR
-            } else if ws.active {
-                t.red
-            } else if ws.urgent {
+            // the colour moves with the size: the orb that was active cools down while the new one warms up
+            let on = tween(ui, st, (ws_key(out), 20_000 + ws.id as i32), if ws.active { 1.0 } else { 0.0 }, ws_ms(st)).clamp(0.0, 1.0);
+            let rest = if ws.urgent && !ws.active {
                 t.ember
             } else if busy || hov {
                 t.text_dim
             } else {
                 t.text_faint.alpha(0.55)
             };
+            let c = if blink { CLEAR } else { rest.lerp(t.red, on) };
             crate::widgetpanel::round_fill(ui, R::new(wx + (ORB_SLOT - d) / 2, cy - d / 2, d, d), d / 2, c);
             wx += ORB_SLOT;
             slot
         } else if style == "dots" {
-            let cw = if ws.active { DOT_LONG } else { DOT };
+            // the long pill glides from the workspace that was active to the one that is: each dot grows or shrinks over the workspace token
+            // and changes colour with it, so the neighbours make room smoothly
+            let grow = tween(ui, st, (ws_key(out), 10_000 + ws.id as i32), if ws.active { 1.0 } else { 0.0 }, ws_ms(st)).clamp(0.0, 1.0);
+            let cw = DOT + (grow * (DOT_LONG - DOT) as f32).round() as i32;
             let r = R::new(wx, cy - DOT / 2, cw, DOT);
             let hit = R::new(wx - DOT_GAP / 2, cy - 11, cw + DOT_GAP, 22);
             let hov = ui.hover(hit);
-            let c = if blink {
-                CLEAR
-            } else if ws.active {
-                t.red
-            } else if ws.urgent {
+            let rest = if ws.urgent && !ws.active {
                 t.ember
             } else if busy || hov {
                 t.text_dim
             } else {
                 t.text_faint.alpha(0.55)
             };
+            let c = if blink { CLEAR } else { rest.lerp(t.red, grow) };
             crate::widgetpanel::round_fill(ui, r, DOT / 2, c);
             wx += cw + DOT_GAP;
             hit
@@ -580,21 +588,39 @@ pub fn workspaces(ui: &mut Ui, st: &State, out: &str, x: i32, cy: i32, measure: 
             let round = if style == "circles" { CELL / 2 } else { 6 };
             if !blink {
                 if ws.active {
-                    crate::widgetpanel::round_fill(ui, r, round, t.red);
+                    marker = Some((r, round));
                 } else if hov {
                     crate::widgetpanel::round_fill(ui, r, round, t.surface_hi);
                 } else if style == "circles" && busy {
                     crate::widgetpanel::round_fill(ui, r, round, t.surface);
                 }
-                let c = if ws.active { t.on_accent } else if ws.urgent { t.ember } else if busy { t.text } else { t.text_faint };
-                ui.text_center(crate::font::PX, r, &label, c);
+                let c = if ws.urgent { t.ember } else if busy { t.text } else { t.text_faint };
+                labels.push((r, label, c));
             }
             wx += CELL + CELL_GAP;
             r
         };
         ui.zone(cell, Act::Ws(ws.id), Cur::Pointer);
     }
+    if let Some((cell, round)) = marker {
+        let mx = tween(ui, st, (ws_key(out), 1), cell.x as f32, ws_ms(st)).round() as i32;
+        crate::widgetpanel::round_fill(ui, R::new(mx, cell.y, cell.w, cell.h), round, t.red);
+        for (r, label, c) in labels {
+            // a number ink changes as the marker passes under it
+            let cover = ((mx + cell.w).min(r.right()) - mx.max(r.x)).max(0) as f32 / r.w.max(1) as f32;
+            ui.text_center(crate::font::PX, r, &label, c.lerp(t.on_accent, cover.clamp(0.0, 1.0)));
+        }
+    } else {
+        for (r, label, c) in labels {
+            ui.text_center(crate::font::PX, r, &label, c);
+        }
+    }
     w
+}
+
+/// the key of one bar's workspace glides: a monitor has its own, the shell's keys are global
+fn ws_key(out: &str) -> i32 {
+    crate::listfx::ns::WORKSPACE + (crate::listfx::key_of(out) % 4000) as i32
 }
 
 #[cfg(test)]
