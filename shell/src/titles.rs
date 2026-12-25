@@ -19,6 +19,9 @@ use smithay_client_toolkit::shell::WaylandSurface;
 /// плавающие окна видимых столов, снизу вверх
 fn stack(st: &State, out: &str) -> Vec<Win> {
     let Some(ws) = st.niri.active_ws(out) else { return vec![] };
+    if !st.niri.desk_on_ws(Some(ws.id)) {
+        return vec![];
+    }
     let mut v: Vec<Win> = st.niri.wins.iter().filter(|w| w.ws == Some(ws.id) && w.floating && !st.niri.is_min(w) && w.layout.pos.is_some()).cloned().collect();
     v.sort_by(|a, b| a.focused.cmp(&b.focused).then(a.ts.partial_cmp(&b.ts).unwrap_or(std::cmp::Ordering::Equal)));
     v
@@ -168,7 +171,7 @@ fn piece(id: u64, out: &str, r: R, above: &[R]) -> Option<Want> {
 impl App {
     pub fn sync_titles(&mut self) {
         self.sync_taskbar();
-        let on = self.st.niri.stacking && self.st.set.titlebars && !self.st.locked && !self.st.niri.overview;
+        let on = self.st.niri.desk_any() && self.st.set.titlebars && !self.st.locked && !self.st.niri.overview;
         let (mut titles, mut grips): (Vec<Want>, Vec<Want>) = (vec![], vec![]);
         if on {
             for out in self.output_names() {
@@ -344,10 +347,10 @@ impl App {
 
     /// новое плавающее окно под самым баром — сдвинуть, чтобы заголовок поместился
     pub fn fit_title(&mut self, id: u64) {
-        if !(self.st.niri.stacking && self.st.set.titlebars) {
+        if !(self.st.niri.desk_any() && self.st.set.titlebars) {
             return;
         }
-        if let Some(w) = self.st.niri.win(id) {
+        if let Some(w) = self.st.niri.win(id).filter(|w| self.st.niri.desk_on_win(w)) {
             let top = self.win_top(w);
             if let Some((_, y)) = w.layout.pos {
                 if (y as i32) < top && w.floating {

@@ -29,6 +29,9 @@ const LAUNCH_W: i32 = 40;
 pub fn entries(st: &State, out: &str) -> Vec<Win> {
     let n = &st.niri;
     let Some(active) = n.active_ws(out).map(|w| w.id) else { return vec![] };
+    if !n.desk_on_ws(Some(active)) {
+        return vec![];
+    }
     let mut v: Vec<Win> = n
         .wins
         .iter()
@@ -117,10 +120,10 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, _h: i32) {
 impl App {
     /// поверхности панели на мониторах: есть, пока «стол» включён и панель не выключена
     pub fn sync_taskbar(&mut self) {
-        let on = self.st.niri.stacking && self.st.set.desk_taskbar && !self.st.locked;
+        let on = self.st.niri.desk_any() && self.st.set.desk_taskbar && !self.st.locked;
         let outs = self.output_names();
         for id in self.find(&SKind::Taskbar) {
-            let keep = on && self.surfs.get(&id).is_some_and(|s| outs.contains(&s.output));
+            let keep = on && self.surfs.get(&id).is_some_and(|s| outs.contains(&s.output) && self.out_is_desk(&s.output));
             if !keep {
                 self.destroy(id);
             }
@@ -129,10 +132,15 @@ impl App {
             return;
         }
         for out in outs {
-            if self.find_on(&SKind::Taskbar, &out).is_none() {
+            if self.find_on(&SKind::Taskbar, &out).is_none() && self.out_is_desk(&out) {
                 self.mk(SKind::Taskbar, &out, Layer::Top, "neri-taskbar", Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT, (0, TB_H), (0, 0, 0, 0), TB_H, KeyboardInteractivity::None);
             }
         }
+    }
+
+    /// на видимом столе монитора включён «стол» (панель задач нужна только там)
+    fn out_is_desk(&self, out: &str) -> bool {
+        self.st.niri.active_ws(out).is_some_and(|w| self.st.niri.desk_on_ws(Some(w.id)))
     }
 
     /// щелчок по записи: левая — в фокус / свернуть / вернуть, средняя — закрыть, правая — меню окна

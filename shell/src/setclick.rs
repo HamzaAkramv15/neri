@@ -102,6 +102,10 @@ impl App {
                 crate::agents::write_portals(&self.st.set);
                 self.dirty(&SKind::Modal);
             }
+            Act::SBool("desk_ws") => {
+                self.desk_mode_toggle();
+                self.dirty(&SKind::Modal);
+            }
             Act::SBool(k) if k.starts_with("shot_") => {
                 // настройки скриншотов — файл neri-shot, а не настройки шелла
                 self.st.shot_cfg.fresh();

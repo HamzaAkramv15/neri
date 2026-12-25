@@ -723,6 +723,8 @@ const PAIRS: &[(&str, &str)] = &[
     ("окна внизу экрана: щелчок прячет или возвращает окно", "windows along the bottom: a click hides or brings back the window"),
     ("запуск программ", "launch programs"),
     ("кнопки окна слева", "window buttons on the left"),
+    ("этот рабочий стол — «стол»", "this workspace is a desk"),
+    ("режим помнится по имени стола; Super+Shift+D переключает", "remembered by the workspace name; Super+Shift+D switches"),
     ("закрыть, свернуть, развернуть слева от названия", "close, minimize, maximize to the left of the title"),
     ("тащишь заголовок к краю: окно встаёт на половину, четверть или во весь экран", "drag a title bar to an edge: the window takes half, a quarter or the whole screen"),
 

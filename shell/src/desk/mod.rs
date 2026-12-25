@@ -3,6 +3,7 @@
 
 pub mod chrome;
 pub mod hint;
+pub mod modes;
 pub mod preview;
 pub mod snap;
 pub mod taskbar;

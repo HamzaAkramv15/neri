@@ -1557,6 +1557,7 @@ def case_desk(e):
             time.sleep(0.5)
         e.check(len(ws) >= 2, f"two windows opened ({len(ws)}; exit codes {[p.poll() for p in procs]})")
         e.check(not any(w["floating"] for w in ws.values()), "desk mode off: new windows are tiled, as always")
+        order0 = sorted(ws, key=lambda i: ws[i]["x"])
         e.send("stacking", 2.0)
         ws = desk_wins(e)
         ids = sorted(ws)
@@ -1604,6 +1605,16 @@ def case_desk(e):
         e.send("stacking", 2.0)
         e.check(not e.zones("taskbar").strip(), "desk mode off again: the taskbar is gone")
         e.check(not e.zones(f"title:{ids[0]}").strip(), "desk mode off again: the title bars are gone")
+        # per workspace: the global mode stays off, this workspace alone becomes a desk, and back to the strip in the same column order
+        e.send("deskmode", 2.0)
+        ws = desk_wins(e)
+        e.check(all(w["floating"] for w in ws.values()), "deskmode: this workspace's windows float")
+        e.check(all(f"TbWin({i})" in e.zones("taskbar") for i in ids), "deskmode: the taskbar shows up for this workspace")
+        e.send("deskmode", 2.5)
+        ws = desk_wins(e)
+        e.check(not any(w["floating"] for w in ws.values()), "deskmode again: the windows are tiled")
+        e.check(not e.zones("taskbar").strip(), "deskmode again: the taskbar is gone")
+        e.check(sorted(ws, key=lambda i: ws[i]["x"]) == order0, f"back in the strip the columns keep their old order ({order0})")
     finally:
         for p in procs:
             p.terminate()

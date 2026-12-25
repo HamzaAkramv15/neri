@@ -52,7 +52,7 @@ impl App {
 
     /// указатель (абсолютный, на мониторе `out`) тащит заголовок окна `win`: показать, убрать или переставить подсказку
     pub fn snap_update(&mut self, win: u64, out: &str, ax: f64, ay: f64) {
-        if !(self.st.niri.stacking && self.st.set.titlebars && self.st.set.desk_snap) {
+        if !(self.st.niri.desk_any() && self.st.set.titlebars && self.st.set.desk_snap) {
             return;
         }
         let area = self.work_area(out);
@@ -124,10 +124,18 @@ impl App {
 
     /// Super+стрелка: сдвинуть окно в фокусе на следующую зону (из свободного места — половина или весь экран, вниз из зоны — назад)
     pub fn snap_key(&mut self, dir: &str) {
-        if !(self.st.niri.stacking && self.st.set.desk_snap) {
+        let Some(w) = self.st.niri.focused_win().cloned() else { return };
+        // Super+стрелки привязаны для всех столов сразу: на столе-ленте стрелка двигает фокус, как раньше
+        if !(self.st.niri.desk_on_win(&w) && self.st.set.desk_snap) {
+            let a = match dir {
+                "left" => "FocusColumnLeft",
+                "right" => "FocusColumnRight",
+                "up" => "FocusWindowOrWorkspaceUp",
+                _ => "FocusWindowOrWorkspaceDown",
+            };
+            self.st.niri.act(json!({ a: {} }));
             return;
         }
-        let Some(w) = self.st.niri.focused_win().cloned() else { return };
         let Some((x, y)) = w.layout.pos.filter(|_| w.floating) else { return };
         let out = self.st.niri.ws.iter().find(|s| Some(s.id) == w.ws).map(|s| s.output.clone()).unwrap_or_else(|| self.focus_out());
         let area = self.work_area(&out);

@@ -182,6 +182,7 @@ pub fn msg_ok(cmd: &str) -> bool {
         // лаунчер с набранным текстом: любые слова
         "launcher" => true,
         "clipboard" | "cheat" | "games" | "gallery" | "power" | "lock" | "bar" | "stacking" | "minimize" | "restore" | "edit" | "reload" | "quit" | "ping" | "restart" | "profile" | "walls" | "cast-hide" | "displays" | "kbd-repaint" => one(&mut w),
+        "deskmode" => one(&mut w),
         "snap" => matches!(w.next(), Some("left" | "right" | "up" | "down")) && one(&mut w),
         "undo" => w.next().is_none_or(|n| n.parse::<u64>().is_ok()) && one(&mut w),
         // an application shortcut: the desktop id, and optionally one of its own desktop actions (letters, digits, . _ - only)

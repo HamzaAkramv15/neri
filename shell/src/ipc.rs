@@ -187,6 +187,8 @@ impl crate::app::App {
                 self.sync_titles();
                 self.dirty_all();
             }
+            // режим «стол» на рабочем столе в фокусе: стол ↔ лента (безымянный получает имя «Desk N»)
+            "deskmode" => self.desk_mode_toggle(),
             c if c.starts_with("snap ") => self.snap_key(c["snap ".len()..].trim()),
             "minimize" => {
                 if let Some(id) = self.st.niri.focused_win().map(|w| w.id) {

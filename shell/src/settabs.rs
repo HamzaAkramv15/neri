@@ -1072,11 +1072,13 @@ pub(crate) fn tab_windows(ui: &mut Ui, st: &State, b: R) {
     ui.toggle(R::new(b.x, y, half, 40), "окна плавают, как в DE", "Super+Shift+Space — назад к ленте", s.stacking, Act::SBool("stacking"));
     ui.toggle(R::new(b.x + half + 20, y, half, 40), "заголовки окон", "полоса с кнопками над окном", s.titlebars, Act::SBool("titlebars"));
     y += 52;
-    ui.toggle(R::new(b.x + half + 20, y, half, 40), "кнопки окна слева", "закрыть, свернуть, развернуть слева от названия", s.title_left, Act::SBool("title_left"));
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_snap", None);
+    crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "title_left", None);
     y += 52;
-    ui.toggle(R::new(b.x, y, half, 40), "панель задач", "окна внизу экрана: щелчок прячет или возвращает окно", s.desk_taskbar, Act::SBool("desk_taskbar"));
-    y -= 52;
-    ui.toggle(R::new(b.x, y, half, 40), "прилипание к краям", "тащишь заголовок к краю: окно встаёт на половину, четверть или во весь экран", s.desk_snap, Act::SBool("desk_snap"));
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_taskbar", None);
+    // режим этого рабочего стола: хранится по имени стола (безымянный получает имя при первом переключении)
+    let here = st.niri.ws.iter().find(|w| w.focused).map(|w| w.id);
+    ui.toggle(R::new(b.x + half + 20, y, half, 40), "этот рабочий стол — «стол»", "режим помнится по имени стола; Super+Shift+D переключает", st.niri.desk_on_ws(here), Act::SBool("desk_ws"));
 }
 
 pub(crate) fn tab_shots(ui: &mut Ui, st: &State, b: R) {
