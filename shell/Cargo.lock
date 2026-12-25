@@ -865,7 +865,7 @@ dependencies = [
 
 [[package]]
 name = "neri-px"
-version = "3.3.1"
+version = "3.3.2"
 dependencies = [
  "ab_glyph",
  "accesskit",
