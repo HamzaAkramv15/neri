@@ -39,6 +39,10 @@ pub const OSD_OPEN_MS: f32 = 135.0;
 pub const DECK_LEAVE_MS: f32 = 300.0;
 /// the celebration of a wallpaper that was just set (rings, light sweep) before the deck closes; the video has only the cross-fade (230 ms), kept
 pub const SET_FX_MS: f32 = 700.0;
+/// a hover fill, a hovered row or tab, a selection ring changing owner: measured on the main desktop video (f255-259 and f1217-1221, 30 fps):
+/// the fill is at its final value within 2-3 frames both ways and a hover that lasts one frame already reaches full strength, so about 80 ms
+/// (+-33 ms), out-cubic; no scale, no lift. Press, toggle knobs and sliders are not in any video and keep FAST
+pub const FOLLOW_MS: f32 = 80.0;
 /// the on-screen display holds this long; a toast this long
 pub const OSD_HOLD: f32 = 1800.0;
 pub const TOAST_HOLD: f32 = 5000.0;
@@ -423,12 +427,17 @@ pub fn set_enabled(on: bool) {
 
 #[derive(Default)]
 pub struct Follower {
-    at: HashMap<(i32, i32), (f32, f32, f32)>,
+    at: HashMap<(i32, i32), (f32, f32, f32, f32)>,
 }
 
 impl Follower {
     /// one control at time `now` (ms): the value to draw and whether it is still moving
     pub fn step(&mut self, key: (i32, i32), to: f32, now: f32, on: bool) -> (f32, bool) {
+        self.step_ms(key, to, now, on, FAST)
+    }
+
+    /// the same with the glide lasting `dur` ms (a token); a change of target in flight starts from where the value is and takes `dur` again
+    pub fn step_ms(&mut self, key: (i32, i32), to: f32, now: f32, on: bool, dur: f32) -> (f32, bool) {
         if !on {
             self.at.remove(&key);
             return (to, false);
@@ -436,13 +445,13 @@ impl Follower {
         if self.at.len() > 512 {
             self.at.clear();
         }
-        let e = self.at.entry(key).or_insert((to, to, now - FAST));
-        let cur = if now - e.2 < FAST { e.0 + (e.1 - e.0) * ease_out_cubic(progress(now - e.2, FAST)) } else { e.1 };
+        let e = self.at.entry(key).or_insert((to, to, now - dur, dur));
+        let cur = if now - e.2 < e.3 { e.0 + (e.1 - e.0) * ease_out_cubic(progress(now - e.2, e.3)) } else { e.1 };
         if (e.1 - to).abs() > f32::EPSILON {
-            *e = (cur, to, now);
+            *e = (cur, to, now, dur);
             return (cur, true);
         }
-        (cur, now - e.2 < FAST)
+        (cur, now - e.2 < e.3)
     }
 }
 
@@ -456,10 +465,19 @@ pub fn reset_follow() {
 }
 
 pub fn follow(key: (i32, i32), to: f32) -> (f32, bool) {
+    follow_ms(key, to, FAST)
+}
+
+/// a hover fill / row / tab highlight: the measured `FOLLOW_MS`, with the person's speed and "element" multiplier left to the caller's `Motion` where it has one
+pub fn follow_hover(key: (i32, i32), to: f32) -> (f32, bool) {
+    follow_ms(key, to, FOLLOW_MS)
+}
+
+pub fn follow_ms(key: (i32, i32), to: f32, dur: f32) -> (f32, bool) {
     FOLLOWER.with(|f| {
         let mut f = f.borrow_mut();
         let now = f.1.elapsed().as_secs_f32() * 1000.0;
-        f.0.step(key, to, now, ENABLED.load(Ordering::Relaxed))
+        f.0.step_ms(key, to, now, ENABLED.load(Ordering::Relaxed), dur)
     })
 }
 
@@ -720,6 +738,30 @@ mod tests {
         assert_eq!((v, run), (1.0, false), "settled: no more frames are wanted");
         // motion off: always the target, never running
         assert_eq!(f.step((1, 1), 0.0, 5000.0, false), (0.0, false));
+    }
+
+    #[test]
+    fn a_hover_fill_is_done_in_the_measured_80_ms_and_retargets_without_a_jump() {
+        let mut f = Follower::default();
+        assert_eq!(f.step_ms((2, 2), 0.0, 1000.0, true, FOLLOW_MS), (0.0, false));
+        let (v0, run) = f.step_ms((2, 2), 1.0, 1000.0, true, FOLLOW_MS);
+        assert!(run && v0 == 0.0);
+        // CurveSample: out-cubic at 1/3, 2/3 and the end of 80 ms (frames of the 30 fps video are 33 ms apart)
+        for (t, want) in [(26.7, 0.704), (53.3, 0.963), (80.0, 1.0)] {
+            let (v, _) = f.step_ms((2, 2), 1.0, 1000.0 + t, true, FOLLOW_MS);
+            assert!((v - want).abs() < 0.06, "{t} ms: {v} vs {want}");
+        }
+        assert_eq!(f.step_ms((2, 2), 1.0, 1000.0 + 81.0, true, FOLLOW_MS), (1.0, false));
+        // the pointer leaves half way: the glide back starts at the value reached, not at 1
+        let mut g = Follower::default();
+        g.step_ms((3, 3), 0.0, 0.0, true, FOLLOW_MS);
+        g.step_ms((3, 3), 1.0, 10.0, true, FOLLOW_MS);
+        let (mid, _) = g.step_ms((3, 3), 0.0, 10.0 + 30.0, true, FOLLOW_MS);
+        assert!(mid > 0.5 && mid < 1.0);
+        let (back, run) = g.step_ms((3, 3), 0.0, 10.0 + 30.0 + 1.0, true, FOLLOW_MS);
+        assert!(run && back <= mid + 1e-3 && back > mid - 0.1);
+        // reduce motion: the target at once, never running
+        assert_eq!(g.step_ms((3, 3), 1.0, 9999.0, false, FOLLOW_MS), (1.0, false));
     }
 
     #[test]
