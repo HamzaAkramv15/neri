@@ -449,6 +449,7 @@ impl App {
                 self.set_editing(!self.st.editing);
             }
             Act::LockField => {}
+            Act::LockSubmit => self.lock_submit(),
             Act::Prof(p) => self.prof_set(p),
             Act::Disp(_) | Act::DispSel(_) | Act::DispDrag(_) => self.disp_click(&a),
             _ => {}

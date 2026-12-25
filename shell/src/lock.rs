@@ -56,11 +56,12 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
         }
     }
     // the Orbit card has a header row: the field stands lower so the card starts below the date
-    let fy = dy + if crate::orbitkit::on(st) { 108 } else { 70 };
+    let orb = crate::orbitkit::on(st);
+    let fy = dy + if orb { 100 } else { 70 };
     let user = std::env::var("USER").unwrap_or_default();
     let fr = R::new(fx, fy, fw, 36);
-    if crate::orbitkit::on(st) {
-        orbit_head(ui, st, fx, fy, fw, &user);
+    if orb {
+        // the Orbit lock is the login screen's design: avatar disc, round glass field, send arrow, key chips (orbit_lock_field)
     } else {
         ui.cv.icon("lock", fx, fy - 26, 2, t.red);
         ui.text_in(PX, R::new(fx + 22, fy - 30, fw - 22, 20), &user, t.text);
@@ -74,6 +75,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
         ui.cv.pxbox(R::new(fr.x - 6, fr.y - 6, fr.w + 12, fr.h + 12), &BoxStyle::new(t.glass_panel(), t.border).shadow(4));
     }
     let (caps, num, shift) = KEYS.with(|k| k.get());
+    if orb {
+        orbit_lock_field(ui, st, fx, fy, fw + 40, &user, (caps, num, shift));
+    } else {
     ui.field(fr, &st.lock_field, "пароль", true, true, Act::LockField);
     // key states inside the field, at its right end (as on a phone or a Mac): Caps Lock arrow, outlined Shift arrow only while held, "123" for Num Lock;
     // a plate in the field's colour keeps a long password from running under them
@@ -106,6 +110,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
             }
         }
     }
+    }
     let waiting = st.lock_wait.and_then(|t| t.checked_duration_since(std::time::Instant::now()));
     let status = if !st.lock_status.is_empty() {
         st.lock_status.clone()
@@ -123,7 +128,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     let sc = if caps && st.lock_status.is_empty() && st.lock_fails == 0 && waiting.is_none() { t.warn } else if (st.lock_fails > 0 && st.lock_status.is_empty()) || (!st.lock_status.is_empty() && st.lock_status != "проверяю…") { t.ember } else { t.text_faint };
     // a message of two lines (the reason, then what to do: pam.rs) takes two rows
     for (i, line) in status.lines().enumerate() {
-        ui.text_center(PX, R::new(fx, fy + 48 + 20 * i as i32, fw, 20), line, sc);
+        ui.text_center(PX, R::new(fx - 40, fy + if orb { 62 } else { 48 } + 20 * i as i32, fw + 80, 20), line, sc);
     }
     // a low battery: a person who walks away should know the laptop may die under the lock
     if let Some(b) = st.sys.bat.filter(|b| b.pct <= 15 && !b.charging && !b.plugged) {
@@ -131,32 +136,84 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
         ui.text_center(PX, R::new(0, h - 40, w, 20), &s, t.ember);
     }
     ui.zone(R::new(0, 0, w, h), Act::Block, Cur::Default);
-    ui.zone(fr, Act::LockField, Cur::Text);
-}
-
-
-/// the Orbit card under the name row and the field: the glass plate of the look, a 32 px avatar disc with the user's initial, the name and the
-/// layout chip at the right end. The field, the key states and the status line below are the old ones (the lock keeps its design)
-fn orbit_head(ui: &mut Ui, st: &State, fx: i32, fy: i32, fw: i32, user: &str) {
-    use crate::orbitkit as ok;
-    let tk = ok::tok(ui, st);
-    let rows = st.lock_status.lines().count().max(1) as i32;
-    let card = R::new(fx - 16, fy - 72, fw + 32, 72 + 36 + 12 + 20 * rows + 8);
-    let own = ok::Own { radius: -1, alpha: 0.0, border: -1, shadow: -1, blur: st.set.blur_shell && !st.set.lite, room: 12 };
-    ok::plate(ui, st, card, neri_px::tokens::Plate::Popup, &own);
-    let av = R::new(fx, fy - 56, 32, 32);
-    crate::widgetpanel::round_fill(ui, av, 16, tk.roles.accent.alpha(0.16));
-    let initial: String = user.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".into());
-    ui.text_center(ok::title(), av, &initial, tk.roles.accent);
-    let chip = if st.niri.kb_names.len() > 1 { Some(st.niri.kb_short()) } else { None };
-    let cw = chip.as_ref().map_or(0, |c| ui.w(ok::caption(), c) + 16);
-    ui.text_in(ok::title(), R::new(av.right() + 12, av.y, fw - 44 - cw - 8, av.h), user, ui.t.text_hi);
-    if let Some(c) = chip {
-        let cr = R::new(fx + fw - cw, av.y + ok::centre(av, 0, 22).y - av.y, cw, 22);
-        crate::widgetpanel::round_ring(ui, cr, 11, 1, tk.border.soft);
-        ui.text_center(ok::caption(), cr, &c, tk.roles.text_sub);
+    if !orb {
+        ui.zone(fr, Act::LockField, Cur::Text);
     }
 }
+
+/// the Orbit lock: the login screen's design (neri-greet) on the lock's own data. Who is locked in above (avatar disc with the initial, the
+/// name, the layout chip), a round glass field with a lock inside, round dots for the password, key chips (CAPS, SHIFT, 123) and the round arrow
+/// that sends it. `fx` is the left edge of the 380 px column; the field is 420 wide, 20 px wider on each side
+fn orbit_lock_field(ui: &mut Ui, st: &State, fx: i32, fy: i32, fw: i32, user: &str, keys: (bool, bool, bool)) {
+    use neri_px::orbit;
+    let t = ui.t;
+    let (caps, num, shift) = keys;
+    let fx = fx - 20;
+    let accent = t.red;
+    let bad = st.lock_fails > 0 || !st.lock_status.is_empty() && st.lock_status != "проверяю…";
+    let row = R::new(fx, fy - 50, fw, 36);
+    let av = R::new(row.x + 2, row.y + 2, 32, 32);
+    orbit::pill(ui, av, accent.alpha(0.20), accent.alpha(0.55));
+    let initial: String = user.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".into());
+    ui.text_center(neri_px::font::px(15), av, &initial, accent);
+    let chip = if st.niri.kb_names.len() > 1 { Some(st.niri.kb_short()) } else { None };
+    let cw = chip.as_ref().map_or(0, |c| ui.w(neri_px::font::px(11), c) + 18);
+    ui.text_in(neri_px::font::px(15), R::new(av.right() + 10, row.y, fw - 60 - cw, row.h), user, t.text_hi);
+    if let Some(c) = chip {
+        let cr = R::new(row.right() - cw, row.y + 7, cw, 22);
+        orbit::pill(ui, cr, t.text_faint.alpha(0.12), t.border);
+        ui.text_center(neri_px::font::px(11), cr, &c, t.text_dim);
+    }
+    let fr = R::new(fx, fy, fw, 50);
+    let ring = if bad { t.ember } else { accent };
+    ui.cv.rounded(R::new(fr.x - 4, fr.y - 4, fr.w + 8, fr.h + 8), fr.h / 2 + 4, ring.alpha(0.18));
+    orbit::pill(ui, fr, t.code_bg.alpha(0.82), ring);
+    orbit::glyph(ui, "lock", R::new(fr.x + 12, fr.y + 9, 32, 32), 20, ring);
+    let send = R::new(fr.right() - 44, fr.y + 7, 36, 36);
+    let mut right = send.x - 8;
+    let mut chips: Vec<(String, neri_px::gfx::C)> = vec![];
+    if caps {
+        chips.push(("CAPS".into(), t.warn));
+    }
+    if shift {
+        chips.push(("SHIFT".into(), t.text));
+    }
+    if num {
+        chips.push(("123".into(), t.text_dim));
+    }
+    for (label, c) in chips {
+        let bw = ui.w(neri_px::font::px(11), &label) + 14;
+        let b = R::new(right - bw, fr.y + (fr.h - 20) / 2, bw, 20);
+        orbit::pill(ui, b, c.alpha(0.20), c.alpha(0.7));
+        ui.text_center(neri_px::font::px(11), b, &label, c);
+        right -= bw + 6;
+    }
+    let inner = R::new(fr.x + 50, fr.y, (right - fr.x - 56).max(40), fr.h);
+    let n = st.lock_field.text.chars().count() as i32;
+    if n > 0 {
+        let step = 15;
+        let visible = (inner.w / step).max(1);
+        let from = (n - visible).max(0);
+        ui.cv.push_clip(inner);
+        for i in from..n {
+            ui.cv.rounded(R::new(inner.x + (i - from) * step + 2, fr.y + fr.h / 2 - 4, 9, 9), 4, t.text_hi);
+        }
+        if ui.blink {
+            ui.cv.fill(R::new(inner.x + (n - from) * step + 2, fr.y + fr.h / 2 - 9, 2, 18), ring);
+        }
+        ui.cv.pop_clip();
+    } else {
+        ui.field_text(inner, &st.lock_field, "пароль", true, true, Some((t.text_faint, ring)));
+    }
+    ui.zone(R::new(fr.x, fr.y, send.x - fr.x, fr.h), Act::LockField, Cur::Text);
+    let ready = n > 0 && st.lock_status != "проверяю…";
+    orbit::pill(ui, send, if ready { accent } else { t.text_faint.alpha(0.18) }, if ready { accent } else { t.border });
+    orbit::glyph(ui, "right", send, 16, if ready { t.bg } else { t.text_faint });
+    if ready {
+        ui.zone(send, Act::LockSubmit, Cur::Pointer);
+    }
+}
+
 
 /// a key-state glyph in cells of `c` px (7 wide, 8 tall): the Caps Lock arrow over its bar, the outlined Shift arrow
 fn key_glyph(cv: &mut crate::gfx::Canvas, caps: bool, x: i32, y: i32, c: i32, col: crate::gfx::C) {
@@ -207,6 +264,34 @@ pub fn was_locked() -> bool {
 }
 
 impl App {
+    /// send the typed password to PAM (Enter, or the round arrow of the Orbit field)
+    pub fn lock_submit(&mut self) {
+        if self.st.lock_status == "проверяю…" {
+            return;
+        }
+        let mut pass = self.st.lock_field.text.clone();
+        if pass.is_empty() {
+            return;
+        }
+        // too many wrong passwords in a row: not yet (the field keeps what was typed; the line below the field counts down)
+        if self.st.lock_wait.is_some_and(|t| Instant::now() < t) {
+            for l in self.lock_surfs.iter_mut() {
+                l.dirty = true;
+            }
+            return;
+        }
+        self.st.lock_status = "проверяю…".into();
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let v = crate::pam::check(&pass);
+            neri_px::ui::wipe(&mut pass);
+            let _ = tx.send(crate::app::Msg::Pam(v));
+        });
+        for l in self.lock_surfs.iter_mut() {
+            l.dirty = true;
+        }
+    }
+
     pub fn lock_key(&mut self, e: &KeyEvent) {
         if self.st.lock_status == "проверяю…" {
             return;
@@ -214,26 +299,7 @@ impl App {
         // a message about a broken check (pam.rs) stays until the next key
         self.st.lock_status.clear();
         match e.keysym {
-            Keysym::Return | Keysym::KP_Enter => {
-                let mut pass = self.st.lock_field.text.clone();
-                if pass.is_empty() {
-                    return;
-                }
-                // too many wrong passwords in a row: not yet (the field keeps what was typed; the line below the field counts down)
-                if self.st.lock_wait.is_some_and(|t| Instant::now() < t) {
-                    for l in self.lock_surfs.iter_mut() {
-                        l.dirty = true;
-                    }
-                    return;
-                }
-                self.st.lock_status = "проверяю…".into();
-                let tx = self.tx.clone();
-                std::thread::spawn(move || {
-                    let v = crate::pam::check(&pass);
-                    neri_px::ui::wipe(&mut pass);
-                    let _ = tx.send(crate::app::Msg::Pam(v));
-                });
-            }
+            Keysym::Return | Keysym::KP_Enter => self.lock_submit(),
             Keysym::Escape => self.st.lock_field.clear(),
             _ => {
                 let mods = self.mods;

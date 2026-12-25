@@ -377,17 +377,24 @@ fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
         SKind::Osd => Rv::Osd,
         SKind::Dock => Rv::Dock,
         SKind::Snap | SKind::Flyout | SKind::Switcher | SKind::TbHover => Rv::Fade,
+        // one language of motion for every surface: a tooltip fades quickly, the broadcast curtain and its badge fade, the edit bar pops like a
+        // drop-down, the taskbar fades in when the desk mode starts
+        SKind::Tip => Rv::Tip,
+        SKind::Curtain | SKind::CurtainBadge | SKind::Taskbar => Rv::Fade,
+        SKind::EditBar => Rv::Pop,
         SKind::Modal => match st.modal {
             // the power menu, settings and the games hub are centred windows: the shared window reveal
             Some(Modal::Power | Modal::Settings | Modal::Games) => Rv::Power,
             Some(Modal::Launcher | Modal::Clipboard) => Rv::Pop,
             Some(Modal::Walls) => Rv::Fade,
+            // the reply box, the key cheat sheet, the gallery and the display modes are centred windows too
+            Some(Modal::Reply | Modal::Cheat | Modal::Gallery | Modal::Displays) => Rv::Power,
             _ => return None,
         },
         _ => return None,
     };
     // a pixel pattern chosen for the group keeps its dissolve
-    if matches!(rv, Rv::Dock | Rv::Pop) && st.set.reveal_for(anim_group(&s.kind), s.closing) != "fade" {
+    if matches!(rv, Rv::Dock | Rv::Pop | Rv::Tip) && st.set.reveal_for(anim_group(&s.kind), s.closing) != "fade" {
         return None;
     }
     let (mut f, fin) = crate::orbitkit::reveal_frame(st, rv, s.closing, s.born.elapsed().as_secs_f32() * 1000.0);
@@ -447,7 +454,7 @@ fn frame_hash(px: &[u32], dims: [i32; 4]) -> u64 {
 /// группа анимаций поверхности (config::ANIM_GROUPS); шторка — как окна
 pub fn anim_group(k: &SKind) -> &'static str {
     match k {
-        SKind::Popup | SKind::Catcher => "popups",
+        SKind::Popup | SKind::Catcher | SKind::Tip => "popups",
         SKind::Menu => "menus",
         SKind::Osd => "notifs",
         SKind::Widget(_) | SKind::EditBar => "widgets",

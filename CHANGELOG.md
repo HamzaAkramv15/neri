@@ -8,6 +8,7 @@ offers (from CHANGELOG.ru.md when the interface is Russian); `tools/release.sh X
 has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
+- The lock screen takes the login screen's Orbit design (avatar disc, round glass field with round dots, key chips, a round send arrow). Menus in the Orbit look use the drop-down's glass plate, rounder rows and tinted icon tiles. The bar's open notification card now stays open while its own menu (snooze) is showing, instead of closing and leaving the menu alone. More surfaces now open with the shared motion: tooltips, the edit bar, the broadcast curtain, the taskbar, and the reply, cheat sheet, gallery and display-mode windows.
 - The terminal (kitty) takes the Orbit look: round tab pills, more room around the text, a thin beam cursor, dimmed inactive splits. The colours still follow the palette.
 
 - **Fix:** the cross on a notification in the bar panel (and in the notification centre) did nothing to the history; it now removes the row at once, and one undo brings it back.

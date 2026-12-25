@@ -303,6 +303,8 @@ pub enum Act {
     DockTrash,
     DockPin(String, i32),
     LockField,
+    /// the round arrow of the Orbit lock field: the same as Enter
+    LockSubmit,
     Prof(String),
     Disp(&'static str),
     DispSel(usize),

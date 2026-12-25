@@ -1082,8 +1082,10 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     // одна всплывающая вещь за раз: карточка не открывается поверх панели от бара или меню и во время расстановки модулей рукой
     // a notification on the pill: the pointer on it drops the notification's card (`App::pill_tick`), it does not open the bar's own card over it
     let note_on_pill = set.island && !was_open && matches!(crate::island::pick(st), crate::island::Pick::Note(..));
-    let busy = st.popup.is_some() || st.menu.is_some() || st.bar_editing || note_on_pill;
-    let open = dynamic && hover && !busy && (!click_mode || was_open);
+    // a menu that the open card itself raised (snooze, a row's choices) must not close the card under it: the card stays while its menu shows
+    let own_menu = was_open && st.menu.is_some();
+    let busy = st.popup.is_some() || (st.menu.is_some() && !was_open) || st.bar_editing || note_on_pill;
+    let open = dynamic && (hover || own_menu) && !busy && (!click_mode || was_open);
     if open != was_open {
         NOTCH_OPEN.with(|o| o.set(open));
         ui.anim = true;

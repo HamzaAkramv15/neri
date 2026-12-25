@@ -250,6 +250,8 @@ const TARGETS: &[&str] = &[
     "tip:battery-orbit",
     "tip:profile-orbit",
     "menu:widget-orbit",
+    "menu:snooze",
+    "menu:snooze-orbit",
     "popup:control-orbit",
     "popup:control-media-orbit",
     "popup:control-failed-orbit",
@@ -2043,6 +2045,18 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             let size = crate::tips::measure(&mut res.fonts, &lines);
             st.tip = Some(crate::tips::Tip { key, lines, out: String::new(), at: (0, 0), since: std::time::Instant::now(), shown: true });
             size
+        }
+        "menu" if arg == "snooze" => {
+            use crate::menu::{MAct, MItem};
+            let items = vec![
+                MItem::new(crate::i18n::tr("на 10 минут"), "clock", MAct::Snooze(1, 600)),
+                MItem::new(crate::i18n::tr("на 30 минут"), "clock", MAct::Snooze(1, 1800)),
+                MItem::new(crate::i18n::tr("на час"), "clock", MAct::Snooze(1, 3600)),
+                MItem::new(crate::i18n::tr("на 3 часа"), "clock", MAct::Snooze(1, 10800)),
+                MItem::new(crate::i18n::tr("до завтра, 9:00"), "cal", MAct::Snooze(1, 7200)),
+            ];
+            st.menu = Some(crate::menu::MenuState::new("", 0, 0, crate::i18n::tr("отложить"), items));
+            crate::menu::size(st.menu.as_ref().unwrap(), &mut res.fonts, crate::popkit::on(st))
         }
         "menu" => {
             let w = Widget::new(900, "graph");
