@@ -116,7 +116,7 @@ impl App {
                 SKind::Modal | SKind::Popup | SKind::Menu | SKind::Dim | SKind::Catcher | SKind::Osd | SKind::EditBar | SKind::Widget(_) | SKind::Dock | SKind::CurtainBadge => reveal_of(st, &s, group),
                 _ => (1.0, true),
             };
-            // the Orbit look: the OSD and the power menu open and close through the shared motion module (Pop and Window reveals)
+            // the Orbit look: the OSD, the power menu and the Settings window open and close through the shared motion module (Pop and Window reveals)
             let orbit = orbit_frame(st, &s);
             let (k, finished) = match &orbit {
                 Some((_, fin)) => (1.0, *fin),
@@ -371,7 +371,7 @@ fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
         SKind::Osd => Rv::Osd,
         SKind::Dock => Rv::Dock,
         SKind::Modal => match st.modal {
-            Some(Modal::Power) => Rv::Power,
+            Some(Modal::Power | Modal::Settings) => Rv::Power,
             Some(Modal::Launcher | Modal::Clipboard) => Rv::Pop,
             Some(Modal::Walls) => Rv::Fade,
             _ => return None,
@@ -455,8 +455,9 @@ pub fn orbit_reveal(st: &State, s: &Surf, group: &str) -> Option<(neri_px::motio
     }
     let g = Group::of_anim_id(group);
     let m = Motion::new(true, st.set.anim_speed.max(0.1), st.set.motion_spring).with_mult(g, st.set.anims.get(group).map_or(1.0, |a| a.speed));
-    let kind = if s.kind == SKind::Popup && st.popup_is("control") { Reveal::Slide } else { Reveal::Pop };
-    let dur = if s.closing { m.close(g) } else { m.normal(g) };
+    // bar popups and the control center follow the measured tokens (MOTION-CATALOGUE.md); menus and the OSD keep the pop
+    let kind = if s.kind != SKind::Popup { Reveal::Pop } else if st.popup_is("control") { Reveal::Drop } else { Reveal::Fade };
+    let dur = if s.kind == SKind::Popup { m.reveal_ms(kind, !s.closing, g) } else if s.closing { m.close(g) } else { m.normal(g) };
     let elapsed = s.born.elapsed().as_secs_f32() * 1000.0;
     Some((m.reveal(kind, elapsed, dur, !s.closing, s.h as f32), elapsed >= dur))
 }

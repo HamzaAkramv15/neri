@@ -675,6 +675,46 @@ def case_deckperf(e):
     e.check(m5 - m0 < 25, "closing gives the memory back (within 25 MB)")
 
 
+def case_idlemotion(e):
+    print("idle motion: nothing animates while a popup is hidden or open and still")
+    pid = None
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            if open(f"/proc/{d}/comm").read().strip() == "neri-shell" and e.RUN.encode() in open(f"/proc/{d}/environ", "rb").read():
+                pid = d
+        except OSError:
+            pass
+    e.check(pid is not None, "the nested shell is found")
+    if pid is None:
+        return
+    tick = os.sysconf("SC_CLK_TCK")
+    def cpu():
+        f = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()
+        return (int(f[11]) + int(f[12])) / tick
+    def wake():
+        return sum(int(l.split()[1]) for t in os.listdir(f"/proc/{pid}/task") for l in open(f"/proc/{pid}/task/{t}/status") if l.startswith(("voluntary_ctxt", "nonvoluntary_ctxt")))
+    e.send("t:close", 1.0)
+    time.sleep(2)
+    c0, w0 = cpu(), wake()
+    time.sleep(8)
+    c1, w1 = cpu(), wake()
+    print(f"    hidden, 8 s: CPU {c1 - c0:.2f} s, wakeups {(w1 - w0) / 8:.1f}/s")
+    e.check(c1 - c0 < 0.25, "with everything hidden the shell uses (almost) no CPU")
+    e.send("popup control", 1.5)
+    c2, w2 = cpu(), wake()
+    time.sleep(8)
+    c3, w3 = cpu(), wake()
+    print(f"    control center open and still, 8 s: CPU {c3 - c2:.2f} s, wakeups {(w3 - w2) / 8:.1f}/s")
+    e.check(c3 - c2 < 0.25, "an open, still popup does not animate")
+    e.send("t:close", 1.5)
+    c4, w4 = cpu(), wake()
+    time.sleep(8)
+    c5 = cpu()
+    e.check(c5 - c4 < 0.25, "after the close finished nothing animates")
+
+
 def island_state(e):
     e.send("t:island", 0.02)
     r = e.out().split()
@@ -1248,7 +1288,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which
