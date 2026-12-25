@@ -177,6 +177,7 @@ const TARGETS: &[&str] = &[
     "settings:access",
     "settings:access-hc",
     "settings:look-sets",
+    "settings:look-frames",
     "settings:wall",
     "settings:system",
     "settings:bt",
@@ -1731,6 +1732,15 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 let (ramp, pixel, tint) = (st.t.icon_ramp(), st.set.icon_pixel, st.set.icon_tint);
                 st.sets = Some(crate::iconsets::build(ramp, pixel, tint));
                 st.sets_note = crate::tf!("поставлено: {}", "installed: {}", "instalado: {}", "Bibata-Modern-Ice");
+            }
+            if arg == "look-frames" {
+                // the icon-frames section at the end of the look page: the global button and the two grids
+                st.stab = "look";
+                st.set.icon_frame_apps.insert("files".into(), "off".into());
+                st.set.icon_frame_apps.insert("bar".into(), "on".into());
+                st.set.icon_frame_kinds.insert("error".into(), "on".into());
+                st.sscroll = (780, "look");
+                st.sscroll_h.set(2400);
             }
             if arg == "look-sets" {
                 st.stab = "look";
