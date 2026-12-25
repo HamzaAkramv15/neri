@@ -13,15 +13,30 @@ use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 
 /// the key of the picker that belongs to this window (it writes no setting)
 pub const KEY: &str = "tool";
-pub const SIZE: (i32, i32) = (560, colourpick::HEIGHT + 118);
+pub const SIZE: (i32, i32) = (colourpick::WIDE_W + 36 + 6, colourpick::HEIGHT + 46 + 50 + 6);
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
     let fr = R::new(0, 0, w - 6, h - 6);
-    ui.frame(fr, false);
-    ui.header(R::new(1, 1, fr.w - 2, 30), "pipette", &crate::tf!("выбор цвета", "colour picker", "seletor de cor"), "");
-    ui.ghost(R::new(fr.right() - 28, 5, 24, 22), "close", Act::CloseModal);
     let area = R::new(18, 46, fr.w - 36, colourpick::HEIGHT);
+    let title = crate::tf!("выбор цвета", "colour picker", "seletor de cor");
+    if crate::bar::window_plate(ui, st, fr) {
+        // the Orbit window: the glass plate, a tinted tile with the pipette, the title, a round close button, a hairline under the head
+        ui.zone(fr, Act::Block, crate::ui::Cur::Default);
+        let tk = crate::orbitkit::tok(ui, st);
+        let tile = R::new(18, 9, 28, 28);
+        crate::popkit::fill(ui, tile, tk.radii.sm.min(14), tk.tile_on_fill);
+        crate::popkit::ring(ui, tile, tk.radii.sm.min(14), tk.tile_on_border);
+        crate::popkit::icon_in(ui, "pipette", tile, 16, tk.roles.accent);
+        ui.text_in(crate::font::bold(18), R::new(tile.right() + 12, 0, 300, 46), &title, tk.roles.text);
+        crate::orbitkit::icon_button(ui, st, R::new(fr.right() - 18 - crate::orbitkit::BTN + 6, 9, crate::orbitkit::BTN, crate::orbitkit::BTN), "close", Act::CloseModal, tk.roles.text_sub, tk.roles.text);
+        ui.cv.fill(R::new(18, 45, fr.w - 36, 1), tk.border.soft);
+    } else {
+        ui.frame(fr, false);
+        ui.header(R::new(1, 1, fr.w - 2, 30), "pipette", &title, "");
+        ui.ghost(R::new(fr.right() - 28, 5, 24, 22), "close", Act::CloseModal);
+    }
+    ui.cv.fill(R::new(18, fr.h - 40, fr.w - 36, 1), t.border.alpha(0.5));
     let mut g = st.cpick.borrow_mut();
     if let Some(ce) = g.as_mut() {
         ce.shown = true;
@@ -31,7 +46,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         crate::colourset::with_texts(&nm, |x| colourpick::draw(ui, area, &mut ce.p, x, true, &|p| Act::CPick(p)));
     }
     let hint = crate::tf!("P — пипетка · C — копировать hex · Tab — по частям · стрелки — менять · Esc — закрыть", "P eyedropper · C copy hex · Tab walks the parts · arrows change · Esc closes", "P conta-gotas · C copiar hex · Tab percorre as partes · setas mudam · Esc fecha");
-    ui.text_in(PX, R::new(18, fr.h - 30, fr.w - 36, 22), &hint, t.text_faint);
+    ui.text_in(PX, R::new(18, fr.h - 32, fr.w - 36, 24), &hint, t.text_faint);
 }
 
 impl App {

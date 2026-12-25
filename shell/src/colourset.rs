@@ -220,7 +220,7 @@ pub fn row(ui: &mut Ui, st: &State, r: R, label: &str, key: &'static str, defaul
             ce.p.alpha_on = false;
             let c = ce.p.rgb();
             let nm = name_of(c);
-            let area = R::new(r.x, r.y + 38, r.w, colourpick::HEIGHT);
+            let area = R::new(r.x, r.y + 38, r.w, colourpick::height(r.w, ce.p.alpha_on));
             let h = with_texts(&nm, |x| colourpick::draw(ui, area, &mut ce.p, x, st.field_focus == Some("cp_hex") || true, &|p| Act::CPick(p)));
             used = 38 + h + 8;
         }

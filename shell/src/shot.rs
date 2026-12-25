@@ -224,6 +224,10 @@ const TARGETS: &[&str] = &[
     "colour",
     "colour:oklch",
     "colour:low",
+    "colour:orbit",
+    "colour:orbit-oklch",
+    "colour:orbit-low",
+    "settings:orbit-color-pick",
     "eyedrop",
     "settings:color-pick",
     "settings:bar-look-pick",
@@ -745,7 +749,7 @@ pub fn run(args: &[String]) -> i32 {
         let orbit_pic = t.starts_with("popup:") || t.starts_with("tip:") || t.starts_with("menu:");
         let orbit_pic = orbit_pic && t.ends_with("-orbit");
         // the games window draws in the Orbit look with its icons and style: whatever it set is put back for the next picture
-        let orbit_pic = orbit_pic || t.starts_with("games:") || t.starts_with("states:");
+        let orbit_pic = orbit_pic || t.starts_with("games:") || t.starts_with("states:") || t.starts_with("colour:orbit") || t.starts_with("settings:orbit");
         let (style_before, theme_before) = (neri_px::style::current(), st.t);
         let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel, st.set.icon_theme.clone());
         // NERI_SHOT_REPEAT=N draws the target N times and reports the time of each frame (how heavy a page is when it is redrawn)
@@ -899,7 +903,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             let saved = (st.set.clone(), st.t);
             st.set.set_look("orbit");
             st.t = neri_px::look::Look::from_json(&st.set.style_value(), Some(st.set.light)).theme;
-            if k == "games" {
+            if k == "games" || k == "colour" || k == "settings" {
                 neri_px::gfx::set_vector_icons(true);
                 neri_px::style::set(neri_px::style::Style::ORBIT);
             }
@@ -1987,7 +1991,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 let (r, g, b) = if (300..900).contains(&x) && (200..500).contains(&y) { (36, 40, 52) } else { ((x * 255 / w) as u32, (y * 255 / h) as u32, 120) };
                 0xff00_0000 | r << 16 | g << 8 | b
             }).collect();
-            st.eye = Some(crate::eyedrop::Eye { img: crate::gfx::Img { w, h, px }, scale: 1.0, keyed: Some((600, 340)), seen: None });
+            st.eye = Some(crate::eyedrop::Eye { img: crate::gfx::Img { w, h, px }, scale: 1.0, keyed: Some((894, 496)), seen: None });
             (w, h)
         }
         "cheat" => {

@@ -948,7 +948,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// контур толщиной s со скруглёнными углами
-    fn round_ring(&mut self, r: R, rad: i32, s: i32, c: C) {
+    pub fn round_ring(&mut self, r: R, rad: i32, s: i32, c: C) {
         self.fill(R::new(r.x + rad, r.y, r.w - 2 * rad, s), c);
         self.fill(R::new(r.x + rad, r.bottom() - s, r.w - 2 * rad, s), c);
         self.fill(R::new(r.x, r.y + rad, s, r.h - 2 * rad), c);

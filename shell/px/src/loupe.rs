@@ -5,13 +5,13 @@
 // ui-ok: the loupe is the one place that draws screen pixels as colour
 
 use crate::colour::{self, Rgb};
-use crate::gfx::{BoxStyle, Img, C, R};
+use crate::gfx::{Img, C, R};
 use crate::ui::{Action, Ui};
 
 /// cells across the loupe (odd: the middle one is the pixel that will be picked)
-pub const CELLS: i32 = 11;
+pub const CELLS: i32 = 15;
 /// device pixels each cell is drawn as
-const ZOOM: i32 = 12;
+const ZOOM: i32 = 10;
 
 /// the device pixel under a logical point (clamped into the picture)
 pub fn device_xy(img: &Img, scale: f32, lx: i32, ly: i32) -> (i32, i32) {
@@ -56,40 +56,69 @@ pub fn place(px: i32, py: i32, w: i32, h: i32, lw: i32, lh: i32, gap: i32) -> (i
     (x.clamp(0, (w - lw).max(0)), y.clamp(0, (h - lh).max(0)))
 }
 
-/// the loupe's size in logical pixels: the zoomed block, and under it a label strip
+/// the loupe's size in logical pixels: the round magnifier, and under it the label pill
 pub fn size() -> (i32, i32) {
-    (CELLS * ZOOM, CELLS * ZOOM + LABEL_H)
+    (CELLS * ZOOM + 2 * RING, CELLS * ZOOM + 2 * RING + GAP + LABEL_H)
 }
 
-const LABEL_H: i32 = 28;
+const LABEL_H: i32 = 30;
+const GAP: i32 = 8;
+/// the rim round the magnifier
+const RING: i32 = 3;
 
-/// draw the loupe with its top-left at (x, y): the block of pixels, a frame around the middle one, and under it the colour, its hex and `name`
+/// premultiplied pixel of an opaque colour with coverage k
+fn px(c: Rgb, k: f32) -> u32 {
+    let a = (255.0 * k).round();
+    let m = |v: u8| (v as f32 * k).round() as u32;
+    (a as u32) << 24 | m(c[0]) << 16 | m(c[1]) << 8 | m(c[2])
+}
+
+/// draw the loupe with its top-left at (x, y): the pixels magnified in a disc, the middle one framed, and under it a pill with the colour, its hex and `name`
 pub fn draw<A: Action>(ui: &mut Ui<A>, x: i32, y: i32, cells: &[Option<Rgb>], name: &str) {
     let t = ui.t;
-    let (w, h) = size();
-    let all = R::new(x, y, w, h);
-    ui.cv.pxbox(R::new(all.x - 3, all.y - 3, all.w + 6, all.h + 6), &BoxStyle { notch: 6, ..BoxStyle::new(t.panel, t.border) }.shadow(6));
-    ui.cv.push_clip(R::new(x, y, w, CELLS * ZOOM));
-    for (n, c) in cells.iter().enumerate() {
-        let (i, j) = (n as i32 % CELLS, n as i32 / CELLS);
-        let r = R::new(x + i * ZOOM, y + j * ZOOM, ZOOM, ZOOM);
-        match c {
-            Some(c) => ui.cv.fill(r, C(0xff00_0000 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32)),
-            None => ui.cv.fill(r, t.surface),
+    let d = CELLS * ZOOM;
+    let disc = R::new(x + RING, y + RING, d, d);
+    let rim = R::new(x, y, d + 2 * RING, d + 2 * RING);
+    // the rim and a soft shadow under it
+    ui.cv.rounded(R::new(rim.x - 1, rim.y + 2, rim.w + 2, rim.h + 2), (rim.w + 2) / 2, t.shade.alpha(0.30));
+    ui.cv.rounded(rim, rim.w / 2, t.panel);
+    ui.cv.round_ring(rim, rim.w / 2, 1, t.border);
+    // the magnified pixels, clipped to the disc by per-pixel coverage
+    let rf = d as f32 / 2.0;
+    let mut img = Vec::with_capacity((d * d) as usize);
+    for j in 0..d {
+        for i in 0..d {
+            let (dx, dy) = (i as f32 + 0.5 - rf, j as f32 + 0.5 - rf);
+            let k = (rf - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
+            let (ci, cj) = (i / ZOOM, j / ZOOM);
+            let c = cells.get((cj * CELLS + ci) as usize).copied().flatten();
+            // a faint seam between the pixels, so each one reads as a pixel
+            let seam = i % ZOOM == 0 || j % ZOOM == 0;
+            let base = c.unwrap_or([(t.surface.0 >> 16) as u8, (t.surface.0 >> 8) as u8, t.surface.0 as u8]);
+            let shade = if seam { 0.88 } else { 1.0 };
+            let c = [(base[0] as f32 * shade) as u8, (base[1] as f32 * shade) as u8, (base[2] as f32 * shade) as u8];
+            img.push(px(c, k));
         }
     }
-    ui.cv.pop_clip();
+    ui.cv.image_smooth(&img, d, d, disc);
     // the middle cell: a light frame over a dark one reads on any colour
-    let mid = R::new(x + (CELLS / 2) * ZOOM, y + (CELLS / 2) * ZOOM, ZOOM, ZOOM);
-    ui.cv.outline(R::new(mid.x - 1, mid.y - 1, mid.w + 2, mid.h + 2), C(0xff00_0000), 1);
-    ui.cv.outline(mid, C(0xffff_ffff), 1);
+    let mid = R::new(disc.x + (CELLS / 2) * ZOOM, disc.y + (CELLS / 2) * ZOOM, ZOOM, ZOOM);
+    ui.cv.outline(R::new(mid.x - 1, mid.y - 1, mid.w + 2, mid.h + 2), t.shade, 1);
+    ui.cv.outline(mid, t.text_hi, 1);
+    // the pill: the colour, its hex and its name
     let cur = cells.get((CELLS * CELLS / 2) as usize).copied().flatten().unwrap_or([0, 0, 0]);
-    let strip = R::new(x, y + CELLS * ZOOM, w, LABEL_H);
-    ui.cv.fill(strip, t.panel);
-    let chip = R::new(strip.x + 8, strip.y + 6, 16, 16);
-    ui.cv.pxbox(chip, &BoxStyle { notch: 3, ..BoxStyle::new(C(0xff00_0000 | (cur[0] as u32) << 16 | (cur[1] as u32) << 8 | cur[2] as u32), t.border) });
+    let col = C(0xff00_0000 | (cur[0] as u32) << 16 | (cur[1] as u32) << 8 | cur[2] as u32);
     let label = format!("{}  {}", colour::hex([cur[0], cur[1], cur[2], 255]), name);
-    ui.text_in(crate::font::PX, R::new(chip.right() + 8, strip.y, strip.w - 40, strip.h), &label, t.text);
+    let tw = ui.w(crate::font::PX, &label);
+    let pw = (tw + 16 + 8 + 16 + 12).min(size().0.max(tw + 52));
+    let pr = R::new(x + (rim.w - pw) / 2, y + rim.h + GAP, pw, LABEL_H);
+    ui.cv.rounded(R::new(pr.x - 1, pr.y + 2, pr.w + 2, pr.h + 1), pr.h / 2, t.shade.alpha(0.30));
+    ui.cv.rounded(pr, pr.h / 2, t.panel);
+    ui.cv.round_ring(pr, pr.h / 2, 1, t.border);
+    let chip = R::new(pr.x + 8, pr.y + (pr.h - 16) / 2, 16, 16);
+    ui.cv.rounded(chip, 8, t.border);
+    ui.cv.rounded(R::new(chip.x + 1, chip.y + 1, 14, 14), 7, col);
+    ui.text_in(crate::font::PX, R::new(chip.right() + 8, pr.y, pr.w - 40, pr.h), &label, t.text);
 }
 
 #[cfg(test)]
@@ -129,7 +158,7 @@ mod tests {
         let b = block(&img, 1.0, 20, 15);
         assert_eq!(b.len(), (CELLS * CELLS) as usize);
         assert_eq!(b[(CELLS * CELLS / 2) as usize], Some([20, 15, 7]));
-        assert_eq!(b[0], Some([15, 10, 7]));
+        assert_eq!(b[0], Some([13, 8, 7]));
         let corner = block(&img, 1.0, 0, 0);
         assert_eq!(corner[0], None);
         assert_eq!(corner[(CELLS * CELLS / 2) as usize], Some([0, 0, 7]));

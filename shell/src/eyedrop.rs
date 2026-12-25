@@ -46,7 +46,10 @@ fn capture(output: &str, logical: (i32, i32), scale: f64) -> Option<(Img, f32)> 
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let Some(e) = st.eye.as_ref() else { return };
-    ui.cv.clear(crate::theme::CLEAR);
+    // the layer is clear over the live screen; the picture of the screen under it is drawn by the shot tool only
+    if !crate::shot::ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        ui.cv.clear(crate::theme::CLEAR);
+    }
     ui.zone(R::new(0, 0, w, h), Act::EyePick, Cur::Pointer);
     let (px, py) = at(e, ui.ptr);
     let cells = loupe::block(&e.img, e.scale, px, py);
@@ -56,9 +59,13 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let (x, y) = loupe::place(px, py, w, h, lw, lh, 24);
     loupe::draw(ui, x, y, &cells, &name);
     let hint = crate::tf!("щелчок — взять цвет · стрелки — по пикселю · Esc — отмена", "click to pick · arrows move a pixel · Esc cancels", "clique para pegar · setas movem um pixel · Esc cancela");
-    let hw = lw.max(ui.w(neri_px::font::PX, &hint));
-    let ink = ui.t.text_hi;
-    ui.text_in(neri_px::font::PX, R::new(x, y + lh + 6, hw, 20), &hint, ink);
+    // the hint sits on a plate at the bottom of the screen: it reads on any picture under it
+    let tw = ui.w(neri_px::font::PX, &hint);
+    let pr = R::new((w - tw - 40) / 2, h - 64, tw + 40, 34);
+    ui.cv.rounded(R::new(pr.x - 1, pr.y + 2, pr.w + 2, pr.h + 1), pr.h / 2, ui.t.shade.alpha(0.30));
+    ui.cv.rounded(pr, pr.h / 2, ui.t.panel);
+    ui.cv.round_ring(pr, pr.h / 2, 1, ui.t.border);
+    ui.text_center(neri_px::font::PX, pr, &hint, ui.t.text);
 }
 
 impl App {

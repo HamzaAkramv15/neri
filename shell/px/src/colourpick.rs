@@ -15,8 +15,9 @@
 // ui-ok: the picker is the one place that draws colour as colour
 
 use crate::colour::{self, Format, Grade, Hsv, Oklch, Rgb, Rgba, Vision};
-use crate::font::{self, PX};
-use crate::gfx::{BoxStyle, Img, C, R};
+use crate::font;
+use crate::gfx::{Img, C, R};
+use crate::tokens::{self, Tokens};
 use crate::ui::{Action, Cur, Field, Ui};
 
 /// what a zone of the picker means (the caller wraps it in its own action)
@@ -393,12 +394,12 @@ impl Picker {
     }
 
     /// the square's picture for the current model, hue (HSV) or hue and lightness context (OKLCH); rebuilt only when what it shows changes
-    fn square_img(&mut self, w: i32, h: i32, off: C) -> &Img {
+    fn square_img(&mut self, w: i32, h: i32, off: C, rad: i32) -> &Img {
         let (model, key) = match self.model {
             Model::Hsv => (0u8, (self.hsv.h * 4.0) as u32),
             Model::Oklch => (1u8, (self.lch.h * 4.0) as u32),
         };
-        let want = (w, h, model, key);
+        let want = (w, h, model, key | (rad as u32) << 24);
         if self.square.as_ref().map(|s| s.0) != Some(want) {
             let mut img = Img { w, h, px: vec![0; (w * h).max(0) as usize] };
             for y in 0..h {
@@ -411,7 +412,8 @@ impl Picker {
                             (c, !mapped)
                         }
                     };
-                    img.px[(y * w + x) as usize] = if ok { 0xff00_0000 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32 } else { off.0 };
+                    let c = if ok { [c[0], c[1], c[2], 255] } else { [(off.0 >> 16) as u8, (off.0 >> 8) as u8, off.0 as u8, 255] };
+                    img.px[(y * w + x) as usize] = premul(c, coverage(x, y, w, h, rad.min(w / 2).min(h / 2)));
                 }
             }
             self.square = Some((want, img));
@@ -436,70 +438,274 @@ fn strip_colour(p: &Picker, part: Part, f: f32) -> Rgb {
     }
 }
 
-fn checker<A: Action>(ui: &mut Ui<A>, r: R) {
-    let (a, b) = (C(0xffc8c8c8), C(0xff8c8c8c));
-    ui.cv.fill(r, a);
-    let mut y = 0;
-    while y * 6 < r.h {
-        let mut x = (y & 1) as i32;
-        while x * 6 < r.w {
-            ui.cv.fill(R::new(r.x + x * 6, r.y + y * 6, 6.min(r.w - x * 6), 6.min(r.h - y * 6)), b);
-            x += 2;
+// ---------------------------------------------------------------- geometry
+// Everything is laid out once, in whole pixels, by `Layout::new`: `draw` only paints the rectangles and `height` is its total, so the window
+// that holds the picker can never be too small for it (a test checks every rectangle lies inside the total and none overlaps another).
+
+/// the thickness of a strip's track and the diameter of its knob
+const TRACK: i32 = 12;
+const KNOB: i32 = 18;
+/// the row a strip sits in (the knob's room and a comfortable target)
+const STRIP_ROW: i32 = 24;
+const SQUARE_H: i32 = 168;
+const GAP: i32 = 16;
+/// a swatch (round) and the step to the next
+const SW: i32 = 24;
+const SW_STEP: i32 = 30;
+/// the width from which the picker uses two columns (editing left, colours and checks right)
+pub const WIDE: i32 = 620;
+const LABEL_W: i32 = 88;
+const CHIP_H: i32 = 26;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Layout {
+    pub square: R,
+    pub hue: R,
+    pub alpha: Option<R>,
+    pub model: R,
+    pub hex: R,
+    pub chans: [R; 3],
+    pub copy: R,
+    pub sight: R,
+    // the second column (or the stack under the first)
+    pub captions: R,
+    pub pipette: R,
+    pub before: R,
+    pub after: R,
+    pub name: R,
+    pub contrast: [R; 2],
+    pub rows: [R; 3],
+    pub harmony: R,
+    pub ramp: R,
+    pub total: i32,
+}
+
+impl Layout {
+    pub fn new(r: R, alpha_on: bool) -> Layout {
+        let wide = r.w >= WIDE;
+        let lw = if wide { (r.w - GAP) * 11 / 20 } else { r.w };
+        let (rx, rw) = if wide { (r.x + lw + GAP, r.w - lw - GAP) } else { (r.x, r.w) };
+        let mut l = Layout::default();
+        // ── editing column
+        let mut y = r.y;
+        l.square = R::new(r.x, y, lw, SQUARE_H);
+        y += SQUARE_H + 14;
+        l.hue = R::new(r.x, y, lw, STRIP_ROW);
+        y += STRIP_ROW + 4;
+        if alpha_on {
+            l.alpha = Some(R::new(r.x, y, lw, STRIP_ROW));
+            y += STRIP_ROW + 4;
         }
-        y += 1;
+        y += 10;
+        l.model = R::new(r.x, y, 150, 30);
+        l.hex = R::new(r.x + lw - 128, y, 128, 30);
+        y += 30 + 14;
+        for i in 0..3 {
+            l.chans[i] = R::new(r.x, y, lw, STRIP_ROW + 4);
+            y += STRIP_ROW + 4;
+        }
+        y += 10;
+        let left_end = y;
+        // ── colours column
+        let mut y2 = if wide { r.y } else { left_end + 6 };
+        l.captions = R::new(rx, y2, rw, 28);
+        l.pipette = R::new(rx + rw - 28, y2, 28, 28);
+        y2 += 32;
+        let bw = (rw * 3 / 10).clamp(56, 92);
+        l.before = R::new(rx, y2, bw, 52);
+        l.after = R::new(rx + bw + 8, y2, rw - bw - 8, 52);
+        y2 += 52 + 8;
+        l.name = R::new(rx, y2, rw, 20);
+        y2 += 20 + 10;
+        for i in 0..2 {
+            l.contrast[i] = R::new(rx, y2, rw, 40);
+            y2 += 40;
+        }
+        y2 += 12;
+        for i in 0..3 {
+            l.rows[i] = R::new(rx, y2, rw, SW_STEP);
+            y2 += SW_STEP;
+        }
+        y2 += 8;
+        l.harmony = R::new(rx, y2, rw, CHIP_H);
+        y2 += CHIP_H + 4;
+        l.ramp = R::new(rx, y2, rw, SW_STEP);
+        y2 += SW_STEP;
+        // copy-as and the colour-blind preview: under both columns when the picker is wide, else at the end of the stack
+        let mut y3 = if wide { left_end.max(y2) } else { y2 + 6 };
+        l.copy = R::new(r.x, y3, r.w, CHIP_H);
+        y3 += CHIP_H + 8;
+        l.sight = R::new(r.x, y3, r.w, CHIP_H);
+        y3 += CHIP_H;
+        l.total = y3 - r.y;
+        l
+    }
+
+    /// every rectangle, for the tests
+    #[cfg(test)]
+    fn all(&self) -> Vec<R> {
+        let mut v = vec![self.square, self.hue, self.model, self.hex, self.copy, self.sight, self.captions, self.before, self.after, self.name, self.harmony, self.ramp];
+        v.extend(self.alpha);
+        v.extend(self.chans);
+        v.extend(self.contrast);
+        v.extend(self.rows);
+        v
     }
 }
 
-/// a chip of a colour (alpha shown over a checker)
-fn chip<A: Action>(ui: &mut Ui<A>, r: R, c: Rgba) {
+/// the height of the picker in a column `w` wide: what `draw` returns and the window or the Settings page must leave for it
+pub fn height(w: i32, alpha_on: bool) -> i32 {
+    Layout::new(R::new(0, 0, w, 0), alpha_on).total
+}
+
+/// the widest and the least wide this picker is made for (a window of its own takes the wide one)
+pub const WIDE_W: i32 = 780;
+pub const HEIGHT: i32 = 446;
+
+// ---------------------------------------------------------------- shapes
+// Round things are drawn by the canvas's per-pixel rounded fill (never by the pixel look's notched box, which is square in Orbit): a disc is a
+// rounded rectangle whose radius is half its side, a ring is a bigger disc with a smaller one cut by colour
+
+fn disc<A: Action>(ui: &mut Ui<A>, r: R, c: C) {
+    ui.cv.rounded(r, r.w.min(r.h) / 2, c);
+}
+
+fn plate<A: Action>(ui: &mut Ui<A>, r: R, rad: i32, fill: C, line: C) {
+    ui.cv.rounded(r, rad, line);
+    let i = R::new(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+    if i.w > 0 && i.h > 0 {
+        ui.cv.rounded(i, (rad - 1).max(0), fill);
+    }
+}
+
+/// the radius of corners of the look: the token radii in a round look, none in the pixel looks
+fn radius<A: Action>(ui: &Ui<A>, k: i32) -> i32 {
+    if ui.flat() {
+        k
+    } else {
+        2
+    }
+}
+
+/// the premultiplied pixel of colour `c` with coverage `k`
+fn premul(c: Rgba, k: f32) -> u32 {
+    let a = (c[3] as f32 * k).round();
+    let m = |v: u8| (v as f32 * a / 255.0).round() as u32;
+    (a as u32) << 24 | m(c[0]) << 16 | m(c[1]) << 8 | m(c[2])
+}
+
+/// coverage of the pixel (x, y) by a rounded rectangle w x h with radius rad
+fn coverage(x: i32, y: i32, w: i32, h: i32, rad: i32) -> f32 {
+    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+    let (hw, hh) = (w as f32 / 2.0, h as f32 / 2.0);
+    let rf = rad as f32;
+    let (qx, qy) = ((px - hw).abs() - (hw - rf), (py - hh).abs() - (hh - rf));
+    let d = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - rf;
+    (0.5 - d).clamp(0.0, 1.0)
+}
+
+/// a picture of `w` x `h` with rounded corners, painted by `at(x, y)`
+fn shaped<A: Action>(ui: &mut Ui<A>, r: R, rad: i32, at: &dyn Fn(i32, i32) -> Rgba) {
+    let rad = rad.min(r.w / 2).min(r.h / 2).max(0);
+    let mut px = Vec::with_capacity((r.w * r.h).max(0) as usize);
+    for y in 0..r.h {
+        for x in 0..r.w {
+            px.push(premul(at(x, y), coverage(x, y, r.w, r.h, rad)));
+        }
+    }
+    ui.cv.image_smooth(&px, r.w, r.h, r);
+}
+
+/// the 1 px hairline round the picture (an inside ring in the border colour)
+fn hair<A: Action>(ui: &mut Ui<A>, r: R, rad: i32, c: C) {
+    ui.cv.round_ring(r, rad.min(r.w / 2).min(r.h / 2), 1, c);
+}
+
+/// the two greys of the transparency checker, drawn from the theme (a light and a dark step of its own surface), not fixed colours
+fn checker_at(t: &crate::theme::Theme, x: i32, y: i32) -> Rgb {
+    let on = ((x / 6) + (y / 6)) & 1 == 0;
+    let c = if on { t.text_faint } else { t.surface_hi };
+    [(c.0 >> 16) as u8, (c.0 >> 8) as u8, c.0 as u8]
+}
+
+fn over_checker(t: &crate::theme::Theme, x: i32, y: i32, c: Rgba) -> Rgba {
+    if c[3] == 255 {
+        return c;
+    }
+    let b = checker_at(t, x, y);
+    let a = c[3] as f32 / 255.0;
+    let m = |f: u8, g: u8| (f as f32 * a + g as f32 * (1.0 - a)).round() as u8;
+    [m(c[0], b[0]), m(c[1], b[1]), m(c[2], b[2]), 255]
+}
+
+/// a chip of a colour (the alpha shown over a checker)
+fn chip<A: Action>(ui: &mut Ui<A>, r: R, rad: i32, c: Rgba) {
     let t = ui.t;
-    if c[3] < 255 {
-        checker(ui, r);
-    }
-    ui.cv.pxbox(r, &BoxStyle { notch: 3, ..BoxStyle::new(C(((c[3] as u32) << 24) | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32), t.border) });
+    shaped(ui, r, rad, &|x, y| over_checker(&t, x, y, c));
+    hair(ui, r, rad, t.border);
 }
 
+/// the handle of a strip or of the square: a ring in the ink of the look over a soft shadow, the colour it picks inside
 fn knob<A: Action>(ui: &mut Ui<A>, cx: i32, cy: i32, fill: C, focused: bool) {
     let t = ui.t;
-    let k = 16;
+    let k = KNOB;
     let r = R::new(cx - k / 2, cy - k / 2, k, k);
-    ui.cv.pxbox(R::new(r.x - 2, r.y - 2, k + 4, k + 4), &BoxStyle { notch: 32, ..BoxStyle::new(if focused { t.red } else { C(0xcc000000) }, crate::theme::CLEAR) });
-    ui.cv.pxbox(r, &BoxStyle { notch: 32, stroke: 2, ..BoxStyle::new(fill, C(0xffffffff)) });
+    if focused {
+        disc(ui, R::new(r.x - 3, r.y - 3, k + 6, k + 6), t.red);
+    }
+    disc(ui, R::new(r.x - 1, r.y, k + 2, k + 2), t.shade.alpha(0.35));
+    disc(ui, r, t.text_hi);
+    disc(ui, R::new(r.x + 3, r.y + 3, k - 6, k - 6), fill);
 }
 
-/// a horizontal strip painted column by column; a knob at `v`
-fn strip<A: Action>(ui: &mut Ui<A>, r: R, v: f32, colour_at: &dyn Fn(f32) -> Rgba, focused: bool, alpha_strip: bool) {
+/// a horizontal strip: a rounded track painted by `colour_at`, a knob at `v`. The knob's centre runs over the track less half a knob each side,
+/// so it never hangs over an end; the zone returned is that run (the caller registers it, and `Picker::drag` maps the pointer on it)
+fn strip<A: Action>(ui: &mut Ui<A>, row: R, v: f32, colour_at: &dyn Fn(f32) -> Rgba, focused: bool, alpha_strip: bool) -> R {
     let t = ui.t;
-    if alpha_strip {
-        checker(ui, r);
-    }
-    for i in 0..r.w {
-        let c = colour_at(i as f32 / (r.w - 1).max(1) as f32);
-        ui.cv.fill(R::new(r.x + i, r.y, 1, r.h), C(((c[3] as u32) << 24) | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32));
-    }
-    ui.cv.outline(r, if focused { t.red } else { t.border }, 1);
-    let cx = r.x + (v.clamp(0.0, 1.0) * (r.w - 1) as f32).round() as i32;
+    let track = R::new(row.x, row.cy() - TRACK / 2, row.w, TRACK);
+    let run = R::new(row.x + KNOB / 2, row.y, row.w - KNOB, row.h);
+    let span = (run.w - 1).max(1) as f32;
+    shaped(ui, track, TRACK / 2, &|x, y| {
+        let f = ((x - KNOB / 2) as f32 / span).clamp(0.0, 1.0);
+        let c = colour_at(f);
+        if alpha_strip { over_checker(&t, x, y, c) } else { c }
+    });
+    hair(ui, track, TRACK / 2, t.border);
+    let cx = run.x + (v.clamp(0.0, 1.0) * (run.w - 1) as f32).round() as i32;
     let at = colour_at(v);
-    knob(ui, cx, r.cy(), cc([at[0], at[1], at[2]]), focused);
+    let shown = over_checker(&t, 0, 0, at);
+    knob(ui, cx, row.cy(), cc([shown[0], shown[1], shown[2]]), focused);
+    run
 }
 
+/// a chip button (a pill): the choice that is on has the accent tile, the others a quiet plate that lights under the pointer
 fn pill<A: Action>(ui: &mut Ui<A>, r: R, label: &str, on: bool, act: A) {
     let t = ui.t;
     let hov = ui.hover(r);
-    let fill = if on { t.red.alpha(0.22) } else if hov { t.surface_hi } else { t.surface };
-    ui.cv.pxbox(r, &BoxStyle { notch: 32, ..BoxStyle::new(fill, if on { t.red } else { t.border }) });
-    ui.cv.text_center(ui.f, PX, r, label, if on { t.text_hi } else { t.text });
+    let tk = Tokens::of_theme(&t, tokens::ORBIT_RADIUS);
+    let rad = radius(ui, r.h / 2);
+    let (fill, line) = if on { (tk.tile_on_fill, tk.tile_on_border) } else if hov { (t.surface_hi, t.border) } else { (t.surface, t.border.alpha(0.55)) };
+    plate(ui, r, rad, fill, line);
+    ui.cv.text_center(ui.f, SMALL, r, label, if on { t.text_hi } else if hov { t.text_hi } else { t.text });
+    ui.note(crate::a11y::Role::Button, label, "", r, on, on, true, 0.0);
     ui.zone(r, act, Cur::Pointer);
 }
 
+/// round swatches in a row: the one that is the current colour wears a ring, the one under the pointer a lighter one
 fn swatches<A: Action>(ui: &mut Ui<A>, x: i32, y: i32, src: u8, list: &[Rgb], cur: Rgb, mk: &dyn Fn(Part) -> A) {
     let t = ui.t;
     for (i, c) in list.iter().take(MAX_SWATCHES).enumerate() {
-        let r = R::new(x + i as i32 * 26, y, 22, 22);
+        let r = R::new(x + i as i32 * SW_STEP, y + (SW_STEP - SW) / 2, SW, SW);
         let hov = ui.hover(r);
         let on = *c == cur;
-        ui.cv.pxbox(r, &BoxStyle { notch: 4, ..BoxStyle::new(cc(*c), if on { t.text_hi } else if hov { t.red } else { t.border }) });
-        ui.zone(r, mk(Part::Swatch(src, i as u8)), Cur::Pointer);
+        if on || hov {
+            disc(ui, R::new(r.x - 3, r.y - 3, SW + 6, SW + 6), if on { t.red } else { t.border });
+            disc(ui, R::new(r.x - 1, r.y - 1, SW + 2, SW + 2), t.panel);
+        }
+        disc(ui, r, cc(*c));
+        hair(ui, R::new(r.x, r.y, SW, SW), SW / 2, t.border.alpha(0.6));
+        ui.note(crate::a11y::Role::Button, &colour::hex([c[0], c[1], c[2], 255]), "", r, false, on, true, 0.0);
+        ui.zone(R::new(r.x - 2, r.y - 2, SW + 4, SW + 4), mk(Part::Swatch(src, i as u8)), Cur::Pointer);
     }
 }
 
@@ -511,147 +717,175 @@ fn grade_ink(t: &crate::theme::Theme, g: Grade) -> C {
     }
 }
 
-/// draw the picker in `r` (its height is `HEIGHT`): returns the height used
-pub const HEIGHT: i32 = 468;
+/// a 16 px line glyph (14 px pixel glyph in the pixel looks) centred in `cell`
+fn glyph<A: Action>(ui: &mut Ui<A>, name: &str, cell: R, c: C) {
+    if ui.flat() {
+        ui.cv.icon_px(name, cell.x + (cell.w - 16) / 2, cell.y + (cell.h - 16) / 2, 16, c);
+    } else {
+        ui.cv.icon(name, cell.x + (cell.w - 14) / 2, cell.y + (cell.h - 14) / 2, 2, c);
+    }
+}
 
+/// a quiet caption in the label column
+fn caption<A: Action>(ui: &mut Ui<A>, x: i32, row: R, text: &str) {
+    let c = ui.t.text_dim;
+    ui.text_in(SMALL, R::new(x, row.y, LABEL_W, row.h), text, c);
+}
+
+const SMALL: crate::font::Face = font::PX;
+
+/// draw the picker in `r` (its height is `height(r.w, alpha_on)`): returns the height used
 pub fn draw<A: Action>(ui: &mut Ui<A>, r: R, p: &mut Picker, x: &Texts, focused: bool, mk: &dyn Fn(Part) -> A) -> i32 {
     let t = ui.t;
+    let l = Layout::new(r, p.alpha_on);
     let cur = p.rgb();
     let val = p.value();
     let pf = p.focus;
     let focus_on = move |part: Part| focused && pf == part;
-    // row A: the square, and at its right the chips and the contrast check
-    let side = 168;
-    let sq = R::new(r.x, r.y, (r.w - side - 14).max(120), 148);
-    let off = t.surface;
-    let img = p.square_img(sq.w, sq.h, off).clone_view();
-    ui.cv.blit(&img, sq.x, sq.y);
-    ui.cv.outline(sq, if focus_on(Part::Square) { t.red } else { t.border }, 1);
+    let tk = Tokens::of_theme(&t, tokens::ORBIT_RADIUS);
+    let rad_md = radius(ui, tk.radii.md);
+    // ── the square
+    let img = p.square_img(l.square.w, l.square.h, t.surface, rad_md).clone_view();
+    ui.cv.image_smooth(&img.px, img.w, img.h, l.square);
+    hair(ui, l.square, rad_md, if focus_on(Part::Square) { t.red } else { t.border });
     let (fx, fy) = p.square_xy();
-    knob(ui, sq.x + (fx * (sq.w - 1) as f32).round() as i32, sq.y + (fy * (sq.h - 1) as f32).round() as i32, cc(cur), focus_on(Part::Square));
-    ui.zone(sq, mk(Part::Square), Cur::Pointer);
-    ui.note(crate::a11y::Role::Slider, "colour", &colour::hex(val), sq, false, false, true, fx);
-    let sx = sq.right() + 14;
-    // the chips: after (big), before (small, click to go back)
-    ui.text_in(PX, R::new(sx, r.y - 2, side, 18), x.after, t.text_faint);
-    ui.ghost(R::new(sx + side - 26, r.y - 3, 26, 20), "pipette", mk(Part::Pipette));
-    let after = R::new(sx, r.y + 16, side, 40);
-    chip(ui, after, val);
-    ui.text_center_ink(after, &colour::hex(val), cur);
-    ui.text_in(PX, R::new(sx, r.y + 62, side - 60, 18), x.before, t.text_faint);
-    let bef = R::new(sx + side - 60, r.y + 62, 60, 22);
-    chip(ui, bef, p.before);
-    if ui.hover(bef) {
-        ui.cv.outline(bef, t.red, 1);
+    let (kx, ky) = (l.square.x + (fx * (l.square.w - 1) as f32).round() as i32, l.square.y + (fy * (l.square.h - 1) as f32).round() as i32);
+    knob(ui, kx, ky, cc(cur), focus_on(Part::Square));
+    ui.zone(l.square, mk(Part::Square), Cur::Pointer);
+    ui.note(crate::a11y::Role::Slider, "colour", &colour::hex(val), l.square, false, false, true, fx);
+    // ── hue and alpha
+    let hue_chan = if p.model == Model::Hsv { 0 } else { 2 };
+    let hv = p.chan(hue_chan).0;
+    {
+        let pp: &Picker = p;
+        let z = strip(ui, l.hue, hv, &|f| { let c = strip_colour(pp, Part::Hue, f); [c[0], c[1], c[2], 255] }, focus_on(Part::Hue), false);
+        ui.zone(z, mk(Part::Hue), Cur::Pointer);
     }
-    ui.zone(bef, mk(Part::Revert), Cur::Pointer);
-    ui.text_in(font::bold(14), R::new(sx, r.y + 88, side, 18), x.name, t.text_hi);
-    // contrast: this colour as text on the surface, and the surface's text on this colour
+    if let Some(ar) = l.alpha {
+        let cur_rgb = cur;
+        let z = strip(ui, ar, p.alpha as f32 / 255.0, &|f| [cur_rgb[0], cur_rgb[1], cur_rgb[2], (f * 255.0).round() as u8], focus_on(Part::Alpha), true);
+        ui.zone(z, mk(Part::Alpha), Cur::Pointer);
+    }
+    // ── model switch and the hex field
+    {
+        let m = l.model;
+        let rad = radius(ui, m.h / 2);
+        plate(ui, m, rad, t.surface, t.border.alpha(0.55));
+        let half = m.w / 2;
+        for (i, label) in [x.model_hsv, x.model_oklch].iter().enumerate() {
+            let cell = R::new(m.x + 3 + i as i32 * (half - 3), m.y + 3, half - 3, m.h - 6);
+            let on = (p.model == Model::Hsv) == (i == 0);
+            let hov = ui.hover(cell);
+            if on {
+                ui.cv.rounded(cell, radius(ui, cell.h / 2), tk.tile_on_fill);
+                hair(ui, cell, radius(ui, cell.h / 2), tk.tile_on_border);
+            }
+            ui.cv.text_center(ui.f, SMALL, cell, label, if on || hov { t.text_hi } else { t.text });
+            ui.note(crate::a11y::Role::Button, label, "", cell, on, on, true, 0.0);
+            ui.zone(cell, mk(Part::Model(i as u8)), Cur::Pointer);
+        }
+        let hf = l.hex;
+        let fr = radius(ui, hf.h / 2);
+        let bad = !p.hex_ok();
+        let fo = focus_on(Part::Hex);
+        plate(ui, hf, fr, t.code_bg, if bad { t.err } else if fo { t.red } else { t.border.alpha(0.55) });
+        ui.note(crate::a11y::Role::TextInput, "hex", &p.hex.text, hf, false, fo, true, 0.0);
+        ui.field_text(R::new(hf.x + 14, hf.y, hf.w - 28, hf.h), &p.hex, "#rrggbb", fo, false, Some((t.text_faint, t.red)));
+        ui.zone(hf, mk(Part::Hex), Cur::Text);
+    }
+    // ── the three channel strips with their numbers
+    let names = if p.model == Model::Hsv { x.chans_hsv } else { x.chans_oklch };
+    for i in 0..3u8 {
+        let row = l.chans[i as usize];
+        let (v, range) = p.chan(i);
+        let nw = 46;
+        ui.text_in(SMALL, R::new(row.x, row.y, LABEL_W - 20, row.h), names[i as usize], t.text_dim);
+        let tr = R::new(row.x + LABEL_W - 20, row.y, row.w - (LABEL_W - 20) - nw - 6, row.h);
+        let pp: &Picker = p;
+        let z = strip(ui, tr, v, &|f| { let c = strip_colour(pp, Part::Chan(i), f); [c[0], c[1], c[2], 255] }, focus_on(Part::Chan(i)), false);
+        ui.zone(z, mk(Part::Chan(i)), Cur::Pointer);
+        let txt = if range == 100.0 { format!("{:.0}", v * range) } else if p.model == Model::Oklch && i == 1 { format!("{:.2}", v * colour::MAX_CHROMA) } else { format!("{:.0}°", v * range) };
+        ui.text_right(SMALL, R::new(row.right() - nw, row.y, nw, row.h), &txt, t.text);
+    }
+    if p.mapped {
+        ui.text_right(SMALL, R::new(l.hex.x - 40, l.model.y, 36, l.model.h), "!", t.warn);
+    }
+    // ── the colours column: after and before, the name, the pipette
+    ui.text_in(SMALL, R::new(l.before.x, l.captions.y, l.before.w, l.captions.h), x.before, t.text_dim);
+    ui.text_in(SMALL, R::new(l.after.x, l.captions.y, l.after.w - 36, l.captions.h), x.after, t.text_dim);
+    {
+        let pr = l.pipette;
+        let hov = ui.hover(pr);
+        disc(ui, pr, if hov { t.surface_hi } else { t.surface });
+        hair(ui, pr, pr.h / 2, if hov { t.red } else { t.border.alpha(0.55) });
+        glyph(ui, "pipette", pr, if hov { t.text_hi } else { t.text });
+        ui.note(crate::a11y::Role::Button, "pipette", "", pr, false, false, true, 0.0);
+        ui.zone(pr, mk(Part::Pipette), Cur::Pointer);
+    }
+    let rad_chip = radius(ui, tk.radii.md);
+    chip(ui, l.after, rad_chip, val);
+    ui.text_center_ink(l.after, &colour::hex(val), colour::over(val, p.bg));
+    chip(ui, l.before, rad_chip, p.before);
+    if ui.hover(l.before) {
+        hair(ui, l.before, rad_chip, t.red);
+    }
+    ui.zone(l.before, mk(Part::Revert), Cur::Pointer);
+    ui.text_in(font::bold(14), l.name, x.name, t.text_hi);
+    // ── the contrast check: the colour as text on the surface, and the surface's text on the colour; the fix sits on the first row, right
     let shown = colour::over(val, p.bg);
     let r1 = colour::contrast(shown, p.bg);
     let r2 = colour::contrast(p.fg, shown);
-    let row = |ui: &mut Ui<A>, y: i32, label: &str, ratio: f32| {
-        let g = colour::grade(ratio);
+    for (i, (label, ratio)) in [(x.text_on, r1), (x.on_text, r2)].iter().enumerate() {
+        let row = l.contrast[i];
+        let g = colour::grade(*ratio);
         let verdict = match g {
             Grade::Text => x.ok,
             Grade::Icon => x.icons_only,
             Grade::Fail => x.low,
         };
-        let dot = R::new(sx, y + 5, 8, 8);
-        ui.cv.pxbox(dot, &BoxStyle { notch: 32, ..BoxStyle::new(grade_ink(&ui.t, g), crate::theme::CLEAR) });
-        ui.text_in(PX, R::new(sx + 14, y, side - 14, 18), &format!("{label}  {ratio:.1}:1"), ui.t.text);
-        ui.text_in(PX, R::new(sx + 14, y + 17, side - 14, 18), verdict, grade_ink(&ui.t, g));
-    };
-    row(ui, r.y + 112, x.text_on, r1);
-    row(ui, r.y + 148 - 2 - 36 + 38, x.on_text, r2);
+        let ink = grade_ink(&t, g);
+        disc(ui, R::new(row.x + 1, row.y + 6, 8, 8), ink);
+        ui.text_in(SMALL, R::new(row.x + 18, row.y, row.w - 18, 20), &format!("{label}  {ratio:.1}:1"), t.text);
+        ui.text_in(SMALL, R::new(row.x + 18, row.y + 19, row.w - 18, 20), verdict, ink);
+    }
     if colour::grade(r1) != Grade::Text {
-        let fix = R::new(sx + side - 56, r.y + 112 + 17, 56, 18);
-        pill(ui, fix, x.fix, false, mk(Part::Fix));
+        let fw = ui.w(SMALL, x.fix) + 24;
+        pill(ui, R::new(l.contrast[0].right() - fw, l.contrast[0].y + 17, fw, 22), x.fix, false, mk(Part::Fix));
     }
-    // the hue and alpha strips
-    let mut y = r.y + 148 + 14;
-    let hue_chan = if p.model == Model::Hsv { 0 } else { 2 };
-    let hs = R::new(r.x, y, r.w, 16);
-    let hv = p.chan(hue_chan).0;
-    let pp: &Picker = p;
-    strip(ui, hs, hv, &|f| { let c = strip_colour(pp, Part::Hue, f); [c[0], c[1], c[2], 255] }, focus_on(Part::Hue), false);
-    ui.zone(hs, mk(Part::Hue), Cur::Pointer);
-    y += 24;
-    if p.alpha_on {
-        let als = R::new(r.x, y, r.w, 16);
-        let cur_rgb = cur;
-        strip(ui, als, p.alpha as f32 / 255.0, &|f| [cur_rgb[0], cur_rgb[1], cur_rgb[2], (f * 255.0).round() as u8], focus_on(Part::Alpha), true);
-        ui.zone(als, mk(Part::Alpha), Cur::Pointer);
-        y += 28;
-    } else {
-        y += 4;
-    }
-    // the model tabs and the hex field
-    let (w1, w2) = (ui.w(PX, x.model_hsv) + 24, ui.w(PX, x.model_oklch) + 24);
-    pill(ui, R::new(r.x, y, w1, 26), x.model_hsv, p.model == Model::Hsv, mk(Part::Model(0)));
-    pill(ui, R::new(r.x + w1 + 6, y, w2, 26), x.model_oklch, p.model == Model::Oklch, mk(Part::Model(1)));
-    let hf = R::new(r.right() - 130, y, 130, 26);
-    ui.field(hf, &p.hex, "#rrggbb", focus_on(Part::Hex), false, mk(Part::Hex));
-    if !p.hex_ok() {
-        ui.cv.outline(hf, t.err, 1);
-    }
-    y += 36;
-    // three channel strips
-    let names = if p.model == Model::Hsv { x.chans_hsv } else { x.chans_oklch };
-    for i in 0..3u8 {
-        let (v, range) = p.chan(i);
-        let lw = 64;
-        ui.text_in(PX, R::new(r.x, y, lw, 20), names[i as usize], t.text_dim);
-        let tr = R::new(r.x + lw, y + 2, r.w - lw - 52, 16);
-        let pp: &Picker = p;
-        strip(ui, tr, v, &|f| { let c = strip_colour(pp, Part::Chan(i), f); [c[0], c[1], c[2], 255] }, focus_on(Part::Chan(i)), false);
-        ui.zone(tr, mk(Part::Chan(i)), Cur::Pointer);
-        let txt = if range == 100.0 { format!("{:.0}", v * range) } else if p.model == Model::Oklch && i == 1 { format!("{:.2}", v * colour::MAX_CHROMA) } else { format!("{:.0}°", v * range) };
-        ui.text_right(PX, R::new(tr.right() + 4, y, 48, 20), &txt, t.text);
-        y += 24;
-    }
-    if p.mapped {
-        ui.text_in(PX, R::new(r.x, y, r.w, 18), "!", t.warn);
-    }
-    y += 6;
-    // palettes
-    let lw = 74;
-    let rows: [(&str, u8, Vec<Rgb>); 3] = [(x.recent, 0, p.recent.clone()), (x.saved, 1, p.saved.clone()), (x.wall, 2, p.wall.clone())];
-    for (label, src, list) in rows.iter() {
-        ui.text_in(PX, R::new(r.x, y + 1, lw, 20), label, t.text_dim);
+    // ── palettes
+    let rows: [(&str, u8, &Vec<Rgb>); 3] = [(x.recent, 0, &p.recent), (x.saved, 1, &p.saved), (x.wall, 2, &p.wall)];
+    for (k, (label, src, list)) in rows.iter().enumerate() {
+        let row = l.rows[k];
+        caption(ui, row.x, R::new(row.x, row.y, row.w, row.h), label);
         if list.is_empty() && *src != 1 {
-            ui.text_in(PX, R::new(r.x + lw, y + 1, r.w - lw, 20), "—", t.text_faint);
+            ui.text_in(SMALL, R::new(row.x + LABEL_W, row.y, row.w - LABEL_W, row.h), "—", t.text_faint);
         }
-        swatches(ui, r.x + lw, y, *src, list, cur, mk);
+        swatches(ui, row.x + LABEL_W, row.y, *src, list, cur, mk);
         if *src == 1 {
-            let at = r.x + lw + list.len().min(MAX_SWATCHES) as i32 * 26;
+            let at = row.x + LABEL_W + list.len().min(MAX_SWATCHES) as i32 * SW_STEP;
             let on = p.saved.contains(&cur);
-            let sw = ui.w(PX, x.save) + 20;
-            pill(ui, R::new(at, y, sw, 22), x.save, on, mk(Part::Save));
+            let sw = ui.w(SMALL, x.save) + 24;
+            if at + sw <= row.right() {
+                pill(ui, R::new(at, row.y + (row.h - 24) / 2, sw, 24), x.save, on, mk(Part::Save));
+            }
         }
-        y += 28;
     }
-    // harmony and the ramp
-    y += 2;
+    // ── harmony: one pill that names the kind (a click goes to the next) and the colours it gives; then the shades
     let hn = colour::HARMONIES.len();
-    let mut hx = r.x + lw;
-    ui.text_in(PX, R::new(r.x, y + 3, lw, 20), x.harmony, t.text_dim);
-    for i in 0..hn {
-        let w = ui.w(PX, x.harmonies[i]) + 16;
-        pill(ui, R::new(hx, y, w, 22), x.harmonies[i], p.harmony == i, mk(Part::Harm(i as u8)));
-        hx += w + 4;
-    }
-    y += 28;
+    caption(ui, l.harmony.x, l.harmony, x.harmony);
+    let kind = x.harmonies[p.harmony.min(hn - 1)];
+    let kw = (0..hn).map(|i| ui.w(SMALL, x.harmonies[i])).max().unwrap_or(60) + 40;
+    let kr = R::new(l.harmony.x + LABEL_W, l.harmony.y + (l.harmony.h - 26) / 2, kw, 26);
+    pill(ui, kr, kind, false, mk(Part::Harm(((p.harmony + 1) % hn) as u8)));
+    glyph(ui, "chevron-right", R::new(kr.right() - 26, kr.y, 22, kr.h), ui.t.text_dim);
     let hs: Vec<Rgb> = colour::harmony(cur, colour::HARMONIES[p.harmony.min(hn - 1)]);
-    swatches(ui, r.x + lw, y, 3, &hs, cur, mk);
-    y += 28;
-    ui.text_in(PX, R::new(r.x, y + 1, lw, 20), x.ramp, t.text_dim);
+    swatches(ui, kr.right() + 8, l.harmony.y + (l.harmony.h - SW_STEP) / 2, 3, &hs, cur, mk);
+    caption(ui, l.ramp.x, l.ramp, x.ramp);
     let ramp = colour::ramp(cur, 7);
-    swatches(ui, r.x + lw, y, 4, &ramp, cur, mk);
-    y += 28;
-    // copy as, and the colour-blind preview
-    ui.text_in(PX, R::new(r.x, y + 3, lw, 20), x.copy, t.text_dim);
-    let mut cx = r.x + lw;
+    swatches(ui, l.ramp.x + LABEL_W, l.ramp.y, 4, &ramp, cur, mk);
+    // ── copy as, and the colour-blind preview
+    caption(ui, l.copy.x, l.copy, x.copy);
+    let mut cx = l.copy.x + LABEL_W;
     for (i, f) in colour::FORMATS.iter().enumerate() {
         let name = match f {
             Format::Hex => "hex",
@@ -659,25 +893,57 @@ pub fn draw<A: Action>(ui: &mut Ui<A>, r: R, p: &mut Picker, x: &Texts, focused:
             Format::Hsl => "hsl",
             Format::Oklch => "oklch",
         };
-        let w = ui.w(PX, name) + 16;
-        pill(ui, R::new(cx, y, w, 22), name, false, mk(Part::Copy(i as u8)));
-        cx += w + 4;
+        let w = ui.w(SMALL, name) + 22;
+        pill(ui, R::new(cx, l.copy.y, w, l.copy.h), name, false, mk(Part::Copy(i as u8)));
+        cx += w + 6;
     }
-    y += 30;
-    ui.text_in(PX, R::new(r.x, y + 3, lw, 20), x.sight, t.text_dim);
-    let mut vx = r.x + lw;
+    caption(ui, l.sight.x, l.sight, x.sight);
+    let mut vx = l.sight.x + LABEL_W;
     for i in 0..4u8 {
-        let w = ui.w(PX, x.sights[i as usize]) + 16;
-        pill(ui, R::new(vx, y, w, 22), x.sights[i as usize], p.vision == i, mk(Part::Vision(i)));
-        vx += w + 4;
+        let w = ui.w(SMALL, x.sights[i as usize]) + 22;
+        pill(ui, R::new(vx, l.sight.y, w, l.sight.h), x.sights[i as usize], p.vision == i, mk(Part::Vision(i)));
+        vx += w + 6;
     }
     if p.vision > 0 {
         let v = [Vision::Protan, Vision::Deutan, Vision::Tritan][(p.vision - 1) as usize];
         let seen = colour::simulate(cur, v);
-        chip(ui, R::new(vx + 6, y, 44, 22), [seen[0], seen[1], seen[2], 255]);
+        chip(ui, R::new(vx + 6, l.sight.y, 48, l.sight.h), l.sight.h / 2, [seen[0], seen[1], seen[2], 255]);
     }
-    y += 26;
-    y - r.y
+    l.total
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    fn inside_and_apart(w: i32, alpha: bool) {
+        let l = Layout::new(R::new(10, 20, w, 0), alpha);
+        let all = l.all();
+        for a in &all {
+            assert!(a.x >= 10 && a.right() <= 10 + w && a.y >= 20 && a.bottom() <= 20 + l.total, "{a:?} is outside {w}x{}", l.total);
+        }
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                assert!(a.right() <= b.x || b.right() <= a.x || a.bottom() <= b.y || b.bottom() <= a.y, "{a:?} overlaps {b:?} at width {w}");
+            }
+        }
+        assert_eq!(height(w, alpha), l.total);
+    }
+
+    #[test]
+    fn every_rectangle_fits_and_none_overlaps() {
+        for w in [420, 520, 619, 620, 700, 780, 840, 1000] {
+            for alpha in [false, true] {
+                inside_and_apart(w, alpha);
+            }
+        }
+    }
+
+    #[test]
+    fn the_constant_is_the_wide_height() {
+        assert_eq!(height(WIDE_W, true), HEIGHT);
+        assert!(height(WIDE_W, false) < HEIGHT);
+    }
 }
 
 impl Img {
