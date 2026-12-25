@@ -151,6 +151,14 @@ else
   echo "niri not installed, skipped"
 fi
 
+step "installer privilege flow (dry run only)"
+if "$ROOT/tools/test-installer-privilege.sh" >"$TMP/priv.log" 2>&1; then
+  ok "installer privilege flow"
+else
+  cat "$TMP/priv.log"
+  bad "installer privilege flow (tools/test-installer-privilege.sh)"
+fi
+
 if ((!FAST)); then
   step "installer dry run (throwaway HOME)"
   mkdir -p "$TMP/home"
