@@ -55,7 +55,7 @@ do_fonts() {
     rm -f -- "$mono"
     echo "Monocraft skipped (--no-monocraft): the terminal uses Terminess; --monocraft brings it back"
   elif [[ ! -s $mono ]]; then
-    curl -fsSL --proto '=https' --retry 2 -o "$CACHE/monocraft.ttc" "$MONOCRAFT_URL" &&
+    curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 -o "$CACHE/monocraft.ttc" "$MONOCRAFT_URL" &&
       echo "$MONOCRAFT_SHA256  $CACHE/monocraft.ttc" | sha256sum -c --quiet - &&
       install -m644 "$CACHE/monocraft.ttc" "$mono" ||
       echo "Monocraft download failed or did not match its checksum, kitty falls back to Terminess"
@@ -157,7 +157,7 @@ do_count() {
   count_wanted || return 99
   local mark="$STATE/counted"
   mkdir -p "$STATE"
-  ( curl -fsSL -A Neri --connect-timeout 4 --max-time 8 -o /dev/null "$COUNT_URL" && : >"$mark" ) >/dev/null 2>&1 &
+  ( curl -fsSL --proto '=https' --proto-redir '=https' -A Neri --connect-timeout 4 --max-time 8 -o /dev/null "$COUNT_URL" && : >"$mark" ) >/dev/null 2>&1 &
   return 0
 }
 # what is installed and from where: `neri update` compares against it

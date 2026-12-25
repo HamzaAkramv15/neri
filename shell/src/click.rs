@@ -97,7 +97,7 @@ impl App {
             Act::WallsDir => self.walls_ask(true),
             Act::WallsFile => self.walls_ask(false),
             // ── бар ─────────────────────────────────────────────────────────
-            Act::Launcher => self.toggle_modal(Modal::Launcher, button == RMB),
+            Act::Launcher => self.toggle_list(button == RMB),
             Act::Plug(cmd) => App::sh(&cmd),
             Act::NightToggle if button == RMB => self.night_preset(),
             Act::NightToggle => self.night_toggle(),
@@ -158,7 +158,7 @@ impl App {
                     self.st.set.dnd = !self.st.set.dnd;
                     self.settings_changed();
                 }
-                ("sys", RMB) => self.open_sysmon(),
+                ("sys", RMB) => self.open_sysmon("overview"),
                 ("profile", RMB) => self.prof_step(1),
                 _ => self.open_popup(k, &out, (ax, ay - zone.h / 2)),
             },
@@ -166,6 +166,7 @@ impl App {
             Act::LRun(i) => self.launcher_run(i),
             Act::LBack => self.launcher_back(),
             Act::Clip(op, i) => self.clip_click(op, i, button),
+            Act::Hub(op, i) => self.hub_click(op, i),
             Act::PowerDo(i) => self.power_do(i),
             // ── меню ────────────────────────────────────────────────────────
             Act::Menu(i) => self.menu_pick(i),
@@ -265,6 +266,7 @@ impl App {
                 let Some(d) = self.st.bt.devices.iter().find(|d| d.path == path).cloned() else { return };
                 net::bt_toggle_dev(d, self.tx.clone(), self.st.bt.clone());
             }
+            Act::PopView(o) => self.st.pop_orbits = o,
             Act::BtScan => net::bt_scan(&self.st.bt.adapter.clone(), self.tx.clone()),
             Act::BtForget(path) => net::bt_forget(&self.st.bt.adapter.clone(), &path, self.tx.clone(), self.st.bt.clone()),
             Act::CastStop(id) => self.st.niri.act(serde_json::json!({"StopCast": {"session_id": id}})),
@@ -325,28 +327,56 @@ impl App {
                 crate::dbus::notif_closed(id, 2);
                 self.sync_notifs();
             }
+            // on a toast card the reply is typed in the card itself; elsewhere (the notification centre) it is the small window
+            Act::NotifAction(id, key) if key == "inline-reply" && kind == Some(SKind::Notifs) && crate::orbitkit::on(&self.st) => self.reply_inline_open(id),
             Act::NotifAction(id, key) if key == "inline-reply" => self.reply_open(id),
+            Act::NotifReplyField(_) => {}
+            Act::NotifReplySend(_) => self.reply_inline_send(),
             Act::NotifAction(id, key) => {
-                if !self.update_note_action(id) {
-                    crate::dbus::notif_action(id, &key);
-                }
+                let deferred = !self.update_note_action(id) && self.notif_invoke(id, &key, Some(sid));
                 self.st.notifs.remove(id, false);
-                crate::dbus::notif_closed(id, 2);
+                if !deferred {
+                    crate::dbus::notif_closed(id, 2);
+                }
                 self.sync_notifs();
             }
             Act::NotifMute(id) => self.notif_mute_app(id),
-            Act::NotifSnooze(id) => {
-                if self.st.notifs.snooze(id, 600) {
-                    crate::dbus::notif_closed(id, 2);
-                    self.sync_notifs();
-                    self.toast_note(&crate::tf!("напомню через {} мин", "will remind you in {} min", "lembro em {} min", 10), "");
+            Act::NotifCopy(id) => {
+                if let Some(n) = self.st.notifs.get(id) {
+                    let text = crate::notif::copy_text(n);
+                    crate::clipui::wl_copy(text.into_bytes(), "text/plain");
+                    self.toast_note(crate::i18n::tr("текст скопирован"), "");
                 }
             }
+            Act::NotifSnooze(id) => {
+                // a click opens a small menu of choices; the mouse buttons stay as shortcuts (right: 1 hour, middle: tomorrow at 9:00)
+                let tm = neri_px::time::local_now();
+                if button == RMB || button == MMB {
+                    let secs = crate::notif::snooze_secs(button, tm.hour, tm.min, tm.sec);
+                    self.notif_snooze(id, secs);
+                } else {
+                    use crate::menu::{MAct, MItem};
+                    let tomorrow = crate::notif::snooze_secs(MMB, tm.hour, tm.min, tm.sec);
+                    let items = vec![
+                        MItem::new(crate::i18n::tr("на 10 минут"), "clock", MAct::Snooze(id, 600)),
+                        MItem::new(crate::i18n::tr("на 30 минут"), "clock", MAct::Snooze(id, 1800)),
+                        MItem::new(crate::i18n::tr("на час"), "clock", MAct::Snooze(id, 3600)),
+                        MItem::new(crate::i18n::tr("на 3 часа"), "clock", MAct::Snooze(id, 10800)),
+                        MItem::new(crate::i18n::tr("до завтра, 9:00"), "cal", MAct::Snooze(id, tomorrow)),
+                    ];
+                    self.open_menu(crate::menu::MenuState::new(&out, ax, ay, crate::i18n::tr("отложить"), items));
+                }
+            }
+            Act::NotifMore => {
+                self.st.notifs.more = !self.st.notifs.more;
+                self.sync_notifs();
+            }
             Act::NotifDismiss(id) => self.notif_click(id, false),
+            Act::PillExpand => self.pill_expand_toggle(),
             Act::NotifClick(id) => {
                 if button == MMB {
-                    // средняя кнопка: заглушить программу — дальше её карточки не всплывают, а идут в историю
-                    self.notif_mute_app(id);
+                    // middle button: close it without opening anything
+                    self.notif_click(id, false);
                 } else if button == RMB {
                     self.st.notifs.remove(id, false);
                     crate::dbus::notif_closed(id, 2);
@@ -359,7 +389,7 @@ impl App {
                 }
             }
             Act::DockItem(i) => self.dock_click(i, button, sid, zone),
-            Act::DockLauncher => self.toggle_modal(Modal::Launcher, button == RMB),
+            Act::DockLauncher => self.toggle_list(button == RMB),
             // правый щелчок по доку между значками: настроить это (вкладка «док»), правка стола
             Act::DockBg => {
                 if button == RMB {
@@ -372,9 +402,9 @@ impl App {
                 self.close_all();
                 App::spawn(&["pavucontrol".into()]);
             }
-            Act::SysMon => {
+            Act::SysMon(page) => {
                 self.close_all();
-                self.open_sysmon();
+                self.open_sysmon(page);
             }
             // ── заголовки окон ──────────────────────────────────────────────
             Act::TDrag(id) => match button {
@@ -449,6 +479,7 @@ impl App {
                 self.dirty(&SKind::Popup);
             }
             Act::Clip(..) => self.clip_scroll(up),
+            Act::Hub(op, _) => self.hub_scroll(op, up),
             Act::LRun(_) => {
                 let n = self.st.launcher.items.len();
                 if n > 0 {
@@ -494,8 +525,11 @@ impl App {
         true
     }
 
-    fn open_sysmon(&self) {
-        if !App::open_tool(&[], &["btop", "htop"]) {
+    fn open_sysmon(&self, page: &str) {
+        // Neri Monitor on the page of the module that was clicked when it is installed, else btop / htop in a terminal, else the KDE monitor
+        if crate::doctor::which("neri-monitor") {
+            App::spawn(&["neri-monitor".into(), "--page".into(), page.into()]);
+        } else if !App::open_tool(&[], &["btop", "htop"]) {
             App::spawn(&["plasma-systemmonitor".into()]);
         }
     }

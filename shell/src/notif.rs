@@ -46,16 +46,98 @@ pub struct Note {
     pub count: u32,
     /// ход дела, % (подсказка «value»): полоса на карточке
     pub progress: Option<u8>,
+    /// desktop entry of the sender (the `desktop-entry` hint), empty when it gave none
+    pub entry: String,
 }
+
+/// how long a snooze lasts for the button that was pressed: left 10 minutes, right 1 hour, middle until 9:00 tomorrow (`hour`, `min`, `sec`
+/// are the local time now); the text of the toast that confirms it follows the same choice
+pub fn snooze_secs(button: u32, hour: u32, min: u32, sec: u32) -> u64 {
+    match button {
+        0x111 => 3600,
+        0x112 => {
+            let since_midnight = (hour * 3600 + min * 60 + sec) as u64;
+            86_400 - since_midnight + 9 * 3600
+        }
+        _ => 600,
+    }
+}
+
+/// the glyph of a notification without an icon of its own, by what it is: a download or copy with progress, mail, chat, the calendar, an
+/// urgent one, otherwise the bell (a family of kinds in one accent, never a rainbow)
+pub fn kind_icon(n: &Note) -> &'static str {
+    let app = n.app.to_lowercase();
+    let has = |w: &[&str]| w.iter().any(|x| app.contains(x));
+    if n.critical {
+        "warning"
+    } else if n.progress.is_some() || has(&["download", "steam", "transmission", "qbittorrent"]) {
+        "download"
+    } else if has(&["mail", "thunderbird", "evolution", "geary"]) {
+        "mail"
+    } else if has(&["telegram", "signal", "discord", "element", "slack", "whatsapp", "message", "chat", "matrix"]) {
+        "chat"
+    } else if has(&["calendar", "reminder", "alarm"]) {
+        "cal"
+    } else {
+        "bell"
+    }
+}
+
+/// the clock time a snooze of `secs` ends at, as "18:45" (`hour`, `min`, `sec` are the local time now)
+pub fn snooze_until(hour: u32, min: u32, sec: u32, secs: u64) -> String {
+    let t = (hour as u64 * 3600 + min as u64 * 60 + sec as u64 + secs) % 86_400;
+    format!("{:02}:{:02}", t / 3600, t / 60 % 60)
+}
+
+/// whether the card of a notification is on the screen under the island, or only its pill. One rule for every look with an island:
+/// - `card`: long messages drop at once (the old way), short ones are a pill
+/// - `both`: the same, and any message drops when the pointer is on the pill
+/// - `pill` (default): only a pill; the card drops on hover or click (`expanded`), or at once for an urgent message or an app marked
+///   "always drop", unless the moment is quiet (typing, full screen, a game): then it waits as a pill
+pub fn card_shows(style: &str, rich: bool, critical: bool, always: bool, expanded: bool, quiet: bool) -> bool {
+    match style {
+        "card" => rich,
+        "both" => rich || expanded,
+        _ => expanded || ((critical || always) && !quiet),
+    }
+}
+
+/// the same rule for one note, from the state (the card sizes, draws and counts use this one, so they never disagree)
+pub fn card_visible(st: &State, n: &Note) -> bool {
+    let s = &st.set;
+    let quiet = s.notif_quiet && (st.field_focus.is_some() || st.game.fullscreen || st.game.game || dnd_on(s));
+    let expanded = st.notifs.expanded && s.notif_drop_on != "never";
+    // the card whose reply field is open stays a card, wherever the pointer goes
+    st.notifs.replying == Some(n.id) || card_shows(&s.notif_style, crate::island::rich(n), n.critical, is_muted(&s.notif_always_drop, &n.app), expanded, quiet)
+}
+
+/// what the copy button puts on the clipboard: the title, then the text under it
+pub fn copy_text(n: &Note) -> String {
+    if n.body.is_empty() { n.summary.clone() } else { format!("{}\n{}", n.summary, n.body) }
+}
+
+/// how long a click waits for its activation token before the action goes out without one
+pub const TOKEN_WAIT_MS: u128 = 800;
+
+/// how long the pointer may be away from the pill and its card before the card folds back
+pub const PILL_GRACE_MS: u64 = 400;
 
 /// a snoozed card and when it comes back
 pub type Snoozed = (Instant, Note);
 
 #[derive(Default)]
 pub struct Notifs {
+    /// the card whose inline reply field is open, and whether the keyboard is on it (the surface asks for it only then)
+    pub replying: Option<u32>,
+    pub reply_focus: bool,
     pub popups: Vec<u32>,
     pub history: Vec<Note>,
     pub hover: bool,
+    /// the pointer is on the island's pill (set by its drawing): time stands still and the card may drop
+    pub pill_hover: bool,
+    /// the card is dropped from the pill (hover or click) and since when the pointer has been away from both
+    pub expanded: bool,
+    pub away_since: Option<Instant>,
     last: Option<Instant>,
     /// карточки, которые уходят (анимация закрытия): id и с какого мгновения
     pub leaving: Vec<(u32, Instant)>,
@@ -67,6 +149,8 @@ pub struct Notifs {
     pub snoozed: Vec<Snoozed>,
     /// пришло, пока центр был закрыт: число на колокольчике (notifcentre.rs)
     pub unread: u32,
+    /// a long stack shows every card (the chip "and N more" was pressed), not just the newest few
+    pub more: bool,
 }
 
 /// сколько секунд убранное можно вернуть
@@ -265,7 +349,7 @@ fn card_h(ui_f: &mut font::Fonts, n: &Note) -> i32 {
     let mut h = 18 + 6;
     let mut body = ui_f.wrap_height(PX, &n.summary, tw, 2);
     if !n.body.is_empty() {
-        body += 3 + ui_f.wrap_height(PX, &n.body, tw, 4);
+        body += 3 + ui_f.wrap_height(PX, &n.body, tw, 3);
     }
     h += body.max(ih);
     if n.progress.is_some() {
@@ -287,7 +371,7 @@ pub fn size(st: &State, f: &mut font::Fonts) -> (i32, i32) {
     for id in &st.notifs.popups {
         if let Some(n) = st.notifs.get(*id) {
             // остров: короткие уведомления — таблетка в баре, карточкой висят только те, где есть что показать
-            if island && !crate::island::rich(n) {
+            if island && !card_visible(st, n) {
                 continue;
             }
             h += card_h(f, n) + 8;
@@ -306,14 +390,14 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
     let low = crate::bar::low(&st.set);
     // остров: все карточки стопки одной ширины (по самой широкой), иначе стопка ступенчатая и неровная
     let island_cw = if island {
-        let rich: Vec<&Note> = st.notifs.popups.iter().filter_map(|id| st.notifs.get(*id)).filter(|n| crate::island::rich(n)).collect();
+        let rich: Vec<&Note> = st.notifs.popups.iter().filter_map(|id| st.notifs.get(*id)).filter(|n| card_visible(st, n)).collect();
         rich.iter().map(|n| island_w(ui.f, n)).max().unwrap_or(0)
     } else {
         0
     };
     for id in &st.notifs.popups {
         let Some(n) = st.notifs.get(*id) else { continue };
-        if island && !crate::island::rich(n) {
+        if island && !card_visible(st, n) {
             continue;
         }
         let ch = card_h(ui.f, n);
@@ -354,6 +438,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
             ui.cv.push_clip(vis);
             let (rt, rb) = if low { (14, 0) } else { (0, 14) };
             pill2(ui, r, rt, rb, t.glass_panel(), edge);
+            // the flat side sits on the bar: its border row would cut into the bar, so the card joins the bar plate without a seam
+            if !low {
+                ui.cv.fill(R::new(r.x + 1, r.y, r.w - 2, 1), t.glass_panel());
+            }
         } else {
             // срочное уведомление сохраняет свою яркую рамку; обычные — как у бара
             if n.critical || !(crate::notifcentre::paint(ui, st, r) || crate::bar::follow_plate(ui, st, r)) {
@@ -364,7 +452,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
         if !n.critical && n.life > 0.0 {
             // остаток — по часам, а не по тику (100 мс): полоса идёт шагами по 2 px каждый кадр;
             // под курсором время стоит, и перерисовывать нечего
-            let ticking = !st.notifs.hover;
+            let ticking = !st.notifs.hover && !st.notifs.pill_hover;
             let left = n.left - if ticking { st.notifs.last.map(|l| l.elapsed().as_secs_f32()).unwrap_or(0.0) } else { 0.0 };
             let lw = (((r.w - if island { 28 } else { 9 }) as f32 * (left / n.life).clamp(0.0, 1.0)) / 2.0).round() as i32 * 2;
             ui.cv.fill(R::new(r.x + if island { 14 } else { 5 }, r.bottom() - 4, lw.min(r.w - if island { 28 } else { 9 }), 2), t.red.fade(0.6));
@@ -402,7 +490,7 @@ pub fn draw_card(ui: &mut Ui, n: &Note, r: R, close: bool) {
         x += 22;
     }
     let app = if n.app.is_empty() { "система".to_string() } else { n.app.to_lowercase() };
-    let aw = ui.text_in(PX, R::new(x, r.y, r.w / 2, 18), &app, if n.critical { t.ember } else { t.red });
+    let aw = ui.text_in(PX, R::new(x, r.y, r.w / 2, 18), &app, if n.critical { t.ember } else if t.plate_floor > 0.0 && neri_px::style::current() == neri_px::style::Style::ORBIT { crate::widgets::readable(t.red, crate::gfx::C(0xff00_0000 | (t.bg.0 & 0x00ff_ffff)).lerp(crate::bar::worst_backdrop(&t), 1.0 - crate::theme::SCRIM_FLOOR), 7.5) } else { t.red });
     let tw = ui.text_in(PX, R::new(x + aw + 8, r.y, 60, 18), &n.time, t.text_faint);
     if n.count > 1 {
         ui.text_in(PX, R::new(x + aw + 8 + tw + 8, r.y, 50, 18), &format!("×{}", n.count), t.red);
@@ -426,7 +514,7 @@ pub fn draw_card(ui: &mut Ui, n: &Note, r: R, close: bool) {
     y += ui.wrap(PX, R::new(tx, y, tw, 40), &n.summary, t.text, 2);
     if !n.body.is_empty() {
         y += 3;
-        y += ui.wrap(PX, R::new(tx, y, tw, 80), &n.body, t.text_dim, 4);
+        y += ui.wrap(PX, R::new(tx, y, tw, 80), &n.body, t.text_dim, 3);
     }
     y = y.max(r.y + 24 + ih);
     // для чтеца с экрана: карточка — заголовок с текстом
@@ -473,11 +561,6 @@ pub fn same_message(old: &Note, new: &Note) -> bool {
     old.id != new.id && old.app == new.app && old.summary == new.summary && old.body == new.body && old.born.elapsed().as_secs() < 120
 }
 
-/// левый край острова шириной `sw` с центром в `cx` на экране шириной `ow`: не выходит за экран
-pub fn island_left_of(cx: i32, sw: i32, ow: i32) -> i32 {
-    (cx - sw / 2).clamp(0, (ow - sw).max(0))
-}
-
 /// ширина карточки-острова: по самому длинному, что в ней есть (шапка, строки текста, кнопки, картинка), не уже
 /// 260 и не шире W; перенос строк считается по полной ширине, так что сужение его не меняет
 fn island_w(f: &mut font::Fonts, n: &Note) -> i32 {
@@ -490,7 +573,7 @@ fn island_w(f: &mut font::Fonts, n: &Note) -> i32 {
     for l in f.wrap(PX, &n.summary, tw, 2) {
         text = text.max(f.width(PX, &l));
     }
-    for l in f.wrap(PX, &n.body, tw, 4) {
+    for l in f.wrap(PX, &n.body, tw, 3) {
         text = text.max(f.width(PX, &l));
     }
     // кнопки больше не обязаны уместиться в одну строку: шире карточки они всё равно перенесутся
@@ -623,6 +706,7 @@ impl App {
             left: life,
             count: 1,
             progress: n.progress,
+            entry: n.entry,
         };
         let quiet = self.quiet();
         let muted = is_muted(&self.st.set.notif_muted, &note.app);
@@ -668,13 +752,14 @@ impl App {
             ns.popups.retain(|x| *x != id);
             ns.leaving.retain(|x| x.0 != id);
         }
-        if !ns.hover {
+        if !ns.hover && !ns.pill_hover {
             for id in ns.popups.clone() {
                 if ns.leaving.iter().any(|x| x.0 == id) {
                     continue;
                 }
                 if let Some(n) = ns.history.iter_mut().find(|n| n.id == id) {
-                    if n.critical {
+                    // a card with its reply field open does not run out of time while the person types
+                    if n.critical || (ns.replying == Some(id) && ns.reply_focus) {
                         continue;
                     }
                     n.left -= dt;
@@ -704,12 +789,24 @@ impl App {
     fn notif_place(&self, out: &str, sw: i32) -> (Anchor, (i32, i32, i32, i32)) {
         // от края — notifOffset; бар niri сам вычитает (исключительная зона), карточки — под ним
         let o = self.st.set.num("notif_offset");
+        if crate::island::side(&self.st) {
+            // beside a vertical rail: flush on its inner edge, a little under its top end; the surface ignores the exclusive zones (-1) so the
+            // margins below are measured from the screen edge
+            if let Some(br) = self.bar_rect(out) {
+                let (ow, oh) = self.output_size(out);
+                let left = self.st.set.bar_pos == "left";
+                let (top, inset) = crate::island::side_place(br, left, (ow, oh), (sw, 0), false);
+                return if left { (Anchor::TOP | Anchor::LEFT, (top, 0, 0, inset)) } else { (Anchor::TOP | Anchor::RIGHT, (top, inset, 0, 0)) };
+            }
+        }
         if crate::island::on(&self.st) {
             // остров: карточка висит на баре, вплотную, по его середине (у нижнего бара — над ним)
             if let Some(br) = self.bar_rect(out) {
                 let (ow, oh) = self.output_size(out);
                 let (bt, _, bb, _) = self.bar_reserve(out);
-                let left = island_left_of(br.x + br.w / 2, sw, ow);
+                // the shared anchor rule (anchor.rs): centred on the bar, flush on its inner side, never off the screen
+                let edge = crate::anchor::Edge::of(&self.st.set.bar_pos);
+                let left = crate::anchor::resolve(crate::anchor::Anchor { rect: br, edge, out: (ow, oh) }, sw, 1, 14, false).rect.x;
                 return if crate::bar::low(&self.st.set) {
                     (Anchor::BOTTOM | Anchor::LEFT, (0, 0, bb - (oh - br.y), left))
                 } else {
@@ -740,10 +837,20 @@ impl App {
 
     pub fn sync_notifs(&mut self) {
         let island = crate::island::on(&self.st);
-        let shown = self.st.notifs.popups.iter().filter(|id| !island || self.st.notifs.get(**id).is_some_and(crate::island::rich)).count();
+        let shown = self.st.notifs.popups.iter().filter(|id| !island || self.st.notifs.get(**id).is_some_and(|n| card_visible(&self.st, n))).count();
         if island {
             // таблетка в баре следует за списком: перерисовать бар
             self.dirty(&SKind::Bar);
+        }
+        if shown <= crate::toast::FULL + 1 {
+            self.st.notifs.more = false;
+        }
+        // the card whose reply field is open went away (time, closed from elsewhere): the field goes with it
+        if self.st.notifs.replying.is_some_and(|id| !self.st.notifs.popups.contains(&id)) {
+            self.st.notifs.replying = None;
+            self.st.notifs.reply_focus = false;
+            self.st.reply.field.wipe();
+            self.notif_kb();
         }
         let empty = shown == 0 || self.st.locked;
         let ids = self.find(&SKind::Notifs);
@@ -758,7 +865,8 @@ impl App {
         if ids.is_empty() {
             let out = self.focus_out();
             let (anchor, margin) = self.notif_place(&out, w);
-            self.mk(SKind::Notifs, &out, Layer::Overlay, "neri-notif", anchor, (w, h), margin, 0, KeyboardInteractivity::None);
+            let excl = if crate::island::side(&self.st) { -1 } else { 0 };
+            self.mk(SKind::Notifs, &out, Layer::Overlay, "neri-notif", anchor, (w, h), margin, excl, crate::reply::kb_mode(self.st.notifs.replying.is_some()));
         } else {
             for id in ids {
                 if let Some(s) = self.surfs.get_mut(&id) {
@@ -778,6 +886,63 @@ impl App {
     }
 
     /// своя карточка в обход D-Bus: короткое сообщение от самого шелла
+    /// puts a card aside for `secs`: it leaves the screen and the history, and a small card says when it comes back
+    /// the pill under the pointer drops the card, a short time after the pointer is gone the card folds back (so it does not flicker)
+    pub fn pill_tick(&mut self) {
+        self.token_flush();
+        let hov = crate::island::pill_hovered();
+        let ns = &mut self.st.notifs;
+        if ns.popups.is_empty() {
+            ns.pill_hover = false;
+            if ns.expanded {
+                ns.expanded = false;
+            }
+            ns.away_since = None;
+            return;
+        }
+        let was = ns.pill_hover;
+        ns.pill_hover = hov;
+        let on = self.st.set.notif_drop_on.as_str();
+        let mut changed = was != hov;
+        if hov && on == "hover" && !ns.expanded {
+            ns.expanded = true;
+            changed = true;
+        }
+        if ns.expanded {
+            if hov || ns.hover {
+                ns.away_since = None;
+            } else {
+                let at = *ns.away_since.get_or_insert_with(Instant::now);
+                if at.elapsed() >= std::time::Duration::from_millis(PILL_GRACE_MS) {
+                    ns.expanded = false;
+                    ns.away_since = None;
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.sync_notifs();
+        }
+    }
+
+    /// the pill was clicked (drop on click) or the key was pressed: the card drops or folds
+    pub fn pill_expand_toggle(&mut self) {
+        let ns = &mut self.st.notifs;
+        ns.expanded = !ns.expanded;
+        ns.away_since = None;
+        self.sync_notifs();
+    }
+
+    pub fn notif_snooze(&mut self, id: u32, secs: u64) {
+        if self.st.notifs.snooze(id, secs) {
+            crate::dbus::notif_closed(id, 2);
+            self.sync_notifs();
+            let tm = neri_px::time::local_now();
+            let until = snooze_until(tm.hour, tm.min, tm.sec, secs);
+            self.toast_note(&crate::tf!("отложено до {}", "snoozed until {}", "adiado até {}", until), "");
+        }
+    }
+
     pub fn toast_note(&mut self, summary: &str, body: &str) {
         self.toast_note_plus(summary, body, None);
     }
@@ -809,7 +974,7 @@ impl App {
     /// не встал — человек должен узнать сразу)
     pub fn toast_alert(&mut self, summary: &str, body: &str) {
         let id = 9_500_000 + 499_999;
-        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: crate::i18n::tr(body).into(), actions: vec![], urgency: 2, image: None, timeout: -1, progress: None };
+        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: crate::i18n::tr(body).into(), actions: vec![], urgency: 2, image: None, timeout: -1, progress: None, entry: String::new() };
         self.on_notif(n);
     }
 
@@ -818,7 +983,7 @@ impl App {
         // свои номера по кругу 9 500 000…9 999 999: не совпадают друг с другом и с карточкой обновления (update.rs NOTE_ID)
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let id = 9_500_000 + NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 500_000;
-        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: match quip { Some(q) => format!("{}\n{q}", crate::i18n::tr(body)), None => crate::i18n::tr(body).into() }, actions: vec![], urgency: 1, image: None, timeout: -1, progress: None };
+        let n = crate::dbus::Incoming { id, app: "neri".into(), icon: String::new(), summary: crate::i18n::tr(summary).into(), body: match quip { Some(q) => format!("{}\n{q}", crate::i18n::tr(body)), None => crate::i18n::tr(body).into() }, actions: vec![], urgency: 1, image: None, timeout: -1, progress: None, entry: String::new() };
         self.on_notif(n);
     }
 
@@ -864,18 +1029,84 @@ impl App {
         }
     }
 
+    /// the person invoked action `key` of notification `id`: the program gets an xdg-activation token first (so it may raise its own window),
+    /// then ActionInvoked, then the card is closed. Returns true when all of that is left to the compositor's answer (the caller must not
+    /// send NotificationClosed itself); without the protocol or a seat it sends ActionInvoked at once and returns false
+    pub fn notif_invoke(&mut self, id: u32, key: &str, surface: Option<u32>) -> bool {
+        let seat = self.seat.seats().next();
+        let wl = surface.and_then(|s| self.surfs.get(&s)).map(|s| s.layer.wl_surface().clone());
+        let (Some(act), Some(seat)) = (self.activation.as_ref(), seat) else {
+            crate::dbus::notif_action(id, key);
+            return false;
+        };
+        self.token_wait.push((id, key.to_string(), Instant::now()));
+        let data = crate::wayland::NotifToken { base: smithay_client_toolkit::activation::RequestData { app_id: Some("neri-shell".into()), seat_and_serial: Some((seat, self.press_serial)), surface: wl }, id, key: key.to_string() };
+        act.request_token_with_data::<App, crate::wayland::NotifToken>(&self.qh, data);
+        true
+    }
+
+    /// a token that never came (a compositor that ignores the request) must not lose the click: after this long the action goes out without it
+    pub fn token_flush(&mut self) {
+        let stale: Vec<(u32, String)> = self.token_wait.iter().filter(|w| w.2.elapsed().as_millis() > TOKEN_WAIT_MS).map(|w| (w.0, w.1.clone())).collect();
+        self.token_wait.retain(|w| w.2.elapsed().as_millis() <= TOKEN_WAIT_MS);
+        for (id, key) in stale {
+            crate::dbus::notif_action(id, &key);
+            crate::dbus::notif_closed(id, 2);
+        }
+    }
+
     pub fn notif_click(&mut self, id: u32, default: bool) {
+        let mut deferred = false;
         if default {
-            if let Some(n) = self.st.notifs.get(id) {
-                if n.actions.iter().any(|a| a.0 == "default") {
-                    crate::dbus::notif_action(id, "default");
+            let target = self.st.notifs.get(id).map(|n| (n.actions.iter().any(|a| a.0 == "default"), n.app.clone(), n.entry.clone(), n.summary.clone(), n.body.clone()));
+            if let Some((has_default, app, entry, summary, body)) = target {
+                // take the person to the app: its window (and with it its workspace and monitor), or the app itself when it has none open
+                match pick_window(&self.st.niri.wins, &app, &entry, &summary, &body) {
+                    Some(win) => self.st.niri.act(serde_json::json!({"FocusWindow": {"id": win}})),
+                    None => {
+                        let id = if entry.is_empty() { app.to_lowercase() } else { entry.trim_end_matches(".desktop").to_string() };
+                        if self.st.apps.iter().any(|a| a.id.trim_end_matches(".desktop").eq_ignore_ascii_case(&id)) {
+                            self.launch_by_id(&id, None);
+                        }
+                    }
+                }
+                // the app's own default action (a browser raises the right tab)
+                if has_default {
+                    deferred = self.notif_invoke(id, "default", self.kb_surf.or(self.ptr.map(|p| p.0)));
                 }
             }
         }
         self.st.notifs.remove(id, false);
-        crate::dbus::notif_closed(id, 2);
+        if !deferred {
+            crate::dbus::notif_closed(id, 2);
+        }
         self.sync_notifs();
     }
+}
+
+/// the window a clicked notification belongs to: the windows of the sending application (by desktop entry, then by the application name) and,
+/// when there are several (a browser), the one whose title names the site the message came from (a word of the title or text of the
+/// message), else the most recently focused one
+pub fn pick_window(wins: &[crate::niri::Win], app: &str, entry: &str, summary: &str, body: &str) -> Option<u64> {
+    let norm = |s: &str| s.trim().trim_end_matches(".desktop").to_lowercase();
+    let (app, entry) = (norm(app), norm(entry));
+    let last = |s: &str| s.rsplit('.').next().unwrap_or(s).to_string();
+    let same = |id: &str| {
+        let id = norm(id);
+        !id.is_empty() && ((!entry.is_empty() && (id == entry || last(&id) == last(&entry))) || (!app.is_empty() && (id == app || last(&id) == app || app.contains(&last(&id)) && last(&id).len() >= 3)))
+    };
+    let cands: Vec<&crate::niri::Win> = wins.iter().filter(|w| same(&w.app_id)).collect();
+    let words: Vec<String> = format!("{summary} {body}").to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() >= 4 && *w != app && !["http", "https", "www", "com"].contains(w)).map(str::to_string).collect();
+    cands
+        .into_iter()
+        .max_by(|a, b| {
+            let score = |w: &crate::niri::Win| {
+                let t = w.title.to_lowercase();
+                words.iter().filter(|k| t.contains(k.as_str())).count()
+            };
+            score(a).cmp(&score(b)).then(a.ts.total_cmp(&b.ts))
+        })
+        .map(|w| w.id)
 }
 
 /// места карточек уведомлений (notifPos) и OSD (osdPos) по кругу в настройках: значение, подпись
@@ -893,6 +1124,14 @@ pub const OSD_POS: &[(&str, &str)] = &[
     ("bottom-right", "справа снизу"),
 ];
 
+/// when a pill's fade starts: a pill that is already showing the same thing keeps its start (a held key must not restart the fade at every step)
+pub fn osd_start(shown: Option<(&'static str, Instant)>, kind: &str, now: Instant) -> Instant {
+    match shown {
+        Some((k, at)) if k == kind => at,
+        _ => now,
+    }
+}
+
 impl App {
     /// OSD громкости, яркости, раскладки, таймера снимка (osdPos)
     pub fn show_osd(&mut self, kind: &'static str) {
@@ -900,7 +1139,11 @@ impl App {
             return;
         }
         let fresh = self.st.osd.is_none();
-        self.st.osd = Some((kind, Instant::now()));
+        // the pill's fade starts once: a key held down changes the value many times, and every change used to restart the fade (a dim flash
+        // at each step); the hold timer is separate
+        let start = osd_start(self.st.osd, kind, Instant::now());
+        self.st.osd = Some((kind, start));
+        self.st.osd_last = Instant::now();
         // остров: громкость и яркость — таблетка в баре, отдельной поверхности нет
         if crate::island::on(&self.st) && (kind == "media" || self.st.set.island_osd) {
             self.dirty(&SKind::Bar);
@@ -915,22 +1158,35 @@ impl App {
             let p = self.st.set.osd_pos.clone();
             let mut anchor = Anchor::empty();
             let (mut mt, mut mr, mut mb, mut ml) = (0, 0, 0, 0);
-            if p.starts_with("top") {
+            let side_osd = crate::island::side(&self.st) && (kind == "media" || self.st.set.island_osd);
+            let side_rect = if side_osd { self.bar_rect(&out) } else { None };
+            let mut size = (308, 64 + 8);
+            if let Some(brect) = side_rect {
+                // beside a vertical rail: the capsule on the middle of the rail, flush on its inner edge
+                size = crate::osd::side_size(&self.st);
+                let (ow, oh) = self.output_size(&out);
+                let left = self.st.set.bar_pos == "left";
+                let (top, inset) = crate::island::side_place(brect, left, (ow, oh), size, true);
+                anchor = Anchor::TOP | if left { Anchor::LEFT } else { Anchor::RIGHT };
+                (mt, mr, ml) = (top, if left { 0 } else { inset }, if left { inset } else { 0 });
+            } else if p.starts_with("top") {
                 anchor |= Anchor::TOP;
                 mt = bt + o;
             } else if p.starts_with("bottom") {
                 anchor |= Anchor::BOTTOM;
                 mb = bb + o;
             }
-            if p.ends_with("left") {
-                anchor |= Anchor::LEFT;
-                ml = bl + 12;
-            } else if p.ends_with("right") {
-                anchor |= Anchor::RIGHT;
-                mr = br + 12;
+            if side_rect.is_none() {
+                if p.ends_with("left") {
+                    anchor |= Anchor::LEFT;
+                    ml = bl + 12;
+                } else if p.ends_with("right") {
+                    anchor |= Anchor::RIGHT;
+                    mr = br + 12;
+                }
             }
             let margin = (mt, mr, mb, ml);
-            let id = self.mk(SKind::Osd, &out, Layer::Overlay, "neri-osd", anchor, (308, 64 + 8), margin, -1, KeyboardInteractivity::None);
+            let id = self.mk(SKind::Osd, &out, Layer::Overlay, "neri-osd", anchor, size, margin, -1, KeyboardInteractivity::None);
             if let Some(s) = self.surfs.get(&id) {
                 if let Ok(r) = smithay_client_toolkit::compositor::Region::new(&self.compositor) {
                     s.layer.wl_surface().set_input_region(Some(r.wl_region()));
@@ -969,29 +1225,31 @@ mod pill_tests {
 }
 
 #[cfg(test)]
-mod island_place_tests {
-    use super::island_left_of;
-
-    /// остров шириной 386 под серединой бара: его центр — центр бара
-    #[test]
-    fn the_island_is_centred_under_the_bar() {
-        let left = island_left_of(960, 386, 1920);
-        assert_eq!(left + 386 / 2, 960);
-        // бар не на весь экран и смещён: остров следует за ним
-        assert_eq!(island_left_of(600, 386, 1920) + 193, 600);
-    }
-
-    /// у края экрана остров не вылезает за него ни слева, ни справа
-    #[test]
-    fn the_island_never_leaves_the_screen() {
-        assert_eq!(island_left_of(50, 386, 1920), 0);
-        assert_eq!(island_left_of(1900, 386, 1920), 1920 - 386);
-        assert_eq!(island_left_of(960, 3000, 1920), 0, "wider than the screen: start at the edge");
-    }
-}
-
-#[cfg(test)]
 mod dup_tests {
+    fn win(id: u64, app_id: &str, title: &str, ts: f64) -> crate::niri::Win {
+        crate::niri::Win { id, title: title.into(), app_id: app_id.into(), ts, ..Default::default() }
+    }
+
+    #[test]
+    fn a_clicked_notification_finds_the_window_of_its_app() {
+        let wins = vec![win(1, "firefox", "Inbox - Gmail - Mozilla Firefox", 5.0), win(2, "firefox", "(3) WhatsApp - Mozilla Firefox", 3.0), win(3, "kitty", "~", 9.0), win(4, "org.chromium.Chromium", "Docs", 1.0)];
+        // (app name, desktop entry, summary, body, window)
+        let table: [(&str, &str, &str, &str, Option<u64>); 8] = [
+            ("Firefox", "", "Anna", "web.whatsapp.com", Some(2)),
+            ("Firefox", "firefox", "New mail", "mail.google.com Gmail", Some(1)),
+            ("Firefox", "firefox.desktop", "Something", "no site named", Some(1)),
+            ("kitty", "", "done", "", Some(3)),
+            ("Chromium", "org.chromium.Chromium", "Docs", "", Some(4)),
+            ("Telegram", "org.telegram.desktop", "Bob", "hi", None),
+            ("", "", "x", "y", None),
+            ("Mail", "", "hi", "", None),
+        ];
+        for (app, entry, s, b, want) in table {
+            assert_eq!(pick_window(&wins, app, entry, s, b), want, "{app} / {entry} / {s}");
+        }
+        assert_eq!(pick_window(&[], "Firefox", "firefox", "a", "b"), None, "no windows at all");
+    }
+
     use super::*;
 
     #[test]
@@ -1047,7 +1305,7 @@ mod dup_tests {
     }
 
     fn note(id: u32, app: &str, summary: &str, body: &str) -> Note {
-        Note { id, app: app.into(), icon: String::new(), summary: summary.into(), body: body.into(), actions: vec![], critical: false, image: None, born: Instant::now(), time: "12:00".into(), life: 7.0, left: 7.0, count: 1, progress: None }
+        Note { id, app: app.into(), icon: String::new(), summary: summary.into(), body: body.into(), actions: vec![], critical: false, image: None, born: Instant::now(), time: "12:00".into(), life: 7.0, left: 7.0, count: 1, progress: None, entry: String::new() }
     }
 
     #[test]
@@ -1097,7 +1355,7 @@ mod group_tests {
     use super::*;
 
     fn note(id: u32, app: &str) -> Note {
-        Note { id, app: app.into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None }
+        Note { id, app: app.into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None, entry: String::new() }
     }
 
     #[test]
@@ -1164,7 +1422,70 @@ mod snooze_tests {
     use super::*;
 
     fn note(id: u32) -> Note {
-        Note { id, app: "mail".into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None }
+        Note { id, app: "mail".into(), icon: String::new(), summary: format!("s{id}"), body: String::new(), actions: vec![], critical: false, image: None, born: Instant::now(), time: String::new(), life: 5.0, left: 5.0, count: 1, progress: None, entry: String::new() }
+    }
+
+    #[test]
+    fn the_copy_button_takes_title_and_text() {
+        let mut n = note(1);
+        n.body = String::new();
+        n.summary = "Title".into();
+        assert_eq!(copy_text(&n), "Title");
+        n.body = "Body".into();
+        assert_eq!(copy_text(&n), "Title\nBody");
+    }
+
+    #[test]
+    fn a_held_volume_key_never_restarts_the_fade() {
+        let t0 = Instant::now();
+        let later = t0 + std::time::Duration::from_millis(300);
+        assert_eq!(osd_start(Some(("volume", t0)), "volume", later), t0, "same pill: the fade stays where it was (no dim frame per step)");
+        assert_eq!(osd_start(Some(("volume", t0)), "bright", later), later, "another pill fades in on its own");
+        assert_eq!(osd_start(None, "volume", later), later);
+    }
+
+    #[test]
+    fn the_card_drops_by_the_rules_of_the_style() {
+        // style, rich, critical, always, expanded, quiet
+        assert!(!card_shows("pill", true, false, false, false, false), "a pill first, even for a long message");
+        assert!(card_shows("pill", false, false, false, true, false), "hover or click drops it");
+        assert!(card_shows("pill", false, true, false, false, false), "an urgent one drops at once");
+        assert!(card_shows("pill", false, false, true, false, false), "so does an app marked always drop");
+        assert!(!card_shows("pill", false, true, false, false, true), "but not while typing, full screen or in a game");
+        assert!(card_shows("pill", false, false, false, true, true), "your own hover still works then");
+        assert!(card_shows("card", true, false, false, false, false) && !card_shows("card", false, false, false, true, false), "card: the old way");
+        assert!(card_shows("both", false, false, false, true, false) && card_shows("both", true, false, false, false, false));
+    }
+
+    #[test]
+    fn a_card_without_an_icon_gets_the_glyph_of_its_kind() {
+        let mut n = note(1);
+        n.app = "Files".into();
+        assert_eq!(kind_icon(&n), "bell");
+        n.app = "Thunderbird".into();
+        assert_eq!(kind_icon(&n), "mail");
+        n.app = "Steam".into();
+        assert_eq!(kind_icon(&n), "download");
+        n.app = "Telegram".into();
+        assert_eq!(kind_icon(&n), "chat");
+        n.critical = true;
+        assert_eq!(kind_icon(&n), "warning");
+    }
+
+    #[test]
+    fn a_snooze_says_when_the_card_comes_back() {
+        assert_eq!(snooze_until(18, 35, 0, 600), "18:45");
+        assert_eq!(snooze_until(23, 50, 30, 3600), "00:50");
+        assert_eq!(snooze_until(10, 0, 0, snooze_secs(0x112, 10, 0, 0)), "09:00");
+    }
+
+    #[test]
+    fn the_snooze_button_picks_the_time() {
+        assert_eq!(snooze_secs(0x110, 12, 0, 0), 600, "left: ten minutes");
+        assert_eq!(snooze_secs(0x111, 12, 0, 0), 3600, "right: an hour");
+        // middle: 9:00 tomorrow; at 22:30 that is 10 h 30 min away
+        assert_eq!(snooze_secs(0x112, 22, 30, 0), 10 * 3600 + 30 * 60);
+        assert_eq!(snooze_secs(0x112, 0, 0, 0), 33 * 3600);
     }
 
     #[test]

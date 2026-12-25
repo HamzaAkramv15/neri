@@ -87,9 +87,14 @@ pub(crate) fn tab_color(ui: &mut Ui, st: &State, b: R) {
     y += 50;
     // схема (#31): какой тон картинки брать и насколько его довести
     if s.wall_accent && !(s.wall_skwd && s.wall_skwd_colors) {
-        let name = crate::wall::SCHEMES.iter().find(|x| x.0 == s.wall_scheme).map_or("тональная", |x| x.1);
-        opt_btn(ui, R::new(b.x, y, b.w, 26), "схема палитры из обоев", name, Act::SWall("scheme"));
-        y += 34;
+        let used = crate::schemeprev::tiles(ui, st, R::new(b.x, y, b.w, 0), y);
+        if used > 0 {
+            y += used;
+        } else {
+            let name = crate::wall::SCHEMES.iter().find(|x| x.0 == s.wall_scheme).map_or("тональная", |x| x.1);
+            opt_btn(ui, R::new(b.x, y, b.w, 26), "схема палитры из обоев", name, Act::SWall("scheme"));
+            y += 34;
+        }
     }
     y = title(ui, b.x, y, b.w, "свой цвет");
     let ok = parse_hex(&st.hex.text).is_some();
@@ -277,16 +282,16 @@ pub(crate) fn tab_widgets(ui: &mut Ui, st: &State, b: R) {
             if (st.wcat != 0 && crate::widgetkind::category(k.id) != st.wcat) || (!q.is_empty() && !neri_px::matchx::all_words_in(&crate::i18n::tr(k.name).to_lowercase(), &q)) {
                 continue;
             }
-            let designs: Vec<(&'static str, &'static str)> = if k.designs.len() > 1 { k.designs.to_vec() } else { vec![("", "")] };
+            let designs: Vec<(&'static str, &'static str)> = crate::widgetchrome::designs_of(k);
             for (did, dname) in designs {
                 // a new widget is bare unless its kind is a card: the preview shows what the add button will put on the desktop
                 let mut wv = crate::config::Widget::fresh(0, k.id);
                 wv.size = "s".into();
                 wv.panel = s.widget_panel.clone();
                 wv.design = did.to_string();
-                let label = if dname.is_empty() { crate::i18n::tr(k.name).to_string() } else { format!("{} · {}", crate::i18n::tr(k.name), crate::i18n::tr(dname)) };
+                let label = if did.is_empty() { crate::i18n::tr(k.name).to_string() } else { format!("{} · {}", crate::i18n::tr(k.name), crate::i18n::tr(dname)) };
                 // у вида с одним дизайном — прежнее «добавить» (у сети, музыки и скрипта есть свои значения по умолчанию)
-                let add = if k.designs.len() > 1 { Act::SWidgetAddD(k.id, did) } else { Act::SWidgetAdd(k.id) };
+                let add = if !did.is_empty() { Act::SWidgetAddD(k.id, did) } else { Act::SWidgetAdd(k.id) };
                 y += gallery_tile(ui, st, (px, pw), y, &wv, &label, (add, None));
             }
         }
@@ -543,6 +548,16 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     // анимации — своя вкладка (animtab.rs); развёртка — только шелл
     ui.toggle(R::new(b.x, y, b.w, 26), "строки развёртки на панелях шелла (как на старом мониторе)", "", s.scanlines, Act::SBool("scanlines"));
     y += 38;
+    if s.scanlines {
+        for f in ["crt_strength", "crt_pitch", "crt_grille", "crt_vignette"] {
+            crate::schema::slider(ui, st, R::new(b.x, y, b.w, 40), f);
+            y += 48;
+        }
+        for f in ["crt_vertical", "crt_bar", "crt_panels", "crt_auto"] {
+            crate::schema::toggle(ui, st, R::new(b.x, y, b.w, 40), f, None);
+            y += 46;
+        }
+    }
     y = title(ui, b.x, y, b.w, "значки программ");
     y = crate::iconsets::draw_icons(ui, st, b, y);
     y = title(ui, b.x, y, b.w, "курсор");
@@ -798,7 +813,7 @@ pub(crate) fn tab_system(ui: &mut Ui, st: &State, b: R) {
     y = niri_parts(ui, st, b, y);
     y = title(ui, b.x, y, b.w, "быстро");
     let bw = (b.w - 18) / 4;
-    for (i, (label, icon, act)) in [("заблокировать", "lock", Act::SCycle("do_lock")), ("микшер", "speaker", Act::Pavu), ("процессы", "cpu", Act::SysMon), ("перечитать", "reboot", Act::SCycle("reload"))].into_iter().enumerate() {
+    for (i, (label, icon, act)) in [("заблокировать", "lock", Act::SCycle("do_lock")), ("микшер", "speaker", Act::Pavu), ("процессы", "cpu", Act::SysMon("processes")), ("перечитать", "reboot", Act::SCycle("reload"))].into_iter().enumerate() {
         ui.button(R::new(b.x + i as i32 * (bw + 6), y, bw, 28), label, icon, Tone::Plain, false, true, act);
     }
     y += 34;
@@ -845,6 +860,13 @@ pub(crate) fn tab_notif(ui: &mut Ui, st: &State, b: R) {
     y += 38;
     ui.text_in(PX, R::new(b.x, y, b.w, 20), "их уведомления сразу идут в историю (средняя кнопка по карточке — заглушить)", ui.t.text_faint);
     y += 34;
+    y = title(ui, b.x, y, b.w, "всегда падают сразу");
+    let df = st.field_focus == Some("notif_always_drop");
+    ui.field(R::new(b.x, y, b.w - 130, 30), &st.drop_field, "программы через запятую: calendar, alarm", df, false, Act::SField("notif_always_drop"));
+    ui.button(R::new(b.right() - 120, y + 2, 120, 26), "применить", "check", Tone::Primary, false, true, Act::SCycle("drop_apply"));
+    y += 38;
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), "их карточка не ждёт таблетку (кроме тихих минут)", ui.t.text_faint);
+    y += 34;
     y = title(ui, b.x, y, b.w, "остров");
     ui.toggle(R::new(b.x, y, b.w, 40), "остров", "уведомления и громкость вверху по центру, пилюлей под баром", s.island, Act::SBool("island"));
     y += 50;
@@ -859,6 +881,11 @@ pub(crate) fn tab_notif(ui: &mut Ui, st: &State, b: R) {
     opt_btn(ui, R::new(lx, y, half, 26), "вид острова", match s.island_style.as_str() { "notch" => "выемка", "capsule" => "капсула", _ => "плашка" }, Act::SCycle("island_style"));
     opt_btn(ui, R::new(rx, y, half, 26), "размытие острова", match s.island_blur { 1 => "вкл", 0 => "выкл", _ => "как у бара" }, Act::SCycle("island_blur"));
     y += 36;
+    opt_btn(ui, R::new(lx, y, half, 26), "уведомление", match s.notif_style.as_str() { "card" => "карточка", "both" => "оба", _ => "таблетка" }, Act::SCycle("notif_style"));
+    opt_btn(ui, R::new(rx, y, half, 26), "карточка падает", match s.notif_drop_on.as_str() { "click" => "по щелчку", "never" => "никогда", _ => "по наведению" }, Act::SCycle("notif_drop_on"));
+    y += 36;
+    ui.toggle(R::new(lx, y, half, 40), "тишина без падений", "срочные ждут таблеткой", s.notif_quiet, Act::SBool("notif_quiet"));
+    y += 50;
     let like = |on: bool, v: String| if on { v } else { crate::i18n::tr("как у бара").to_string() };
     ui.slider(R::new(lx, y, half, 40), "непрозрачность острова", (s.island_alpha - 0.25).max(0.0) / 0.75, &like(s.island_alpha > 0.0, format!("{}%", (s.island_alpha * 100.0).round())), 12, Act::SSlider("island_alpha", 0.25, 1.0, 15));
     ui.slider(R::new(rx, y, half, 40), "радиус острова", (s.island_radius + 1) as f32 / 31.0, &like(s.island_radius >= 0, format!("{} px", s.island_radius)), 12, Act::SSlider("island_radius", -1.0, 30.0, 31));
@@ -980,6 +1007,12 @@ pub(crate) fn tab_dock(ui: &mut Ui, st: &State, b: R) {
     crate::schema::slider(ui, st, R::new(b.x, y, b.w, 40), "dock_size");
     y += 50;
     crate::schema::slider(ui, st, R::new(b.x, y, b.w, 40), "dock_margin");
+    y += 50;
+    for f in ["dock_radius", "dock_border", "dock_shadow", "dock_alpha"] {
+        crate::schema::slider(ui, st, R::new(b.x, y, b.w, 40), f);
+        y += 50;
+    }
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "dock_blur", None);
     y += 50;
     y = title(ui, b.x, y, b.w, "закреплённые");
     let mut x = b.x;

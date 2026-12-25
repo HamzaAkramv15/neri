@@ -345,8 +345,14 @@ thread_local! {
 }
 
 /// size of the pill switch (SPEC.md: 34x18)
-pub const SWITCH_W: i32 = 34;
-pub const SWITCH_H: i32 = 18;
+/// the polished controls (halo on the switch, value chip on the slider, focus ring, key-lip on buttons) are the Settings window's: it turns this on
+/// while it draws; popups, lock and login keep their own look
+pub static SETTINGS_POLISH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn polish() -> bool {
+    SETTINGS_POLISH.load(std::sync::atomic::Ordering::Relaxed)
+}
+pub const SWITCH_W: i32 = 40;
+pub const SWITCH_H: i32 = 22;
 
 pub struct Ui<'a, 'b, A> {
     pub cv: Canvas<'b>,
@@ -503,18 +509,29 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
             let solid = tone != Tone::Ghost || selected;
             let outline = if tone == Tone::Plain && !selected { t.border.lerp(t.red, h) } else { CLEAR };
             let st = BoxStyle::new(fill, outline).shadow(if solid { 2 } else { 0 }).bevel(solid).pressed(down);
-            self.cv.pxbox(if flat { R::new(r.x + inset, r.y + inset, r.w - 2 * inset, r.h - 2 * inset) } else { R::new(r.x + d, r.y + d, r.w, r.h) }, &st);
+            let pr_r = if flat { R::new(r.x + inset, r.y + inset, r.w - 2 * inset, r.h - 2 * inset) } else { R::new(r.x + d, r.y + d, r.w, r.h) };
+            self.cv.pxbox(pr_r, &st);
+            if flat && polish() && solid && pr_r.w > 24 {
+                // the glass edge: a hairline of light along the top of a raised button
+                self.cv.fill(R::new(pr_r.x + 8, pr_r.y + 1, pr_r.w - 16, 1), crate::gfx::C(0xffffffff).alpha(0.14));
+            }
         }
         // содержимое по центру
         let face = font::PX;
         let tw = if text.is_empty() { 0 } else { self.w(face, text) };
         // длинная надпись (другой язык) важнее значка: значок уступает ей место
-        let iw = if icon.is_empty() || (tw > 0 && tw + 21 + 8 > r.w) { 0 } else { 14 };
+        // the flat looks draw a 16 px line glyph (the floor of the dropdown icons); the pixel looks keep the 7 px grid at 2x
+        let isz = if self.flat() { crate::tokens::size::GLYPH } else { 14 };
+        let iw = if icon.is_empty() || (tw > 0 && tw + isz + 15 > r.w) { 0 } else { isz };
         let gap = if tw > 0 && iw > 0 { 7 } else { 0 };
         let total = tw + iw + gap;
         let mut x = (r.x + (r.w - total) / 2).max(r.x + 4) + d;
         if iw > 0 {
-            self.cv.icon(icon, x, r.y + (r.h - 14) / 2 + d, 2, fg);
+            if isz == 14 {
+                self.cv.icon(icon, x, r.y + (r.h - 14) / 2 + d, 2, fg);
+            } else {
+                self.cv.icon_px(icon, x, r.y + (r.h - isz) / 2 + d, isz, fg);
+            }
             x += iw + gap;
         }
         if tw > 0 {
@@ -541,10 +558,17 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
     pub fn switch(&mut self, sw: R, k: f32) {
         let t = self.t;
         let (fill, line) = (t.surface_hi.lerp(t.red, k), t.border.lerp(t.red, k));
+        if k > 0.02 && polish() {
+            // the lit track glows a little: a soft halo in the accent
+            self.cv.rounded(R::new(sw.x - 2, sw.y - 2, sw.w + 4, sw.h + 4), (sw.h + 4) / 2, t.red.alpha(0.16 * k));
+        }
         self.cv.pxbox(sw, &BoxStyle { notch: 32, ..BoxStyle::new(fill, line) });
+        if polish() {
+            self.cv.fill(R::new(sw.x + sw.h / 2, sw.y + 1, sw.w - sw.h, 1), t.text_hi.alpha(0.10));
+        }
         let knob = SWITCH_H - 4;
         let kx = sw.x + 2 + (k * (sw.w - 4 - knob) as f32).round() as i32;
-        self.cv.pxbox(R::new(kx, sw.y + 2, knob, knob), &BoxStyle { notch: 32, ..BoxStyle::new(t.text_dim.lerp(t.on_accent, k), CLEAR) });
+        self.cv.pxbox(R::new(kx, sw.y + 2, knob, knob), &BoxStyle { notch: 32, ..BoxStyle::new(t.text_dim.lerp(t.on_accent, k), CLEAR).shadow(1) });
     }
 
     /// пиксельный флажок: квадрат с «лампочкой» внутри и подпись; в плоских видах — переключатель 34x18 справа
@@ -553,16 +577,28 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         let t = self.t;
         let hov = self.hover(r);
         if self.flat() {
-            if hov {
+            let (hk, hrun) = crate::motion::follow((r.x, r.y + 2_000_000), if hov { 1.0 } else { 0.0 });
+            self.anim |= hrun;
+            if polish() && hk > 0.01 {
+                self.cv.pxbox(R::new(r.x - 8, r.y - 2, r.w + 16, r.h + 2), &BoxStyle { notch: 2, ..BoxStyle::new(t.surface_hi.alpha(0.38 * hk), CLEAR) });
+            } else if !polish() && hov {
                 self.cv.pxbox(R::new(r.x - 4, r.y, r.w + 8, r.h), &BoxStyle::new(t.surface_hi.alpha(0.35), CLEAR));
             }
-            let sw = R::new(r.right() - SWITCH_W, r.y + 3, SWITCH_W, SWITCH_H);
+            let sw = R::new(r.right() - SWITCH_W, r.y + 1, SWITCH_W, SWITCH_H);
             let (k, run) = crate::motion::follow((sw.x, sw.y), if on { 1.0 } else { 0.0 });
             self.anim |= run;
             self.switch(sw, k);
-            self.text_in(font::PX, R::new(r.x, r.y + 2, r.w - SWITCH_W - 10, 20), text, t.text);
-            if !hint.is_empty() {
-                self.text_in(font::PX, R::new(r.x, r.y + 22, r.w, 16), hint, t.text_faint);
+            // row label 14-15 px in the strong text colour, helper smaller and muted: two clear levels
+            if polish() {
+                self.text_in(font::PX, R::new(r.x, r.y + 1, r.w - SWITCH_W - 10, 20), text, t.text_hi);
+                if !hint.is_empty() {
+                    self.text_in(font::px(14), R::new(r.x, r.y + 21, r.w - SWITCH_W - 10, 16), hint, t.text_dim.lerp(t.text_faint, 0.25));
+                }
+            } else {
+                self.text_in(font::PX, R::new(r.x, r.y + 2, r.w - SWITCH_W - 10, 20), text, if hov { t.text_hi } else { t.text });
+                if !hint.is_empty() {
+                    self.text_in(font::PX, R::new(r.x, r.y + 22, r.w, 16), hint, t.text_dim.lerp(t.text_faint, 0.4));
+                }
             }
             self.zone(r, act, Cur::Pointer);
             return;
@@ -584,19 +620,38 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
     pub fn slider(&mut self, r: R, text: &str, v: f32, vtext: &str, segments: i32, act: A) {
         self.note(crate::a11y::Role::Slider, text, vtext, R::new(r.x, r.y, r.w, 40), false, false, true, v);
         let t = self.t;
-        self.text_in(font::PX, R::new(r.x, r.y, r.w - 80, 20), text, t.text);
-        // the value is lifted a little toward the text colour: accent text alone fell under the readability floor on busy pictures at low glass
-        self.text_right(font::PX, R::new(r.x, r.y, r.w, 20), vtext, t.red.lerp(t.text_hi, 0.3));
+        let flat = self.flat();
+        let pol = flat && polish();
+        self.text_in(font::PX, R::new(r.x, r.y, r.w - 80, 20), text, if pol { t.text_hi } else { t.text });
         let hov = self.hover(R::new(r.x, r.y + 18, r.w, 22));
-        if self.flat() {
-            let tr = R::new(r.x, r.y + 27, r.w, 6);
+        if pol {
+            // the value sits in a chip (accent tint, bold, accent mixed toward the text colour for the readability floor)
+            let vf = font::bold(14);
+            let cw = self.f.width(vf, vtext) + 16;
+            let chip = R::new(r.right() - cw, r.y - 1, cw, 20);
+            self.cv.pxbox(chip, &BoxStyle { notch: 32, ..BoxStyle::new(t.red.alpha(0.16), t.red.alpha(0.3)) });
+            self.cv.text_center(self.f, vf, chip, vtext, t.red.lerp(t.text_hi, 0.45));
+        } else {
+            // the value is lifted a little toward the text colour: accent text alone fell under the readability floor on busy pictures at low glass
+            self.text_right(font::PX, R::new(r.x, r.y, r.w, 20), vtext, t.red.lerp(t.text_hi, 0.3));
+        }
+        if flat {
+            let tr = R::new(r.x, r.y + 26, r.w, 8);
             self.cv.pxbox(tr, &BoxStyle { notch: 32, ..BoxStyle::new(t.surface_hi, CLEAR) });
-            let fw = ((tr.w - 14) as f32 * v.clamp(0.0, 1.0)).round() as i32 + 7;
-            self.cv.pxbox(R::new(tr.x, tr.y, fw, tr.h), &BoxStyle { notch: 32, ..BoxStyle::new(t.red, CLEAR) });
+            let fw = ((tr.w - 18) as f32 * v.clamp(0.0, 1.0)).round() as i32 + 9;
+            self.cv.pxbox(R::new(tr.x, tr.y, fw, tr.h), &BoxStyle { notch: 32, ..BoxStyle::new(t.red.lerp(t.ember, 0.35), CLEAR) });
             let (g, run) = crate::motion::follow((tr.x, tr.y), if hov { 1.0 } else { 0.0 });
             self.anim |= run;
-            let k = 14 + 2 * g.round() as i32;
-            self.cv.pxbox(R::new(tr.x + fw - 7 - (k - 14) / 2, tr.cy() - k / 2, k, k), &BoxStyle { notch: 32, ..BoxStyle::new(t.text_hi, t.red).shadow(1) });
+            let k = 18 + 2 * g.round() as i32;
+            let kr = R::new(tr.x + fw - 9 - (k - 18) / 2, tr.cy() - k / 2, k, k);
+            self.cv.pxbox(kr, &BoxStyle { notch: 32, stroke: 2, ..BoxStyle::new(t.text_hi, t.red).shadow(1) });
+            if pol && hov && self.down {
+                // while dragging a bubble with the value rides above the knob
+                let bw = self.f.width(font::bold(14), vtext) + 18;
+                let b = R::new((kr.x + kr.w / 2 - bw / 2).clamp(r.x, r.right() - bw), kr.y - 30, bw, 24);
+                self.cv.pxbox(b, &BoxStyle { notch: 8, ..BoxStyle::new(t.surface_hi, t.red.alpha(0.7)).shadow(1) });
+                self.cv.text_center(self.f, font::bold(14), b, vtext, t.text_hi);
+            }
             self.zone(R::new(r.x, r.y + 18, r.w, 22), act, Cur::Pointer);
             return;
         }
@@ -609,8 +664,20 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
     pub fn field(&mut self, r: R, f: &Field, placeholder: &str, focused: bool, masked: bool, act: A) {
         self.note(crate::a11y::Role::TextInput, placeholder, if masked { "" } else { &f.text }, r, false, focused, true, 0.0);
         let t = self.t;
+        if focused && self.flat() && polish() {
+            // focus ring: a soft accent halo around the field
+            self.cv.rounded(R::new(r.x - 3, r.y - 3, r.w + 6, r.h + 6), (r.h + 6) / 2 - 2, t.red.alpha(0.22));
+        }
         self.cv.pxbox(r, &BoxStyle::new(t.code_bg, if focused { t.red } else { t.border }));
-        let inner = R::new(r.x + 10, r.y, r.w - 20, r.h);
+        self.field_text(R::new(r.x + 10, r.y, r.w - 20, r.h), f, placeholder, focused, masked, None);
+        self.zone(r, act, Cur::Text);
+    }
+
+    /// the text of a field inside `inner`: the typed text (scrolled so the cursor shows) or the hint, the selection and the cursor. A look draws
+    /// its own box around it (`field` is the pixel one); `slim` = (hint colour, cursor colour) draws a 2 px cursor that does not cover the hint
+    pub fn field_text(&mut self, inner: R, f: &Field, placeholder: &str, focused: bool, masked: bool, slim: Option<(C, C)>) {
+        let t = self.t;
+        let r = inner;
         let face = font::PX;
         let shown: String = if masked { "■".repeat(f.text.chars().count()) } else { f.text.clone() };
         let before: String = shown.chars().take(f.cur).collect();
@@ -621,8 +688,8 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         self.cv.push_clip(inner);
         if shown.is_empty() {
             // в фокусе подсказка начинается за курсором, иначе он закрывает её первую букву
-            let off = if focused { 12 } else { 0 };
-            self.text_in(face, R::new(inner.x + off, inner.y, inner.w - off, inner.h), placeholder, t.text_faint);
+            let off = if focused { if slim.is_none() { 12 } else { 4 } } else { 0 };
+            self.text_in(face, R::new(inner.x + off, inner.y, inner.w - off, inner.h), placeholder, slim.map_or(t.text_faint, |s| s.0));
         } else {
             let y = inner.y + (inner.h - self.f.line(face)) / 2;
             if f.all {
@@ -634,10 +701,9 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
         }
         if focused && self.blink {
             let lh = self.f.line(face);
-            self.cv.fill(R::new(inner.x - shift + bw, r.y + (r.h - lh) / 2, 8, lh), t.ember);
+            self.cv.fill(R::new(inner.x - shift + bw, r.y + (r.h - lh) / 2, if slim.is_some() { 2 } else { 8 }, lh), slim.map_or(t.ember, |s| s.1));
         }
         self.cv.pop_clip();
-        self.zone(r, act, Cur::Text);
     }
 
     /// шапка панели: квадрат-маркер, заголовок, справа — кнопки
@@ -672,8 +738,18 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
 /// затереть строку нулями и очистить (пароли не остаются в отпущенной памяти)
 pub fn wipe(s: &mut String) {
     // SAFETY: нули — допустимый UTF-8
-    unsafe { std::ptr::write_bytes(s.as_mut_vec().as_mut_ptr(), 0, s.len()) };
+    wipe_bytes(unsafe { s.as_mut_vec() });
     s.clear();
+}
+
+/// затереть байты нулями так, что компилятор не выбросит запись: память дальше никто не читает,
+/// и обычная запись (write_bytes) перед освобождением — «мёртвая», её вправе убрать оптимизатор
+pub fn wipe_bytes(b: &mut [u8]) {
+    for p in b.iter_mut() {
+        // SAFETY: p — ссылка на живой байт среза
+        unsafe { std::ptr::write_volatile(p, 0) };
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
 }
 
 /// текст из буфера обмена для поля ввода: не дольше секунды и не больше 64 КБ — зависшая
@@ -692,6 +768,21 @@ pub fn paste() -> Option<String> {
     let _ = ch.kill();
     let _ = ch.wait();
     r.map(|b| String::from_utf8_lossy(&b).replace(['\n', '\r'], " "))
+}
+
+#[cfg(test)]
+mod wipe_tests {
+    #[test]
+    fn wiping_zeroes_every_byte_and_empties_the_string() {
+        let mut b = *b"hunter2 secret";
+        super::wipe_bytes(&mut b);
+        assert!(b.iter().all(|&x| x == 0));
+        let mut s = String::from("пароль-123");
+        super::wipe(&mut s);
+        assert!(s.is_empty());
+        let mut z: Vec<u8> = vec![];
+        super::wipe_bytes(&mut z);
+    }
 }
 
 #[cfg(test)]

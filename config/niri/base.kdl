@@ -226,7 +226,6 @@ cursor {
     // the pixel cursor in the palette comes from cursor.kdl (neri-shell recolor); this is the fallback
     xcursor-theme "Adwaita"
     xcursor-size 24
-    hide-when-typing
     hide-after-inactive-ms 5000
 }
 

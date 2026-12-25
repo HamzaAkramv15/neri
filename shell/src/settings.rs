@@ -192,7 +192,14 @@ fn side_w(ui: &mut Ui, st: &State) -> i32 {
 }
 
 /// прокрутка открытой вкладки (сдвиг запомнен для неё; другая вкладка начинается сверху)
+/// the scroll the shot bench (NERI_SHOT_BENCH) forces; -1 = the page's own
+pub static BENCH_SCROLL: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
 pub fn scroll_of(st: &State) -> i32 {
+    let b = BENCH_SCROLL.load(std::sync::atomic::Ordering::Relaxed);
+    if b >= 0 {
+        return b;
+    }
     if st.sscroll.1 == st.stab {
         st.sscroll.0
     } else {
@@ -236,6 +243,12 @@ pub fn matching(st: &State, query: &str) -> Vec<&'static Tab> {
 }
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
+    neri_px::ui::SETTINGS_POLISH.store(true, std::sync::atomic::Ordering::Relaxed);
+    draw_window(ui, st, w, h);
+    neri_px::ui::SETTINGS_POLISH.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn draw_window(ui: &mut Ui, st: &State, w: i32, h: i32) {
     if st.welcome.is_some() {
         // the first-run wizard keeps its own 800x600 layout, centred in the larger settings window
         let (dx, dy) = ((w - WELCOME.0) / 2, (h - WELCOME.1) / 2);
@@ -707,6 +720,8 @@ impl App {
                         self.st.field_focus = None;
                     } else if f == "float_apps" {
                         self.settings_click(&Act::SCycle("float_apply"));
+                    } else if f == "notif_always_drop" {
+                        self.settings_click(&Act::SCycle("drop_apply"));
                     } else if f == "notif_muted" {
                         self.settings_click(&Act::SCycle("muted_apply"));
                     } else if f == "cast_hide" {
@@ -746,6 +761,7 @@ impl App {
                         "wcat_q" => &mut self.st.wcat_field,
                         "bar_name" => &mut self.st.bar_name,
                         "notif_muted" => &mut self.st.muted_field,
+                        "notif_always_drop" => &mut self.st.drop_field,
                         "cast_hide" => &mut self.st.cast_field,
                         "key_cmd" => &mut self.st.keys.cmd,
                         "key_name" => &mut self.st.keys.name,

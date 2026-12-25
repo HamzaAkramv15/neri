@@ -9,11 +9,16 @@ pub mod check;
 pub mod install;
 pub mod guard;
 pub mod launch;
+pub mod launchers;
+pub mod library;
 pub mod notify;
+pub mod mangolog;
+pub mod now;
 pub mod tune;
 pub mod record;
 pub mod runner;
 pub mod saves;
+pub mod sqlite;
 pub mod registry;
 pub mod rules;
 

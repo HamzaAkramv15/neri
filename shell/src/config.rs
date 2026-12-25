@@ -345,6 +345,22 @@ pub struct Settings {
     pub anims: std::collections::BTreeMap<String, Anim>,
     /// строки развёртки поверх панелей шелла
     pub scanlines: bool,
+    /// CRT: how dark the dark lines are, percent (22 = the classic look; on a light theme it is scaled down as before)
+    pub crt_strength: i32,
+    /// CRT: logical rows (or columns) in one line, 1-4
+    pub crt_pitch: i32,
+    /// CRT: RGB aperture grille, percent (0 = off)
+    pub crt_grille: i32,
+    /// CRT: darkening of the corners of a panel, percent (0 = off)
+    pub crt_vignette: i32,
+    /// CRT: vertical lines instead of horizontal ones
+    pub crt_vertical: bool,
+    /// CRT on the bar
+    pub crt_bar: bool,
+    /// CRT on windows, menus and popups
+    pub crt_panels: bool,
+    /// CRT lines are weaker on a light theme (the old behaviour)
+    pub crt_auto: bool,
     /// лёгкий режим для слабых и виртуальных машин (lite.rs): без размытия, без анимаций шелла
     /// и niri, неактивные окна непрозрачные; свои настройки эффектов при этом не меняются
     pub lite: bool,
@@ -565,6 +581,22 @@ pub struct Settings {
     pub bar_notch_pad: i32,
     /// как открывается: «hover» — при наведении, «click» — по щелчку
     pub bar_notch_open: String,
+    /// icon design of the bar's modules: "" follows `iconStyle`, else one of baricons::IDS (line, bold, filled, capsule, badge, tile, pixel)
+    pub bar_icon_style: String,
+    /// a design for one module (module id -> design id); a module without an entry uses `bar_icon_style`
+    pub bar_icon_styles: std::collections::BTreeMap<String, String>,
+    /// the container behind each bar icon: a shape (baricons::SHAPES, "" none) for the bar, per icon, and a fill ("" none, soft, accent, glass)
+    pub bar_icon_shape: String,
+    pub bar_icon_shapes: std::collections::BTreeMap<String, String>,
+    pub bar_icon_fill: String,
+    pub bar_icon_fills: std::collections::BTreeMap<String, String>,
+    /// what stands behind each bar module: "" or "none", or one of modchip::IDS; `bar_module_styles` has single modules' own
+    pub bar_module_style: String,
+    pub bar_module_styles: std::collections::BTreeMap<String, String>,
+    /// the space between modules: "compact", "" (normal) or "roomy"
+    pub bar_density: String,
+    /// keep every zone of the bar in alphabetical order (by the shown name) after each drop
+    pub bar_sort_alpha: bool,
     pub bar_free: bool,
     pub bar_dx: std::collections::BTreeMap<String, i32>,
     pub bar_dy: std::collections::BTreeMap<String, i32>,
@@ -637,6 +669,14 @@ pub struct Settings {
     pub island_media: bool,
     /// остров: тихие сообщения (срочность 0, без хода работы) идут молча в историю, без таблетки и карточки
     pub island_calm: bool,
+    /// как приходит уведомление при острове: pill (только таблетка, карточка по наведению), card (карточка у длинных, как раньше), both
+    pub notif_style: String,
+    /// что раскрывает карточку из таблетки: hover, click, never
+    pub notif_drop_on: String,
+    /// тихие обстоятельства (набор текста, полный экран, игра): срочные не падают сами, а ждут таблеткой
+    pub notif_quiet: bool,
+    /// программы, чьи карточки падают сразу (через запятую, как notifMuted)
+    pub notif_always_drop: String,
     /// остров: кнопки «позже» и «закрыть» (и пауза и дальше у трека) под курсором
     pub island_hover: bool,
     /// остров: вид (plate — плашка бара, notch — тёмное тело выемки, capsule — круглая капсула)
@@ -712,6 +752,16 @@ pub struct Settings {
     pub dock_badges: bool,
     /// на сколько пикселей растёт значок под курсором (0 — не растёт)
     pub dock_zoom: i32,
+    /// the dock's own corner radius, px; -1 follows the global radius (Orbit look)
+    pub dock_radius: i32,
+    /// its border, px; -1 follows the theme
+    pub dock_border: i32,
+    /// its shadow strength, %; -1 follows the theme
+    pub dock_shadow: i32,
+    /// its opacity, %; 0 follows the popup opacity
+    pub dock_alpha: i32,
+    /// the compositor's blur behind it
+    pub dock_blur: bool,
     pub dock_running: bool,
     pub dock_launcher: bool,
     pub dock_trash: bool,
@@ -820,6 +870,12 @@ pub struct Settings {
     pub clip_at_pointer: bool,
     /// clipboard window: opacity of its plate in percent; 0 = like the other windows (`windowAlpha`)
     pub clip_alpha: i32,
+    /// the clipboard window's own corner radius, px; -1 follows the global radius (Orbit look)
+    pub clip_radius: i32,
+    /// its border, px; -1 follows the theme
+    pub clip_border: i32,
+    /// its shadow strength, %; -1 follows the theme
+    pub clip_shadow: i32,
     /// clipboard window: glass blur behind it (still needs the global blur on)
     pub clip_blur: bool,
     /// clipboard window: darken the screen behind it like a dialog (off: a popup over the desktop)
@@ -968,7 +1024,7 @@ const LOOK_CUSTOM_KEYS: [&str; 24] = [
 pub fn page_keys(tab: &str) -> &'static [&'static str] {
     match tab {
         "color" => &["palette", "accent", "tint", "light", "glass", "readabilityGuard", "windowAlpha", "lift", "inner", "dim", "wallAccent", "wallScheme", "wallSkwd", "wallSkwdColors", "themeGtk4", "themeApps", "templatesOff"],
-        "look" => &["look", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
+        "look" => &["look", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "crtStrength", "crtPitch", "crtGrille", "crtVignette", "crtVertical", "crtBar", "crtPanels", "crtAuto", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
         "fonts" => &["fontShell", "fontFiles", "fontView", "fontUi", "fontPt", "fontSize", "fontMono", "browserMenus", "browserFont", "terminalFish", "fetchFull"],
         "access" => &["highContrast", "reduceMotion"],
         "power" => &["lockAfter", "screenOffAfter", "lockSleep", "profileBattery", "profileAc", "kbdLight", "kbdIdleSecs", "caffeineMinutes", "caffeineAuto"],
@@ -978,7 +1034,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
         "dock" => &["dock*"],
         "windows" => &["stacking", "titlebars", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
-        "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge", "islandMedia", "islandCalm", "islandHover", "islandStyle", "islandAlpha", "islandRadius", "islandShadow", "islandBlur", "islandSpeed", "islandOsd", "overrideMode"],
+        "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge", "islandMedia", "islandCalm", "notifStyle", "notifDropOn", "notifQuiet", "notifAlwaysDrop", "islandHover", "islandStyle", "islandAlpha", "islandRadius", "islandShadow", "islandBlur", "islandSpeed", "islandOsd", "overrideMode"],
         "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
         "system" => &["sessionRestore"],
@@ -1213,6 +1269,14 @@ impl Default for Settings {
             anim_close: true,
             anims: Default::default(),
             scanlines: false,
+            crt_strength: 22,
+            crt_pitch: 1,
+            crt_grille: 0,
+            crt_vignette: 0,
+            crt_vertical: false,
+            crt_bar: true,
+            crt_panels: true,
+            crt_auto: true,
             lite: false,
             niri_look: true,
             niri_keys: true,
@@ -1290,6 +1354,16 @@ impl Default for Settings {
             bar_notch_pad: 10,
             bar_notch_open: "hover".into(),
             bar_free: false,
+            bar_icon_shape: String::new(),
+            bar_icon_shapes: Default::default(),
+            bar_icon_fill: String::new(),
+            bar_icon_fills: Default::default(),
+            bar_module_style: String::new(),
+            bar_module_styles: Default::default(),
+            bar_density: String::new(),
+            bar_icon_style: String::new(),
+            bar_icon_styles: Default::default(),
+            bar_sort_alpha: false,
             bar_dx: Default::default(),
             bar_dy: Default::default(),
             bar_font: String::new(),
@@ -1369,6 +1443,10 @@ impl Default for Settings {
             osd_bright: true,
             island_media: true,
             island_calm: true,
+            notif_style: "pill".into(),
+            notif_drop_on: "hover".into(),
+            notif_quiet: true,
+            notif_always_drop: String::new(),
             island_hover: true,
             island_style: "plate".into(),
             island_alpha: 0.0,
@@ -1406,11 +1484,16 @@ impl Default for Settings {
             dock_hide: "smart".into(),
             dock_size: 40,
             dock_margin: 6,
-            dock_anim: "grow".into(),
+            dock_anim: "wave".into(),
             dock_bounce: true,
             dock_labels: true,
             dock_badges: false,
             dock_zoom: 8,
+            dock_radius: -1,
+            dock_border: -1,
+            dock_shadow: -1,
+            dock_alpha: 0,
+            dock_blur: true,
             dock_running: true,
             dock_launcher: true,
             dock_trash: true,
@@ -1481,6 +1564,9 @@ impl Default for Settings {
             clip_exclude: String::new(),
             clip_at_pointer: true,
             clip_alpha: 0,
+            clip_radius: -1,
+            clip_border: -1,
+            clip_shadow: -1,
             clip_blur: true,
             clip_dim: false,
             session_units: false,
@@ -1603,10 +1689,20 @@ impl Settings {
         if self.override_mode.is_empty() {
             self.override_mode = "surface".into();
         }
+        self.dock_radius = self.dock_radius.clamp(-1, 32);
+        self.dock_border = self.dock_border.clamp(-1, 6);
+        self.dock_shadow = self.dock_shadow.clamp(-1, 100);
+        self.dock_alpha = if self.dock_alpha <= 0 { 0 } else { self.dock_alpha.clamp(20, 100) };
         self.launcher_radius = self.launcher_radius.clamp(-1, 24);
         self.launcher_border = self.launcher_border.clamp(-1, 6);
         self.launcher_shadow = self.launcher_shadow.clamp(-1, 100);
         self.launcher_alpha = if self.launcher_alpha <= 0 { 0 } else { self.launcher_alpha.clamp(20, 100) };
+        if !matches!(self.notif_style.as_str(), "pill" | "card" | "both") {
+            self.notif_style = "pill".into();
+        }
+        if !matches!(self.notif_drop_on.as_str(), "hover" | "click" | "never") {
+            self.notif_drop_on = "hover".into();
+        }
         if !matches!(self.island_style.as_str(), "plate" | "notch" | "capsule") {
             self.island_style = "plate".into();
         }
@@ -1646,6 +1742,7 @@ impl Settings {
         let ids = |s: &mut String| s.retain(|c| c.is_alphanumeric() || "._-*!+, ".contains(c));
         ids(&mut self.float_apps);
         ids(&mut self.notif_muted);
+        ids(&mut self.notif_always_drop);
         ids(&mut self.cast_hide);
         ids(&mut self.game_apps);
         self.kb_switch.retain(|c| c.is_ascii_alphanumeric() || "_:,()-".contains(c));
@@ -1723,6 +1820,9 @@ impl Settings {
         self.clip_rows = self.clip_rows.clamp(4, 12);
         self.clip_max_items = self.clip_max_items.clamp(50, 2000);
         self.clip_alpha = self.clip_alpha.clamp(0, 100);
+        self.clip_radius = self.clip_radius.clamp(-1, 32);
+        self.clip_border = self.clip_border.clamp(-1, 6);
+        self.clip_shadow = self.clip_shadow.clamp(-1, 100);
         self.clip_auto_clear_days = self.clip_auto_clear_days.clamp(0, 365);
         self.clip_exclude = self.clip_exclude.chars().filter(|c| !c.is_control()).take(400).collect();
         if !["", "12", "24"].contains(&self.greet_hour.as_str()) {
@@ -1742,6 +1842,25 @@ impl Settings {
         if !["", "line", "pixel"].contains(&self.icon_style.as_str()) {
             self.icon_style.clear();
         }
+        if !self.bar_icon_style.is_empty() && !crate::baricons::valid(&self.bar_icon_style) {
+            self.bar_icon_style.clear();
+        }
+        if !crate::baricons::SHAPES.contains(&self.bar_icon_shape.as_str()) {
+            self.bar_icon_shape.clear();
+        }
+        self.bar_icon_shapes.retain(|k, v| !k.is_empty() && crate::baricons::SHAPES.contains(&v.as_str()));
+        self.bar_icon_fills.retain(|k, v| !k.is_empty() && crate::baricons::FILLS.contains(&v.as_str()));
+        if !self.bar_icon_fill.is_empty() && !crate::baricons::FILLS.contains(&self.bar_icon_fill.as_str()) {
+            self.bar_icon_fill.clear();
+        }
+        if !self.bar_module_style.is_empty() && !crate::modchip::valid(&self.bar_module_style) {
+            self.bar_module_style.clear();
+        }
+        self.bar_module_styles.retain(|k, v| !k.is_empty() && crate::modchip::valid(v));
+        if !crate::modchip::valid_density(&self.bar_density) {
+            self.bar_density.clear();
+        }
+        self.bar_icon_styles.retain(|k, v| !k.is_empty() && crate::baricons::valid(v));
         for p in [&mut self.profile_battery, &mut self.profile_ac] {
             if !["", "power-saver", "balanced", "performance"].contains(&p.as_str()) {
                 p.clear();
@@ -2012,18 +2131,46 @@ impl Settings {
     }
 
     /// модуль m есть в баре (с любой стороны)
+    /// the CRT effect for a surface (`bar`: the bar, else windows/menus/popups/dock/widgets): None when it is off or not wanted there.
+    /// The defaults are the classic look: 22% dark lines, 6% on a light theme
+    pub fn crt(&self, light: bool, bar: bool) -> Option<neri_px::gfx::Crt> {
+        if !self.scanlines || (bar && !self.crt_bar) || (!bar && !self.crt_panels) {
+            return None;
+        }
+        let pitch = self.crt_pitch.clamp(1, 4);
+        let mut k = self.crt_strength.clamp(5, 60) as f32 / 100.0;
+        let mut grille = self.crt_grille.clamp(0, 40) as f32 / 100.0;
+        if self.crt_auto {
+            // text must stay readable: thick lines are weaker (a line crossing a letter hides more of it), the colour mask is capped, and a light theme gets the old 6 percent
+            k = k.min(0.30 / pitch as f32);
+            grille = grille.min(0.25);
+            if light {
+                k *= 6.0 / 22.0;
+            }
+        }
+        Some(neri_px::gfx::Crt { k, pitch, vertical: self.crt_vertical, grille, vignette: self.crt_vignette.clamp(0, 60) as f32 / 100.0 })
+    }
+
     pub fn on_bar(&self, m: &str) -> bool {
         self.bar_left.iter().chain(&self.bar_center).chain(&self.bar_right).any(|x| x == m)
     }
 
     /// плеер виден и без всплывашки звука: модуль `media` в баре или виджет музыки
     pub fn media_placed(&self) -> bool {
-        self.on_bar("media") || crate::widgetkind::any_needs(&self.widgets, crate::widgetkind::Need::Media)
+        self.on_bar("media") || self.notch_media() || crate::widgetkind::any_needs(&self.widgets, crate::widgetkind::Need::Media)
     }
 
     /// эквалайзер рисуется вне всплывашек: в модуле `media` (если не выключен) или в виджете музыки
     pub fn viz_placed(&self) -> bool {
-        (self.on_bar("media") && self.media_viz != "off") || crate::widgetkind::any_needs(&self.widgets, crate::widgetkind::Need::Media)
+        ((self.on_bar("media") || self.notch_media()) && self.media_viz != "off") || crate::widgetkind::any_needs(&self.widgets, crate::widgetkind::Need::Media)
+    }
+
+    /// the notch (or its card) can show the player: the equaliser and the progress need audio levels and redraws like the `media` module does.
+    /// Before this the notch was not counted, so no audio was captured for it and its bars never moved
+    pub fn notch_media(&self) -> bool {
+        // the notch is either the "notch" module on a bar side, or the hug notch of its own (`barNotch`) whose modules are `barNotchMods`
+        let hosts = self.on_bar("notch") || (self.bar_notch && self.bar_notch_mods.iter().any(|m| m == "notchdyn" || m == "media"));
+        hosts && self.bar_notch_show != "clock"
     }
 
     /// модули стороны бара: 0 — слева, 1 — по центру, 2 — справа, 3 — выемки
@@ -2421,6 +2568,21 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn the_hug_notch_with_a_live_part_wants_the_equaliser_and_the_weather() {
+        // the owner's real shape: barNotch on, the live part in the notch's own list, no "notch" module on any bar side
+        let j = serde_json::json!({"barNotch": true, "barNotchMods": ["launcher", "workspaces", "sep", "notchdyn", "sep", "net", "vol", "bat", "control"], "barLeft": ["clock"], "barCenter": [], "barRight": ["tray"]});
+        let mut s = super::Settings::lenient(&j.to_string());
+        s.sanitize();
+        assert!(s.notch_media(), "the notch shows the player, so it needs the audio levels");
+        assert!(s.viz_placed() && s.media_placed());
+        s.bar_notch_show = "clock".into();
+        assert!(!s.notch_media(), "a notch that only shows the clock does not");
+        s.bar_notch_show = "auto".into();
+        s.bar_notch = false;
+        assert!(!s.notch_media(), "and no notch, no demand");
+    }
+
+    #[test]
     fn a_custom_bind_with_a_bad_app_or_action_is_dropped_on_load() {
         let ok = |app: &str, action: &str| {
             let j = serde_json::json!({"customBinds": [{"key": "Mod+F1", "cmd": "x", "app": app, "action": action}]});
@@ -2816,3 +2978,43 @@ mod guard_route_tests {
     }
 }
 
+#[cfg(test)]
+mod crt_tests {
+    use super::Settings;
+
+    #[test]
+    fn the_defaults_are_the_classic_scanlines_and_off_means_nothing() {
+        let mut s = Settings::default();
+        assert!(s.crt(false, true).is_none(), "off by default");
+        s.scanlines = true;
+        let c = s.crt(false, false).expect("on");
+        assert!((c.k - 0.22).abs() < 1e-6 && c.pitch == 1 && !c.vertical && c.grille == 0.0 && c.vignette == 0.0);
+        let l = s.crt(true, false).expect("on");
+        assert!((l.k - 0.06).abs() < 0.002, "a light theme is the old 6 percent: {}", l.k);
+        s.crt_auto = false;
+        assert!((s.crt(true, false).unwrap().k - 0.22).abs() < 1e-6, "auto off keeps the full strength");
+        s.crt_auto = true;
+        s.crt_pitch = 2;
+        s.crt_strength = 40;
+        assert!((s.crt(false, false).unwrap().k - 0.15).abs() < 1e-6, "thick lines are capped at 0.30 / pitch while auto is on");
+    }
+
+    #[test]
+    fn the_places_and_the_limits_are_respected() {
+        let mut s = Settings::default();
+        s.scanlines = true;
+        s.crt_bar = false;
+        assert!(s.crt(false, true).is_none() && s.crt(false, false).is_some());
+        s.crt_bar = true;
+        s.crt_panels = false;
+        assert!(s.crt(false, true).is_some() && s.crt(false, false).is_none());
+        s.crt_strength = 999;
+        s.crt_pitch = 99;
+        s.crt_grille = -4;
+        s.crt_vignette = 900;
+        let c = s.crt(false, true).unwrap();
+        assert!(c.k <= 0.075 + 1e-6 && c.pitch == 4 && c.grille == 0.0 && c.vignette <= 0.6, "auto keeps thick lines weak: {c:?}");
+        s.crt_auto = false;
+        assert!(s.crt(false, true).unwrap().k <= 0.6 + 1e-6 && s.crt(false, true).unwrap().k > 0.5, "without auto the strength is the person's own");
+    }
+}

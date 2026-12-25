@@ -64,14 +64,64 @@ pub fn motion(st: &State, anim: &str, group: Group) -> Motion {
     Motion::new(st.set.anim(), st.set.anim_speed.max(0.1), st.set.motion_spring).with_mult(group, k)
 }
 
-/// the frame of the reveal that the OSD (Pop) and the power menu (Window) use in the Orbit look, `el` ms after it began (closing: the fade-out);
-/// the second value is true when it is over. The live renderer and the animation strips of `shot` both ask this one function
-pub fn reveal_frame(st: &State, osd: bool, closing: bool, el: f32) -> (neri_px::motion::Frame, bool) {
+/// the surfaces that open through the shared motion module in the Orbit look
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rv {
+    Osd,
+    Power,
+    /// the dock: pops out of its edge
+    Dock,
+    /// the search window and the clipboard: the same pop as a drop-down
+    Pop,
+    /// the wallpaper deck covers the screen: fade only
+    Fade,
+}
+
+/// the frame of an Orbit reveal, `el` ms after it began (closing: the fade-out); the second value is true when it is over. The live renderer
+/// and the animation strips of `shot` both ask this one function
+pub fn reveal_frame(st: &State, rv: Rv, closing: bool, el: f32) -> (neri_px::motion::Frame, bool) {
     use neri_px::motion::Reveal;
-    let (anim, group, kind) = if osd { ("notifs", Group::Popup, Reveal::Pop) } else { ("windows", Group::Window, Reveal::Window) };
+    let (anim, group, kind) = match rv {
+        Rv::Osd => ("notifs", Group::Popup, Reveal::Pop),
+        Rv::Power => ("windows", Group::Window, Reveal::Window),
+        Rv::Dock => ("dock", Group::Panel, Reveal::Pop),
+        Rv::Pop => ("windows", Group::Popup, Reveal::Pop),
+        Rv::Fade => ("windows", Group::Window, Reveal::Fade),
+    };
     let m = motion(st, anim, group);
-    let dur = if closing { m.close(group) } else { m.normal(group) };
-    (m.reveal(kind, el, dur, !closing, 0.0), dur <= 0.0 || el >= dur)
+    // the dock at the top or bottom edge: as the video shows it, the opaque finished plate slides in from behind the edge of the screen, and the
+    // hide is the same slide backwards (no fade, no zoom); the dock at a side keeps the pop below
+    if rv == Rv::Dock && matches!(st.set.dock_side.as_str(), "bottom" | "top") {
+        let (w, h) = crate::dock::size(st);
+        let th = crate::dock::panel(st, w, h).h as f32;
+        let dur = m.reveal_ms(Reveal::Drop, !closing, group);
+        let t = if closing { (dur - el).max(0.0) } else { el };
+        let mut f = m.reveal(Reveal::Drop, t, dur, true, th);
+        f.dy = if st.set.dock_side == "bottom" { -f.dy } else { f.dy };
+        return (f, dur <= 0.0 || el >= dur);
+    }
+    let dur = if closing { m.close(group) } else if kind == Reveal::Window { m.reveal_ms(Reveal::Window, true, group) } else { m.normal(group) };
+    let mut f = m.reveal(kind, el, dur, !closing, 0.0);
+    if rv == Rv::Dock {
+        // the dock comes out of the edge it sits on: from below for a bottom dock, from above for a top one, in place at the sides
+        f.dy = match st.set.dock_side.as_str() {
+            "bottom" => -f.dy,
+            "top" => f.dy,
+            _ => 0.0,
+        };
+    }
+    (f, dur <= 0.0 || el >= dur)
+}
+
+/// the y that a reveal's scale holds still: the dock's edge, the search window's top, else the middle of `c`
+pub fn pivot_y(st: &State, dock: bool, top: bool, c: R) -> i32 {
+    if dock {
+        crate::dock::panel(st, c.w, c.h).cy()
+    } else if top {
+        0
+    } else {
+        c.y + c.h / 2
+    }
 }
 
 // ---------------------------------------------------------------- the plate
@@ -134,16 +184,30 @@ pub fn glyph(ui: &mut Ui, name: &str, cell: R, size: i32, c: C) {
 
 /// a 6 px rounded track with its fill; `v` 0..1. The fill is never narrower than its own height while `v` > 0 (a round dot, not a sliver)
 pub fn track(ui: &mut Ui, r: R, v: f32, fill: C, rail: C) {
+    // a rectangle with no room (a narrow pill, a layout that ran out of width) draws nothing instead of panicking in clamp
+    if r.w <= 0 || r.h <= 0 {
+        return;
+    }
     let rad = r.h / 2;
     round_fill(ui, r, rad, rail);
-    let v = v.clamp(0.0, 1.0);
-    if v > 0.0 {
-        let w = ((r.w as f32 * v).round() as i32).clamp(r.h, r.w);
+    if let Some(w) = track_fill(r.w, r.h, v) {
         round_fill(ui, R::new(r.x, r.y, w, r.h), rad, fill);
     }
 }
 
-/// the round ghost icon button (22 px in a toast): a faint disc under the pointer, the glyph centred and brighter
+/// the width of a track's fill: None for no value or no room; never narrower than the track's height (a round dot), never wider than the track, whatever the sizes
+pub fn track_fill(w: i32, h: i32, v: f32) -> Option<i32> {
+    let v = v.clamp(0.0, 1.0);
+    if w <= 0 || h <= 0 || v <= 0.0 {
+        return None;
+    }
+    Some(((w as f32 * v).round() as i32).clamp(h.min(w), w))
+}
+
+/// the hit target of a round icon button in a card or a toast (never below 28; its glyph is `size::GLYPH`, 16)
+pub const BTN: i32 = 28;
+
+/// the round ghost icon button (28 px; the glyph is 16): a faint disc under the pointer, the glyph centred and brighter
 pub fn icon_button(ui: &mut Ui, st: &State, r: R, name: &str, act: Act, ink: C, ink_hot: C) -> bool {
     ui.note(neri_px::a11y::Role::Button, name, "", r, false, false, true, 0.0);
     let hot = ui.hover(r);
@@ -151,7 +215,7 @@ pub fn icon_button(ui: &mut Ui, st: &State, r: R, name: &str, act: Act, ink: C, 
         let tk = tok(ui, st);
         round_fill(ui, r, r.h / 2, tk.surface_hover.alpha(0.9));
     }
-    glyph(ui, name, r, 12, if hot { ink_hot } else { ink });
+    glyph(ui, name, r, size::GLYPH.min(r.h - 4), if hot { ink_hot } else { ink });
     ui.zone(r, act, Cur::Pointer);
     hot
 }
@@ -161,9 +225,10 @@ pub fn text_button(ui: &mut Ui, st: &State, r: R, label: &str, act: Act, ink: C)
     ui.note(neri_px::a11y::Role::Button, label, "", r, false, false, true, 0.0);
     let hot = ui.hover(r);
     let tk = tok(ui, st);
-    if hot {
-        round_fill(ui, r, tk.radii.sm.min(r.h / 2), tk.roles.accent.alpha(0.16));
-    }
+    // a button at rest (a faint accent plate and hairline), clearer under the pointer
+    let rad = tk.radii.sm.min(r.h / 2);
+    round_fill(ui, r, rad, tk.roles.accent.alpha(if hot { 0.20 } else { 0.07 }));
+    crate::widgetpanel::round_ring(ui, r, rad, 1, tk.roles.accent.alpha(if hot { 0.55 } else { 0.22 }));
     let shown = ui.f.elide(small(), crate::i18n::tr(label), r.w - 2 * ACTION_PAD);
     ui.text_center(small(), r, &shown, if hot { tk.accent_hover } else { ink });
     ui.zone(r, act, Cur::Pointer);
@@ -172,7 +237,7 @@ pub fn text_button(ui: &mut Ui, st: &State, r: R, label: &str, act: Act, ink: C)
 
 /// the padding on each side of an action label, and its height
 pub const ACTION_PAD: i32 = 10;
-pub const ACTION_H: i32 = 22;
+pub const ACTION_H: i32 = BTN;
 pub const ACTION_GAP: i32 = 4;
 
 pub fn action_w(f: &mut font::Fonts, label: &str) -> i32 {
@@ -184,7 +249,49 @@ pub const HOLDER: i32 = size::ICON_BTN;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_track_fill_never_panics_whatever_the_room() {
+        // the volume pop-up crashed the shell with a track 43 px too narrow (min 6, max -43)
+        for w in [-100, -43, -1, 0, 1, 5, 6, 7, 100, 4000] {
+            for h in [-3, 0, 1, 6, 12] {
+                for v in [-1.0, 0.0, 0.001, 0.5, 1.0, 7.0, f32::NAN] {
+                    if let Some(f) = track_fill(w, h, v) {
+                        assert!(f >= h.min(w) && f <= w, "{w} {h} {v}: {f}");
+                    }
+                }
+            }
+        }
+        assert_eq!(track_fill(100, 6, 0.0), None);
+        assert_eq!(track_fill(-43, 6, 0.5), None);
+        assert_eq!(track_fill(100, 6, 0.01), Some(6));
+        assert_eq!(track_fill(100, 6, 1.0), Some(100));
+    }
+
     use super::*;
+
+    #[test]
+    fn the_dock_slides_in_from_behind_its_edge_opaque_and_back_out() {
+        let mut set = crate::config::Settings::default();
+        set.look = "orbit".into();
+        let st = State::new(set, crate::niri::Niri::default());
+        if !on(&st) || !st.set.anim() {
+            return;
+        }
+        let (w, h) = crate::dock::size(&st);
+        let th = crate::dock::panel(&st, w, h).h as f32;
+        let (open0, done0) = reveal_frame(&st, Rv::Dock, false, 0.0);
+        assert!(!done0);
+        assert!((open0.dy - th).abs() < 1.0, "starts a whole plate below the edge: {}", open0.dy);
+        assert!(open0.alpha == 1.0 && open0.scale == 1.0, "no fade, no zoom");
+        let (mid, _) = reveal_frame(&st, Rv::Dock, false, 90.0);
+        assert!(mid.dy > 0.0 && mid.dy < open0.dy, "in between: {}", mid.dy);
+        let (end, done) = reveal_frame(&st, Rv::Dock, false, 5000.0);
+        assert!(done && end.dy.abs() < 0.01);
+        // hiding is the same slide backwards: it starts in place and ends a whole plate below the edge
+        let (c0, _) = reveal_frame(&st, Rv::Dock, true, 0.0);
+        let (c1, cdone) = reveal_frame(&st, Rv::Dock, true, 5000.0);
+        assert!(c0.dy.abs() < 0.01 && (c1.dy - th).abs() < 1.0 && cdone);
+    }
 
     #[test]
     fn centring_leaves_equal_gaps_and_the_odd_pixel_goes_right_and_down() {

@@ -198,6 +198,48 @@ impl Job {
     }
 }
 
+/// the long side the last wallpaper job needed (the screen, in the picture's pixels): the deck warms copies of this size
+pub static NEED_LONG: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1920);
+
+/// the size of the screen-sized copy for a wallpaper that needs `need_long` px on its long side: the next of 1920, 2560, 3840 (None: the screen is bigger)
+fn copy_bucket(need_long: u32) -> Option<i32> {
+    [1920, 2560, 3840].into_iter().find(|b| need_long <= *b as u32)
+}
+
+/// the picture's copy that is just big enough for the screen (from the thumbnail cache; made on the first read, about 250 ms), when the picture is bigger than
+/// that: reading it takes a few tens of milliseconds where a 4K or 8K PNG takes much longer, and a 16:9 picture comes out exactly the size of a 1080p screen, so
+/// the preparation does not scale it again. None for a picture that is not bigger (read it directly) or a screen too big for a copy
+pub fn screen_copy(p: &Path, need_long: u32) -> Option<image::DynamicImage> {
+    use std::os::unix::fs::MetadataExt;
+    let bucket = copy_bucket(need_long)?;
+    let (w, h) = image::ImageReader::open(p).ok()?.with_guessed_format().ok()?.into_dimensions().ok()?;
+    if w.max(h) as i32 <= bucket {
+        return None;
+    }
+    let mtime = std::fs::metadata(p).ok()?.mtime();
+    crate::icons::thumb(p, mtime, bucket).map(image::DynamicImage::ImageRgba8)
+}
+
+/// the newest wallpaper job (`App::wall_job`): an older one that is still waiting to start gives up
+static LATEST_JOB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// this thread only: nicer than the shell's drawing thread, so a decode does not steal frames
+pub(crate) fn lower_priority() {
+    // SAFETY: setpriority on the calling thread (a thread id is a valid PRIO_PROCESS target on Linux); a failure only leaves the priority as it was
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, libc::syscall(libc::SYS_gettid) as libc::id_t, 10);
+    }
+}
+
+/// this thread only: it runs when nothing else wants the CPU (the quiet colour pass over a whole folder of 4K pictures must never cost a frame)
+pub(crate) fn idle_priority() {
+    let param = libc::sched_param { sched_priority: 0 };
+    // SAFETY: sched_setscheduler on the calling thread's id with a valid parameter block; a refusal leaves the scheduling as it was
+    unsafe {
+        libc::sched_setscheduler(libc::syscall(libc::SYS_gettid) as libc::pid_t, libc::SCHED_IDLE, &param);
+    }
+}
+
 /// готовая картинка и (если просили) акцент из неё
 pub fn prepare(j: &Job) -> (Option<Img>, Option<crate::wallpal::Colours>) {
     // свой JPEG — сразу не меньше экрана (4K-обои на экране 1080p декодируются вдвое меньшими: вчетверо дешевле)
@@ -205,6 +247,9 @@ pub fn prepare(j: &Job) -> (Option<Img>, Option<crate::wallpal::Colours>) {
     // width and height skips the scaled JPEG shortcut (its target size assumes the stored orientation)
     let orient = if j.own { orientation_of(&j.path) } else { image::metadata::Orientation::NoTransforms };
     let scaled = if j.own && !swaps_axes(orient) { neri_px::icons::jpeg_scaled(&j.path, (j.w / j.cell).max(1), (j.h / j.cell).max(1)).map(image::DynamicImage::ImageRgba8) } else { None };
+    // a big picture that is not a JPEG (a 4K or 8K PNG takes a second or more to decode) is read from its 2560 px copy in the thumbnail cache, made once
+    // (the deck also makes it for the cards around the front one while nothing else is waiting): turning through the deck then shows each wallpaper at once
+    let scaled = scaled.or_else(|| if j.own && !swaps_axes(orient) { screen_copy(&j.path, (j.w / j.cell).max(j.h / j.cell).max(1)) } else { None });
     let Some(src) = scaled.or_else(|| open_any(&j.path).ok()) else { return (None, None) };
     let src = upright(src, orient);
     let bg = C(j.ramp[0]);
@@ -368,6 +413,14 @@ fn shrink(img: &Img, max: i32) -> Img {
 /// обои на весь экран «как обложка» (картинка уже в пропорциях экрана — без обрезки)
 /// сколько тают прежние обои при смене (DH2)
 pub const TRANSITION: std::time::Duration = std::time::Duration::from_millis(700);
+/// ступеней матрицы Байера в переходе обоев
+pub const STEPS: u32 = 16;
+
+/// на какой ступени (0..=16) переход обоев спустя `since`: клетка со значением матрицы b показывает новые обои, когда b < ступени.
+/// Раньше порог считался плавно (b/16 >= k), но клетки целые, так что картинка менялась только при смене этого числа
+pub fn step(since: std::time::Duration) -> u32 {
+    ((since.as_secs_f32() / TRANSITION.as_secs_f32()) * STEPS as f32).ceil().clamp(0.0, STEPS as f32) as u32
+}
 
 /// картинка, заполняющая прямоугольник r (лишнее по краям обрезано): большая картинка колоды обоев
 pub fn cover_in(ui: &mut Ui, img: &Img, r: R) {
@@ -384,24 +437,31 @@ pub fn cover(ui: &mut Ui, img: &Img, w: i32, h: i32) {
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
-    ui.cv.fill(R::new(0, 0, w, h), t.bg);
-    if let Some(img) = &st.wall {
-        cover(ui, img, w, h);
+    let fading = st.wall_prev.is_some() && step(st.wall_changed.elapsed()) < STEPS;
+    if !fading {
+        ui.cv.fill(R::new(0, 0, w, h), t.bg);
+        if let Some(img) = &st.wall {
+            cover(ui, img, w, h);
+        }
     }
-    // переход: клетки прежних обоев, ещё не растаявшие по матрице Байера (в духе пиксельного вида, без размытия и без GPU)
+    // переход: клетки прежних обоев, ещё не растаявшие по матрице Байера (в духе пиксельного вида, без размытия и без GPU).
+    // Картинка меняется только на шаге матрицы (16 ступеней): между шагами кадр тот же, и его не перерисовывают (wayland.rs).
+    // Каждая точка пишется один раз: прежние обои целиком, поверх них — клетки, которые уже растаяли
     if let Some(old) = &st.wall_prev {
-        let k = st.wall_changed.elapsed().as_secs_f32() / TRANSITION.as_secs_f32();
-        if k < 1.0 {
+        let stp = step(st.wall_changed.elapsed());
+        if stp < STEPS {
             ui.anim = true;
-            const BAYER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+            ui.cv.fill(R::new(0, 0, w, h), t.bg);
+            cover(ui, old, w, h);
             let cell = 32;
-            for cy in 0..(h + cell - 1) / cell {
-                for cx in 0..(w + cell - 1) / cell {
-                    let th = BAYER[((cy % 4) * 4 + cx % 4) as usize] as f32 / 16.0;
-                    if th >= k {
-                        ui.cv.push_clip(R::new(cx * cell, cy * cell, cell, cell));
-                        cover(ui, old, w, h);
-                        ui.cv.pop_clip();
+            if let Some(img) = &st.wall {
+                for cy in 0..(h + cell - 1) / cell {
+                    for cx in 0..(w + cell - 1) / cell {
+                        if (BAYER4[((cy % 4) * 4 + cx % 4) as usize] as u32) < stp {
+                            ui.cv.push_clip(R::new(cx * cell, cy * cell, cell, cell));
+                            cover(ui, img, w, h);
+                            ui.cv.pop_clip();
+                        }
                     }
                 }
             }
@@ -569,6 +629,7 @@ impl App {
         }
         let (w, h) = self.output_size(&self.focus_out());
         let job = Job::new(&self.st.set, &self.st.t, w, h, source(&self.st));
+        NEED_LONG.store((job.w / job.cell).max(job.h / job.cell).max(1), std::sync::atomic::Ordering::Relaxed);
         let key = job.key();
         // и обои экрана входа: сменили их вид — пересчитать, даже если стол прежний
         let lmode = crate::login::wall_mode(&self.st.set);
@@ -578,6 +639,7 @@ impl App {
         }
         self.wall_key = full;
         self.wall_job += 1;
+        LATEST_JOB.store(self.wall_job, std::sync::atomic::Ordering::SeqCst);
         let (n, tx) = (self.wall_job, self.tx.clone());
         let ljob = match lmode {
             "pixel" => Some(Job::new(&self.st.set, &self.st.t, w, h, None)),
@@ -587,6 +649,14 @@ impl App {
         let fallback = Job::new(&self.st.set, &self.st.t, w, h, None);
         let failed_path = job.own.then(|| job.path.to_string_lossy().to_string());
         std::thread::spawn(move || {
+            // a 4K picture takes a few hundred milliseconds of decode and scaling: that must never take the time of the frames the person is looking at
+            // (the deck tries a card on the desktop while its hand slides), so this thread runs at a lower priority ...
+            lower_priority();
+            // ... and a picture that a newer choice has already replaced is not decoded at all (turning through the deck fast made one decode per card)
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            if LATEST_JOB.load(std::sync::atomic::Ordering::SeqCst) != n {
+                return;
+            }
             let (mut img, mut accent) = prepare(&job);
             // K-11 (W-1, W-10): the chosen file did not load (damaged, deleted, too big): the desktop shows the palette wallpaper, not a black
             // screen, and the person is told which file and why (once per file)
@@ -789,6 +859,7 @@ impl App {
             "tone" => s.wall_tone = next_of(TONES, &s.wall_tone).into(),
             "accent" => s.wall_accent = !s.wall_accent,
             "scheme" => s.wall_scheme = next_of(&SCHEMES, &s.wall_scheme).into(),
+            k if crate::schemeprev::kind_of(k).is_some() => s.wall_scheme = crate::schemeprev::kind_of(k).unwrap_or("tonal").into(),
             _ => return false,
         }
         self.settings_changed();
@@ -799,6 +870,23 @@ impl App {
 #[cfg(test)]
 mod tests {
     use neri_px::gfx::Img;
+    #[test]
+    fn the_transition_steps_follow_the_old_smooth_threshold() {
+        use crate::wall::{step, STEPS, TRANSITION};
+        use std::time::Duration;
+        assert_eq!(step(Duration::ZERO), 0);
+        assert_eq!(step(TRANSITION), STEPS);
+        assert_eq!(step(TRANSITION * 3), STEPS);
+        for ms in (0..700).step_by(7) {
+            let k = ms as f32 / 700.0;
+            let stp = step(Duration::from_millis(ms));
+            for b in 0..16u32 {
+                // the old test: the old picture stays where b/16 >= k
+                assert_eq!(b as f32 / 16.0 >= k, b >= stp, "ms {ms} b {b}");
+            }
+        }
+    }
+
     #[test]
     fn shrink_odd_sizes() {
         for (w, h) in [(4000, 3), (3, 4000), (1, 1), (1920, 1080), (641, 2)] {
@@ -871,6 +959,43 @@ mod tests {
         };
         assert!(sat(super::dominant(&img, "muted").unwrap()) < sat(super::dominant(&img, "vibrant").unwrap()));
         assert!(sat(super::dominant(&img, "mono").unwrap()) < 0.12);
+    }
+
+    /// `NERI_TEST_WALL=/a.png cargo test --release -p neri-shell prepare_speed -- --ignored --nocapture`: the whole preparation of one wallpaper for a 1080p screen, with the owner's settings (accent on)
+    #[test]
+    #[ignore]
+    fn prepare_speed() {
+        let Ok(path) = std::env::var("NERI_TEST_WALL") else { return };
+        let mut set = crate::config::Settings::default();
+        set.wall_accent = std::env::var("NERI_TEST_ACCENT").map_or(true, |v| v != "0");
+        let th = crate::theme::Theme::new(0xa78bfa, 0.0, 0.5, 0.0, 0.0, false);
+        for p in path.split(':') {
+            let job = super::Job::new(&set, &th, 1920, 1080, Some(std::path::PathBuf::from(p)));
+            let _ = super::prepare(&job);
+            let t = std::time::Instant::now();
+            let (img, acc) = super::prepare(&job);
+            println!("{}: prepare {:.0} ms ({} {})", std::path::Path::new(p).file_name().unwrap().to_string_lossy(), t.elapsed().as_secs_f32() * 1000.0, img.is_some(), acc.is_some());
+        }
+    }
+
+    /// `NERI_TEST_WALL=/a.png:/b.png cargo test --release -p neri-shell screen_copy_speed -- --ignored --nocapture`: a full decode against the screen-sized copy (first read, then cached)
+    #[test]
+    #[ignore]
+    fn screen_copy_speed() {
+        let Ok(path) = std::env::var("NERI_TEST_WALL") else { return };
+        for p in path.split(':') {
+            let p = std::path::Path::new(p);
+            let t = std::time::Instant::now();
+            let full = super::open_any(p).map(|i| (i.width(), i.height()));
+            let t_full = t.elapsed().as_secs_f32() * 1000.0;
+            let t = std::time::Instant::now();
+            let first = super::screen_copy(p, 1920).map(|i| (i.width(), i.height()));
+            let t_first = t.elapsed().as_secs_f32() * 1000.0;
+            let t = std::time::Instant::now();
+            let again = super::screen_copy(p, 1920).map(|i| (i.width(), i.height()));
+            let t_again = t.elapsed().as_secs_f32() * 1000.0;
+            println!("{}: full decode {:?} {t_full:.0} ms; screen copy first {first:?} {t_first:.0} ms, cached {again:?} {t_again:.0} ms", p.file_name().unwrap().to_string_lossy(), full.ok());
+        }
     }
 
     /// `NERI_TEST_WALL=/path/a.png cargo test -p neri-shell live_wallpaper -- --ignored --nocapture`: что выбрано для настоящей картинки

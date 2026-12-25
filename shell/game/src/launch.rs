@@ -15,6 +15,24 @@ pub fn env_for(g: &Game, report: &neri_gpu::Report, sw: Option<&[neri_gpu::SwGpu
     v
 }
 
+/// the names of the runner folders there are (a folder with a `proton` file), oldest first
+pub fn runner_names(home: &Path) -> Vec<String> {
+    let mut v: Vec<(Vec<u32>, String)> = vec![];
+    for d in [".local/share/neri/runners", ".local/share/Steam/compatibilitytools.d", ".steam/root/compatibilitytools.d"] {
+        let Ok(rd) = std::fs::read_dir(home.join(d)) else { continue };
+        for e in rd.flatten() {
+            if e.path().join("proton").exists() {
+                let n = e.file_name().to_string_lossy().to_string();
+                if !v.iter().any(|(_, x)| *x == n) {
+                    v.push((n.split(|c: char| !c.is_ascii_digit()).filter_map(|x| x.parse().ok()).collect(), n));
+                }
+            }
+        }
+    }
+    v.sort();
+    v.into_iter().map(|(_, n)| n).collect()
+}
+
 /// the newest runner folder (one with a `proton` file) in Steam's and Neri's runner folders; None when there is none
 pub fn find_runner(home: &Path, wanted: &str) -> Option<PathBuf> {
     let mut found: Vec<(Vec<u32>, PathBuf)> = vec![];

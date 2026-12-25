@@ -19,6 +19,8 @@ pub enum MAct {
     Tab(&'static str),
     /// режим правки стола
     Edit,
+    /// отложить уведомление на столько секунд (меню у кнопки «часы»)
+    Snooze(u32, u64),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -97,15 +99,19 @@ impl MenuState {
 
 const W_MIN: i32 = 230;
 
-pub fn size(m: &MenuState, f: &mut Fonts) -> (i32, i32) {
+/// the height of a menu row: 22 in the pixel looks, the row floor of the Orbit look
+pub const ROW_H: i32 = 22;
+pub const ORBIT_ROW_H: i32 = 32;
+
+pub fn size(m: &MenuState, f: &mut Fonts, orbit: bool) -> (i32, i32) {
     let rows = m.rows();
     let mut w = W_MIN;
     for r in &rows {
-        w = w.max(f.width(PX, crate::i18n::tr(&r.label)) + 60);
+        w = w.max(f.width(PX, crate::i18n::tr(&r.label)) + if orbit { 76 } else { 60 });
     }
-    let mut h = 8 + if m.top().0.is_empty() { 0 } else { 20 };
+    let mut h = 8 + if m.top().0.is_empty() { 0 } else if orbit { 24 } else { 20 };
     for r in &rows {
-        h += if r.sep { 7 } else { 22 };
+        h += if r.sep { 7 } else if orbit { ORBIT_ROW_H } else { ROW_H };
     }
     (w.min(420) + 4, h + 4)
 }
@@ -114,10 +120,18 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let t = ui.t;
     let Some(m) = &st.menu else { return };
     let fr = R::new(0, 0, w - 4, h - 8);
+    let orbit = crate::popkit::on(st);
     if !crate::bar::follow_plate(ui, st, fr) {
-        ui.cv.pxbox(fr, &BoxStyle::new(t.panel, t.red).shadow(4));
+        if orbit {
+            crate::popkit::plate_of(ui, st, fr, neri_px::tokens::Plate::Toast);
+        } else {
+            ui.cv.pxbox(fr, &BoxStyle::new(t.panel, t.red).shadow(4));
+        }
     }
     ui.zone(fr, Act::Block, Cur::Default);
+    if orbit {
+        return orbit_rows(ui, st, m, fr);
+    }
     let mut y = 4;
     let title = &m.top().0;
     if !title.is_empty() {
@@ -163,6 +177,60 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     }
 }
 
+/// the rows of a menu in the Orbit look: a caption for the title, rounded hover cards, a small switch for the check, line icons
+fn orbit_rows(ui: &mut Ui, st: &State, m: &MenuState, fr: R) {
+    let k = crate::popkit::tokens(ui, &st.set);
+    let c = k.roles;
+    let mut y = 4;
+    let title = &m.top().0;
+    if !title.is_empty() {
+        crate::popkit::caption(ui, st, 12, y + 2, fr.w - 24, title);
+        y += 24;
+    }
+    for (i, it) in m.rows().iter().enumerate() {
+        if it.sep {
+            ui.cv.fill(R::new(10, y + 3, fr.w - 20, 1), k.border.soft);
+            y += 7;
+            continue;
+        }
+        let r = R::new(4, y, fr.w - 8, ORBIT_ROW_H);
+        let kb = m.cur == Some(i);
+        let hv = crate::popkit::hot(ui, st, r, it.enabled);
+        let rad = k.radii.sm.min(r.h / 2);
+        let base = if it.danger { c.error.alpha(0.22) } else { k.glass.card_hover };
+        let a = if kb || hv.1 { 1.0 } else { hv.0 };
+        if a > 0.0 {
+            crate::popkit::fill(ui, r, rad, base.alpha(base.a() as f32 / 255.0 * a));
+        }
+        let ic = R::new(r.x + 6, r.y, 20, r.h);
+        let ink = if !it.enabled { c.text_sub } else if it.danger { crate::popkit::safe(ui, st, c.error) } else { c.text };
+        if let Some(on) = it.check {
+            let b = R::new(ic.x + 2, r.y + neri_px::vicon::centre(r.h, 16), 16, 16);
+            crate::popkit::fill(ui, b, 5, if on { c.accent } else { k.glass.card_active });
+            if on {
+                crate::popkit::icon_in(ui, "check", b, 12, k.on_accent);
+            }
+        } else if !it.icon.is_empty() {
+            if neri_px::vicon::has(&it.icon) {
+                crate::popkit::icon_in(ui, &it.icon, ic, neri_px::tokens::size::GLYPH, ink);
+            } else if crate::gfx::icon7(&it.icon).is_some() {
+                ui.cv.icon_in(&it.icon, ic, 2, ink);
+            } else {
+                let name = it.icon.clone();
+                ui.app_icon(&name, ic.x, r.y + neri_px::vicon::centre(r.h, 16), 16, 1.0);
+            }
+        }
+        ui.text_in(PX, R::new(r.x + 34, r.y, r.w - 56, r.h), &it.label, ink);
+        if !it.children.is_empty() {
+            crate::popkit::icon_in(ui, "right", R::new(r.right() - 26, r.y, 20, r.h), neri_px::tokens::size::GLYPH, c.text_sub);
+        }
+        if it.enabled {
+            ui.zone(r, if i == 0 && m.stack.len() > 1 { Act::MenuBack } else { Act::Menu(i) }, Cur::Pointer);
+        }
+        y += ORBIT_ROW_H;
+    }
+}
+
 impl App {
     pub fn menu_pick(&mut self, i: usize) {
         let Some(m) = self.st.menu.as_mut() else { return };
@@ -187,7 +255,7 @@ impl App {
 
     fn resize_menu(&mut self) {
         let Some(m) = &self.st.menu else { return };
-        let (w, h) = size(m, &mut self.res.fonts);
+        let (w, h) = size(m, &mut self.res.fonts, crate::popkit::on(&self.st));
         for s in self.surfs.values_mut() {
             if s.kind == SKind::Menu && !s.closing {
                 s.layer.set_size(w as u32, (h + 4) as u32);
@@ -227,6 +295,7 @@ impl App {
             }
             MAct::Dock(id, op) => self.dock_op(id, op),
             MAct::Tab(t) => self.open_settings_tab(t),
+            MAct::Snooze(id, secs) => self.notif_snooze(id, secs),
             MAct::Edit => {
                 self.close_popup();
                 self.set_editing(true);

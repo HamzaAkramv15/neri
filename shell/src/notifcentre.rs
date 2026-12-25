@@ -220,6 +220,45 @@ pub fn revive(list: Vec<Saved>, now: u64) -> Vec<Note> {
             left: 0.0,
             count: s.count,
             progress: None,
+            entry: String::new(),
+        })
+        .collect()
+}
+
+/// a snoozed card on disk: the note and the Unix second it comes back at (a restart or a crash must not lose it)
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct SavedSnooze {
+    pub note: Saved,
+    pub due: u64,
+}
+
+pub fn snooze_path() -> std::path::PathBuf {
+    crate::config::state_dir().join("snoozed.json")
+}
+
+pub fn pack_snoozed(list: &[crate::notif::Snoozed], now: u64) -> Vec<SavedSnooze> {
+    list.iter()
+        .take(100)
+        .map(|(at, n)| SavedSnooze {
+            note: pack(std::slice::from_ref(n), 1, now).into_iter().next().unwrap_or_default(),
+            due: now + at.saturating_duration_since(Instant::now()).as_secs(),
+        })
+        .collect()
+}
+
+/// back into the snoozed list: a card whose time has passed while the shell was away is due at once
+pub fn revive_snoozed(list: Vec<SavedSnooze>, now: u64) -> Vec<crate::notif::Snoozed> {
+    let t0 = Instant::now();
+    list.into_iter()
+        .take(100)
+        .enumerate()
+        .map(|(i, s)| {
+            let mut n = revive(vec![Saved { summary: cap(&s.note.summary, MAX_FIELD), body: cap(&s.note.body, MAX_FIELD), app: cap(&s.note.app, 128), icon: cap(&s.note.icon, 256), time: cap(&s.note.time, 8), count: s.note.count.clamp(1, 9999), ..s.note }], now).remove(0);
+            n.id = u32::MAX - 5000 - i as u32;
+            n.life = 6.0;
+            n.left = 6.0;
+            (t0 + Duration::from_secs(s.due.saturating_sub(now)), n)
         })
         .collect()
 }
@@ -234,6 +273,15 @@ impl crate::app::App {
     pub fn notif_load(&mut self) {
         if !self.st.set.notif_persist {
             return;
+        }
+        if let Ok(text) = std::fs::read_to_string(snooze_path()) {
+            match serde_json::from_str::<Vec<SavedSnooze>>(&text) {
+                Ok(list) => {
+                    self.st.notifs.snoozed = revive_snoozed(list, now_unix());
+                    self.st.snooze_sig = self.st.notifs.snoozed.iter().fold(self.st.notifs.snoozed.len() as u64, |a, (_, n)| a.wrapping_mul(31).wrapping_add(n.id as u64));
+                }
+                Err(e) => eprintln!("neri: the saved snoozed notifications are unreadable and were skipped: {e}"),
+            }
         }
         let p = path();
         let Ok(text) = std::fs::read_to_string(&p) else { return };
@@ -261,6 +309,14 @@ impl crate::app::App {
                 }
             }
             return;
+        }
+        // the snoozed list is saved when it changes (a snooze, a wake-up), with the same pace and the same private-file write
+        let ssig = self.st.notifs.snoozed.iter().fold(self.st.notifs.snoozed.len() as u64, |a, (_, n)| a.wrapping_mul(31).wrapping_add(n.id as u64));
+        if ssig != self.st.snooze_sig && self.st.notif_saved.elapsed() >= Duration::from_secs(5) {
+            let text = serde_json::to_string(&pack_snoozed(&self.st.notifs.snoozed, now_unix())).unwrap_or_else(|_| "[]".into());
+            if crate::config::write_state(&snooze_path(), &text, "saving the snoozed notifications").is_ok() {
+                self.st.snooze_sig = ssig;
+            }
         }
         let sig = signature(&self.st.notifs.history);
         if sig == self.st.notif_sig || self.st.notif_saved.elapsed() < Duration::from_secs(5) {
@@ -372,6 +428,22 @@ mod tests {
         let mut n = revive(vec![Saved { summary: summary.into(), at: now_unix(), ..Saved::default() }], now_unix()).remove(0);
         n.id = i;
         n
+    }
+
+    #[test]
+    fn a_snoozed_card_survives_a_restart_and_a_late_one_is_due_at_once() {
+        let now = now_unix();
+        let list = vec![(Instant::now() + Duration::from_secs(600), note(5, "later")), (Instant::now(), note(6, "now"))];
+        let saved = pack_snoozed(&list, now);
+        assert!(saved[0].due >= now + 598 && saved[0].due <= now + 600, "ten minutes from now: {}", saved[0].due - now);
+        let text = serde_json::to_string(&saved).unwrap();
+        let back = revive_snoozed(serde_json::from_str(&text).unwrap(), now);
+        assert_eq!(back[0].1.summary, "later");
+        assert!(back[0].0 > Instant::now() + Duration::from_secs(590));
+        // the shell was away for an hour: the saved time has passed, the card comes back at once
+        let late = revive_snoozed(serde_json::from_str(&text).unwrap(), now + 3600);
+        assert!(late[0].0 <= Instant::now(), "a card whose time passed is due");
+        assert!(back[0].1.life > 0.0, "and it stays up for a while when it returns");
     }
 
     #[test]

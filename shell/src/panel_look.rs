@@ -39,70 +39,266 @@ thread_local! {
     static PREVIEW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+thread_local! {
+    /// the sample is a design tile (a few dozen px high): rails and notches get the room they need to read
+    static TILE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn is_tile() -> bool {
+    TILE.with(|t| t.get())
+}
+
 pub fn previewing() -> bool {
     PREVIEW.with(|p| p.get())
 }
 
 /// a live sample of the bar with the current settings, drawn by the same code as the real one over a two-tone backdrop (so transparency shows).
-/// Returns its height. Clicks on it do nothing; hover and workspace styles react to the pointer like the real bar. Side and notch bars
-/// are shown by the pictures only: their sample would need a surface of their own
-pub fn preview(ui: &mut Ui, st: &State, r: R) {
+/// Every module of the real bar is in it (a bar too long for the room is scaled down whole, never cut). Clicks on it do nothing; hover and
+/// workspace styles react to the pointer like the real bar. The notch shape is drawn as its slab (`sample_set`)
+fn preview_body(ui: &mut Ui, st: &State, r: R) {
     let s = &st.set;
     let t = ui.t;
-    ui.cv.fill(r, t.surface_hi);
-    let half = r.w * 55 / 100;
-    ui.cv.fill(R::new(r.x + half, r.y, r.w - half, r.h), t.red.lerp(t.bg, 0.55));
-    for j in 0..r.h {
-        ui.cv.fill(R::new(r.x + half - 3 + (j % 6), r.y + j, 1, 1), t.text_faint.alpha(0.25));
+    // one backdrop for every design: a smooth wash from the theme's neutral to its accent (a stand-in for a wallpaper, no seam to cut through the bar),
+    // drawn in 4 px columns
+    let (left, right) = (t.surface_hi, t.red.lerp(t.bg, 0.55));
+    let step = 4;
+    let mut x = 0;
+    while x < r.w {
+        let k = (x as f32 + step as f32 / 2.0) / r.w as f32;
+        ui.cv.fill(R::new(r.x + x, r.y, step.min(r.w - x), r.h), left.lerp(right, k));
+        x += step;
     }
-    if crate::bar::vert(s) || crate::bar::embedded(s) || crate::bar::shape(s) == "notch" {
-        ui.text_center(crate::font::PX, r, "образец — на картинках: боковой бар и выемка рисуются отдельной поверхностью", t.text_faint);
-        return;
-    }
-    // the sample is narrow: a bar that takes a part of the screen would leave no room for its modules, so a short one is shown whole
-    let mut wide = s.clone();
-    if r.w * wide.bar_width_pc / 100 < 460 {
-        wide.bar_width_pc = 100;
-    }
-    let (m, side, th) = crate::bar::geo(&wide, r.w);
-    let sw = (r.w - 2 * side).max(40);
-    let y0 = if crate::bar::low(s) { r.bottom() - m - th } else { r.y + m };
+    // the notch shape never gets here: `sample_set` turns it into its slab
+    let (m, side, th) = crate::bar::geo(s, r.w);
+    let vertical = crate::bar::vert(s);
     let out = st.niri.ws.first().map(|w| w.output.clone()).unwrap_or_default();
     PREVIEW.with(|p| p.set(true));
     crate::widgetpanel::set_preview(true);
     ui.cv.push_clip(r);
-    let (ox, oy) = (r.x + side, y0);
-    ui.cv.ox += ox;
-    ui.cv.oy += oy;
     let n = ui.zones.len();
-    crate::bar::draw_preview(ui, st, &out, sw, th);
+    // the sample is a picture: the texts it draws are not part of the page's layout (the fit check would find them overlapping)
+    let laid = neri_px::gfx::laid_len();
+    // every module of the real bar is drawn: at its own size when it fits, else the whole bar is scaled down evenly (never a module dropped)
+    let nat = crate::bar::natural_len(ui, st, &out, is_tile());
+    let room = if vertical { r.h - 8 } else { r.w - 2 * side.min(8) - 8 };
+    if !vertical && nat <= r.w - 2 * side {
+        let sw = (r.w - 2 * side).max(40);
+        let y0 = if crate::bar::low(s) { r.bottom() - m - th } else { r.y + m };
+        let (ox, oy) = (r.x + side, y0);
+        ui.cv.ox += ox;
+        ui.cv.oy += oy;
+        crate::bar::draw_preview(ui, st, &out, sw, th);
+        ui.cv.ox -= ox;
+        ui.cv.oy -= oy;
+    } else {
+        // the bar at its natural size in a buffer of its own, then one smooth scaling onto the sample
+        // (the room an embedded notch keeps under the bar for its open card is not part of the sample)
+        let seen = if crate::bar::embedded(s) { th - crate::bar::EXP } else { th };
+        // a rail on a tile (a picture a few dozen px high): the top of the rail at a size that can be read, cut off at the picture's edge,
+        // instead of the whole rail shrunk to a thread
+        let tile = vertical && is_tile();
+        let (bw, bh) = if vertical { (crate::bar::bar_h(), if tile { nat.min(((r.h - 4) as f32 / 0.8) as i32) } else { nat }) } else { (nat, m + seen) };
+        let mut tmp = vec![0u32; (bw * bh) as usize];
+        // SAFETY: `tmp` lives to the end of this block; the canvas on it replaces the window's only while the bar is drawn and is dropped before `tmp`.
+        let slice: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(tmp.as_mut_ptr(), tmp.len()) };
+        let mut small = neri_px::gfx::Canvas::new(slice, bw, bh);
+        small.shade = ui.cv.shade;
+        small.text_shade = ui.cv.text_shade;
+        let saved = std::mem::replace(&mut ui.cv, small);
+        let oy = if vertical || crate::bar::low(s) { 0 } else { m };
+        ui.cv.oy += oy;
+        crate::bar::draw_preview(ui, st, &out, if vertical { bw } else { nat }, if vertical { nat } else { th });
+        drop(std::mem::replace(&mut ui.cv, saved));
+        let k = if tile { 0.8 } else { (room as f32 / if vertical { bh } else { bw } as f32).min(1.0) };
+        let (dw, dh) = (((bw as f32 * k).round() as i32).max(1), ((bh as f32 * k).round() as i32).max(1));
+        let (dx, dy) = (if vertical && s.bar_pos == "right" { r.right() - 8 - dw } else if vertical { r.x + 8 } else { r.x + (r.w - dw) / 2 }, r.y + (r.h - dh) / 2);
+        ui.cv.image_smooth(&tmp, bw, bh, R::new(dx, dy, dw, dh));
+    }
     ui.zones.truncate(n);
-    ui.cv.ox -= ox;
-    ui.cv.oy -= oy;
+    neri_px::gfx::laid_truncate(laid);
     ui.cv.pop_clip();
     crate::widgetpanel::set_preview(false);
     PREVIEW.with(|p| p.set(false));
 }
 
-/// a few modules of each group for the narrow sample: separators and the window list stay out, the ends of the groups stay (the outermost are the most telling)
-pub fn compact(c: &mut Settings) {
-    let keep = |v: &mut Vec<String>, n: usize, from_end: bool| {
-        v.retain(|m| m != "sep" && m != "tasks");
-        if v.len() > n {
-            if from_end {
-                v.drain(..v.len() - n);
+/// a finished sample: key, width, height, pixels
+type Pic = (u64, i32, i32, Vec<u32>);
+
+thread_local! {
+    /// the pictures of finished samples: (key, width, height, pixels); a handful, dropped whole when more are wanted
+    static PICS: std::cell::RefCell<Vec<Pic>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// a hash of what a sample looks like: the settings, the colours of the theme, the size and the half minute (clock and battery move slowly)
+pub fn set_hash(s: &Settings) -> u64 {
+    use std::hash::{Hash, Hasher};
+    thread_local! {
+        /// the hash of the last few settings seen: spelling a whole Settings out costs more than comparing it with a copy
+        static SEEN: std::cell::RefCell<Vec<(Settings, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    SEEN.with(|m| {
+        let mut m = m.borrow_mut();
+        if let Some(i) = m.iter().position(|(c, _)| c == s) {
+            return m[i].1;
+        }
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        format!("{s:?}").hash(&mut h);
+        let v = h.finish();
+        if m.len() >= 16 {
+            m.remove(0);
+        }
+        m.push((s.clone(), v));
+        v
+    })
+}
+
+fn pic_key(ui: &Ui, set_hash: u64, r: R, timed: bool) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    set_hash.hash(&mut h);
+    let t = ui.t;
+    (t.red.0, t.bg.0, t.surface.0, t.surface_hi.0, t.text.0, t.text_faint.0, t.light, r.w, r.h).hash(&mut h);
+    // (a tile of a library is not re-made as the minutes pass)
+    (if timed && std::env::var_os("NERI_FROZEN_NOW").is_none() { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 30).unwrap_or(0) } else { 0 }).hash(&mut h);
+    h.finish()
+}
+
+/// draws a sample from a picture kept from its last drawing while nothing it shows has changed; `make` builds the State of the sample (only when
+/// the picture has to be drawn again)
+fn cached(ui: &mut Ui, set_hash: u64, extra: usize, r: R, lazy: bool, draw: &mut dyn FnMut(&mut Ui, R)) -> bool {
+    // a mirrored (right-to-left) screen and the tests draw live; every other scale keeps a picture in its own pixels
+    if cfg!(test) || ui.cv.mirror || r.w <= 0 || r.h <= 0 || std::env::var_os("NERI_NO_PIC_CACHE").is_some() {
+        draw(ui, r);
+        return true;
+    }
+    let key = pic_key(ui, set_hash, r, !lazy) ^ ((ui.cv.s * 1000.0) as u64).wrapping_mul(0x1000_0000_01b3) ^ (extra as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let hit = PICS.with(|p| p.borrow().iter().position(|e| e.0 == key));
+    if hit.is_none() {
+        // a lazy sample (one of many tiles) is made only while this frame's budget lasts; the rest wait for the next frame
+        if lazy && BUDGET.with(|b| b.get()) == 0 && !EAGER.load(std::sync::atomic::Ordering::Relaxed) {
+            return false;
+        }
+        if lazy {
+            BUDGET.with(|b| b.set(b.get() - 1));
+        }
+        let sc = ui.cv.s;
+        let (pw, ph) = if sc > 1.0 { neri_px::gfx::Canvas::phys_of(r.w, r.h, sc) } else { (r.w, r.h) };
+        let mut buf = vec![0u32; (pw * ph) as usize];
+        {
+            // SAFETY: `buf` outlives this block; the canvas on it replaces the window's only until it is swapped back and dropped here.
+            let slice: &mut [u32] = unsafe { std::slice::from_raw_parts_mut(buf.as_mut_ptr(), buf.len()) };
+            let mut small = if sc > 1.0 { neri_px::gfx::Canvas::scaled(slice, r.w, r.h, sc) } else { neri_px::gfx::Canvas::new(slice, r.w, r.h) };
+            small.shade = ui.cv.shade;
+            small.text_shade = ui.cv.text_shade;
+            let saved = std::mem::replace(&mut ui.cv, small);
+            let (n, laid) = (ui.zones.len(), neri_px::gfx::laid_len());
+            draw(ui, R::new(0, 0, r.w, r.h));
+            ui.zones.truncate(n);
+            neri_px::gfx::laid_truncate(laid);
+            drop(std::mem::replace(&mut ui.cv, saved));
+        }
+        PICS.with(|p| {
+            let mut p = p.borrow_mut();
+            if p.len() >= 64 {
+                p.remove(0);
+            }
+            p.push((key, pw, ph, buf));
+        });
+    }
+    PICS.with(|p| {
+        if let Some(e) = p.borrow().iter().find(|e| e.0 == key) {
+            if ui.cv.s > 1.0 {
+                ui.cv.blit_dev(&e.3, e.1, e.2, r);
             } else {
-                v.truncate(n);
+                ui.cv.image_smooth(&e.3, e.1, e.2, r);
             }
         }
-    };
-    keep(&mut c.bar_left, 3, false);
-    keep(&mut c.bar_center, 1, false);
-    keep(&mut c.bar_right, 3, true);
+    });
+    true
+}
+
+thread_local! {
+    /// how many lazy samples may still be made in this frame
+    static BUDGET: std::cell::Cell<u32> = const { std::cell::Cell::new(2) };
+}
+
+/// every sample is made at once (a picture of a page is one frame)
+pub static EAGER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// a frame starts: `n` lazy samples may be made in it
+pub fn frame_budget(n: u32) {
+    BUDGET.with(|b| b.set(n));
+}
+
+/// a sample of the bar of this State's settings
+pub fn preview(ui: &mut Ui, st: &State, r: R) {
+    let _ = cached(ui, set_hash(&st.set), st.niri.ws.len(), r, false, &mut |ui, rr| {
+        if crate::bar::shape(&st.set) == "notch" {
+            with_scratch(st.set.clone(), |st2| preview_body(ui, st2, rr));
+        } else {
+            preview_body(ui, st, rr);
+        }
+    });
+}
+
+thread_local! {
+    /// the State the candidate samples are drawn with: built once (it scans the desktop files), only its settings change
+    static SCRATCH: std::cell::RefCell<Option<State>> = const { std::cell::RefCell::new(None) };
+}
+
+/// the notch shape is a surface of its own; a sample draws its slab as a floating plate hanging from the top edge
+pub fn sample_set(s: &Settings) -> Settings {
+    let mut n = s.clone();
+    if crate::bar::shape(&n) == "notch" {
+        // the notch's slab: one plate hanging from the top edge in the middle, with the modules of the notch (its dynamic part is the clock)
+        let mods: Vec<String> = n.bar_notch_mods.iter().filter(|m| m.as_str() != "sep").map(|m| if m == "notchdyn" { "clock".to_string() } else { m.clone() }).collect();
+        n.bar_shape = String::new();
+        n.bar_float = true;
+        n.bar_split = true;
+        n.bar_pills = false;
+        n.bar_margin = 0;
+        n.bar_left.clear();
+        n.bar_right.clear();
+        n.bar_center = mods;
+    }
+    n
+}
+
+fn with_scratch(set: Settings, f: impl FnOnce(&State)) {
+    let set = sample_set(&set);
+    let mut st = SCRATCH.with(|s| s.borrow_mut().take()).unwrap_or_else(|| State::new(set.clone(), crate::niri::Niri::default()));
+    st.t = set.theme().apply();
+    st.set = set;
+    if crate::shot::ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        crate::shot::mock_sys(&mut st.sys);
+    }
+    f(&st);
+    SCRATCH.with(|s| *s.borrow_mut() = Some(st));
+}
+
+/// a sample of the bar with other settings (a candidate look); the State for it is built only when the picture is made
+pub fn preview_set(ui: &mut Ui, set: &Settings, r: R) {
+    let _ = cached(ui, set_hash(set), 0, r, false, &mut |ui, rr| {
+        with_scratch(set.clone(), |st2| preview_body(ui, st2, rr));
+    });
+}
+
+/// a sample of a candidate look made from the current settings (a design tile): `base` is the hash of the settings it is made from, `salt` tells
+/// the candidates apart; `make` builds the candidate only when the picture has to be drawn again
+pub fn preview_derived(ui: &mut Ui, base: u64, salt: u64, r: R, lazy: bool, make: &dyn Fn() -> Settings) -> bool {
+    let key = base.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ salt;
+    cached(ui, key, 0, r, lazy, &mut |ui, rr| {
+        TILE.with(|t| t.set(lazy));
+        with_scratch(make(), |st2| preview_body(ui, st2, rr));
+        TILE.with(|t| t.set(false));
+    })
 }
 
 /// the height the sample needs for these settings
 pub fn preview_height(s: &Settings) -> i32 {
+    if crate::bar::vert(s) {
+        return 240;
+    }
     let (m, _, th) = crate::bar::geo(s, 600);
     (m + th + 14).max(58)
 }
@@ -119,6 +315,41 @@ pub fn plate_fill(ui: &mut Ui, st: &State, r: R) {
             b = b.shadow(shade(s));
         }
         ui.cv.pxbox(r, &b);
+    }
+}
+
+/// the bar's own plate, as numbers and colours, for any surface that should follow the bar by default (the notch card, the island): the style
+/// name and options for `widgetpanel::paint_opts`, and the resolved colours. To paint it, call `plate_fill` with the rectangle
+#[derive(Clone, Debug)]
+#[allow(dead_code)] // the notch card and the island take their default look from here (the island helper wires it)
+pub struct BarPlate {
+    /// the panel style of the bar ("" when the theme's classic box is used)
+    pub style: String,
+    pub alpha: f32,
+    pub opts: crate::widgetpanel::Opts,
+    /// the fill and the border line, as the classic box draws them
+    pub fill: C,
+    pub border: C,
+    /// the text colour that reads on the plate
+    pub ink: C,
+    pub radius: i32,
+    /// the shadow reach in px (0 none) and its colour
+    pub shadow: i32,
+    pub shadow_color: C,
+}
+
+pub fn bar_plate(s: &Settings, t: &crate::theme::Theme) -> BarPlate {
+    let styled = crate::widgetpanel::valid_style(&s.bar_panel);
+    BarPlate {
+        style: if styled { s.bar_panel.clone() } else { String::new() },
+        alpha: s.bar_alpha,
+        opts: crate::widgetpanel::Opts::bar(s),
+        fill: t.glass_panel(),
+        border: t.border,
+        ink: t.text,
+        radius: s.bar_radius,
+        shadow: shade(s),
+        shadow_color: t.shade,
     }
 }
 
@@ -171,6 +402,9 @@ pub fn each(s: &Settings) -> bool {
 /// the space between two modules: the capsules of neighbours must not touch, so with a capsule per module it is at least two paddings and a gap
 pub fn gap_of(s: &Settings, pad_in: i32) -> i32 {
     let g = s.num("bar_gap");
+    let d = crate::modchip::density_gap(s);
+    let g = if d == 0 { g } else { (g + d).max(2) };
+    let g = if crate::modchip::reaches_out(s) { g.max(crate::modchip::plate_gap(crate::bar::bar_h())) } else { g };
     if each(s) { g.max(2 * pad_in + s.bar_split_gap) } else { g }
 }
 
@@ -227,7 +461,21 @@ pub fn ring(ui: &mut Ui, st: &State, x: i32, cy: i32, c: crate::gfx::C, on: bool
     if on || hov {
         crate::widgetpanel::round_fill(ui, r, r.w / 2, c.alpha(if hov { 0.22 } else { 0.10 }));
     }
-    crate::widgetpanel::round_ring(ui, r, r.w / 2, 1, c);
+    // the ring and disc designs carry their own ring: no second one around them
+    if !(neri_px::gfx::vector_icons() && neri_px::gfx::icon_design().grows()) {
+        crate::widgetpanel::round_ring(ui, r, r.w / 2, 1, c);
+    }
+}
+
+/// press feedback for a bare bar item: a round wash behind it that glides in under the pointer over the shared hover token (140 ms, the same
+/// `popkit::hot` every control uses; at once with reduce motion) and deepens while the button is down. Items that draw their own ring skip it
+pub fn touch(ui: &mut Ui, st: &State, r: R, c: crate::gfx::C) {
+    let (k, down) = crate::popkit::hot(ui, st, r, true);
+    let a = 0.10 * k + if down { 0.10 } else { 0.0 };
+    if a > 0.01 {
+        let d = r.h.min(r.w.max(24));
+        crate::widgetpanel::round_fill(ui, R::new(r.x + (r.w - d) / 2, r.y + (r.h - d) / 2, d, d), d / 2, c.alpha(a));
+    }
 }
 
 /// width of a ring button
@@ -391,5 +639,29 @@ mod tests {
         assert_eq!(ws_width(0, "dots", None), 0);
         assert!(ws_width(5, "dots", Some(1)) < ws_width(5, "numbers", Some(1)));
         assert_eq!(ws_width(3, "circles", None), 3 * CELL + 2 * CELL_GAP);
+    }
+
+    /// the sample in settings draws every module of the configured bar, in the bar's own order, at any width: a bar too long for the sample
+    /// is scaled down whole, never cut
+    #[test]
+    fn the_sample_draws_exactly_the_modules_of_the_bar_at_any_width() {
+        let strs = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let mut set = Settings::default();
+        set.bar_left = strs(&["launcher", "sep", "caffeine", "night", "cpu"]);
+        set.bar_center = strs(&["clock"]);
+        set.bar_right = strs(&["net", "ram", "sep", "power"]);
+        let st = State::new(set.clone(), crate::niri::Niri::default());
+        let mut fonts = neri_px::font::Fonts::new();
+        let mut icons = neri_px::icons::Icons::new("");
+        // the order the bar draws in: the left run, the right run from its outer end, then the middle
+        let expected: Vec<String> = ["launcher", "caffeine", "night", "cpu", "power", "ram", "net", "clock"].iter().map(|s| s.to_string()).collect();
+        for w in [1600, 700, 320] {
+            let (rw, rh) = (w, 90);
+            let mut buf = vec![0u32; (rw * rh) as usize];
+            let mut ui = Ui { cv: neri_px::gfx::Canvas::new(&mut buf, rw, rh), f: &mut fonts, ic: &mut icons, t: st.t, zones: vec![], ptr: None, down: false, anim: false, blink: false, tr: crate::i18n::tr };
+            crate::bar::take_drawn();
+            preview(&mut ui, &st, R::new(0, 0, rw, rh));
+            assert_eq!(crate::bar::take_drawn(), expected, "at {w} px");
+        }
     }
 }

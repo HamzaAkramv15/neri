@@ -72,7 +72,72 @@ fn geo_base(s: &Settings, ow: i32) -> (i32, i32, i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{event_widen, reset_event_widen};
+    use super::{event_widen, notch_content, reset_event_widen, NotchContent::*};
+
+    #[test]
+    fn the_equaliser_bar_is_redrawn_only_when_a_bar_height_changes() {
+        let mut v = vec![0.0f32; 24];
+        let a = super::eq_heights(&v, true);
+        v[0] = 0.9; // a band the small equaliser does not show
+        assert_eq!(super::eq_heights(&v, true), a, "an unseen band changes nothing on the bar");
+        v[2] += 0.01; // less than a pixel
+        assert_eq!(super::eq_heights(&v, true), a);
+        v[2] = 1.0;
+        assert_ne!(super::eq_heights(&v, true), a);
+        assert_eq!(super::eq_heights(&v, false), [2; 5], "paused: flat bars whatever the levels");
+    }
+
+    #[test]
+    fn the_open_card_follows_the_bar_unless_the_user_overrides_it() {
+        let mut s = crate::config::Settings::default();
+        s.bar_float = true;
+        s.bar_notch = true;
+        assert!(super::drop_follows_bar(&s), "by default the card is the bar's plate");
+        let mut o = s.clone();
+        o.bar_notch_color = "#ff0000".into();
+        assert!(!super::drop_follows_bar(&o), "an own colour is the user's choice");
+        let mut o = s.clone();
+        o.bar_notch_panel = "solid".into();
+        assert!(!super::drop_follows_bar(&o));
+        let mut o = s.clone();
+        o.bar_notch_alpha = 0.5;
+        assert!(!super::drop_follows_bar(&o));
+        for look in ["orbit", "hybrid", "pixel", "plain"] {
+            let mut l = s.clone();
+            l.look = look.into();
+            assert!(super::drop_follows_bar(&l), "{look}");
+        }
+    }
+
+    #[test]
+    fn with_no_override_the_notch_plate_is_the_bar_plate_in_every_look() {
+        for look in ["orbit", "hybrid", "pixel", "plain"] {
+            let mut s = crate::config::Settings::default();
+            s.look = look.into();
+            s.bar_float = true;
+            s.bar_notch = true;
+            let t = neri_px::theme::Theme::new(0xa78bfa, 0.5, 0.8, 0.1, 0.1, false);
+            let bp = crate::panel_look::bar_plate(&s, &t);
+            assert_eq!(bp.style, if crate::widgetpanel::valid_style(&s.bar_panel) { s.bar_panel.clone() } else { String::new() }, "{look}");
+            assert_eq!(bp.alpha, s.bar_alpha, "{look}");
+            assert!(super::drop_follows_bar(&s), "{look}: the card is drawn from that plate");
+            s.bar_notch_color = "dark".into();
+            assert!(!super::drop_follows_bar(&s), "{look}: an own colour is the user's choice");
+        }
+    }
+
+    #[test]
+    fn the_notch_shows_one_thing_by_priority() {
+        // idle, then music starts, a notification arrives, the volume changes, the pointer opens the card, everything closes
+        assert_eq!(notch_content(false, false, false, "auto"), Idle);
+        assert_eq!(notch_content(false, false, true, "auto"), Media);
+        assert_eq!(notch_content(false, true, true, "auto"), Event);
+        assert_eq!(notch_content(false, true, true, "music"), Event);
+        assert_eq!(notch_content(true, true, true, "auto"), Expanded, "an open card is never drawn over by a pill");
+        assert_eq!(notch_content(false, false, true, "auto"), Media, "back to the player when the event is gone");
+        assert_eq!(notch_content(false, false, false, "auto"), Idle);
+        assert_eq!(notch_content(false, false, true, "clock"), Idle, "show = clock keeps the clock even while playing");
+    }
 
     #[test]
     fn the_notch_plate_widens_gradually_and_back() {
@@ -168,7 +233,11 @@ pub fn island_covers(st: &State) -> bool {
 }
 
 /// высота открытой карточки выемки и запас под неё в поверхности
-const CARD: i32 = 232;
+const CARD: i32 = 240;
+/// rows at the bottom of the bar that the drop of the open notch takes over (the bar's bottom border and the row above it)
+const DROP_JOIN: i32 = 3;
+/// the radius of the concave corners where the drop meets the bar
+const DROP_FILLET: i32 = 10;
 pub const EXP: i32 = CARD + 26;
 
 thread_local! {
@@ -284,6 +353,12 @@ pub fn pills(s: &Settings) -> bool {
 
 /// отступ модулей от края плашки раздельного бара
 const PAD_IN: i32 = 8;
+
+/// room a module plate needs between the bar's rounded end and the first module: the plate stands 4 px outside its module and the bar's corner curves
+/// in, so with a plate that reaches out the end padding is at least 12 px (the same on both ends)
+pub(crate) fn plate_edge(set: &Settings, key: &str) -> i32 {
+    if crate::modchip::reaches_out(set) { (12 - set.num(key)).max(0) } else { 0 }
+}
 
 /// место разделителя в ряду: черта; у таблеток — просвет между плашками (и их поля), без черты
 fn sep_room(st: &State) -> i32 {
@@ -410,7 +485,9 @@ pub(crate) fn scrim_for_surface(st: &State, kind: &crate::app::SKind, t: &crate:
     use crate::app::{Modal, SKind};
     let class = match kind {
         SKind::Modal => match st.modal {
-            Some(Modal::Launcher | Modal::Clipboard | Modal::Power | Modal::Cheat) => PlateClass::Window,
+            // the Orbit look draws the search window and the clipboard on the popup glass token, like a drop-down
+            Some(Modal::Launcher | Modal::Clipboard | Modal::Games) if st.set.look_id() == neri_px::look::LookId::Orbit => PlateClass::Panel,
+            Some(Modal::Launcher | Modal::Clipboard | Modal::Power | Modal::Cheat | Modal::Games) => PlateClass::Window,
             Some(Modal::Walls) | None => return None,
             _ => PlateClass::Glass,
         },
@@ -453,6 +530,10 @@ pub(crate) fn scrim_for_class(st: &State, t: &crate::theme::Theme, class: PlateC
     let plate = match class {
         PlateClass::Window => window_density(s.window_alpha, t.glass),
         PlateClass::Glass => t.glass,
+        // the Orbit look's popups are drawn on the popup glass token (`POPUP_DENSITY` of the glass), not on the bare glass
+        PlateClass::Panel if s.look_id() == neri_px::look::LookId::Orbit && !s.popup_follow_bar => {
+            if s.popup_alpha > 0.0 { s.popup_alpha } else { t.glass * neri_px::tokens::POPUP_DENSITY }
+        }
         PlateClass::Panel => {
             let own = !s.bar_panel.is_empty() || s.bar_alpha > 0.0 || s.bar_radius >= 0 || s.bar_border >= 0;
             if s.popup_follow_bar && (own || s.popup_alpha > 0.0) {
@@ -477,6 +558,53 @@ fn plate_for(ui: &mut Ui, st: &State, r: R, window: bool) -> bool {
     true
 }
 
+/// the bar's own tiles (power, settings, control, layout, mode) keep their classic framed look only while nothing is chosen for the module:
+/// a container shape, a fill, a plate or an icon design of its own turns the frame off, so the choice shows
+pub(crate) fn legacy_frame(st: &State, m: &str) -> bool {
+    let s = &st.set;
+    crate::baricons::shape_of(s, m) == "none"
+        && crate::baricons::fill_of(s, m) == "none"
+        && crate::modchip::pick(s, m) == "none"
+        && s.bar_icon_style.is_empty()
+        && !s.bar_icon_styles.contains_key(m)
+}
+
+/// a button of the bar: the classic framed tile, or (once the module has a look of its own) its glyph or text alone, drawn in the module's
+/// container and plate
+#[allow(clippy::too_many_arguments)]
+fn bar_button(ui: &mut Ui, st: &State, m: &str, r: R, label: &str, icon: &str, tone: Tone, active: bool, act: Act) {
+    if legacy_frame(st, m) {
+        ui.button(r, label, icon, tone, active, true, act);
+        return;
+    }
+    let t = ui.t;
+    let hov = ui.hover(r);
+    let col = match tone {
+        Tone::Danger => if hov || active { t.text_hi } else { t.red },
+        _ => if hov || active { t.text_hi } else { t.text },
+    };
+    let cy = r.y + r.h / 2;
+    let mut x = r.x;
+    if !icon.is_empty() {
+        x = if label.is_empty() { r.x + (r.w - 14) / 2 } else { r.x + 7 };
+        crate::iconmotion::draw(ui, icon, R::new(x, crate::panel_look::icon_y(cy), 14, 14), col, neri_px::vicon::St::FULL);
+        x += 14 + 5;
+    }
+    if !label.is_empty() {
+        if icon.is_empty() {
+            ui.text_center(PX, r, label, col);
+        } else {
+            ui.text_in(PX, R::new(x, r.y, r.right() - x, r.h), label, col);
+        }
+    }
+    ui.zone(r, act, Cur::Pointer);
+}
+
+/// modules that are text (no glyph of their own to put in a container): the container goes round the whole module
+pub(crate) fn text_module(m: &str) -> bool {
+    matches!(m, "kb" | "cpu" | "ram" | "temp" | "gpu" | "disk" | "netspeed" | "mode" | "bat")
+}
+
 /// бар для образца в настройках (panel_look::preview): тот же рисунок, но без следов на настоящем баре (места щелчков, ширина, остров)
 pub(crate) fn draw_preview(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     set_height(&st.set);
@@ -485,6 +613,53 @@ pub(crate) fn draw_preview(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     INPUT.with(|i| *i.borrow_mut() = saved.0);
     INPUT_EXTRA.with(|x| *x.borrow_mut() = saved.1);
     BAR_W.with(|b| b.set(saved.2));
+}
+
+#[cfg(test)]
+thread_local! {
+    /// the modules the sample in settings drew, in drawing order (the test that the sample shows the whole bar)
+    static DRAWN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_drawn() -> Vec<String> {
+    DRAWN.with(|d| std::mem::take(&mut *d.borrow_mut()))
+}
+
+/// how long the bar wants to be along its edge to show every module at its own size (the sample in settings fits it to its room by scaling,
+/// it never drops a module): the width of a top or bottom bar, the height of a side bar
+pub(crate) fn natural_len(ui: &mut Ui, st: &State, out: &str, notch_clear: bool) -> i32 {
+    let set = &st.set;
+    set_height(set);
+    if vert(set) {
+        let mid = set.num("bar_mid");
+        let nat = vtasks_h(st, out, i32::MAX);
+        let mut g = [0; 3];
+        for (i, l) in [&set.bar_left, &set.bar_center, &set.bar_right].into_iter().enumerate() {
+            let room = if l.iter().any(|m| m == "tasks") { nat } else { 0 };
+            g[i] = col(ui, st, out, &mut l.iter(), Flow { from: 0, dir: 1, draw: false, room });
+        }
+        let mids = mid * ((g[0] > 0 && (g[1] > 0 || g[2] > 0)) as i32 + (g[1] > 0 && g[2] > 0) as i32);
+        return g.iter().sum::<i32>() + mids + set.num("bar_pad_l") + set.num("bar_pad_r");
+    }
+    let mid = if split(set) { set.num("bar_mid").max(2 * PAD_IN + set.bar_split_gap) } else { set.num("bar_mid") };
+    let ins = if shape(set) == "hug" { EAR / 2 } else { 0 };
+    let nat = tasks_width(st, out, i32::MAX);
+    let mut g = [0; 3];
+    for (i, l) in [&set.bar_left, &set.bar_center, &set.bar_right].into_iter().enumerate() {
+        let room = if l.iter().any(|m| m == "tasks") { nat } else { 0 };
+        g[i] = row(ui, st, out, &mut l.iter(), Flow { from: 0, dir: 1, draw: false, room });
+    }
+    let mids = mid * ((g[0] > 0 && (g[1] > 0 || g[2] > 0)) as i32 + (g[1] > 0 && g[2] > 0) as i32);
+    let sum = g.iter().sum::<i32>() + mids + set.num("bar_pad_l") + set.num("bar_pad_r") + 2 * ins + plate_edge(set, "bar_pad_l") + plate_edge(set, "bar_pad_r") + shade(set);
+    if !notch_clear || !embedded(set) {
+        return sum;
+    }
+    // a design tile: an embedded notch sits in the middle of the bar, so the sample is long enough for it to clear the longer side group on both sides
+    let cw = row(ui, st, out, &mut set.bar_notch_mods.iter(), Flow { from: 0, dir: 1, draw: false, room: 0 });
+    let pw = (cw + 2 * set.num("bar_notch_pad")).max(set.num("bar_notch_width"));
+    let side = g[0].max(g[2]) + mid;
+    sum.max(2 * side + pw + set.num("bar_pad_l") + set.num("bar_pad_r") + 2 * ins + shade(set))
 }
 
 /// свои цвета и шрифт бара (настройки → бар → вид): на всё, что бар рисует
@@ -544,6 +719,118 @@ fn notch_silhouette(ui: &mut Ui, x0: i32, pw: i32, y0: i32, hh: i32, paint: Notc
     }
 }
 
+/// the Orbit body of the notch and of the island: ONE shape for pill, banner and panel, flat top flush with the screen edge (its top corners
+/// and ring are drawn above the edge and clipped away), round lower corners, one glass fill, a soft ring only on the sides and the bottom.
+/// `rad` is the notch's own radius setting (9 = untouched: the Orbit token), `alpha` the plate opacity, `e` how open it is (the shadow grows)
+pub fn orbit_body(ui: &mut Ui, st: &State, r: R, rad: i32, alpha: f32, e: f32) {
+    let s = &st.set;
+    let tk = crate::orbitkit::tok(ui, st);
+    // no colour, style or opacity of its own: the body is the bar's plate (its fill, outline and corner radius), in every bar shape
+    let own = !s.bar_notch_color.is_empty() || !s.bar_notch_panel.is_empty() || s.bar_notch_alpha > 0.0;
+    let plate = crate::panel_look::bar_plate(s, &ui.t);
+    let bp = if own { None } else { crate::widgetpanel::plate_colours(ui, st, &plate.style, plate.alpha, plate.opts) };
+    let rad = match (&bp, rad) {
+        (Some((brad, ..)), 9) => *brad,
+        (None, 9) => neri_px::tokens::ORBIT_RADIUS,
+        _ => rad,
+    }
+    .clamp(0, (r.h).min(r.w / 2));
+    let full = R::new(r.x, r.y - rad - 2, r.w, r.h + rad + 2);
+    ui.cv.push_clip(R::new(r.x - 24, r.y, r.w + 48, r.h + 24));
+    if s.bar_notch_shadow && e > 0.02 {
+        crate::widgetpanel::soft_shadow(ui, full, rad, ui.t.shade.alpha(1.0), tk.shadow_bar.alpha * e, tk.shadow_bar.blur, tk.shadow_bar.dy);
+    }
+    ui.cv.pop_clip();
+    ui.cv.push_clip(r);
+    let tp = crate::prof::start();
+    if s.bar_notch_blur {
+        ui.cv.blur_round(full, rad);
+    }
+    crate::prof::record("part:blur_round", tp, 0);
+    let tp = crate::prof::start();
+    match bp {
+        Some((_, fill, border, bw)) => {
+            // the open card is denser than the closed plate: it carries text and graphs
+            let a = (fill.a() as f32 / 255.0).max(0.92 * e);
+            crate::widgetpanel::round_fill(ui, full, rad, fill.alpha(a));
+            if s.bar_notch_border && bw > 0 {
+                crate::widgetpanel::round_ring(ui, full, rad, bw, border);
+            }
+        }
+        None => {
+            crate::widgetpanel::round_fill(ui, full, rad, tk.glass.card.alpha(alpha.clamp(0.0, 1.0)));
+            if s.bar_notch_border {
+                crate::widgetpanel::round_ring(ui, full, rad, 1, tk.border.soft.alpha(0.55));
+            }
+        }
+    }
+    crate::prof::record("part:round_fill", tp, 0);
+    ui.cv.pop_clip();
+}
+
+/// the open card of a notch in the bar is the bar's own plate (a drop of it) unless the user gave the notch a colour, a style or an opacity of
+/// its own, or the bar is not a plate (a split bar, a strip, a hugging bar)
+pub fn drop_follows_bar(set: &Settings) -> bool {
+    !split(set) && !strip(set) && shape(set) != "hug" && set.bar_notch_color.is_empty() && set.bar_notch_panel.is_empty() && set.bar_notch_alpha == 0.0 && crate::widgetpanel::valid_style(&set.bar_panel)
+}
+
+/// the open card as a drop of the bar: the bar's plate (the same recipe: fill, border, radius, blur, shadow) continues below the bar's bottom edge
+/// over `r`'s x range down to its bottom, its top rows taken over from the bar, and two concave fillets join it to the bar's bottom edge, so
+/// bar and card are one silhouette with one outline
+fn bar_drop(ui: &mut Ui, st: &State, r: R, bar_bottom: i32, e: f32) {
+    let set = &st.set;
+    // THE plate of the bar: the notch takes everything from it
+    let bp = crate::panel_look::bar_plate(set, &ui.t);
+    let Some((brad, fill, border, bw)) = crate::widgetpanel::plate_colours(ui, st, &bp.style, bp.alpha, bp.opts) else { return };
+    let rad = if set.bar_notch_radius == 9 { brad } else { set.bar_notch_radius }.clamp(0, 24);
+    let top = bar_bottom - DROP_JOIN;
+    let body = R::new(r.x, top - rad - 2, r.w, r.bottom() - (top - rad - 2));
+    // the soft shadow of the bar's plate, only below the bar
+    if set.bar_notch_shadow && set.bar_shadow > 0 && set.bar_shadow_size > 0 {
+        let tk = crate::orbitkit::tok(ui, st);
+        ui.cv.push_clip(R::new(r.x - 24, bar_bottom, r.w + 48, r.h + 24));
+        crate::widgetpanel::soft_shadow(ui, body, rad, ui.t.shade.alpha(1.0), tk.shadow_bar.alpha * e, tk.shadow_bar.blur, tk.shadow_bar.dy);
+        ui.cv.pop_clip();
+    }
+    let f = ((DROP_FILLET as f32) * (e * 2.0).min(1.0)).round() as i32;
+    ui.cv.push_clip(R::new(r.x, top, r.w, r.bottom() - top + 1));
+    if set.bar_blur && set.bar_notch_blur && fill.a() < 255 {
+        ui.cv.blur_round(body, rad);
+    }
+    crate::widgetpanel::round_fill(ui, body, rad, fill);
+    ui.cv.pop_clip();
+    // the outline of the drop starts where the fillets end: above that the sides are inside the silhouette
+    let ring_top = bar_bottom + f.max(1);
+    ui.cv.push_clip(R::new(r.x, ring_top, r.w, r.bottom() - ring_top + 1));
+    crate::widgetpanel::round_ring(ui, body, rad, bw, border);
+    ui.cv.pop_clip();
+    if f < 2 {
+        return;
+    }
+    // the rows the bar left, beside the drop: plain fill (no border there, the outline turns down into the fillet)
+    let yb = bar_bottom - 1;
+    for (x0, dir) in [(r.x - f, 1), (r.right(), -1)] {
+        ui.cv.fill(R::new(x0, top, f, DROP_JOIN), fill);
+        // the concave corner: the material outside a circle of radius f whose centre lies below the bar's bottom edge, beside the drop
+        let cx = if dir == 1 { x0 as f32 } else { (x0 + f) as f32 };
+        let cy = (yb + 1 + f) as f32;
+        for py in (yb + 1)..(yb + 1 + f) {
+            for px in x0..x0 + f {
+                let d = ((px as f32 + 0.5 - cx).powi(2) + (py as f32 + 0.5 - cy).powi(2)).sqrt() - f as f32;
+                let cov = (d + 0.5).clamp(0.0, 1.0);
+                if cov <= 0.0 {
+                    continue;
+                }
+                ui.cv.fill(R::new(px, py, 1, 1), fill.alpha(fill.a() as f32 / 255.0 * cov));
+                let ring = cov * (bw as f32 + 0.5 - d).clamp(0.0, 1.0);
+                if ring > 0.0 {
+                    ui.cv.fill(R::new(px, py, 1, 1), border.alpha(border.a() as f32 / 255.0 * ring));
+                }
+            }
+        }
+    }
+}
+
 /// раскрытость выемки 0..1: к цели (1 — открыта) за ~0,18 с; без анимаций в настройках — сразу. Пока идёт, просит новые кадры
 fn notch_progress(ui: &mut Ui, st: &State, open: bool) -> f32 {
     if let Some(f) = NOTCH_FREEZE.with(|x| x.get()) {
@@ -581,6 +868,17 @@ fn ease(p: f32) -> f32 {
 }
 
 thread_local! {
+    /// true only during the notch's look-ahead before the bar's plate is drawn (the other measuring calls must not set the drop)
+    static PRE_DROP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+thread_local! {
+    /// the open notch card hangs under the bar as a drop of the same plate: the x range [x0, x1) in which the bar leaves its bottom two rows
+    /// to the drop (set by the notch while it is open and a plate bar carries it, None otherwise)
+    static NOTCH_DROP: std::cell::Cell<Option<(i32, i32)>> = const { std::cell::Cell::new(None) };
+}
+
+thread_local! {
     /// событие в выемке: было ли оно в прошлый кадр и с какого момента (плашка расширяется и сужается плавно, а не прыжком)
     static NOTCH_EVT: std::cell::Cell<(bool, Option<std::time::Instant>)> = const { std::cell::Cell::new((false, None)) };
 }
@@ -612,6 +910,28 @@ fn event_widen(event: bool, open_ms: f32, close_ms: f32, now: std::time::Instant
     }
     let e = ease((now.saturating_duration_since(since).as_secs_f32() * 1000.0 / ms).min(1.0));
     if event { e } else { 1.0 - e }
+}
+
+/// the tab of the open notch card (1 is the music page, the only one that draws the equaliser bands)
+pub fn notch_tab_now() -> usize {
+    NOTCH_TAB.with(|t| t.get())
+}
+
+/// the notch card is open (its music page draws every band, the closed notch only the five of the small equaliser)
+pub fn notch_is_open() -> bool {
+    NOTCH_OPEN.with(|o| o.get())
+}
+
+/// the heights, in pixels, of the five bars of the small equaliser for these levels; what is drawn depends on nothing else, so a new frame whose
+/// heights equal the last one would be the same picture and is not drawn
+pub fn eq_heights(viz: &[f32], playing: bool) -> [i32; 5] {
+    let mut h = [2; 5];
+    if playing {
+        for (i, x) in h.iter_mut().enumerate() {
+            *x = (2.0 + viz.get(i * 4 + 2).copied().unwrap_or(0.0) * 12.0).round() as i32;
+        }
+    }
+    h
 }
 
 /// «выемка» (динамический остров, как у crest, latto и Ripple — своя реализация) и для самостоятельной формы «notch», и внутри любого верхнего бара
@@ -646,6 +966,28 @@ fn notch_core(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     pw
 }
 
+/// what the notch shows right now; exactly one, by priority: the open card, then an event (notification, volume or brightness pill), then
+/// the player, then the idle clock
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NotchContent {
+    Idle,
+    Media,
+    Event,
+    Expanded,
+}
+
+pub fn notch_content(open: bool, event: bool, playing: bool, show: &str) -> NotchContent {
+    if open {
+        NotchContent::Expanded
+    } else if event {
+        NotchContent::Event
+    } else if playing && show != "clock" {
+        NotchContent::Media
+    } else {
+        NotchContent::Idle
+    }
+}
+
 fn notch_style(s: &Settings) -> &str {
     if s.bar_notch_panel.is_empty() { &s.bar_panel } else { &s.bar_notch_panel }
 }
@@ -655,7 +997,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     let set = &st.set;
     let dynamic = set.bar_notch_dynamic;
     let click_mode = set.bar_notch_open == "click";
-    let embedded = at.is_some();
+    let embedded = at.is_some() || PRE_DROP.with(|d| d.get());
     let mut list: Vec<String> = if set.bar_notch_mods.is_empty() { vec!["notchdyn".to_string()] } else { set.bar_notch_mods.clone() };
     if embedded {
         // что уже стоит на самом баре, в выемке внутри него не повторяется (иначе два запуска и двое столов рядом)
@@ -667,48 +1009,80 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
             list.pop();
         }
     }
+    // Orbit: one body, flat top flush with the screen edge, round lower corners, no flared ears (standalone and embedded alike)
+    let orbit = crate::orbitkit::on(st);
+    let ear = if embedded || orbit { 0 } else { EAR };
     let pad = if embedded { set.num("bar_notch_pad") } else { 14 };
     let has_tasks = list.iter().any(|m| m == "tasks");
-    let room = (w - 2 * EAR - 2 * pad).max(120);
+    let room = (w - 2 * ear - 2 * pad).max(120);
     let tw = if has_tasks { tasks_width(st, out, room * 6 / 10) } else { 0 };
     let chev = if dynamic && click_mode { 22 } else { 0 };
     let cw = row(ui, st, out, &mut list.iter(), Flow { from: 0, dir: 1, draw: false, room: tw }).min(room) + chev;
     // событие (уведомление, громкость…): плашка шире, чтобы таблетке острова было где раскрыться
-    let event = dynamic && set.island && !matches!(crate::island::pick(st), crate::island::Pick::Nothing);
+    // one thing at a time: an event (notification, volume pill) never draws over an open card, the card never over an event
+    let was_open = dynamic && NOTCH_OPEN.with(|o| o.get());
+    let content = notch_content(was_open, dynamic && set.island && !matches!(crate::island::pick(st), crate::island::Pick::Nothing), st.media.playing() && !st.media.title.is_empty(), &set.bar_notch_show);
+    let event = content == NotchContent::Event;
     let mut want_w = if embedded || set.bar_notch_fit { cw + 2 * pad } else { (w * set.num("bar_width_pc") / 100).max(cw + 2 * pad) };
     let motion = crate::island::motion(st);
     let widen = event_widen(event, motion.normal(neri_px::motion::Group::Panel), motion.close(neri_px::motion::Group::Panel), std::time::Instant::now());
     if widen > 0.0 {
-        want_w = want_w.max(cw + 2 * pad + ((300 + crate::island::NOTCH_GAP) as f32 * widen).round() as i32);
+        want_w = want_w.max(cw + 2 * pad + ((crate::island::metrics(bar_h()).pill_max + crate::island::NOTCH_GAP) as f32 * widen).round() as i32);
         if widen < 1.0 && !measure {
             ui.anim = true;
         }
     }
-    let pw = if embedded { want_w.max(set.num("bar_notch_width")) } else { want_w.clamp(160, w - 2 * EAR) };
-    if measure {
-        return pw;
-    }
+    // inside a bar the notch never grows into its neighbours: at most the room between the left and the right group (and their gaps)
+    let free_w = if embedded {
+        let mut side = |l: &[String]| row(ui, st, out, &mut l.iter(), Flow { from: 0, dir: 1, draw: false, room: 0 });
+        let (lw, rw) = (side(&set.bar_left), side(&set.bar_right));
+        let mid = set.num("bar_mid");
+        let gaps = mid * ((lw > 0) as i32 + (rw > 0) as i32);
+        (w - set.num("bar_pad_l") - set.num("bar_pad_r") - lw - rw - gaps).max(160)
+    } else {
+        i32::MAX
+    };
+    let pw = if embedded { want_w.max(set.num("bar_notch_width")).min(free_w) } else { want_w.clamp(160, w - 2 * ear) };
     let x0 = match at {
         Some(x) => x,
         None => (w - pw) / 2,
     };
     let cx = x0 + pw / 2;
-    let ew = ((w * 45 / 100).clamp(540, 780)).max(pw);
+    // the open card hangs under the bar as a drop of the bar's own plate (same fill, border, radius, blur; no colour or style of the notch's own set)
+    let drop = embedded && drop_follows_bar(set);
+    let bar_w_plate = w - shade(set);
+    // the drop stays on the straight bottom edge of the bar, clear of its corners and of the concave fillets
+    let edge = if drop { set.bar_radius.max(9) + DROP_FILLET + 4 } else { 4 };
+    let ew = ((w * 45 / 100).clamp(540, 780)).min(if drop { (bar_w_plate - 2 * edge).max(pw) } else { i32::MAX }).max(pw);
     let ex_at = |e: f32| -> (i32, i32) {
-        let full_x = (cx - ew / 2).clamp(4, (w - ew - 4).max(4));
+        let full_x = (cx - ew / 2).clamp(edge, (if drop { bar_w_plate } else { w } - ew - edge).max(edge));
         let cur_w = pw + ((ew - pw) as f32 * e).round() as i32;
         let cur_x = x0 + ((full_x - x0) as f32 * e).round() as i32;
         (cur_x, cur_w)
     };
     let (y0, base_h) = (0, bar_h());
-    let was_open = dynamic && NOTCH_OPEN.with(|o| o.get());
     // где выемка сейчас (по прошлой раскрытости): по этому прямоугольнику решаем, над ней ли мышь
     let (p_prev, _) = NOTCH_ANIM.with(|a| a.get());
     let (px_prev, pw_prev) = ex_at(ease(p_prev));
     let hh_prev = base_h + (CARD as f32 * ease(p_prev)).round() as i32;
-    let hover = ui.hover(R::new(px_prev - if embedded { 4 } else { EAR }, y0, pw_prev + if embedded { 8 } else { 2 * EAR }, hh_prev)) || NOTCH_FORCE.with(|f| f.get());
+    if measure {
+        // before the bar's plate is drawn (nothing of this frame is known yet): where the drop will be, so the plate leaves it its bottom rows
+        // (only when the last frame left no answer: a running notch keeps the exact one it stored itself)
+        if drop && PRE_DROP.with(|d| d.get()) && NOTCH_DROP.with(|d| d.get()).is_none() {
+            let still = NOTCH_FORCE.with(|f| f.get()) && (!st.set.anim() || st.set.bar_notch_speed == "off");
+            let e0 = NOTCH_FREEZE.with(|x| x.get()).unwrap_or(if still { 1.0 } else { ease(p_prev) });
+            if e0 > 0.02 {
+                let (cx0, cw0) = ex_at(e0);
+                NOTCH_DROP.with(|d| d.set(Some((cx0 - DROP_FILLET, cx0 + cw0 + DROP_FILLET))));
+            }
+        }
+        return pw;
+    }
+    let hover = ui.hover(R::new(px_prev - if embedded { 4 } else { ear }, y0, pw_prev + if embedded { 8 } else { 2 * ear }, hh_prev)) || NOTCH_FORCE.with(|f| f.get());
     // одна всплывающая вещь за раз: карточка не открывается поверх панели от бара или меню и во время расстановки модулей рукой
-    let busy = st.popup.is_some() || st.menu.is_some() || st.bar_editing;
+    // a notification on the pill: the pointer on it drops the notification's card (`App::pill_tick`), it does not open the bar's own card over it
+    let note_on_pill = set.island && !was_open && matches!(crate::island::pick(st), crate::island::Pick::Note(..));
+    let busy = st.popup.is_some() || st.menu.is_some() || st.bar_editing || note_on_pill;
     let open = dynamic && hover && !busy && (!click_mode || was_open);
     if open != was_open {
         NOTCH_OPEN.with(|o| o.set(open));
@@ -737,7 +1111,7 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     let a_now = if set.bar_notch_alpha > 0.0 { a } else { a + (a.max(0.9) - a) * e };
     let body_fill = base.alpha(a_now);
     let rad = set.num("bar_notch_radius");
-    let sil = R::new(cur_x - if embedded { 0 } else { EAR }, y0, cur_w + if embedded { 0 } else { 2 * EAR }, hh);
+    let sil = R::new(cur_x - ear, y0, cur_w + 2 * ear, hh);
     // закрытая выемка в баре невидима: бар выглядит как без неё, меняется только поведение; плашка появляется при открытии
     // в раздельном баре закрытую плашку рисует сам бар (как остальные группы); в сплошном — по настройке «плашка выемки»
     let draw_plate = !embedded || e > 0.02 || (set.bar_notch_plate == "always" && !split(set));
@@ -750,7 +1124,20 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     if draw_plate && set.bar_notch_blur {
         ui.cv.blur_rect(sil, rad);
     }
-    if !draw_plate {
+    if !drop {
+        NOTCH_DROP.with(|d| d.set(None));
+    }
+    if drop {
+        let f = ((DROP_FILLET as f32) * (e * 2.0).min(1.0)).round() as i32;
+        NOTCH_DROP.with(|d| d.set(if e > 0.02 { Some((cur_x - f, cur_x + cur_w + f)) } else { None }));
+        if e > 0.02 {
+            bar_drop(ui, st, R::new(cur_x, y0, cur_w, hh), base_h, e);
+        }
+    } else if !draw_plate {
+    } else if orbit && set.bar_notch_color.is_empty() {
+        let tp = crate::prof::start();
+        orbit_body(ui, st, sil, rad, if embedded { set.bar_alpha + (set.bar_alpha.max(0.9) - set.bar_alpha) * e } else { a_now }, e);
+        crate::prof::record("part:notch-body", tp, 0);
     } else if embedded && set.bar_notch_color.is_empty() && crate::widgetpanel::valid_style(notch_style(set)) {
         // выемка в баре одного стиля с баром: тот же «стиль плашки», рамка и скругление из настроек; верхняя кромка уходит за край поверхности
         let mut o = crate::widgetpanel::Opts::bar(set);
@@ -771,13 +1158,24 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     // модули — по центру верхней строки плашки (у закрытой она по содержимому)
     // при событии: содержимое прижато к левому полю, а таблетка острова занимает остаток плашки (с просветом), без съехавшего центра
     let centred = cur_x + (cur_w - (cw - chev)) / 2 - chev / 2;
-    let rx = if embedded && widen > 0.0 { centred + (((cur_x + pad) - centred) as f32 * widen).round() as i32 } else { centred };
-    let free = (rx + cw - chev + if event && embedded { crate::island::NOTCH_GAP } else { 0 }, cur_x + cur_w - pad - chev);
+    let rx = centred;
+    let right = cur_x + cur_w - pad - chev;
+    // the event takes the whole plate: its left edge glides from the end of the live row to the left padding while the row fades out under it
+    let after_row = rx + cw - chev + crate::island::NOTCH_GAP;
+    let free_l = if event { after_row + (((cur_x + pad) - after_row) as f32 * widen).round() as i32 } else { rx + cw - chev };
+    let free = (free_l, right);
     crate::island::set_span(free.0.min(free.1), free.1);
     if event {
         crate::island::draw(ui, st, w, bar_h(), free, embedded);
     }
-    row(ui, st, out, &mut list.iter(), Flow { from: rx, dir: 1, draw: true, room: tw });
+    if !event || widen < 0.98 {
+        let old = ui.cv.opacity;
+        if event {
+            ui.cv.opacity = old * (1.0 - widen);
+        }
+        row(ui, st, out, &mut list.iter(), Flow { from: rx, dir: 1, draw: true, room: tw });
+        ui.cv.opacity = old;
+    }
     if chev > 0 {
         // по щелчку: стрелка у правого края плашки открывает и закрывает карточку
         let c = R::new(cur_x + cur_w - pad - 18, y0 + 4, 18, base_h - 8);
@@ -789,13 +1187,14 @@ fn notch_draw(ui: &mut Ui, st: &State, out: &str, w: i32, at: Option<i32>, measu
     if fade > 0.0 {
         let old = ui.cv.opacity;
         ui.cv.opacity = old * fade;
-        let card = R::new(cur_x + 14, y0 + base_h + 2, cur_w - 28, CARD - 12);
+        let drop_pad = if drop { 6 } else { 0 };
+        let card = R::new(cur_x + 14, y0 + base_h + 2 + drop_pad, cur_w - 28, CARD - 12);
         ui.cv.push_clip(R::new(card.x - 2, card.y - 2, card.w + 4, card.h + 4));
         notch_card(ui, st, out, card);
         ui.cv.pop_clip();
         ui.cv.opacity = old;
     }
-    let shape_rect = R::new(cur_x - if embedded { 4 } else { EAR }, y0, cur_w + if embedded { 8 } else { 2 * EAR }, hh + 2);
+    let shape_rect = R::new(cur_x - if embedded { 4 } else { ear }, y0, cur_w + if embedded { 8 } else { 2 * ear }, hh + 2);
     if embedded {
         INPUT_EXTRA.with(|x| x.borrow_mut().push(shape_rect));
     } else {
@@ -810,7 +1209,10 @@ fn notch_card(ui: &mut Ui, st: &State, out: &str, r: R) {
     let tab = NOTCH_TAB.with(|x| x.get()).min(4);
     const TABS: [(&str, &str); 5] = [("сводка", "clock"), ("музыка", "music"), ("календарь", "cal"), ("система", "cpu"), ("уведомления", "bell")];
     let tw = r.w / 5;
-    for (i, (name, icon)) in TABS.iter().enumerate() {
+    if crate::orbitkit::on(st) {
+        orbit_tabs(ui, st, R::new(r.x, r.y, r.w, 28), &TABS, tab);
+    }
+    for (i, (name, icon)) in TABS.iter().enumerate().filter(|_| !crate::orbitkit::on(st)) {
         ui.button(R::new(r.x + i as i32 * tw, r.y, tw - 4, 24), name, icon, Tone::Ghost, i == tab, true, Act::NotchTab(i));
     }
     // скольжение: содержимое выезжает со стороны новой вкладки и проявляется за ~0,14 с
@@ -828,19 +1230,294 @@ fn notch_card(ui: &mut Ui, st: &State, out: &str, r: R) {
     };
     ui.cv.opacity = old_op * (0.25 + 0.75 * k);
     ui.cv.ox += dx;
-    let body = R::new(r.x, r.y + 32, r.w, r.h - 32);
+    let top = if crate::orbitkit::on(st) { 36 } else { 32 };
+    let body = R::new(r.x, r.y + top, r.w, r.h - top);
     ui.cv.push_clip(R::new(body.x - dx.abs() - 2, body.y - 2, body.w + 2 * dx.abs() + 4, body.h + 4));
+    let tp = crate::prof::start();
     notch_tab_body(ui, st, out, body, tab);
+    crate::prof::record("part:notch-tab-body", tp, 0);
     ui.cv.pop_clip();
     ui.cv.ox -= dx;
     ui.cv.opacity = old_op;
     let _ = t;
 }
 
+/// the tab row of the Orbit panel: one glass pill, the active page an accent capsule, icon and name centred in each cell
+fn orbit_tabs(ui: &mut Ui, st: &State, r: R, tabs: &[(&str, &str)], active: usize) {
+    use crate::popkit as pk;
+    let t = pk::tokens(ui, &st.set);
+    pk::fill(ui, r, r.h / 2, t.glass.card);
+    pk::ring(ui, r, r.h / 2, t.border.soft);
+    let n = tabs.len() as i32;
+    for (i, cell) in pk::cells(r.x + 2, r.y + 2, r.w - 4, r.h - 4, n, 0).into_iter().enumerate() {
+        let on_ = i == active;
+        let hv = pk::hot(ui, st, cell, !on_);
+        if on_ {
+            pk::fill(ui, cell, cell.h / 2, t.roles.accent);
+        } else if hv.0 > 0.0 {
+            pk::fill(ui, cell, cell.h / 2, t.glass.card_hover.alpha(t.glass.card_hover.a() as f32 / 255.0 * hv.0));
+        }
+        let ink = if on_ { t.on_accent } else { t.roles.text };
+        let badge = if i == 4 && st.notifs.unread > 0 { (cell.h * 7 / 10).clamp(12, 18) + 4 } else { 0 };
+        let label = crate::i18n::tr(tabs[i].0);
+        let mut lw = ui.w(PX, label);
+        // icon + gap + name, centred as one group; a narrow card drops the icon first, then cuts the name
+        let with_icon = 14 + 6 + lw + badge + 12 <= cell.w;
+        let ic = if with_icon { 20 } else { 0 };
+        let label = if lw + badge + 12 > cell.w && !with_icon { ui.f.elide(PX, label, (cell.w - badge - 12).max(20)) } else { label.to_string() };
+        lw = ui.w(PX, &label);
+        let gx = cell.x + (cell.w - ic - lw - badge) / 2;
+        if with_icon {
+            pk::icon_in(ui, tabs[i].1, R::new(gx, cell.y, 14, cell.h), 14, ink);
+        }
+        ui.text_in(PX, R::new(gx + ic, cell.y, lw + 4, cell.h), &label, ink);
+        // unread count: a small accent dot with the number on the notifications tab
+        if i == 4 && st.notifs.unread > 0 {
+            let d = (cell.h * 7 / 10).clamp(12, 18);
+            let dot = R::new(cell.right() - d - 4, cell.y + (cell.h - d) / 2, d, d);
+            pk::fill(ui, dot, d / 2, if on_ { t.on_accent } else { t.roles.accent });
+            let num = st.notifs.unread.min(9).to_string();
+            let nw = ui.w(font::px(10), &num);
+            ui.text_in(font::px(10), R::new(dot.x + (d - nw) / 2, dot.y, nw + 2, d), &num, if on_ { t.roles.accent } else { t.on_accent });
+        }
+        if !on_ {
+            ui.zone(cell, Act::NotchTab(i), Cur::Pointer);
+        }
+    }
+}
+
+/// the dashboard page of the Orbit panel (video): what plays on the left, volume and brightness over the quick tiles in the middle, the
+/// notifications grouped by app on the right. Columns share one gap; everything sits on the shared popup kit
+fn orbit_dash(ui: &mut Ui, st: &State, body: R) {
+    use crate::popkit as pk;
+    let t = pk::tokens(ui, &st.set);
+    let c = t.roles;
+    let gap = neri_px::tokens::GAP_ROW + 4;
+    let lw = body.w * 28 / 100;
+    let mw = body.w * 40 / 100;
+    let (l, m, rr) = (R::new(body.x, body.y, lw, body.h), R::new(body.x + lw + gap, body.y, mw, body.h), R::new(body.x + lw + mw + 2 * gap, body.y, body.w - lw - mw - 2 * gap, body.h));
+    // left: round cover, title, artist, seek line, transport
+    let me = &st.media;
+    let d = 76;
+    let cover = R::new(l.x + (l.w - d) / 2, l.y, d, d);
+    match st.art.get(&me.art).cloned().flatten() {
+        Some(img) => {
+            ui.cv.style.radius = (d / 2) as u8;
+            ui.cv.image_scaled(&img, cover, 1.0);
+        }
+        None => {
+            pk::fill(ui, cover, d / 2, t.glass.card_active);
+            pk::icon_in(ui, "music", cover, 24, c.text_sub);
+        }
+    }
+    let (title, artist) = if me.title.is_empty() { (crate::i18n::tr("тишина — ничего не играет").to_string(), String::new()) } else { (me.title.clone(), me.artist.clone()) };
+    let lh = ui.f.line(PX);
+    let ty = cover.bottom() + 6;
+    let (title, artist) = (ui.f.elide(PX, &title, l.w), ui.f.elide(font::px(13), &artist, l.w));
+    ui.text_center(PX, R::new(l.x, ty, l.w, lh), &title, c.text);
+    ui.text_center(font::px(13), R::new(l.x, ty + lh, l.w, lh), &artist, c.text_sub);
+    let sy = ty + 2 * lh + 6;
+    let seek = R::new(l.x + 4, sy, l.w - 8, 4);
+    pk::fill(ui, seek, 2, t.glass.card_active);
+    if me.length > 0.0 {
+        let fw = (seek.w as f64 * (me.now_pos() / me.length).clamp(0.0, 1.0)) as i32;
+        pk::fill(ui, R::new(seek.x, seek.y, fw.max(4), 4), 2, c.accent);
+    }
+    ui.zone(R::new(seek.x, seek.y - 5, seek.w, 14), Act::MediaSeek, Cur::Pointer);
+    let by = sy + 10;
+    let bh = (body.bottom() - by).clamp(20, 32);
+    for (k, (icon, act)) in [("prev", Act::MediaPrev), (if me.playing() { "pause" } else { "play" }, Act::MediaPlay), ("next", Act::MediaNext)].into_iter().enumerate() {
+        let cell = R::new(l.x + (l.w - 3 * bh) / 2 + k as i32 * bh, by, bh, bh);
+        if k == 1 {
+            pk::fill(ui, cell, bh / 2, t.glass.card_active);
+        }
+        pk::icon_in(ui, icon, cell, 14, c.text);
+        ui.zone(cell, act, Cur::Pointer);
+    }
+    // middle: two sliders, then the first four quick tiles in a 2 x 2 grid
+    let a = &st.audio;
+    let row = 28;
+    crate::control::hslider(ui, st, R::new(m.x, m.y, m.w, row), if a.muted { "mute" } else { "speaker" }, (a.volume.min(1.0) as f32, a.muted), Act::VolMute, Act::VolSlider);
+    crate::control::hslider(ui, st, R::new(m.x, m.y + row + 6, m.w, row), "sun", (st.bright.unwrap_or(0.0), st.bright.is_none()), Act::Block, if st.bright.is_some() { Act::CtlBrightH } else { Act::Block });
+    let tiles = crate::control::tiles_of(st);
+    let th = neri_px::tokens::size::TILE_H;
+    let ty0 = m.y + 2 * row + 6 + gap;
+    let th = th.min(((m.bottom() - ty0) - 6) / 2).max(36);
+    for (i, (k, name, icon)) in tiles.iter().take(4).enumerate() {
+        let cells = pk::cells(m.x, ty0 + (i as i32 / 2) * (th + 6), m.w, th, 2, 6);
+        let cell = cells[i % 2];
+        let on_ = crate::control::lit(st, k);
+        pk::tile(ui, st, cell, crate::control::icon_of(st, k, icon), crate::i18n::tr(name), &crate::control::tile_sub(st, k, on_), on_, None, Act::Tile(k));
+    }
+    // right: the notifications, grouped by app (the newest app first), with a count
+    // the clock and the weather first: they must never go missing while music plays
+    let tm = local_now();
+    let time = crate::clock::clock_text(&tm, false);
+    let big = font::px(22);
+    let tw = ui.w(big, &time);
+    ui.text(big, rr.x + 2, rr.y, &time, c.text);
+    let date = neri_px::i18n::long_date(crate::i18n::tr(crate::clock::RU_DAY_FULL[tm.wday as usize]), tm.day as u32, (tm.mon - 1) as usize, crate::i18n::tr(crate::clock::RU_MON[(tm.mon - 1) as usize]));
+    let bl = ui.f.line(big);
+    ui.text_in(font::px(12), R::new(rr.x + 2, rr.y + bl, rr.w, 16), &date, c.text_sub);
+    match crate::weather::ready(st) {
+        Some(wt) => {
+            let ws = crate::weather::deg(wt.temp);
+            let ww = ui.w(PX, &ws);
+            if rr.w > tw + ww + 40 {
+                pk::icon_in(ui, crate::weather::icon(wt.code, wt.day), R::new(rr.right() - ww - 26, rr.y + 2, 20, 20), 16, c.accent);
+                ui.text_right(PX, R::new(rr.x, rr.y + 2, rr.w, 20), &ws, c.text);
+            }
+        }
+        None => {
+            let msg = crate::weather::status(st, "города ещё нет");
+            let msg = ui.f.elide(font::px(12), &msg, rr.w - tw - 8);
+            ui.text_right(font::px(12), R::new(rr.x + tw + 8, rr.y + 4, rr.w - tw - 8, 16), &msg, c.text_sub);
+        }
+    }
+    let hist: Vec<&crate::notif::Note> = st.notifs.history.iter().rev().collect();
+    let head = format!("{} {}", crate::i18n::tr("уведомления"), if hist.is_empty() { String::new() } else { format!("({})", hist.len()) });
+    let hy = rr.y + bl + 20;
+    ui.text_in(PX, R::new(rr.x, hy, rr.w, lh), head.trim_end(), c.text);
+    let mut y = hy + lh + 4;
+    if hist.is_empty() {
+        ui.text_in(font::px(13), R::new(rr.x, y, rr.w, lh), crate::i18n::tr("тихо. ничего нового"), c.text_sub);
+    }
+    let mut apps: Vec<&str> = vec![];
+    for n in &hist {
+        if !apps.contains(&n.app.as_str()) {
+            apps.push(&n.app);
+        }
+    }
+    for app in apps {
+        if y + 22 > rr.bottom() {
+            break;
+        }
+        ui.text_in(font::px(12), R::new(rr.x + 2, y, rr.w, 16), &app.to_lowercase(), c.text_sub);
+        y += 18;
+        for n in hist.iter().filter(|n| n.app == app).take(2) {
+            if y + 30 > rr.bottom() {
+                break;
+            }
+            let row = R::new(rr.x, y, rr.w, 30);
+            pk::row(ui, st, row, "bell", &n.summary, "", false, true, Act::NotifClick(n.id));
+            // a close button on the row: dismisses it from the history without leaving the card
+            let x = R::new(row.right() - 26, y + 3, 24, 24);
+            let hv = ui.hover(x);
+            if hv {
+                pk::fill(ui, x, 12, t.glass.card_active);
+            }
+            pk::icon_in(ui, "close", x, 12, if hv { c.text } else { c.text_sub });
+            ui.zone(x, Act::NotifDel(n.id), Cur::Pointer);
+            y += 34;
+        }
+    }
+}
+
+/// the notifications page of the Orbit notch card: a header with the unread count and "clear", then one row per message (kind glyph, title,
+/// app and time) with snooze and close on the row; a line at the foot counts what is snoozed. Every size comes from the bar through
+/// `island::metrics`, so a thin bar gets compact rows and a tall one roomy rows
+fn orbit_notifs(ui: &mut Ui, st: &State, body: R) {
+    use crate::popkit as pk;
+    let t = pk::tokens(ui, &st.set);
+    let c = t.roles;
+    let m = crate::island::metrics(bar_h());
+    let lh = ui.f.line(PX);
+    let hist: Vec<&crate::notif::Note> = st.notifs.history.iter().rev().collect();
+    let head = if st.notifs.unread > 0 { crate::tf!("уведомления · {} новых", "notifications · {} new", "notificações · {} novas", st.notifs.unread) } else { crate::i18n::tr("уведомления").to_string() };
+    ui.text_in(PX, R::new(body.x + 2, body.y, body.w - 110, lh + 4), &head, c.text);
+    let snoozed = st.notifs.snoozed.len();
+    let clear = R::new(body.right() - 96, body.y - 2, 96, lh + 8);
+    if !hist.is_empty() {
+        let hv = ui.hover(clear);
+        pk::fill(ui, clear, clear.h / 2, if hv { t.glass.card_active } else { t.glass.card });
+        pk::ring(ui, clear, clear.h / 2, t.border.soft);
+        let cl = crate::i18n::tr("очистить");
+        let cw = ui.w(PX, cl);
+        ui.text_in(PX, R::new(clear.x + (clear.w - cw) / 2, clear.y, cw + 2, clear.h), cl, c.text_sub);
+        ui.zone(clear, Act::NotifClear, Cur::Pointer);
+    }
+    let foot = if snoozed > 0 { lh + 6 } else { 0 };
+    let top = body.y + lh + 10;
+    if hist.is_empty() {
+        ui.text_in(font::px(13), R::new(body.x + 2, top, body.w, lh), crate::i18n::tr("тихо. ничего нового"), c.text_sub);
+    }
+    let rh = (m.tile + 16).clamp(36, 52);
+    let gap = 4;
+    let rows = (((body.bottom() - foot - top) + gap) / (rh + gap)).max(1) as usize;
+    for (i, n) in hist.iter().take(rows).enumerate() {
+        let row = R::new(body.x, top + i as i32 * (rh + gap), body.w, rh);
+        let hv = pk::hot(ui, st, row, true);
+        pk::fill(ui, row, rh / 3, pk::card_fill(&t, t.glass.card, hv));
+        pk::ring(ui, row, rh / 3, t.border.soft);
+        ui.zone(row, Act::NotifClick(n.id), Cur::Pointer);
+        let tile = R::new(row.x + 6, row.y + (rh - m.tile) / 2, m.tile, m.tile);
+        pk::fill(ui, tile, m.tile / 3, if n.critical { c.accent.alpha(0.30) } else { c.accent.alpha(0.16) });
+        pk::icon_in(ui, "bell", tile, tile.w * 6 / 10, c.accent);
+        let bw = (m.tile + 2) * 2 + 10;
+        let tx = tile.right() + 8;
+        let tw = row.right() - bw - tx;
+        let title = ui.f.elide(PX, &n.summary, tw);
+        ui.text_in(PX, R::new(tx, row.y + rh / 2 - lh - 1, tw, lh), &title, c.text);
+        let sub = ui.f.elide(font::px(12), &format!("{} · {}", n.app, n.time), tw);
+        ui.text_in(font::px(12), R::new(tx, row.y + rh / 2 + 1, tw, lh), &sub, c.text_sub);
+        for (k, (icon, act)) in [("clock", Act::NotifSnooze(n.id)), ("close", Act::NotifDel(n.id))].into_iter().enumerate() {
+            let b = R::new(row.right() - 6 - (2 - k as i32) * (m.tile + 2), row.y + (rh - m.tile) / 2, m.tile, m.tile);
+            if ui.hover(b) {
+                pk::fill(ui, b, b.h / 2, t.glass.card_active);
+            }
+            pk::icon_in(ui, icon, b, b.w * 6 / 10, c.text_sub);
+            ui.zone(b, act, Cur::Pointer);
+        }
+    }
+    if snoozed > 0 {
+        let s = crate::tf!("отложено: {}", "snoozed: {}", "adiadas: {}", snoozed);
+        ui.text_in(font::px(12), R::new(body.x + 2, body.bottom() - lh, body.w, lh), &s, c.text_sub);
+    }
+}
+
+/// the system page of the Orbit panel (video: "Your computer"): processor and memory each on a card with a live line graph, temperature and
+/// storage beside them
+fn orbit_system(ui: &mut Ui, st: &State, body: R) {
+    use crate::popkit as pk;
+    let t = pk::tokens(ui, &st.set);
+    let c = t.roles;
+    let s = &st.sys;
+    let gap = 8;
+    let cw = (body.w - 2 * gap) * 36 / 100;
+    let side = body.w - 2 * cw - 2 * gap;
+    let lh = ui.f.line(PX);
+    for (i, (name, src, val, sub)) in [("процессор", "cpu", format!("{:.0}%", s.cpu * 100.0), String::new()), ("память", "ram", format!("{:.0}%", s.mem * 100.0), crate::tf!("{:.1} / {:.0} ГБ", "{:.1} / {:.0} GB", "{:.1} / {:.0} GB", s.mem_used, s.mem_total))].into_iter().enumerate() {
+        let r = R::new(body.x + i as i32 * (cw + gap), body.y, cw, body.h);
+        pk::card(ui, st, r, false);
+        ui.text_in(PX, R::new(r.x + 12, r.y + 8, r.w - 24, lh), crate::i18n::tr(name), c.text_sub);
+        ui.text_right(font::px(22), R::new(r.x, r.y + 6, r.w - 12, lh + 6), &val, c.text);
+        if !sub.is_empty() {
+            ui.text_in(font::px(12), R::new(r.x + 12, r.y + 8 + lh, r.w - 24, 16), &sub, c.text_sub);
+        }
+        let (ser, full) = s.series(src);
+        let data: Vec<f32> = ser.tail(140).iter().map(|v| v / full).collect();
+        crate::widgets::graph(ui, R::new(r.x + 12, r.y + 8 + lh + 22, r.w - 24, r.h - lh - 42), &data, "line", "scroll", st.sys_phase(), c.accent, None);
+    }
+    let sx = body.x + 2 * (cw + gap);
+    let half = (body.h - gap) / 2;
+    let tr = R::new(sx, body.y, side, half);
+    pk::card(ui, st, tr, false);
+    ui.text_in(PX, R::new(tr.x + 12, tr.y + 8, tr.w - 24, lh), crate::i18n::tr("температура"), c.text_sub);
+    ui.text_in(font::px(22), R::new(tr.x + 12, tr.y + 8 + lh, tr.w - 24, lh + 6), &format!("{:.0}°C", s.temp), c.text);
+    let dr = R::new(sx, body.y + half + gap, side, body.h - half - gap);
+    pk::card(ui, st, dr, false);
+    ui.text_in(PX, R::new(dr.x + 12, dr.y + 8, dr.w - 24, lh), crate::i18n::tr("диск"), c.text_sub);
+    ui.text_right(PX, R::new(dr.x, dr.y + 8, dr.w - 12, lh), &format!("{:.0}%", s.disk * 100.0), c.text);
+    let bar = R::new(dr.x + 12, dr.y + 8 + lh + 10, dr.w - 24, 6);
+    pk::fill(ui, bar, 3, t.glass.card_active);
+    pk::fill(ui, R::new(bar.x, bar.y, ((bar.w as f32 * s.disk.clamp(0.0, 1.0)) as i32).max(6), 6), 3, c.accent);
+}
+
 fn notch_tab_body(ui: &mut Ui, st: &State, out: &str, body: R, tab: usize) {
     let t = ui.t;
     let c = crate::widgets::color(&t, "accent");
     match tab {
+        0 if crate::orbitkit::on(st) => orbit_dash(ui, st, body),
         0 => {
             // сводка: время и дата, погода справа, снизу — сеть, звук, батарея
             let tm = local_now();
@@ -864,11 +1541,13 @@ fn notch_tab_body(ui: &mut Ui, st: &State, out: &str, body: R, tab: usize) {
         }
         1 => crate::widgets::media_card(ui, st, body.inset(2), "bars", c, true, true),
         2 => crate::widgets::calendar(ui, st, body.inset(2), 0, c, true),
+        3 if crate::orbitkit::on(st) => orbit_system(ui, st, body),
         3 => {
             let mut wv = crate::config::Widget::new(0, "vitals");
             wv.size = "m".into();
             crate::widgets::vitals_body(ui, st, &wv, body.inset(6), c);
         }
+        _ if crate::orbitkit::on(st) => orbit_notifs(ui, st, body),
         _ => {
             let list: Vec<&crate::notif::Note> = st.notifs.history.iter().rev().take(4).collect();
             if list.is_empty() {
@@ -909,10 +1588,6 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let set = if rec_dot || embedded(&st.set) || crate::panel_look::previewing() {
         eff = {
             let mut c = st.set.clone();
-            // the sample in settings is narrow: a few modules of each group show the look, the whole bar would not fit
-            if crate::panel_look::previewing() {
-                crate::panel_look::compact(&mut c);
-            }
             if rec_dot {
                 c.bar_right.insert(0, "privacy".into());
             }
@@ -945,7 +1620,25 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     } else {
         // плашка: рамка со всех сторон, фаска на углах, жёсткая тень (место под неё — справа и снизу)
         let pw = w - shade(set);
-        plate(ui, st, R::new(0, 0, pw, bar_h()));
+        let r = R::new(0, 0, pw, bar_h());
+        if embedded(set) {
+            PRE_DROP.with(|d| d.set(true));
+            notch_core(ui, st, out, w, None, true);
+            PRE_DROP.with(|d| d.set(false));
+        }
+        match NOTCH_DROP.with(|d| d.get()) {
+            // the drop of the open notch continues the plate: the plate is drawn around the part it takes over (the two bottom rows), in pieces
+            // that do not overlap, so no row is blended twice
+            Some((x0, x1)) if x1 > x0 => {
+                let full = bar_h() + shade(set);
+                for clip in [R::new(0, 0, x0.max(0), full), R::new(x1, 0, (pw + shade(set) - x1).max(0), full), R::new(x0, 0, x1 - x0, bar_h() - DROP_JOIN)] {
+                    ui.cv.push_clip(clip);
+                    plate(ui, st, r);
+                    ui.cv.pop_clip();
+                }
+            }
+            _ => plate(ui, st, r),
+        }
         pw
     };
 
@@ -954,7 +1647,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let mid = if split(set) { set.num("bar_mid").max(2 * PAD_IN + set.bar_split_gap) } else { set.num("bar_mid") };
     // «обнимающий» бар: модули не лезут в изгиб углов — отступ от края экрана больше на половину уха
     let ins = if shape(set) == "hug" { EAR / 2 } else { 0 };
-    let (pad_l, pad_r) = (set.num("bar_pad_l") + ins, set.num("bar_pad_r") + ins);
+    let (pad_l, pad_r) = (set.num("bar_pad_l") + ins + plate_edge(set, "bar_pad_l"), set.num("bar_pad_r") + ins + plate_edge(set, "bar_pad_r"));
     // окна стола (#28) — модуль как все, в любой группе: своя ширина по числу окон, а когда места
     // не хватает, сжимается он один (кнопки уже, заголовки короче). Достаётся первой группе с ним
     let has = |l: &[String]| l.iter().any(|m| m == "tasks");
@@ -986,7 +1679,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
             plates.push(R::new(rs - pad_in, 0, w - rs + pad_in, bar_h()));
         }
         // середину не рисуем плашкой, пока над ней остров: таблетка сама плашка
-        if gw > 0 && !island_covers(st) && !(embedded(set) && set.bar_notch_plate == "never") {
+        if gw > 0 && !island_covers(st) && !(embedded(set) && (set.bar_notch_plate == "never" || notch_is_open())) {
             let c = R::new(scx - pad_in, 0, gw + 2 * pad_in, bar_h());
             // не залезать на соседей: между плашками просвет не меньше выбранного (bar_split_gap)
             let gap = set.bar_split_gap;
@@ -1002,7 +1695,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
             for (a, b) in spans(ui, st, out, &mut set.bar_left.iter(), pad_l, 1, tw(0, tw_now)).into_iter().chain(spans(ui, st, out, &mut set.bar_right.iter().rev(), w - pad_r, -1, tw(2, tw_now))) {
                 plates.push(R::new(a - pad_in, 0, b - a + 2 * pad_in, bar_h()));
             }
-            if gw > 0 && !island_covers(st) && !(embedded(set) && set.bar_notch_plate == "never") {
+            if gw > 0 && !island_covers(st) && !(embedded(set) && (set.bar_notch_plate == "never" || notch_is_open())) {
                 let (lo, hi) = (sx0 - mid + set.bar_split_gap, sx1 + mid - set.bar_split_gap);
                 for (a, b) in spans(ui, st, out, &mut set.bar_center.iter(), scx, 1, tw(1, tw_now)) {
                     let (x0, x1) = ((a - pad_in).max(lo), (b + pad_in).min(hi));
@@ -1080,10 +1773,19 @@ fn row(ui: &mut Ui, st: &State, out: &str, list: &mut dyn Iterator<Item = &Strin
             let (fdx, fdy) = if st.set.bar_free { (st.set.bar_dx.get(m.as_str()).copied().unwrap_or(0), st.set.bar_dy.get(m.as_str()).copied().unwrap_or(0)) } else { (0, 0) };
             ui.cv.ox += fdx;
             ui.cv.oy += fdy;
+            #[cfg(test)]
+            if crate::panel_look::previewing() {
+                DRAWN.with(|d| d.borrow_mut().push(m.clone()));
+            }
             if m == "tasks" {
                 tasks(ui, st, out, R::new(mx, 0, mw, bar_h() - 1));
             } else {
-                crate::panel_look::hover_under(ui, st, R::new(mx - 4, 4, mw + 8, bar_h() - 8 - 1));
+                crate::modchip::under(ui, st, m, R::new(mx - 4, 4, mw + 8, bar_h() - 8 - 1));
+                if text_module(m) || (m == "clock" && !st.set.bar_clock_glyph) {
+                    let _g = crate::baricons::scope(&st.set, m, ui.t.red);
+                    let cy = bar_h() / 2;
+                    ui.cv.text_container(R::new(mx - 2, cy - 12, mw + 4, 24), ui.t.text);
+                }
                 module(ui, st, out, m, mx, false);
             }
             // режим расстановки: рамка и ручка поверх модуля — тянуть можно за любое место
@@ -1189,16 +1891,28 @@ pub fn tray_icon(ui: &mut Ui, it: &crate::dbus::TrayItem, x: i32, y: i32, pixel:
 
 /// модуль бара: рисует (или только меряет) с левого края x, возвращает ширину
 fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) -> i32 {
+    // the icon design of this module (Settings → bar → icons) holds until the function ends
+    let _icons = crate::baricons::scope(&st.set, m, st.t.red);
     let t = ui.t;
-    let cy = (bar_h() - 1) / 2;
+    let cy = bar_h() / 2;
+    // every clickable item answers the pointer: one wash under it, hover and press through the shared motion (Orbit; the ring style has its own)
+    if !measure && crate::orbitkit::on(st) && !st.set.bar_ring && !matches!(m, "sep" | "spacer" | "workspaces" | "tasks" | "notch" | "notchdyn") {
+        let w = module(ui, st, out, m, x, true);
+        if w > 0 {
+            crate::panel_look::touch(ui, st, R::new(x - 6, cy - 13, w + 12, 26), t.text);
+        }
+    }
     match m {
         "launcher" => {
             if !measure {
                 let r = R::new(x, 0, 26, bar_h() - 1);
                 let hov = ui.hover(r) || st.modal == Some(crate::app::Modal::Launcher);
+                // the four squares are as big as the bar's other icons (14 px, 16 px on a bar from 36 px), centred in the 26 px slot
+                let k = crate::baricons::px_for_bar(bar_h());
+                let (cell, tot) = ((k - 2) / 2, k);
                 for i in 0..4 {
                     let c = if i == 0 || hov { t.red } else { t.text_faint };
-                    ui.cv.fill(R::new(x + 6 + (i % 2) * 8, cy - 7 + (i / 2) * 8, 6, 6), c);
+                    ui.cv.fill(R::new(x + (26 - tot) / 2 + (i % 2) * (cell + 2), cy - tot / 2 + (i / 2) * (cell + 2), cell, cell), c);
                 }
                 ui.zone(r, Act::Launcher, Cur::Pointer);
             }
@@ -1239,7 +1953,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let w = ui.w(PX, label) + 14 + 7 + 14;
             if !measure {
                 let r = R::new(x, cy - 11, w, 22);
-                ui.button(r, label, if st.niri.stacking { "float" } else { "tile" }, Tone::Plain, st.niri.stacking, true, Act::Mode);
+                bar_button(ui, st, m, r, label, if st.niri.stacking { "float" } else { "tile" }, Tone::Plain, st.niri.stacking, Act::Mode);
             }
             w
         }
@@ -1369,7 +2083,9 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let low = bat.pct <= 15 && !bat.charging && !bat.plugged;
             let col = if low { t.ember } else if bat.charging || bat.plugged { t.ok } else { t.red };
             if bat.charging {
-                ui.cv.icon("bolt", x, cy - 7, 2, if hov { t.text_hi } else { t.ok });
+                // the plate of the module is the container: the bolt has none of its own (it would stick out of the plate)
+                let c = if hov { t.text_hi } else { t.ok };
+                neri_px::gfx::without_icon_container(|| ui.cv.icon("bolt", x, cy - 7, 2, c));
             }
             let body = if low { t.ember } else if hov { t.text_hi } else { t.text_dim };
             ui.cv.battery(x + bw, cy - 7, 2, bat.pct as f32 / 100.0, crate::gfx::BatteryColors { body, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
@@ -1380,10 +2096,10 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
         }
         "kb" => {
             let s = st.niri.kb_short();
-            let s = if s.is_empty() { "??".to_string() } else { s };
+            let s = if s.is_empty() { "—".to_string() } else { s };
             let w = ui.w(PX, &s) + 12;
             if !measure {
-                ui.button(R::new(x, cy - 11, w, 22), &s, "", Tone::Plain, false, true, Act::Kb);
+                bar_button(ui, st, m, R::new(x, cy - 11, w, 22), &s, "", Tone::Plain, false, Act::Kb);
                 ui.tip(R::new(x, cy - 11, w, 22), "kb");
             }
             w
@@ -1461,7 +2177,10 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let a = &st.audio;
             let s = if a.muted { "—".to_string() } else { format!("{}", (a.volume * 100.0).round()) };
             let ring = st.set.bar_ring;
-            let w = if ring { crate::panel_look::RING } else { 14 + 5 + ui.w(PX, "100") };
+            // a fixed slot for the number ("00"; "000" only from 100 %), so a volume step or a mute never moves the modules after it: a width
+            // that followed the text re-laid the whole bar on every step
+            let slot = ui.w(PX, if (a.volume * 100.0).round() >= 100.0 && !a.muted { "000" } else { "00" });
+            let w = if ring { crate::panel_look::RING } else { 14 + 5 + slot };
             if !measure {
                 let r = R::new(x, 0, w, bar_h() - 1);
                 let hov = ui.hover(r);
@@ -1484,23 +2203,24 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             if me.title.is_empty() {
                 return 0;
             }
-            let w = 200;
+            // hugs the title up to 200 px (artist — title, one line, an ellipsis beyond that)
+            let label = if me.artist.is_empty() { me.title.clone() } else { format!("{} — {}", me.artist, me.title) };
+            let label = ui.f.elide(PX, &label, 200 - 26);
+            let w = (26 + ui.w(PX, &label)).clamp(60, 200);
             if !measure {
                 let r = R::new(x, 0, w, bar_h() - 1);
                 let hov = ui.hover(r);
                 // маленький эквалайзер: 5 столбиков (mediaViz = off — без него, #13)
                 let eq = st.set.media_viz != "off";
                 if eq {
-                    for i in 0..5 {
-                        let v = st.viz.get(i * 4 + 2).copied().unwrap_or(0.0);
-                        let hh = if me.playing() { (2.0 + v * 12.0).round() as i32 } else { 2 };
-                        ui.cv.fill(R::new(x + i as i32 * 3, cy + 7 - hh, 2, hh), t.red);
+                    // five bars, 3 px wide and 1 px apart, resting on one line: centred on the text's own line, 14 px tall at most
+                    for (i, hh) in eq_heights(&st.viz, me.playing()).into_iter().enumerate() {
+                        ui.cv.fill(R::new(x + i as i32 * 4, cy + 7 - hh, 3, hh), t.red);
                     }
                 } else {
                     ui.cv.icon("music", x, cy - 6, 2, if me.playing() { t.red } else { t.text_faint });
                 }
-                let label = if me.artist.is_empty() { me.title.clone() } else { format!("{} — {}", me.artist, me.title) };
-                ui.text_in(PX, R::new(x + 20, 0, w - 20, bar_h() - 1), &label, if hov { t.text_hi } else { t.text_dim });
+                ui.text_in(PX, R::new(x + 26, 0, w - 26, bar_h() - 1), &label, if hov { t.text_hi } else { t.text_dim });
                 ui.zone(r, Act::Popup("media"), Cur::Pointer);
             }
             w
@@ -1511,8 +2231,29 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             let me = &st.media;
             let playing = me.playing() && !me.title.is_empty();
             let show = st.set.bar_notch_show.as_str();
-            if playing && show != "clock" {
+            // the bar has its own clock: the notch never shows a second one (the time stays once, in the bar)
+            let bar_clock = embedded(&st.set) && st.set.bar_left.iter().chain(&st.set.bar_right).any(|m| m == "clock");
+            if playing && show != "clock" && bar_clock {
                 return module(ui, st, out, "media", x, measure);
+            }
+            if bar_clock && !playing {
+                // nothing live to show: the grip of the drop, the handle that says "pull down" (the clock is in the bar)
+                if !measure {
+                    crate::widgetpanel::round_fill(ui, R::new(x, cy - 2, 28, 4), 2, t.text_faint.alpha(0.55));
+                }
+                return 28;
+            }
+            if playing && show != "clock" {
+                // the clock stays: the player on the left, the time compact beside it
+                let wm = module(ui, st, out, "media", x, measure);
+                let time = crate::clock::clock_text(&local_now(), false);
+                let tw = ui.w(PX, &time);
+                if !measure {
+                    // a hairline between the player and the clock, the same room on both sides of it
+                    ui.cv.fill(R::new(x + wm + 10, cy - 6, 1, 12), t.text_faint.alpha(0.5));
+                    ui.text_in(PX, R::new(x + wm + 21, 0, tw, bar_h() - 1), &time, t.text_hi);
+                }
+                return wm + 21 + tw;
             }
             if show == "music" {
                 return 0;
@@ -1601,7 +2342,11 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
                 let r = R::new(x - 2, 0, w + 4, bar_h() - 1);
                 let hov = ui.hover(r);
                 let c = if hov { t.text_hi } else if st.caffeine.on { t.warn } else { t.text_faint };
-                ui.cv.icon("coffee", x, cy - 7, 2, c);
+                if crate::orbitkit::on(st) {
+                    crate::popkit::icon_in(ui, "coffee", R::new(x, crate::panel_look::icon_y(cy), 14, 14), neri_px::gfx::icon_px(), c);
+                } else {
+                    ui.cv.icon("coffee", x, cy - 7, 2, c);
+                }
                 if let Some(s) = &left {
                     ui.text_in(PX, R::new(x + 18, 0, tw, bar_h() - 1), s, t.warn);
                 }
@@ -1611,16 +2356,17 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
             w
         }
         "weather" => {
-            // погода (weather.rs): значок и температура; города нет или ответа ещё нет — «?»
+            // погода (weather.rs): значок и температура; города нет или ответа ещё нет — тусклое тире
             let wt = crate::weather::ready(st);
-            let txt = wt.map(|w| crate::weather::deg(w.temp)).unwrap_or_else(|| "?".into());
-            let w = 16 + ui.w(PX, &txt);
+            // no city or no answer yet: a dim dash, like a muted volume (never a "?" or a made-up 0); a fixed slot so the answer arriving does not move the bar
+            let txt = wt.map(|w| crate::weather::deg(w.temp)).unwrap_or_else(|| "—".into());
+            let w = 14 + 5 + ui.w(PX, &txt).max(ui.w(PX, "00°"));
             if !measure {
                 let r = R::new(x - 2, 0, w + 4, bar_h() - 1);
                 let hov = ui.hover(r);
                 let c = if hov { t.text_hi } else if wt.is_some() { t.text } else { t.text_faint };
-                ui.cv.icon(wt.map(|w| crate::weather::icon(w.code, w.day)).unwrap_or("cloud"), x, cy - 7, 2, c);
-                ui.cv.text_in(ui.f, PX, R::new(x + 16, 0, w - 14, bar_h() - 1), &txt, c);
+                crate::iconmotion::draw(ui, wt.map(|w| crate::weather::icon(w.code, w.day)).unwrap_or("cloud"), R::new(x, crate::panel_look::icon_y(cy), 14, 14), c, neri_px::vicon::St { level: 1.0, swing: 0.0 });
+                ui.cv.text_in(ui.f, PX, R::new(x + 19, 0, w - 19, bar_h() - 1), &txt, c);
                 ui.zone(r, Act::Popup("weather"), Cur::Pointer);
             }
             w
@@ -1668,13 +2414,13 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
         }
         "control" => {
             if !measure {
-                ui.button(R::new(x, cy - 11, 26, 22), "", "slides", Tone::Ghost, st.popup_is("control"), true, Act::Popup("control"));
+                bar_button(ui, st, m, R::new(x, cy - 11, 26, 22), "", "slides", Tone::Ghost, st.popup_is("control"), Act::Popup("control"));
             }
             26
         }
         "settings" => {
             if !measure {
-                ui.button(R::new(x, cy - 11, 26, 22), "", "gear", Tone::Ghost, st.modal == Some(crate::app::Modal::Settings), true, Act::Settings);
+                bar_button(ui, st, m, R::new(x, cy - 11, 26, 22), "", "gear", Tone::Ghost, st.modal == Some(crate::app::Modal::Settings), Act::Settings);
                 // обновления ждут: точка в углу шестерёнки (подробности — настройки → обновления)
                 if crate::updpage::waiting(st) > 0 {
                     ui.cv.fill(R::new(x + 19, cy - 10, 5, 5), t.bg);
@@ -1685,7 +2431,7 @@ fn module(ui: &mut Ui, st: &State, out: &str, m: &str, x: i32, measure: bool) ->
         }
         "power" => {
             if !measure {
-                ui.button(R::new(x, cy - 11, 26, 22), "", "power", Tone::Danger, st.modal == Some(crate::app::Modal::Power), true, Act::Power);
+                bar_button(ui, st, m, R::new(x, cy - 11, 26, 22), "", "power", Tone::Danger, st.modal == Some(crate::app::Modal::Power), Act::Power);
             }
             26
         }
@@ -1864,11 +2610,15 @@ pub fn rate3(b: f64) -> String {
 
 /// модуль бокового бара: рисует (или только меряет) с верхнего края y, возвращает высоту
 fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -> i32 {
+    let _icons = crate::baricons::scope(&st.set, m, st.t.red);
     let t = ui.t;
     let (x0, cx) = (vx(st), vx(st) + bar_w() / 2);
     // полоса под мышью — со стороны стола, как подчёркивание часов у верхнего бара
     let mark = |ui: &mut Ui, r: R| {
-        if ui.hover(r) {
+        let plate = crate::modchip::pick(&st.set, m);
+        if plate != "none" {
+            crate::modchip::draw(ui, st, plate, R::new(r.x + 3, r.y + 1, (r.w - 6).max(8), (r.h - 2).max(8)), ui.hover(r), ui.hover(r) && ui.down, (6100 + r.y, r.x));
+        } else if ui.hover(r) {
             let lx = if st.set.bar_pos == "right" { x0 } else { x0 + bar_w() - 2 };
             ui.cv.fill(R::new(lx, r.y, 2, r.h), t.red);
         }
@@ -1878,9 +2628,11 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
             if !measure {
                 let r = R::new(x0, y, bar_w(), 26);
                 let hov = ui.hover(r) || st.modal == Some(crate::app::Modal::Launcher);
+                let k = crate::baricons::px_for_bar(bar_h());
+                let (cell, tot) = ((k - 2) / 2, k);
                 for i in 0..4 {
                     let c = if i == 0 || hov { t.red } else { t.text_faint };
-                    ui.cv.fill(R::new(cx - 7 + (i % 2) * 8, y + 6 + (i / 2) * 8, 6, 6), c);
+                    ui.cv.fill(R::new(cx - tot / 2 + (i % 2) * (cell + 2), y + (26 - tot) / 2 + (i / 2) * (cell + 2), cell, cell), c);
                 }
                 ui.zone(r, Act::Launcher, Cur::Pointer);
             }
@@ -1914,7 +2666,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
         }
         "mode" => {
             if !measure {
-                ui.button(R::new(cx - 11, y, 22, 22), "", if st.niri.stacking { "float" } else { "tile" }, Tone::Plain, st.niri.stacking, true, Act::Mode);
+                bar_button(ui, st, m, R::new(cx - 11, y, 22, 22), "", if st.niri.stacking { "float" } else { "tile" }, Tone::Plain, st.niri.stacking, Act::Mode);
             }
             22
         }
@@ -2013,9 +2765,9 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
         "kb" => {
             if !measure {
                 let s = st.niri.kb_short();
-                let s = if s.is_empty() { "??".to_string() } else { s };
+                let s = if s.is_empty() { "—".to_string() } else { s };
                 let bw = (ui.w(PX, &s) + 8).min(bar_w() - 2);
-                ui.button(R::new(cx - bw / 2, y, bw, 22), &s, "", Tone::Plain, false, true, Act::Kb);
+                bar_button(ui, st, m, R::new(cx - bw / 2, y, bw, 22), &s, "", Tone::Plain, false, Act::Kb);
                 ui.tip(R::new(cx - bw / 2, y, bw, 22), "kb");
             }
             22
@@ -2176,7 +2928,7 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
         }
         "weather" => {
             let wt = crate::weather::ready(st);
-            let txt = wt.map(|w| crate::weather::deg(w.temp)).unwrap_or_else(|| "?".into());
+            let txt = wt.map(|w| crate::weather::deg(w.temp)).unwrap_or_else(|| "—".into());
             let hov = !measure && ui.hover(R::new(x0, y - 2, bar_w(), 34));
             let c = if hov { t.text_hi } else if wt.is_some() { t.text } else { t.text_faint };
             vstack(ui, st, y, (wt.map(|w| crate::weather::icon(w.code, w.day)).unwrap_or("cloud"), c), (&txt, c), Act::Popup("weather"), measure)
@@ -2222,19 +2974,19 @@ fn vmodule(ui: &mut Ui, st: &State, out: &str, m: &str, y: i32, measure: bool) -
         }
         "control" => {
             if !measure {
-                ui.button(R::new(cx - 12, y, 24, 22), "", "slides", Tone::Ghost, st.popup_is("control"), true, Act::Popup("control"));
+                bar_button(ui, st, m, R::new(cx - 12, y, 24, 22), "", "slides", Tone::Ghost, st.popup_is("control"), Act::Popup("control"));
             }
             22
         }
         "settings" => {
             if !measure {
-                ui.button(R::new(cx - 12, y, 24, 22), "", "gear", Tone::Ghost, st.modal == Some(crate::app::Modal::Settings), true, Act::Settings);
+                bar_button(ui, st, m, R::new(cx - 12, y, 24, 22), "", "gear", Tone::Ghost, st.modal == Some(crate::app::Modal::Settings), Act::Settings);
             }
             22
         }
         "power" => {
             if !measure {
-                ui.button(R::new(cx - 12, y, 24, 22), "", "power", Tone::Danger, st.modal == Some(crate::app::Modal::Power), true, Act::Power);
+                bar_button(ui, st, m, R::new(cx - 12, y, 24, 22), "", "power", Tone::Danger, st.modal == Some(crate::app::Modal::Power), Act::Power);
             }
             22
         }
@@ -2579,5 +3331,33 @@ mod ink_tests {
         let backing = t.bg.alpha(0.5);
         lift_ink(&mut t, backing);
         assert_eq!(t.text_hi.0, before.0, "only text, text_dim and text_faint are touched");
+    }
+    /// the framed tiles of the bar (power, settings, control, layout, mode) give way as soon as the module has a look chosen
+    #[test]
+    fn a_chosen_look_turns_the_classic_frame_off_for_every_framed_module() {
+        let base = crate::config::Settings::default();
+        let st0 = crate::app::State::new(base.clone(), crate::niri::Niri::default());
+        for m in ["power", "settings", "control", "kb", "mode"] {
+            assert!(crate::bar::legacy_frame(&st0, m), "{m}: nothing chosen keeps the tile");
+            for edit in [
+                (|s: &mut crate::config::Settings, m: &str| { s.bar_icon_shape = "circle".into(); let _ = m; }) as fn(&mut crate::config::Settings, &str),
+                |s, _| s.bar_icon_fill = "soft".into(),
+                |s, _| s.bar_module_style = "pill".into(),
+                |s, _| s.bar_icon_style = "line".into(),
+                |s, m| { s.bar_icon_shapes.insert(m.into(), "hexagon".into()); },
+                |s, m| { s.bar_module_styles.insert(m.into(), "tag".into()); },
+                |s, m| { s.bar_icon_styles.insert(m.into(), "tinted".into()); },
+            ] {
+                let mut s = base.clone();
+                edit(&mut s, m);
+                let st = crate::app::State::new(s, crate::niri::Niri::default());
+                assert!(!crate::bar::legacy_frame(&st, m), "{m}: a choice must switch the tile off");
+            }
+        }
+        // text modules put the container round the whole module
+        for m in ["kb", "cpu", "ram", "temp", "gpu", "disk", "netspeed", "mode", "bat"] {
+            assert!(crate::bar::text_module(m), "{m}");
+        }
+        assert!(!crate::bar::text_module("power") && !crate::bar::text_module("vol"));
     }
 }

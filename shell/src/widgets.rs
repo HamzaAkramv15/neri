@@ -170,26 +170,87 @@ pub fn widget_menu(w: &Widget) -> Vec<MItem> {
 
 // ── погода и скрипт (#6) ────────────────────────────────────────────────────
 /// погода на столе: значок, температура, что за погода и где; средний и большой — ещё дни
+/// the one empty state of the widgets (nothing playing, no city, no note, no script, nothing connected): a soft accent disc with the
+/// glyph, a line of text and an optional dimmer hint, the group centred in the card as a whole. A card too short for the stack lays the
+/// disc and the text side by side
+pub(crate) fn empty_state(ui: &mut Ui, r: R, icon: &str, title: &str, hint: &str, c: C) {
+    let t = ui.t;
+    let lh = ui.f.line(PX);
+    // a long line (a hint on how to set the widget up, a long language) wraps to two lines instead of being cut
+    let room = (r.w - 16).max(40);
+    let shown = (ui.tr)(title).to_string();
+    let lines = if ui.f.width(PX, &shown) <= room { vec![shown] } else { ui.f.wrap(PX, &shown, room, 2) };
+    let hint_h = if hint.is_empty() { 0 } else { lh + 2 };
+    let text_h = lines.len() as i32 * lh + hint_h;
+    let (disc, gap) = if r.h >= 96 { (44, 10) } else { (32, 10) };
+    let stacked = r.h >= disc + gap + text_h + 8;
+    let round = |ui: &mut Ui, d: R| {
+        // the disc is the accent, the glyph leans toward the text colour so it stays readable on an accent-coloured plate too
+        crate::widgetpanel::round_fill(ui, d, d.w / 2, c.alpha(0.16));
+        crate::widgetpanel::round_ring(ui, d, d.w / 2, 1, c.alpha(0.34));
+        let g = (d.w / 2).max(14) & !1;
+        ui.cv.icon_px(icon, d.x + (d.w - g) / 2, d.y + (d.h - g) / 2, g, c.lerp(t.text, 0.5));
+    };
+    if stacked {
+        let top = r.y + (r.h - (disc + gap + text_h)) / 2;
+        round(ui, R::new(r.x + (r.w - disc) / 2, top, disc, disc));
+        let mut y = top + disc + gap;
+        for l in &lines {
+            ui.text_center(PX, R::new(r.x, y, r.w, lh), l, t.text);
+            y += lh;
+        }
+        if !hint.is_empty() {
+            ui.text_center(PX, R::new(r.x, y + 2, r.w, lh), hint, t.text_faint);
+        }
+    } else {
+        let top = r.y + (r.h - disc) / 2;
+        round(ui, R::new(r.x, top, disc, disc));
+        let tx = r.x + disc + 12;
+        let lines = if ui.f.width(PX, (ui.tr)(title)) <= r.right() - tx { lines } else { let sh = (ui.tr)(title).to_string(); ui.f.wrap(PX, &sh, r.right() - tx, 2) };
+        let text_h = lines.len() as i32 * lh + hint_h;
+        let mut y = r.y + (r.h - text_h) / 2;
+        for l in &lines {
+            ui.text_in(PX, R::new(tx, y, r.right() - tx, lh), l, t.text);
+            y += lh;
+        }
+        if !hint.is_empty() {
+            ui.text_in(PX, R::new(tx, y + 2, r.right() - tx, lh), hint, t.text_faint);
+        }
+    }
+}
+
 pub(crate) fn weather(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     let t = ui.t;
     let Some(wt) = crate::weather::ready(st) else {
         // на столе только нейтральная строка: инструкции для настройки на рабочем столе не место
         let msg = crate::weather::status(st, "города ещё нет");
-        ui.cv.icon("cloud", r.x, r.y + 2, 2, t.text_faint);
-        ui.wrap(PX, R::new(r.x + 22, r.y, r.w - 22, r.h), &msg, t.text_faint, 3);
+        empty_state(ui, r, "cloud", &msg, "", c);
         return;
     };
+    // a tall custom card: the glyph, degrees, words and city stacked and centred, the forecast as rows under them
+    if w.cw > 0 && r.h * 100 > r.w * 115 {
+        return crate::widgetfit::weather_tall(ui, wt, r, c);
+    }
     let (cell, face) = match w.size.as_str() {
         "s" => (4, font::px(32)),
         "l" => (7, font::px(64)),
         _ => (5, font::px(48)),
     };
-    ui.cv.icon(crate::weather::icon(wt.code, wt.day), r.x, r.y + 4, cell, c);
-    let x = r.x + cell * 7 + 12;
-    let tw = ui.cv.text(ui.f, face, x, r.y, &crate::weather::deg(wt.temp), t.text);
-    let tx = x + tw + 12;
-    ui.text_in(PX, R::new(tx, r.y + 2, r.right() - tx, 18), crate::weather::text(wt.code), t.text_dim);
-    ui.cv.text_in(ui.f, PX, R::new(tx, r.y + 22, r.right() - tx, 18), &wt.place, t.text_faint);
+    // the headline row: the drawn glyph, the big degrees and the words, all centred on one line (the pixel glyph only when no drawing exists)
+    let g = cell * 7;
+    let lh = ui.f.line(face).max(g);
+    let top = r.y + 2;
+    let name = crate::weather::icon(wt.code, wt.day);
+    if !crate::widgetdesign::weather_glyph(ui, name, (r.x + g / 2, top + lh / 2), g, c) {
+        ui.cv.icon(name, r.x, top + (lh - g) / 2, cell, c);
+    }
+    let x = r.x + g + 14;
+    let tw = ui.cv.text(ui.f, face, x, top + (lh - ui.f.line(face)) / 2, &crate::weather::deg(wt.temp), t.text);
+    let tx = x + tw + 14;
+    let (l1, l2) = (ui.f.line(PX), ui.f.line(PX));
+    let by = top + (lh - (l1 + 2 + l2)) / 2;
+    ui.text_in(PX, R::new(tx, by, r.right() - tx, l1), crate::weather::text(wt.code), t.text_dim);
+    ui.cv.text_in(ui.f, PX, R::new(tx, by + l1 + 2, r.right() - tx, l2), &wt.place, t.text_faint);
     let n = match w.size.as_str() {
         "s" => 0,
         "l" => 5,
@@ -204,7 +265,10 @@ pub(crate) fn weather(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     for (i, d) in wt.days.iter().take(n).enumerate() {
         let b = R::new(r.x + i as i32 * cw, y, cw, 54);
         ui.text_center(PX, R::new(b.x, b.y, b.w, 16), crate::weather::day_name(i, d), t.text_dim);
-        ui.cv.icon(crate::weather::icon(d.code, true), b.x + b.w / 2 - 7, b.y + 18, 2, c);
+        let dn = crate::weather::icon(d.code, true);
+        if !crate::widgetdesign::weather_glyph(ui, dn, (b.x + b.w / 2, b.y + 26), 16, c) {
+            ui.cv.icon(dn, b.x + b.w / 2 - 7, b.y + 18, 2, c);
+        }
         ui.cv.text_center(ui.f, PX, R::new(b.x, b.y + 36, b.w, 16), &format!("{} {}", crate::weather::deg(d.hi), crate::weather::deg(d.lo)), t.text_faint);
     }
 }
@@ -216,7 +280,11 @@ fn bt(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     ui.zone(r, Act::BtSettings, Cur::Pointer);
     let on: Vec<&crate::net::BtDev> = s.devices.iter().filter(|d| d.connected).collect();
     let head = if !s.present { "нет адаптера".to_string() } else if !s.powered { crate::i18n::tr("выключен").to_string() } else if on.is_empty() { crate::i18n::tr("ничего не подключено").to_string() } else { crate::tf!("подключено {}", "{} connected", "{} conectados", on.len()) };
-    ui.cv.icon("bt", r.x, r.y + 2, 2, if on.is_empty() { t.text_faint } else { c });
+    if on.is_empty() {
+        empty_state(ui, r, "bt", &head, "", c);
+        return;
+    }
+    ui.cv.icon("bt", r.x, r.y + 2, 2, c);
     ui.text_in(PX, R::new(r.x + 22, r.y, r.w - 22, 18), &head, t.text_dim);
     let n = match w.size.as_str() {
         "s" => 1,
@@ -224,19 +292,32 @@ fn bt(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
         _ => 3,
     };
     let mut y = r.y + 26;
+    let shown = on.len().min(n).max(1) as i32;
+    // roomy rows when there are few devices: the icon larger, the battery as a bar under the name
+    let rh = ((r.bottom() - y) / shown).clamp(26, 46);
+    let roomy = rh >= 40;
     for d in on.into_iter().take(n) {
         if y + 20 > r.bottom() {
             break;
         }
-        ui.cv.icon(d.icon7(), r.x, y + 3, 2, c);
-        let right = if d.battery.is_some() { 70 } else { 0 };
-        ui.text_in(PX, R::new(r.x + 22, y, r.w - 22 - right, 20), &d.name, t.text);
+        let top = if roomy { y + 2 } else { y };
+        ui.cv.icon(d.icon7(), r.x, if roomy { y + (rh - 21) / 2 - 2 } else { y + 3 }, if roomy { 3 } else { 2 }, c);
+        let ix = if roomy { 34 } else { 22 };
+        let right = if d.battery.is_some() { if roomy { 48 } else { 70 } } else { 0 };
+        ui.text_in(PX, R::new(r.x + ix, top, r.w - ix - right, 20), &d.name, t.text);
         if let Some(p) = d.battery {
             let col = if p <= 15 { t.warn } else { c };
-            ui.cv.battery(r.right() - 66, y + 3, 2, p as f32 / 100.0, neri_px::gfx::BatteryColors { body: t.text_dim, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
-            ui.text_right(PX, R::new(r.right() - 40, y, 40, 20), &format!("{p}%"), t.text_dim);
+            if roomy {
+                ui.text_right(PX, R::new(r.right() - 44, top, 44, 20), &format!("{p}%"), t.text);
+                let track = R::new(r.x + ix, top + 26, r.w - ix, 6);
+                ui.cv.rounded(track, 3, t.text_faint.alpha(0.26));
+                ui.cv.rounded(R::new(track.x, track.y, ((track.w * p as i32 / 100).max(6)).min(track.w), 6), 3, col);
+            } else {
+                ui.cv.battery(r.right() - 66, y + 3, 2, p as f32 / 100.0, neri_px::gfx::BatteryColors { body: t.text_dim, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
+                ui.text_right(PX, R::new(r.right() - 40, y, 40, 20), &format!("{p}%"), t.text);
+            }
         }
-        y += 26;
+        y += rh;
     }
 }
 
@@ -247,8 +328,7 @@ fn script(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     let p = st.plugins.shown.get(&format!("x:{}", w.source));
     let Some(p) = p.filter(|p| !p.text.is_empty() || !p.icon.is_empty()) else {
         let msg = if w.source.is_empty() { crate::i18n::tr("скрипт не выбран: настройки виджета → скрипт").to_string() } else { crate::tf!("{}: ждёт вывода", "{}: waiting for output", "{}: aguardando saída", w.source) };
-        ui.cv.icon("term", r.x, r.y + 2, 2, t.text_faint);
-        ui.wrap(PX, R::new(r.x + 22, r.y, r.w - 22, r.h), &msg, t.text_faint, 3);
+        empty_state(ui, r, "term", &msg, "", c);
         return;
     };
     let (cell, face) = match w.size.as_str() {
@@ -520,41 +600,6 @@ pub(crate) fn draw_quick(ui: &mut Ui, st: &State, w: &Widget, r: R, _c: C) {
     }
 }
 
-/// небо: время крупно, под ним дата, ниже черта и погода одной строкой — всё, что смотрят утром, в одном месте
-fn sky_body(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
-    let t = ui.t;
-    let tm = local_now();
-    let big = match w.size.as_str() {
-        "s" => 56,
-        "l" => 96,
-        _ => 72,
-    };
-    let face = font::px(big);
-    let mut x = r.x;
-    x += ui.text(face, x, r.y, &crate::clock::hour_text(&tm), t.text);
-    x += ui.text(face, x, r.y, ":", if tm.sec % 2 == 1 { t.dim } else { c });
-    x += ui.text(face, x, r.y, &format!("{:02}", tm.min), t.text);
-    if let Some(p) = crate::clock::ampm(&tm) {
-        ui.text(PX, x + 8, r.y + 6, p, t.text_dim);
-    }
-    let mut y = r.y + ui.f.line(face) + 4;
-    let s = neri_px::i18n::long_date(crate::i18n::tr(RU_DAY_FULL[tm.wday as usize]), tm.day as u32, (tm.mon - 1) as usize, crate::i18n::tr(RU_MON[(tm.mon - 1) as usize]));
-    ui.text(PX, r.x, y, &s, t.text_dim);
-    y += 24;
-    let Some(wt) = crate::weather::ready(st) else { return };
-    if y + 30 > r.bottom() {
-        return;
-    }
-    ui.cv.fill(R::new(r.x, y, r.w, 1), t.border);
-    y += 10;
-    ui.cv.icon(crate::weather::icon(wt.code, wt.day), r.x, y + 1, 3, c);
-    let f32_ = font::px(32);
-    let tw = ui.cv.text(ui.f, f32_, r.x + 34, y - 2, &crate::weather::deg(wt.temp), t.text);
-    let tx = r.x + 34 + tw + 12;
-    ui.text_in(PX, R::new(tx, y, r.right() - tx, 18), crate::weather::text(wt.code), t.text_dim);
-    ui.cv.text_in(ui.f, PX, R::new(tx, y + 18, r.right() - tx, 18), &wt.place, t.text_faint);
-}
-
 /// состояние: тонкие шкалы из клеток — процессор, память, температура, диск; сколько строк — по размеру. Цвет шкалы
 /// зеленеет на «норме» и желтеет от 80%, но число всегда рядом, так что цвет не единственный признак
 pub(crate) fn vitals_body(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
@@ -567,24 +612,45 @@ pub(crate) fn vitals_body(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
         ("температура", sy.temp, format!("{:.0}°", sy.temp)),
         ("диск", sy.disk * 100.0, format!("{:.0}%", sy.disk * 100.0)),
     ];
-    let n = match w.size.as_str() {
-        "s" => 2,
-        "l" => 4,
-        _ => 3,
+    // rows by the size set, or by the real height of a custom card: one column of up to four rows, or two columns when the card is wide and low
+    let row_min = 32;
+    let (n, cols) = if w.cw > 0 && w.ch > 0 {
+        let fit = (r.h / row_min).max(1) as usize;
+        if fit >= 4 {
+            (4, 1)
+        } else if r.w >= 300 && fit >= 2 {
+            ((2 * fit).min(4), 2)
+        } else {
+            (fit.clamp(2, 4), 1)
+        }
+    } else {
+        (match w.size.as_str() { "s" => 2, "l" => 4, _ => 3 }, 1)
     };
-    let rh = r.h / n as i32;
+    let per_col = (n as i32 + cols - 1) / cols;
+    let gap = 22;
+    let cw = (r.w - (cols - 1) * gap) / cols;
+    // a tall card keeps the rows together (56 px at most) in the middle instead of spreading them over the whole height
+    let rh = (r.h / per_col).min(56);
+    let r = R::new(r.x, r.y + (r.h - rh * per_col) / 2, r.w, rh * per_col);
+    let lh = ui.f.line(PX);
     for (i, (name, pct, val)) in rows.iter().take(n).enumerate() {
-        let y = r.y + i as i32 * rh;
-        ui.text_in(PX, R::new(r.x, y, r.w / 2, 18), name, t.text_dim);
+        let (col, row) = (i as i32 / per_col, i as i32 % per_col);
+        let x = r.x + col * (cw + gap);
+        // text line and a rounded track under it, the pair centred in the row
+        let bar_h = 6;
+        let block = lh + 5 + bar_h;
+        let y = r.y + row * rh + ((rh - block) / 2).max(0);
+        let hot = *pct >= 80.0;
         let vw = ui.w(PX, val);
-        ui.text(PX, r.right() - vw, y, val, if *pct >= 80.0 { color(&t, "warn") } else { t.text });
-        // клетки 6×6 через 2 пикселя; температура — от 30 до 90 градусов
+        ui.text(PX, x + cw - vw, y, val, if hot { color(&t, "warn") } else { t.text_hi });
+        ui.text_in(PX, R::new(x, y, (cw - vw - 8).max(0), lh), name, t.text);
+        // температура — от 30 до 90 градусов
         let share = if *name == "температура" { ((pct - 30.0) / 60.0).clamp(0.0, 1.0) } else { (pct / 100.0).clamp(0.0, 1.0) };
-        let cells = ((r.w + 2) / 8).max(1);
-        let on = (share * cells as f32).round() as i32;
-        let col = if *pct >= 80.0 { color(&t, "warn") } else { c };
-        for k in 0..cells {
-            ui.cv.fill(R::new(r.x + k * 8, y + 22, 6, 6), if k < on { col } else { t.text_faint.alpha(0.28) });
+        let track = R::new(x, y + lh + 5, cw, bar_h);
+        ui.cv.rounded(track, bar_h / 2, t.text_faint.alpha(0.26));
+        let fw = ((cw as f32 * share).round() as i32).max(if share > 0.0 { bar_h } else { 0 });
+        if fw > 0 {
+            ui.cv.rounded(R::new(x, track.y, fw, bar_h), bar_h / 2, if hot { color(&t, "warn") } else { c });
         }
     }
 }
@@ -718,9 +784,13 @@ pub(crate) fn draw_clock(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
         "bigdate" => return crate::widgetdesign::bigdate(ui, st, w, r, c),
         "slab" => return crate::widgetdesign::slab(ui, st, w, r, c),
         "hud" => return crate::widgetdesign::hud(ui, st, w, r, c),
+        "ring" => return crate::widgetdesign::ring_clock(ui, st, w, r, c),
         "terminal" => return crate::widgetdesign::terminal(ui, st, w, r, c),
         "wasteland" => return crate::widgetmore::wasteland(ui, w, r, c),
         _ => {}
+    }
+    if w.cw > 0 && w.ch > 0 {
+        return crate::widgetfit::clock(ui, w, r, c);
     }
     let tm = local_now();
     let big = match w.size.as_str() {
@@ -816,7 +886,7 @@ pub(crate) fn draw_net(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
 
 pub(crate) fn draw_media(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     panel(ui, st, w, r);
-    media_card(ui, st, R::new(10, 10, r.w - 20, r.h - 20), &w.style, c, w.label, true);
+    media_card_t(ui, st, R::new(10, 10, r.w - 20, r.h - 20), &w.style, c, w.label, true, true);
 }
 
 pub(crate) fn draw_cal(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
@@ -856,14 +926,14 @@ pub(crate) fn draw_script(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
 
 pub(crate) fn draw_sky(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     card(ui, st, w, r, c);
-    let pad = 18;
-    let inner = R::new(pad, pad - 2, r.w - 2 * pad, r.h - 2 * pad + 2);
-    sky_body(ui, st, w, inner, c);
+    // every size is laid out by the real sides of the card (the size set only picks the sides)
+    crate::widgetfit::sky(ui, st, r, c);
 }
 
 pub(crate) fn draw_vitals(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     card(ui, st, w, r, c);
-    let pad = 18;
+    // a low custom card keeps less air around the rows
+    let pad = if w.cw > 0 && r.h < 120 { 12 } else { 18 };
     let inner = R::new(pad, pad - 2, r.w - 2 * pad, r.h - 2 * pad + 2);
     match w.design.as_str() {
         "rings" => crate::widgetdesign::rings(ui, st, w, inner, c),
@@ -895,8 +965,16 @@ pub(crate) fn with_family<R>(ui: &mut Ui, family: &str, f: impl FnOnce(&mut Ui) 
 }
 
 /// виды, которые сами заполняют карточку любого размера (графики, календарь, скрипт): их не масштабируют
-fn fills_card(kind: &str) -> bool {
-    matches!(kind, "graph" | "net" | "cal" | "script")
+fn fills_card(w: &Widget) -> bool {
+    // the classic looks of the clock, vitals and sky lay themselves out by the real sides (widgetfit.rs); other designs are still scaled
+    let classic = w.design.is_empty() || w.design == "classic";
+    match w.kind.as_str() {
+        "graph" | "net" | "cal" | "script" | "quote" | "media" | "weather" => true,
+        // the lines take any rectangle; the rings and the clock designs keep their set layouts and are scaled
+        "vitals" => classic || w.design == "lines",
+        "clock" | "sky" => classic,
+        _ => false,
+    }
 }
 
 /// виджет со своим размером карточки: содержимое рисуется в буфер в размере ближайшего набора (тот, которому нужно наименьшее масштабирование),
@@ -1002,10 +1080,10 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
     // японские дизайны: иероглифы гладким Noto Sans CJK, а не пиксельным шрифтом (у часов своя пара шрифтов)
     let fam: &str = if !w.font.is_empty() {
         &w.font
-    } else if w.design == "washi" && w.kind != "clock" {
+    } else if w.design == "washi" && w.kind != "clock" && crate::widgetchrome::native(&w.kind, "washi") {
         "Noto Sans CJK JP"
     } else {
-        ""
+        crate::widgetchrome::family(&w.kind, &w.design)
     };
     let mut own_fonts = if fam.is_empty() { None } else { Some(widget_fonts(fam)) };
     let saved_f: Option<*mut neri_px::font::Fonts> = own_fonts.as_mut().map(|f| {
@@ -1020,7 +1098,7 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
     let lift = if matches!(w.kind.as_str(), "media" | "bt" | "quick" | "script" | "note") { 0 } else { crate::widgetdesign::hover_lift(ui, st, id, r) };
     ui.cv.oy -= lift;
     if let Some(k) = crate::widgetkind::get(&w.kind) {
-        if w.cw > 0 && w.ch > 0 && !fills_card(&w.kind) {
+        if w.cw > 0 && w.ch > 0 && !fills_card(w) {
             // свой размер: содержимое масштабируется на карточку целиком (draw_scaled)
             draw_scaled(ui, st, w, r, c);
         } else if w.cw > 0 && w.ch > 0 {
@@ -1033,6 +1111,8 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
         }
     }
 
+    // the universal designs: the chrome over the finished drawing (kinds that draw their design themselves are left alone)
+    crate::widgetchrome::decorate(ui, w, r, c);
     ui.cv.oy += lift;
     if let Some(old) = saved_f {
         // SAFETY: `old` is the pointer taken from `ui.f` before the swap; its owner outlives this function.
@@ -1084,23 +1164,37 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
 /// плеер: обложка (show_art; без неё строки начинаются от края), название, исполнитель, кнопки,
 /// полоса позиции и под ними эквалайзер стилем style ("off" — без него)
 #[allow(clippy::too_many_arguments)]
+/// `m:ss` (or `h:mm:ss`) of a position in seconds
+pub(crate) fn mmss(sec: f64) -> String {
+    let s = sec.max(0.0) as u64;
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
+}
+
 pub fn media_card(ui: &mut Ui, st: &State, r: R, style: &str, c: C, label: bool, show_art: bool) {
+    media_card_t(ui, st, r, style, c, label, show_art, false)
+}
+
+/// the media card; `times`: elapsed and total time at the ends of the position bar (the popups have their own time row)
+#[allow(clippy::too_many_arguments)]
+pub fn media_card_t(ui: &mut Ui, st: &State, r: R, style: &str, c: C, label: bool, show_art: bool, times: bool) {
     let t = ui.t;
     let m = &st.media;
     if m.title.is_empty() {
-        // пусто: значок и строка посередине карточки (раньше — одна строка у верхнего края и пустота ниже)
+        // empty: the shared empty state above the idle visualiser line
         let room = if style != "off" { r.h - 28 } else { r.h };
-        let block = 22 + 8 + 18;
-        let top = r.y + ((room - block) / 2).max(0);
-        ui.cv.icon("music", r.x + (r.w - 22) / 2, top, 3, t.text_faint);
-        ui.text_center(PX, R::new(r.x, top + 30, r.w, 18), "тишина — ничего не играет", t.text_faint);
+        empty_state(ui, R::new(r.x, r.y, r.w, room), "music", "тишина — ничего не играет", "", c);
         if style != "off" {
             viz(ui, R::new(r.x, r.bottom() - 24, r.w, 24), &[], style, t.border, true);
         }
         return;
     }
     let art = st.art.get(&m.art).cloned().flatten();
-    let side = (r.h - 30).clamp(32, 64);
+    // a tall card (a custom size): the big cover, the track beside it, the controls under both (widgetfit.rs)
+    if times && show_art && r.h >= 150 {
+        return crate::widgetfit::media_tall(ui, st, r, style, c, times, art.as_deref());
+    }
+    // the cover is at least as high as the text block (title, artist, buttons), so a low card does not lay the rows over each other
+    let side = if r.h >= 62 { (r.h - 30).clamp(62, 64) } else { (r.h - 30).clamp(32, 64) };
     let mut x = r.x;
     if show_art {
         let a = R::new(r.x, r.y, side, side);
@@ -1110,16 +1204,23 @@ pub fn media_card(ui: &mut Ui, st: &State, r: R, style: &str, c: C, label: bool,
                 ui.cv.outline(a, t.border, 1);
             }
             None => {
-                ui.cv.pxbox(a, &BoxStyle::new(t.surface, t.border));
-                ui.cv.icon_in("music", a, 3, t.dim);
+                // no cover: a tile of the accent with the note, not a dark box with a dim pixel glyph
+                ui.cv.fill(a, t.surface.lerp(c, 0.16));
+                ui.cv.outline(a, c.alpha(0.35), 1);
+                let g = ((side * 5 / 11) & !1).max(16);
+                ui.cv.icon_px("music", a.x + (a.w - g) / 2, a.y + (a.h - g) / 2, g, c);
             }
         }
         x += side + 10;
     }
     let tw = r.right() - x;
-    ui.text_in(PX, R::new(x, r.y, tw, 18), &m.title, t.text);
+    // hierarchy: the title one step larger and bright, the artist a step quieter
+    let tf = font::px(16);
+    let tl = ui.f.line(tf);
+    ui.cv.text_in(ui.f, tf, R::new(x, r.y, tw, tl), &m.title, t.text_hi);
     if label || !m.artist.is_empty() {
-        ui.text_in(PX, R::new(x, r.y + 20, tw, 18), if m.artist.is_empty() { &m.player } else { &m.artist }, t.text_dim);
+        // the artist in the body ink (not the dim one: the dim role fell under 4.5:1 on a busy wallpaper), the title brighter above it
+        ui.text_in(PX, R::new(x, r.y + tl + 1, tw, 18), if m.artist.is_empty() { &m.player } else { &m.artist }, t.text);
     }
     // кнопки
     let by = r.y + side - 22;
@@ -1128,8 +1229,17 @@ pub fn media_card(ui: &mut Ui, st: &State, r: R, style: &str, c: C, label: bool,
     ui.button(R::new(x + 64, by, 26, 22), "", "next", Tone::Ghost, false, true, Act::MediaNext);
     // полоса позиции: щёлкнуть или потянуть — перемотка (пока тянут, бегунок там, где курсор)
     if m.length > 0.0 {
-        let px0 = x + 100;
-        let pw = r.right() - px0;
+        let mut px0 = x + 100;
+        let mut pw = r.right() - px0;
+        // elapsed and total time at the ends of the bar when there is room
+        if times && pw > 150 {
+            let (a, b) = (mmss(m.now_pos()), mmss(m.length));
+            let (wa, wb) = (ui.f.width(PX, &a), ui.f.width(PX, &b));
+            ui.cv.text_in(ui.f, PX, R::new(px0, by, wa, 22), &a, t.text);
+            ui.cv.text_in(ui.f, PX, R::new(r.right() - wb, by, wb, 22), &b, t.text);
+            px0 += wa + 8;
+            pw = r.right() - wb - 8 - px0;
+        }
         if pw > 40 {
             let k = st.seek.unwrap_or((m.now_pos() / m.length) as f32).clamp(0.0, 1.0);
             let zr = R::new(px0, by, pw, 22);
@@ -1152,7 +1262,7 @@ pub fn media_card(ui: &mut Ui, st: &State, r: R, style: &str, c: C, label: bool,
 /// месяц сеткой: сегодня — в акценте, выходные — тусклее
 pub fn calendar(ui: &mut Ui, st: &State, r: R, month_shift: i32, c: C, nav: bool) {
     let t = ui.t;
-    let ar = readable(t.red, t.bg, 4.5);
+    let ar = if crate::popkit::on(st) { crate::popkit::safe(ui, st, t.red) } else { readable(t.red, t.bg, 4.5) };
     let now = local_now();
     let mut y = now.year;
     let mut m = now.mon as i32 - 1 + month_shift;
@@ -1520,7 +1630,7 @@ impl App {
     pub fn save_widget_design(&mut self, id: u32) {
         let Some(w) = self.st.set.widgets.iter().find(|w| w.id == id).cloned() else { return };
         let kind = crate::i18n::tr(crate::widgetkind::name(&w.kind)).to_string();
-        let design = crate::widgetkind::get(&w.kind).and_then(|k| k.designs.iter().find(|d| d.0 == w.design)).map(|d| crate::i18n::tr(d.1).to_string()).unwrap_or_default();
+        let design = crate::widgetkind::get(&w.kind).and_then(|k| crate::widgetchrome::designs_of(k).into_iter().find(|d| d.0 == w.design)).map(|d| crate::i18n::tr(d.1).to_string()).unwrap_or_default();
         let base = if design.is_empty() { kind } else { format!("{kind} · {design}") };
         let name = format!("{base} — {}", crate::i18n::tr("моя версия"));
         match crate::widgetlib::save_new(&w, &name) {

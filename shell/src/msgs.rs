@@ -63,9 +63,21 @@ impl App {
                 // ~30 раз в секунду: перерисовать только то, где эквалайзер (всплывашка с плеером,
                 // виджет музыки, бар с модулем media), а не все бары и виджеты на всех мониторах
                 self.st.viz = v;
-                let (s, pop) = (&self.st.set, crate::popups::shows_viz(&self.st));
-                let bar = s.on_bar("media") && s.media_viz != "off";
-                let ws: Vec<u32> = s.widgets.iter().filter(|w| w.on && w.kind == "media").map(|w| w.id).collect();
+                let pop = crate::popups::shows_viz(&self.st);
+                let want_bar = (self.st.set.on_bar("media") || self.st.set.notch_media()) && self.st.set.media_viz != "off";
+                // the bar is the expensive surface (full width, blur, plate): redraw it only when what the equaliser shows has changed (the five
+                // bar heights, whole pixels; all bands in 16 steps while the notch card is open) and at most 25 times a second
+                // an open card costs about five times a closed bar to draw: on a page that does not show the bands it follows the five bars of
+                // the header only, and at most 12 times a second
+                let music_page = crate::bar::notch_is_open() && crate::bar::notch_tab_now() == 1;
+                let sig: Vec<i32> = if music_page { self.st.viz.iter().map(|v| (v * 16.0).round() as i32).collect() } else { crate::bar::eq_heights(&self.st.viz, self.st.media.playing()).to_vec() };
+                let gap = if crate::bar::notch_is_open() && !music_page { 83 } else { 40 };
+                let bar = want_bar && sig != self.st.viz_sig && self.st.viz_bar_at.elapsed() >= Duration::from_millis(gap);
+                if bar {
+                    self.st.viz_sig = sig;
+                    self.st.viz_bar_at = std::time::Instant::now();
+                }
+                let ws: Vec<u32> = self.st.set.widgets.iter().filter(|w| w.on && w.kind == "media").map(|w| w.id).collect();
                 self.dirty_where(|k| match k {
                     SKind::Popup => pop,
                     SKind::Bar => bar,
@@ -76,6 +88,7 @@ impl App {
             Msg::Media(m) => self.media_got(m),
             Msg::Players(l) => self.media_players(l),
             Msg::Themes(l, note, applied) => self.themes_listed(l, note, applied),
+            Msg::SchemePrev(k) => self.scheme_prev_ready(k),
             Msg::Weather(w) => self.weather_got(w),
             Msg::Lyrics(l) => {
                 // ответ на прошлый трек — мимо
@@ -111,14 +124,20 @@ impl App {
                 dbus::notif_closed(id, 3);
             }
             Msg::GameItems(id, items) => {
+                self.hub_profile(&id, &items);
                 // an answer for a game that was closed meanwhile is dropped
                 if self.st.game_open.as_ref().is_some_and(|(o, _)| *o == id) {
                     self.st.game_open = Some((id, items));
                     self.dirty(&SKind::Modal);
                 }
             }
+            Msg::HubLib(rows, covers) => self.hub_lib(rows, covers),
+            Msg::HubSet(id, key, err, items) => self.hub_set(&id, &key, err, &items),
+            Msg::HubRec(on_) => self.hub_rec(on_),
+            Msg::HubFps(r) => self.hub_fps(r),
             Msg::GameList(l) => {
                 if self.st.game_list != l {
+                    self.hub_rows(&l);
                     self.st.game_list = l;
                     self.dirty(&SKind::Modal);
                 }
@@ -266,11 +285,14 @@ impl App {
             Msg::WallFailed(path, why) => {
                 if self.st.wall_failed.as_deref() != Some(path.as_str()) {
                     self.st.wall_failed = Some(path);
-                    self.toast_alert("обои не открылись: показаны обычные", &why);
+                    // the short reason in the card, the path and the system code only in the log
+                    let short = why.split(" (").next().unwrap_or(&why).to_string();
+                    eprintln!("wallpaper did not open: {why}");
+                    self.toast_alert("обои не открылись: показаны обычные", &short);
                 }
             }
             Msg::WallsListed(gen, dir, files, more, skipped) => self.walls_listed(gen, dir, files, more, skipped),
-            Msg::WallThumb(gen, i, img) => self.walls_thumb(gen, i, img),
+            Msg::WallThumb(gen, i, img, pal) => self.walls_thumb(gen, i, img, pal),
             Msg::WallsColours(gen, b) => self.walls_colours(gen, b),
             Msg::WallsAsked(folder, got, back) => self.walls_asked(folder, got, back),
             Msg::WallDir(got) => self.wall_dir_picked(got),

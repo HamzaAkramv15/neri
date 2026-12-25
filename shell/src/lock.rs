@@ -353,7 +353,12 @@ impl App {
     }
 
     pub(crate) fn draw_lock(&mut self, i: usize) {
-        let main = self.lock_surfs[i].output == self.focus_out() || self.lock_surfs.len() == 1;
+        // the password box goes on the focused output; when that output has no live lock surface (unplugged), on the first live one,
+        // so exactly one surface takes the typing and the screen never shows none
+        let focus = self.focus_out();
+        let live: Vec<bool> = self.lock_surfs.iter().map(|l| self.outputs.outputs().any(|o| o == l.wl)).collect();
+        let names: Vec<&str> = self.lock_surfs.iter().map(|l| l.output.as_str()).collect();
+        let main = lock_main(&names, &live, &focus, i);
         let ls = &mut self.lock_surfs[i];
         ls.dirty = false;
         let (w, h) = (ls.w, ls.h);
@@ -362,9 +367,11 @@ impl App {
         }
         let dev = if ls.vp.is_none() || ls.scale < 1.0 { 1.0 } else { ls.scale as f32 };
         let (pw, ph) = if dev == 1.0 { (w, h) } else { crate::gfx::phys(w, h, dev as f64) };
-        let need = (pw * ph * 4) as usize;
+        // sizes come from the compositor: no overflow on the way to the buffer
+        let Some(need) = lock_buf_bytes(pw, ph) else { return };
         if ls.pool.as_ref().map(|p| p.len() < need).unwrap_or(true) {
-            ls.pool = SlotPool::new(need * 2, &self.shm).ok();
+            let Some(cap) = need.checked_mul(2) else { return };
+            ls.pool = SlotPool::new(cap, &self.shm).ok();
         }
         let Some(pool) = ls.pool.as_mut() else { return };
         let Ok((buffer, bytes)) = pool.create_buffer(pw, ph, pw * 4, wl_shm::Format::Argb8888) else { return };
@@ -415,5 +422,52 @@ mod delay_tests {
         let d: Vec<u64> = (0..=9).map(lock_delay).collect();
         assert_eq!(d, [0, 0, 0, 1, 2, 4, 8, 10, 10, 10]);
         assert_eq!(lock_delay(u32::MAX), 10, "no overflow, never more than ten seconds");
+    }
+}
+
+/// size in bytes of an ARGB buffer, None for an empty size or one that does not fit (overflow)
+fn lock_buf_bytes(w: i32, h: i32) -> Option<usize> {
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let stride = (w as usize).checked_mul(4)?;
+    let n = stride.checked_mul(h as usize)?;
+    // create_buffer takes i32 stride and a pool offset: stay below i32::MAX
+    (i32::try_from(n).is_ok()).then_some(n)
+}
+
+/// which lock surface carries the password box: the one on the focused output, or the first live one when the focused output has none
+fn lock_main(names: &[&str], live: &[bool], focus: &str, i: usize) -> bool {
+    if names.len() == 1 {
+        return true;
+    }
+    match names.iter().zip(live).position(|(n, l)| *n == focus && *l) {
+        Some(f) => f == i,
+        None => live.iter().position(|l| *l).unwrap_or(0) == i,
+    }
+}
+
+#[cfg(test)]
+mod lock_guard_tests {
+    use super::{lock_buf_bytes, lock_main};
+
+    #[test]
+    fn buffer_sizes_do_not_overflow() {
+        assert_eq!(lock_buf_bytes(1920, 1080), Some(1920 * 1080 * 4));
+        assert_eq!(lock_buf_bytes(0, 10), None);
+        assert_eq!(lock_buf_bytes(-5, 10), None);
+        assert_eq!(lock_buf_bytes(i32::MAX, i32::MAX), None);
+        assert_eq!(lock_buf_bytes(40000, 40000), None, "over the i32 limit of the shm pool");
+    }
+
+    #[test]
+    fn exactly_one_surface_takes_the_password_box() {
+        let names = ["A", "B", "C"];
+        let one = |live: &[bool], focus: &str| (0..3).filter(|&i| lock_main(&names, live, focus, i)).collect::<Vec<_>>();
+        assert_eq!(one(&[true, true, true], "B"), vec![1], "the focused output");
+        assert_eq!(one(&[true, false, true], "B"), vec![0], "focused output unplugged: the first live one");
+        assert_eq!(one(&[true, true, true], "gone"), vec![0], "focus on an unknown output: the first");
+        assert_eq!(one(&[false, true, true], "gone"), vec![1]);
+        assert!(lock_main(&["only"], &[false], "x", 0), "a single surface is always the main one");
     }
 }

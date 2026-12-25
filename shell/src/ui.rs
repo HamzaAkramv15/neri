@@ -26,6 +26,8 @@ pub enum Act {
     LBack,
     /// the clipboard window: an operation (clipui.rs OP_*) and a row
     Clip(u8, usize),
+    /// the Games hub: an operation (gamehub.rs OP_*) and a game or a row
+    Hub(u8, usize),
     // питание
     PowerDo(usize),
     // настройки
@@ -110,6 +112,8 @@ pub enum Act {
     CaffeineToggle,
     /// плитка панели управления (control.rs): левый щелчок — её действие с ожиданием результата, правый — её настройки
     Tile(&'static str),
+    /// the Orbits / List switch of the Bluetooth and Wi-Fi drop-downs (Orbit look)
+    PopView(bool),
     ReplySend,
     SModDel(usize, usize),
     /// свои темы: применить, удалить (themetab.rs)
@@ -244,14 +248,24 @@ pub enum Act {
     NotifGroup(String),
     NotifGroupDel(String),
     NotifAction(u32, String),
+    /// the inline reply field of a toast card (a click puts the keyboard on it) and its send button
+    NotifReplyField(u32),
+    NotifReplySend(u32),
     NotifClick(u32),
+    /// the island pill, clicked: drops its card or folds it (notifDropOn = click)
+    PillExpand,
     /// the island's hover buttons: remind later (10 min) and dismiss
     NotifSnooze(u32),
+    /// unfold or fold the cards behind the newest ones in a long stack of toasts
+    NotifMore,
     /// заглушить программу этой записи (из центра)
     NotifMute(u32),
+    /// copy the title and text of this card to the clipboard
+    NotifCopy(u32),
     NotifDismiss(u32),
     Pavu,
-    SysMon,
+    /// open Neri Monitor on a page (`--page`): processes, cpu, memory, sensors, overview ...
+    SysMon(&'static str),
     // заголовки окон
     TDrag(u64),
     TMin(u64),
@@ -306,7 +320,7 @@ impl Act {
     }
 
     pub fn is_drag(&self) -> bool {
-        matches!(self, Act::SSlider(..) | Act::VolSlider | Act::CtlVol | Act::CtlBright | Act::CtlBrightH | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::TDrag(_) | Act::TSize(_) | Act::MDrag | Act::WDrag(_) | Act::BarFree(_) | Act::WResize(..) | Act::DispDrag(_) | Act::SModDrag(..) | Act::SModNew(_))
+        matches!(self, Act::SSlider(..) | Act::VolSlider | Act::CtlVol | Act::CtlBright | Act::CtlBrightH | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::TDrag(_) | Act::TSize(_) | Act::MDrag | Act::WDrag(_) | Act::BarFree(_) | Act::WResize(..) | Act::DispDrag(_) | Act::DockItem(_) | Act::SModDrag(..) | Act::SModNew(_))
     }
 }
 

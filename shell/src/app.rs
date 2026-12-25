@@ -65,6 +65,8 @@ pub enum Modal {
     Displays,
     /// the clipboard history window (clipui.rs): its own surface, not a tab of the launcher
     Clipboard,
+    /// the Games hub (gamehub.rs): library, profile drawer, performance page, couch layout
+    Games,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -104,6 +106,8 @@ pub struct Surf {
     pub pool: Option<SlotPool>,
     pub dirty: bool,
     pub frame_pending: bool,
+    /// the wallpaper transition step this surface last drew (wall::step): a frame callback with the same step needs no redraw
+    pub wall_step: u32,
     /// когда поверхность рисовалась в последний раз: анимация не чаще ~70 кадров в секунду на любом мониторе
     pub last_draw: Instant,
     pub anim: bool,
@@ -135,6 +139,10 @@ pub struct Surf {
     /// отпечаток последнего отданного кадра (0 — не было): тот же кадр второй раз не отдаётся —
     /// бар перерисовывается раз в секунду, а меняется обычно раз в минуту
     pub drawn: u64,
+    /// the pixels the compositor has from the last commit of a bar (and their size), to tell it which part changed: a whole-surface damage makes
+    /// it redo the blur behind the whole wide bar for every frame of an equaliser
+    pub prev_px: Vec<u32>,
+    pub prev_dims: (i32, i32),
 }
 
 pub struct LockSurf {
@@ -185,8 +193,16 @@ pub enum Msg {
     Tray(dbus::TrayEv),
     /// the games of the list, read in a thread (the games page)
     GameList(Vec<crate::games::GameRow>),
+    /// the whole library for the Games hub (`neri-game list --json`) with the covers decoded small, read in a thread
+    HubLib(Vec<crate::gamehub::LibRow>, Vec<(String, image::RgbaImage)>),
     /// the settings of one game, read in a thread
     GameItems(String, Vec<(String, String)>),
+    /// a change of one setting of a game was tried (id, key, what `neri-game set` said when it refused) and the settings were read again
+    HubSet(String, String, Option<String>, Vec<(String, String)>),
+    /// whether an instant replay is running (`neri-game record status`)
+    HubRec(bool),
+    /// the frame rate of the running game (`neri-game fps`), or none
+    HubFps(Option<crate::gamehub::FpsRead>),
     TrayMenu(String, Vec<menu::MItem>),
     Net(net::NetState),
     Bt(net::BtState),
@@ -217,6 +233,8 @@ pub enum Msg {
     Weather(crate::weather::Weather),
     /// свои темы (themetab.rs): список, что сделано, применена ли тема (перечитать настройки)
     Themes(Vec<crate::bundle::Card>, String, bool),
+    /// the swatches of the five palette kinds for the wallpaper in use (schemeprev.rs)
+    SchemePrev(crate::schemeprev::Kinds),
     /// neri подключён к конфигу niri или убран из него (нить кнопки во вкладке «система»)
     NiriLink(crate::niricfg::Status, String),
     /// ход установки модулей из первой настройки (wizinst.rs)
@@ -237,7 +255,7 @@ pub enum Msg {
     /// папка выбора обоев прочитана (walls.rs): номер открытия, папка, картинки, сколько сверх MAX
     WallsListed(u64, std::path::PathBuf, Vec<std::path::PathBuf>, usize, usize),
     /// миниатюра для выбора обоев (walls.rs): номер открытия, клетка, картинка
-    WallThumb(u64, usize, Option<crate::gfx::Img>),
+    WallThumb(u64, usize, Option<crate::gfx::Img>, Option<crate::wallpal::Palette>),
     /// the accents of the deck's cards, read ahead (walls.rs, wallcolour.rs): opening number, (card, accent)
     WallsColours(u64, Vec<(usize, Option<u32>)>),
     /// ответ окна выбора neri-files из выбора обоев: папка ли, что выбрано, вернуться ли в настройки
@@ -277,6 +295,7 @@ pub struct State {
     pub bar_hidden: bool,
     pub launcher: launcher::LState,
     pub clip: crate::clipui::ClipState,
+    pub hub: crate::gamehub::Hub,
     pub power_cur: usize,
     /// панель режимов экранов (Super+P)
     pub dm: crate::displaymode::Dm,
@@ -326,6 +345,8 @@ pub struct State {
     /// образец во вкладке анимаций: группа и когда пошёл (animtab.rs)
     pub anim_demo: Option<(u8, std::time::Instant)>,
     pub osd: Option<(&'static str, Instant)>,
+    /// when the pill last changed: it holds 1.2 s after that and then goes
+    pub osd_last: Instant,
     /// подсказка бара: ждёт или показана
     pub tip: Option<crate::tips::Tip>,
     /// характер (personality.rs): лимиты реплик, последнее известное «от сети», «полная» уже сказана
@@ -357,6 +378,8 @@ pub struct State {
     pub recording: bool,
     /// какая группа программы развёрнута в истории уведомлений (ключ notif::group_key)
     pub notif_open: Option<String>,
+    /// the Bluetooth and Wi-Fi drop-downs show the orbit view (Orbit look) instead of the list; kept while the shell runs
+    pub pop_orbits: bool,
     /// «не беспокоить» на прошлой проверке (с учётом расписания): сменилось — перерисовать значки
     pub dnd_shown: bool,
     /// дерево доступности последней отрисовки окна настроек (neri_px::a11y) и выбранный клавишей Tab узел; кольцо фокуса рисует settings.rs
@@ -398,7 +421,12 @@ pub struct State {
     pub sets_note: String,
     pub themes: Vec<crate::bundle::Card>,
     pub theme_note: String,
+    /// swatches of each palette kind on the wallpaper in use (schemeprev.rs); empty until read
+    pub scheme_prev: crate::schemeprev::Kinds,
     pub viz: Vec<f32>,
+    /// what the last equaliser redraw of the bar showed (bar heights, or all bands quantised while the notch card is open), and when
+    pub viz_sig: Vec<i32>,
+    pub viz_bar_at: Instant,
     /// куда тянут полосу позиции (доля трека); перемотка — когда отпустят
     pub seek: Option<f32>,
     pub net: net::NetState,
@@ -410,6 +438,8 @@ pub struct State {
     pub notif_sel: Option<u32>,
     /// подпись истории, что лежит на диске (0 — ничего не записано), и когда писали в последний раз (notifcentre.rs)
     pub notif_sig: u64,
+    /// the snoozed list as last written (ids and counts), so it is saved when it changes
+    pub snooze_sig: u64,
     pub notif_saved: Instant,
     pub wifi_target: String,
     /// о низком заряде уже сказали: 1 — на 10%, 2 — на 5%; сбрасывается на зарядке
@@ -507,6 +537,7 @@ pub struct State {
     pub bar_name: Field,
     /// поле «тихие программы» (настройки → уведомления)
     pub muted_field: Field,
+    pub drop_field: Field,
     pub cast_field: Field,
     /// идёт прицел niri «какое окно спрятать из трансляций»; true — потом вернуть настройки
     pub cast_pick: Option<bool>,
@@ -521,6 +552,8 @@ pub struct State {
     pub launcher_entries: std::collections::HashMap<String, crate::launcher_entry::Entry>,
     /// наведение в доке для анимации: (сейчас, до этого, когда сменилось)
     pub dock_hov: std::cell::Cell<(Option<usize>, Option<usize>, Instant)>,
+    /// the pinned app being dragged to a new place in the dock (its id) once the pointer has moved far enough
+    pub dock_drag: Option<String>,
     pub trash_full: bool,
     pub upd: crate::update::Upd,
     /// новая страница обновлений (updpage.rs): ответ neri-updates, раскрытая группа
@@ -590,6 +623,12 @@ pub struct App {
     pub(crate) pointer: Option<wl_pointer::WlPointer>,
     pub(crate) keyboard: Option<wl_keyboard::WlKeyboard>,
     pub(crate) enter_serial: u32,
+    /// the serial of the last button press on one of our surfaces (an xdg-activation token request needs a recent one)
+    pub(crate) press_serial: u32,
+    /// xdg-activation-v1, when the compositor has it: a click on a notification asks for a token for the app that sent it
+    pub(crate) activation: Option<smithay_client_toolkit::activation::ActivationState>,
+    /// clicks waiting for their token: (notification, action key, when asked)
+    pub(crate) token_wait: Vec<(u32, String, Instant)>,
     pub surfs: HashMap<u32, Surf>,
     pub(crate) next_id: u32,
     /// курсор: (поверхность, x, y); для экрана блокировки sid = u32::MAX - n
@@ -658,6 +697,7 @@ impl State {
             bar_hidden: false,
             launcher: launcher::LState::default(),
             clip: Default::default(),
+            hub: Default::default(),
             power_cur: 0,
             dm: Default::default(),
             stab: "color",
@@ -689,6 +729,7 @@ impl State {
             notifs: notif::Notifs::default(),
             anim_demo: None,
             osd: None,
+            osd_last: Instant::now(),
             tip: None,
             quip: Default::default(),
             sys_upd: Default::default(),
@@ -705,6 +746,7 @@ impl State {
             mic: vec![],
             recording: false,
             notif_open: None,
+            pop_orbits: false,
             dnd_shown: false,
             a11y_nodes: std::cell::RefCell::new(Vec::new()),
             a11y_focus: None,
@@ -733,7 +775,10 @@ impl State {
             sets_note: String::new(),
             themes: vec![],
             theme_note: String::new(),
+            scheme_prev: Vec::new(),
             viz: vec![],
+            viz_sig: vec![],
+            viz_bar_at: Instant::now(),
             seek: None,
             net: net::NetState::default(),
             bt: net::BtState::default(),
@@ -741,6 +786,7 @@ impl State {
             notif_q: Field::default(),
             notif_sel: None,
             notif_sig: 0,
+            snooze_sig: 0,
             notif_saved: Instant::now() - Duration::from_secs(60),
             wifi_target: String::new(),
             bat_warn: 0,
@@ -803,6 +849,7 @@ impl State {
             wcat: 0,
             bar_name: Field::default(),
             muted_field: Field::default(),
+            drop_field: Field::default(),
             cast_field: Field::default(),
             cast_pick: None,
             dock_hover: false,
@@ -812,6 +859,7 @@ impl State {
             apps_stamp: 0,
             launcher_entries: Default::default(),
             dock_hov: std::cell::Cell::new((None, None, Instant::now())),
+            dock_drag: None,
             trash_full: false,
             upd: crate::update::Upd::load(),
             ups: Default::default(),
@@ -926,6 +974,9 @@ pub fn run() {
         pointer: None,
         keyboard: None,
         enter_serial: 0,
+        press_serial: 0,
+        activation: smithay_client_toolkit::activation::ActivationState::bind(&globals, &qh).ok(),
+        token_wait: Vec::new(),
         surfs: HashMap::new(),
         next_id: 1,
         ptr: None,
@@ -1080,6 +1131,8 @@ pub fn run() {
             break;
         }
     }
+    // give the notification and tray names back before leaving (or re-executing): the next owner does not wait for the bus to notice
+    crate::dbus::shutdown();
     if app.restart {
         app.save_now();
         // exec вместо выхода: петля автозапуска niri после чистого выхода не перезапускает
@@ -1147,6 +1200,7 @@ impl App {
                 pool: None,
                 dirty: true,
                 frame_pending: false,
+                wall_step: 0,
                 last_draw: Instant::now(),
                 anim: false,
                 zones: vec![],
@@ -1166,6 +1220,8 @@ impl App {
                 scale: 1.0,
                 frac,
                 drawn: 0,
+                prev_px: Vec::new(),
+                prev_dims: (0, 0),
             },
         );
         if over_curtain {

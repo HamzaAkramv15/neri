@@ -324,13 +324,32 @@ step_pipe() { # index crates
     fi
   done
 }
+# does this function (or one it calls, found by name) run a command as root? Looks at $SU, asroot, sudo and doas in the bodies.
+declare -A USES_ROOT_MEMO=()
+uses_root() { # function name
+  local fn=$1 body w
+  [[ -n $fn ]] || return 1
+  [[ -n ${USES_ROOT_MEMO[$fn]:-} ]] && return $((USES_ROOT_MEMO[$fn] == 1 ? 0 : 1))
+  USES_ROOT_MEMO[$fn]=0 # a cycle counts as "no" while it is being looked at
+  declare -F "$fn" >/dev/null || return 1
+  body="$(declare -f "$fn")"
+  if grep -Eq '\$SU|\$\{SU|asroot|\bsudo\b|\bdoas\b' <<<"$body"; then USES_ROOT_MEMO[$fn]=1; return 0; fi
+  for w in $(grep -oE '\b[a-z_][a-z0-9_]*\b' <<<"$body" | sort -u); do
+    [[ $w != "$fn" ]] && declare -F "$w" >/dev/null && uses_root "$w" && { USES_ROOT_MEMO[$fn]=1; return 0; }
+  done
+  return 1
+}
 step() { # index
   local i=$1 title=${STEPS_T[$1]} t0=$SECONDS rc f=0
   printf '\n### %s\n' "$title" >>"$LOG"
   if ((DRY)); then
-    local cmd=${STEPS_F[$i]} room=$(($(cols) - ${#title} - 8))
+    local cmd=${STEPS_F[$i]} mark=""
+    # a step that would ask for the administrator password says so: the plan shows where sudo is used and nowhere else
+    # shellcheck disable=SC2086 # the function name is the first word
+    uses_root ${cmd%% *} && mark=" [sudo]"
+    local room=$(($(cols) - ${#title} - ${#mark} - 8))
     ((${#cmd} > room)) && cmd="${cmd:0:room-1}…"
-    printf '  %s·%s %s%s%s %s%s%s\n' "$A" "$R" "$T" "$title" "$R" "$F" "$cmd" "$R"
+    printf '  %s·%s %s%s%s%s %s%s%s\n' "$A" "$R" "$T" "$title" "$mark" "$R" "$F" "$cmd" "$R"
     return
   fi
   local crates

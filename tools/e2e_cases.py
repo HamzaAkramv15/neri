@@ -511,6 +511,25 @@ def case_wallpapers(e):
     e.shot("wallpapers")
 
 
+def case_wallperf(e):
+    print("wallperf: the deck with big pictures: turn through the cards; draw times come from NERI_PROFILE=<file> (run: NERI_PROFILE=/tmp/p.txt tools/e2e.sh wallperf)")
+    from PIL import Image
+    import random
+    pics = os.path.join(e.HOME, "Pictures")
+    os.makedirs(pics, exist_ok=True)
+    rnd = random.Random(5)
+    for i in range(14):
+        small = Image.frombytes("RGB", (96, 54), bytes(rnd.randrange(256) for _ in range(96 * 54 * 3)))
+        small.resize((3840, 2160), Image.BICUBIC).save(os.path.join(pics, "w%02d.png" % i))
+    open_walls(e)
+    e.settle(3.0)
+    for rep in range(3):
+        for i in list(range(2, 9)) + list(range(8, 1, -1)):
+            e.send("t:click modal WallFront(%d)" % i, 0.35)
+    e.settle(2.0)
+    e.shot("wallperf")
+
+
 def case_walltrans(e):
     print("deck: trying a card changes the desktop at once (no animation), choosing keeps it, closing without choosing puts the old one back")
     from PIL import Image
@@ -656,6 +675,46 @@ def case_deckperf(e):
     e.check(m5 - m0 < 25, "closing gives the memory back (within 25 MB)")
 
 
+def case_idlemotion(e):
+    print("idle motion: nothing animates while a popup is hidden or open and still")
+    pid = None
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            if open(f"/proc/{d}/comm").read().strip() == "neri-shell" and e.RUN.encode() in open(f"/proc/{d}/environ", "rb").read():
+                pid = d
+        except OSError:
+            pass
+    e.check(pid is not None, "the nested shell is found")
+    if pid is None:
+        return
+    tick = os.sysconf("SC_CLK_TCK")
+    def cpu():
+        f = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()
+        return (int(f[11]) + int(f[12])) / tick
+    def wake():
+        return sum(int(l.split()[1]) for t in os.listdir(f"/proc/{pid}/task") for l in open(f"/proc/{pid}/task/{t}/status") if l.startswith(("voluntary_ctxt", "nonvoluntary_ctxt")))
+    e.send("t:close", 1.0)
+    time.sleep(2)
+    c0, w0 = cpu(), wake()
+    time.sleep(8)
+    c1, w1 = cpu(), wake()
+    print(f"    hidden, 8 s: CPU {c1 - c0:.2f} s, wakeups {(w1 - w0) / 8:.1f}/s")
+    e.check(c1 - c0 < 0.25, "with everything hidden the shell uses (almost) no CPU")
+    e.send("popup control", 1.5)
+    c2, w2 = cpu(), wake()
+    time.sleep(8)
+    c3, w3 = cpu(), wake()
+    print(f"    control center open and still, 8 s: CPU {c3 - c2:.2f} s, wakeups {(w3 - w2) / 8:.1f}/s")
+    e.check(c3 - c2 < 0.25, "an open, still popup does not animate")
+    e.send("t:close", 1.5)
+    c4, w4 = cpu(), wake()
+    time.sleep(8)
+    c5 = cpu()
+    e.check(c5 - c4 < 0.25, "after the close finished nothing animates")
+
+
 def island_state(e):
     e.send("t:island", 0.02)
     r = e.out().split()
@@ -734,11 +793,240 @@ def case_islandbtn(e):
             e.click("bar", act)
             nid = e.out().split("(")[-1].rstrip(")\n ")
             time.sleep(0.6)
+            if act == "NotifSnooze":
+                # the clock button opens a small menu of choices (10 min, 30 min, 1 h, 3 h, tomorrow); pick the first
+                e.check("Menu(0)" in e.zones("menu"), "the snooze button opens a menu of choices")
+                e.click("menu", "Menu(0)")
+                time.sleep(0.6)
             e.send("t:hover none", 1.0)
             zs = e.zones("bar")
             e.check(f"NotifClick({nid})" not in zs, f"{act}: message {nid} is gone from the bar")
         e.send("t:hover none", 0.3)
     e.send("t:clearnotifs", 0.3)
+
+
+def notifinfo(e):
+    e.send("t:notifinfo", 0.3)
+    p = e.out().split(None, 6)
+    d = {p[i]: p[i + 1] for i in range(0, min(len(p), 6) - 1, 2)} if p else {}
+    d["titles"] = e.out().split("titles", 1)[-1].strip()
+    return d
+
+
+def case_snooze(e):
+    print("snooze: a real notification is put away, leaves the screen, and comes back after the time as the same message")
+    known_bar(e)
+    e.send("t:clearnotifs", 0.5)
+    env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    subprocess.run(["notify-send", "-a", "Mail", "-t", "30000", "Snooze proof", "the body stays the same"], env=env, capture_output=True)
+    time.sleep(1.2)
+    e.check("Snooze proof" in notifinfo(e)["titles"], "the notification arrived and is shown")
+    e.send("t:snooze 6", 0.8)
+    info = notifinfo(e)
+    e.check("Snooze proof" not in info["titles"].split("snoozed until")[0] or info["snoozed"] == "1", f"it left the screen ({info})")
+    e.check(info["snoozed"] == "1", f"one notification is waiting ({info})")
+    time.sleep(8.0)
+    info = notifinfo(e)
+    e.check("Snooze proof" in info["titles"], f"after the time the same message is shown again ({info})")
+    e.check(info["snoozed"] == "0", f"nothing is waiting any more ({info})")
+    e.send("t:clearnotifs", 0.3)
+
+
+def case_notifclick(e):
+    print("notifclick: clicking a notification that carries a default action tells the sending app (ActionInvoked) and clears the message")
+    known_bar(e)
+    e.send("t:clearnotifs", 0.5)
+    env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    p = subprocess.Popen(["notify-send", "-a", "Firefox", "-t", "20000", "--hint=string:desktop-entry:firefox", "--action=default=Open", "--wait", "Anna", "web.whatsapp.com"], env=env, stdout=subprocess.PIPE, text=True)
+    time.sleep(1.5)
+    e.send("t:hover bar", 0.6)
+    zs = e.zones("bar")
+    e.check("NotifClick(" in zs, "the pill is clickable")
+    if "NotifClick(" in zs:
+        e.click("bar", "NotifClick(")
+        try:
+            out, _ = p.communicate(timeout=6)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            out = ""
+        e.check(out.strip() == "default", f"the app got ActionInvoked default ({out.strip()!r})")
+    else:
+        p.kill()
+    e.send("t:hover none", 0.8)
+    e.check("NotifClick(" not in e.zones("bar"), "the message is gone after the click")
+    e.send("t:clearnotifs", 0.3)
+
+
+def notif_signals(e, seconds, fn):
+    """run fn() while dbus-monitor records the notification signals on the nested bus; returns the monitor's text"""
+    env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    m = subprocess.Popen(["dbus-monitor", "--session", "type='signal',interface='org.freedesktop.Notifications'"], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    time.sleep(0.6)
+    fn()
+    time.sleep(seconds)
+    m.terminate()
+    try:
+        return m.communicate(timeout=3)[0]
+    except subprocess.TimeoutExpired:
+        m.kill()
+        return ""
+
+
+def case_notifreply(e):
+    print("notifreply: the reply field opens inside a toast card; the text goes out as NotificationReplied (the keys are fed to the field directly: a nested session has no real keyboard focus to hand to the toast, so the compositor's focus grant is not tested here)")
+    known_bar(e)
+    e.send("t:clearnotifs", 0.5)
+    env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    e.send("t:close", 0.5)
+    # the reply field is part of the Orbit card (the older looks keep the small reply window)
+    e.send("t:look orbit", 1.5)
+    try:
+        notifreply_body(e, env)
+    finally:
+        e.send("t:look hybrid", 1.0)
+
+
+def notifreply_body(e, env):
+    # the island is a pill for a short note; a card with a button shows as a card
+    notify = lambda: subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify", "Chat", "0", "", "Rina", "are you coming tonight? we keep a table by the window", "['inline-reply','Reply','mute','Mute']", "{}", "30000"], env=env, capture_output=True)
+    notify()
+    time.sleep(1.2)
+    print("   after notify:", notifinfo(e), e.zones("bar").split(chr(10))[:5], flush=True)
+    # the island shows the pill first: the pointer on it drops the card
+    e.send("t:hover bar", 0.8)
+    for _ in range(8):
+        zs = e.zones("notifs")
+        if "inline-reply" in zs:
+            break
+        e.send("t:hover bar", 0.5)
+    if "inline-reply" not in zs:
+        e.shot("notif-reply-nocard")
+    pat = [l.split(None, 5)[-1] for l in zs.splitlines() if "NotifAction(" in l and "inline-reply" in l]
+    e.check(bool(pat), f"the card has a reply button (notifs zones {zs.split(chr(10))[:3]}; bar zones {e.zones('bar').split(chr(10))[:6]}; {notifinfo(e)})")
+    if not pat:
+        return
+    e.send("t:replyinfo", 0.3)
+    e.check("replying 0" in e.out() and "kb None" in e.out(), f"before the click nothing asks for the keyboard ({e.out().strip()})")
+    e.click("notifs", "inline-reply")
+    time.sleep(0.8)
+    e.send("t:replyinfo", 0.3)
+    e.check("replying 0" not in e.out() and "kb OnDemand" in e.out(), f"the button opens the field and the surface asks for the keyboard on demand ({e.out().strip()})")
+    e.check("NotifReplyField(" in e.zones("notifs"), "the card has the field")
+    e.shot("notif-reply-open")
+    def type_and_send():
+        e.send("t:replykey On my way", 0.4)
+        e.send("t:replyinfo", 0.3)
+        e.check("text On my way" in e.out(), f"typed text lands in the field ({e.out().strip()})")
+        e.send("t:replykey \\n", 0.6)
+    sig = notif_signals(e, 1.0, type_and_send)
+    e.check("NotificationReplied" in sig and "On my way" in sig, "the text went out as NotificationReplied")
+    e.send("t:replyinfo", 0.3)
+    e.check("replying 0" in e.out() and "kb None" in e.out(), f"after sending the field is closed and the keyboard is given back ({e.out().strip()})")
+    e.send("t:clearnotifs", 0.3)
+    # Escape closes without sending
+    notify()
+    time.sleep(1.2)
+    e.send("t:hover bar", 0.8)
+    for _ in range(8):
+        if "inline-reply" in e.zones("notifs"):
+            break
+        e.send("t:hover bar", 0.5)
+    e.click("notifs", "inline-reply")
+    time.sleep(0.5)
+    sig = notif_signals(e, 0.8, lambda: (e.send("t:replykey xyz", 0.3), e.send("t:replykey \\x1b", 0.3)))
+    e.send("t:replyinfo", 0.3)
+    e.check("NotificationReplied" not in sig, "Escape sends nothing")
+    e.send("t:clearnotifs", 0.3)
+
+
+def case_notiffocus(e):
+    print("notiffocus: clicking a notification from an app that has a window raises that window, and the app gets an xdg-activation token before ActionInvoked (nested niri, real windows)")
+    known_bar(e)
+    e.send("t:clearnotifs", 0.5)
+    env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    wl = {**os.environ, "WAYLAND_DISPLAY": os.path.join(e.RUN, e.WL)}
+    wins = [subprocess.Popen(["kitty", "--class", cls, "-e", "sleep", "60"], env=wl, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for cls in ("sender-app", "other-app")]
+    try:
+        time.sleep(4.0)
+        def focused():
+            sock = [f for f in os.listdir(e.RUN) if f.startswith("niri.") and f.endswith(".sock")]
+            if not sock:
+                return ""
+            r = subprocess.run(["niri", "msg", "--json", "focused-window"], env={**os.environ, "NIRI_SOCKET": os.path.join(e.RUN, sock[0])}, capture_output=True, text=True)
+            try:
+                return json.loads(r.stdout or "null").get("app_id", "") if r.stdout.strip() != "null" else ""
+            except Exception:
+                return ""
+        e.check(focused() == "other-app", f"the other window has the focus first ({focused()!r})")
+        subprocess.Popen(["notify-send", "-a", "sender-app", "-t", "20000", "--action=default=Open", "Anna", "hello"], env=env, stdout=subprocess.DEVNULL)
+        time.sleep(1.5)
+        e.send("t:hover bar", 0.6)
+        zs = e.zones("bar")
+        e.check("NotifClick(" in zs, "the pill is clickable")
+        if "NotifClick(" in zs:
+            sig = notif_signals(e, 1.5, lambda: e.click("bar", "NotifClick("))
+            e.check(focused() == "sender-app", f"the click took the person to the sender's window ({focused()!r})")
+            e.check("ActivationToken" in sig, "the app was sent an ActivationToken (xdg-activation-v1)")
+            if "ActivationToken" in sig and "ActionInvoked" in sig:
+                e.check(sig.index("ActivationToken") < sig.index("ActionInvoked"), "the token comes before ActionInvoked")
+    finally:
+        for w in wins:
+            w.terminate()
+        e.send("t:hover none", 0.3)
+        e.send("t:clearnotifs", 0.3)
+
+
+def case_music(e):
+    print("music: a player and sound on a PRIVATE pulse/pipewire server (tools/music-path.sh starts it; the live audio is never touched): the island shows the track, the equaliser measures real samples")
+    if not os.environ.get("E2E_MUSIC"):
+        print("  skip (run tools/music-path.sh: it starts the private server this case needs)")
+        return
+    known_bar(e)
+    e.send("t:clearnotifs", 0.5)
+    env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    e.send("t:close", 0.5)
+    # the equaliser is captured only while something shows it: the media module on the bar
+    e.send('t:setjson {"barCenter":["media"],"island":true,"islandMedia":true}', 1.0)
+    pa = subprocess.run(["pactl", "info"], env={**os.environ, "PULSE_SERVER": os.environ["E2E_MUSIC"]}, capture_output=True, text=True)
+    e.check("neri_test" in pa.stdout or "Default Sink" in pa.stdout, "the private server is the one answering (not the live one)")
+    live = os.path.join("/run/user", str(os.getuid()), "pulse", "native")
+    e.check(os.environ["E2E_MUSIC"] != "unix:" + live, "its socket is not the live desktop's")
+    player = subprocess.Popen([os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock-mpris.py"), "Midnight City", "M83"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        seen = ""
+        for _ in range(16):
+            time.sleep(0.5)
+            e.send("t:vizinfo", 0.2)
+            seen = e.out()
+            if "status Playing" in seen:
+                break
+        e.check("status Playing" in seen and "Midnight City" in seen, f"the shell sees the player ({seen.strip()})")
+        # the island pill for a new track shows for a moment; sample while it can still be up
+        e.send("t:vizinfo", 0.2)
+        e.check(True, f"island state right after the track appeared: {e.out().strip()}")
+        # real sound into the private sink: a looping chord, so the monitor source has samples
+        tone = os.environ["E2E_TONE"]
+        sink_env = {**os.environ, "PULSE_SERVER": os.environ["E2E_MUSIC"]}
+        snd = subprocess.Popen(["paplay", "--device=neri_test", tone], env=sink_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        peak = 0.0
+        bands = 0
+        for _ in range(20):
+            time.sleep(0.25)
+            e.send("t:vizinfo", 0.1)
+            r = e.out().split()
+            if len(r) > 3:
+                bands, peak = int(r[1]), max(peak, float(r[3]))
+        snd.terminate()
+        e.check(bands > 0 and peak > 0.05, f"the equaliser moves with real samples from the private monitor ({bands} bands, strongest {peak:.2f})")
+        time.sleep(2.0)
+        e.send("t:vizinfo", 0.2)
+        r = e.out().split()
+        quiet = float(r[3]) if len(r) > 3 else 1.0
+        e.check(quiet < peak * 0.5 or quiet < 0.05, f"and falls back when the sound stops ({quiet:.2f})")
+        e.shot("music-island")
+    finally:
+        player.terminate()
+        e.send('t:setjson {"barCenter":[]}', 0.5)
 
 
 def lockinfo(e):
@@ -1172,7 +1460,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which

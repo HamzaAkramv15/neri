@@ -203,7 +203,7 @@ impl Look {
         let mut theme = if id == LookId::Orbit {
             // the ten roles follow the accent (and the wallpaper's second colour when there is one); every old slot is filled from them
             let second = v.get("colors").and_then(|c| c.get("accent2")).and_then(|x| x.as_str()).and_then(parse_hex).map(crate::gfx::C::hex);
-            let roles = Roles::from_accent(crate::gfx::C::hex(accent), second, is_light);
+            let roles = Roles::from_accent(crate::gfx::C::hex(accent), second, is_light).with_tint(f("tint", 1.0));
             let mut t = Theme::from_roles(&roles, f("glass", ORBIT_OPACITY), f("inner", 1.0));
             if !guard {
                 t.plate_floor = 0.0;

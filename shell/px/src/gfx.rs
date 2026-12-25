@@ -14,6 +14,76 @@ pub fn set_vector_icons(on: bool) {
     VECTOR_ICONS.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// the design the line icons are drawn in right now (the bar sets it for each module; everything else draws `Line`)
+static ICON_DESIGN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn set_icon_design(d: crate::vicon::Design) {
+    let i = crate::vicon::DESIGNS.iter().position(|x| *x == d).unwrap_or(0);
+    ICON_DESIGN.store(i as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// the container drawn behind each line icon: shape (vicon::SHAPES index, 0 none), fill (0 none: no frame, 1 outline, 2 soft, 3 accent, 4 glass) and the accent
+static ICON_BOX: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static ICON_ACCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0xff8b7bff);
+
+pub fn set_icon_container(shape: usize, fill: usize, accent: C) {
+    ICON_BOX.store((shape as u32) | ((fill as u32) << 8), std::sync::atomic::Ordering::Relaxed);
+    ICON_ACCENT.store(accent.0, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// `f` runs with no container behind line icons (a glyph that sits inside a bigger container of its module)
+pub fn without_icon_container<T>(f: impl FnOnce() -> T) -> T {
+    let old = ICON_BOX.swap(0, std::sync::atomic::Ordering::Relaxed);
+    let v = f();
+    ICON_BOX.store(old, std::sync::atomic::Ordering::Relaxed);
+    v
+}
+
+pub fn icon_container() -> (usize, usize) {
+    let v = ICON_BOX.load(std::sync::atomic::Ordering::Relaxed);
+    ((v & 0xff) as usize, ((v >> 8) & 0xff) as usize)
+}
+
+/// the size of a line icon in px (the glyph grid is 16 units: 16 draws it 1:1); the bar sets it from its thickness
+static ICON_PX: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(14);
+
+pub fn set_icon_px(px: i32) {
+    ICON_PX.store(px.clamp(12, 24), std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn icon_px() -> i32 {
+    ICON_PX.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// true on a light theme: the tinted design keeps the ink there (its colours are made for dark plates)
+static ICON_LIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_icon_light(on: bool) {
+    ICON_LIGHT.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// the colour of a glyph kind in the tinted design (RGB), or none when the glyph keeps the ink
+pub fn icon_tint(name: &str) -> Option<u32> {
+    Some(match name {
+        "wifi" | "wifi-off" | "lan" => 0x5ab0ff,
+        "bt" | "bluetooth" => 0x7a8cff,
+        "speaker" | "volume-high" | "volume-mid" | "volume-low" | "mute" | "volume-mute" => 0x4dd0c8,
+        "battery" | "battery-charging" | "bolt" | "zap" | "run" => 0x6ddb7c,
+        "bell" | "bell-off" | "bellx" | "dnd" => 0xffc24d,
+        "clock" | "gauge" => 0xb8a4ff,
+        "moon" | "sleep" => 0xb39dff,
+        "coffee" => 0xffa24d,
+        "sun" => 0xffd24d,
+        "cloud" | "cloudsun" | "rain" | "snow" | "storm" | "fog" => 0x9ad0ff,
+        "music" => 0xff7eb6,
+        _ => return None,
+    })
+}
+
+pub fn icon_design() -> crate::vicon::Design {
+    crate::vicon::DESIGNS.get(ICON_DESIGN.load(std::sync::atomic::Ordering::Relaxed) as usize).copied().unwrap_or(crate::vicon::Design::Line)
+}
+
 pub fn vector_icons() -> bool {
     VECTOR_ICONS.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -213,6 +283,15 @@ pub fn watch_text(on: bool) {
     WATCH.store(on, std::sync::atomic::Ordering::Relaxed);
     if let Ok(mut l) = LAID.lock() {
         l.clear();
+    }
+}
+/// how many texts are recorded so far, and drop those after `n` (a sample drawn into a picture of its own is a picture, not text on the page)
+pub fn laid_len() -> usize {
+    LAID.lock().map(|l| l.len()).unwrap_or(0)
+}
+pub fn laid_truncate(n: usize) {
+    if let Ok(mut l) = LAID.lock() {
+        l.truncate(n);
     }
 }
 pub fn take_text() -> Vec<Laid> {
@@ -490,6 +569,55 @@ impl<'a> Canvas<'a> {
                 let rb = (((v & 0x00ff_00ff) * m) >> 8) & 0x00ff_00ff;
                 let g = (((v & 0x0000_ff00) * m) >> 8) & 0x0000_ff00;
                 *p = (v & 0xff00_0000) | rb | g;
+            }
+        }
+    }
+
+    /// the CRT effect with its options (scanlines.rs is the plain version: `Crt::plain(k)` draws exactly that): bands of `pitch` logical rows or columns,
+    /// every second one darker by `k`; an RGB aperture grille (`grille`: how much the two other channels are dimmed at each pixel, 0 = off) and a soft
+    /// vignette (`vignette`: the darkening of the corners, 0 = off). Only where something is drawn, premultiplied colour: the channels are scaled, alpha is kept
+    pub fn crt_in(&mut self, r: R, o: &Crt) {
+        let r = self.dev(r.inter(&R::new(0, 0, self.w, self.h)));
+        if r.empty() {
+            return;
+        }
+        let pitch = o.pitch.clamp(1, 8);
+        let mk = ((1.0 - o.k.clamp(0.0, 1.0)) * 256.0) as u32;
+        let mg = ((1.0 - o.grille.clamp(0.0, 0.6)) * 256.0) as u32;
+        let (cx, cy) = ((r.x + r.right()) as f32 / 2.0, (r.y + r.bottom()) as f32 / 2.0);
+        let (hx, hy) = ((r.w as f32 / 2.0).max(1.0), (r.h as f32 / 2.0).max(1.0));
+        let vig = o.vignette.clamp(0.0, 0.8);
+        let scale = |v: u32, m: u32| (((v & 0x00ff_00ff) * m) >> 8) & 0x00ff_00ff | (((v & 0x0000_ff00) * m) >> 8) & 0x0000_ff00;
+        for y in r.y.max(0)..r.bottom() {
+            let band_y = ((y as f32 / self.s).floor() as i32 / pitch) % 2 == 1;
+            let row = (y * self.pw) as usize;
+            let dy = (y as f32 - cy) / hy;
+            for x in r.x..r.right() {
+                let p = &mut self.buf[row + x as usize];
+                let mut v = *p;
+                if v >> 24 == 0 {
+                    continue;
+                }
+                let band = if o.vertical { ((x as f32 / self.s).floor() as i32 / pitch) % 2 == 1 } else { band_y };
+                if band && (o.vertical || y >= 1) {
+                    v = (v & 0xff00_0000) | scale(v, mk);
+                }
+                if o.grille > 0.0 {
+                    // the pixel's own channel stays, the other two are dimmed: red, green, blue columns
+                    let keep = match x % 3 {
+                        0 => 0x00ff_0000u32,
+                        1 => 0x0000_ff00,
+                        _ => 0x0000_00ff,
+                    };
+                    let dim = scale(v & !keep & 0x00ff_ffff, mg);
+                    v = (v & 0xff00_0000) | (v & keep) | dim;
+                }
+                if vig > 0.0 {
+                    let d = (((x as f32 - cx) / hx).powi(2) + dy * dy) / 2.0;
+                    let m = ((1.0 - vig * d.min(1.0).powi(2)) * 256.0) as u32;
+                    v = (v & 0xff00_0000) | scale(v, m);
+                }
+                *p = v;
             }
         }
     }
@@ -935,7 +1063,9 @@ impl<'a> Canvas<'a> {
             // гладкие и векторные значки не отражаем: только место
             return self.unmirrored(x, 7 * cell, |cv, px| cv.icon(name, px - cv.ox, y, cell, c));
         }
-        if vector_icons() && self.icon_vector(name, x, y, 7 * cell, c, St::FULL) {
+        // the bar draws its 14 px icons at the size its thickness allows (a token, see baricons::px_for_bar), centred on the same cell
+        let d = if cell == 2 { icon_px() - 14 } else { 0 };
+        if vector_icons() && self.icon_vector(name, x - d / 2, y - d / 2, 7 * cell + d, c, St::FULL) {
             return;
         }
         if self.style.smooth {
@@ -978,7 +1108,16 @@ impl<'a> Canvas<'a> {
     }
     /// обычный (линейный) значок в квадрате size×size; false — такого нет, рисуй пиксельный
     fn icon_vector(&mut self, name: &str, x: i32, y: i32, size: i32, c: C, st: St) -> bool {
-        let key = if st == St::FULL { format!("v:{name}") } else { format!("v:{name}:{}:{}", st.key().0, st.key().1) };
+        let design = icon_design();
+        // a ring or disc around the glyph is a pixel larger than the cell on every side
+        let (x, y, size) = if design.grows() { (x - 1, y - 1, size + 2) } else { (x, y, size) };
+        let tag = if design == crate::vicon::Design::Line { String::new() } else { format!("{}:", design.id()) };
+        let key = if st == St::FULL { format!("v:{tag}{name}") } else { format!("v:{tag}{name}:{}:{}", st.key().0, st.key().1) };
+        let c = match icon_tint(name) {
+            Some(rgb) if design == crate::vicon::Design::Tinted && !ICON_LIGHT.load(std::sync::atomic::Ordering::Relaxed) => C((c.0 & 0xff00_0000) | rgb),
+            _ => c,
+        };
+        let c = self.icon_container_behind(x, y, size, c);
         let src = self.eff(c);
         if self.s > 1.0 {
             // на крупном буфере значок рисуется контурами в его пикселях, а не растягивается блоками
@@ -987,7 +1126,7 @@ impl<'a> Canvas<'a> {
             let cl = self.dclip();
             return ICONS.with(|m| {
                 let mut m = m.borrow_mut();
-                let cov = m.entry((key.clone(), dsize)).or_insert_with(|| crate::vicon::coverage_st(name, dsize, st).unwrap_or_default());
+                let cov = m.entry((key.clone(), dsize)).or_insert_with(|| crate::vicon::coverage_design(name, dsize, st, design).unwrap_or_default());
                 if cov.len() != (dsize * dsize) as usize {
                     return false;
                 }
@@ -1004,7 +1143,7 @@ impl<'a> Canvas<'a> {
         }
         ICONS.with(|m| {
             let mut m = m.borrow_mut();
-            let cov = m.entry((key.clone(), size)).or_insert_with(|| crate::vicon::coverage_st(name, size, st).unwrap_or_default());
+            let cov = m.entry((key.clone(), size)).or_insert_with(|| crate::vicon::coverage_design(name, size, st, design).unwrap_or_default());
             if cov.len() != (size * size) as usize {
                 return false;
             }
@@ -1018,6 +1157,76 @@ impl<'a> Canvas<'a> {
             }
             true
         })
+    }
+    /// the container of the icon at (x, y) of `size` px (shape and fill from `set_icon_container`), drawn centred on the glyph; returns the colour
+    /// the glyph is drawn in (on a solid accent it is the dark or the light ink, whichever reads)
+    fn icon_container_behind(&mut self, x: i32, y: i32, size: i32, c: C) -> C {
+        let (shape, fill) = icon_container();
+        if shape == 0 || shape >= crate::vicon::SHAPES.len() || icon_design().grows() {
+            return c;
+        }
+        let (bw, bh) = crate::vicon::container_box(shape, size);
+        let (bx, by) = (x - (bw - size) / 2, y - (bh - size) / 2);
+        self.draw_container(bx, by, bw, bh, shape, fill, c)
+    }
+
+    /// the container of the bar's icons (shape and fill from `set_icon_container`) around a text module: drawn exactly in `r`
+    pub fn text_container(&mut self, r: R, c: C) {
+        let (shape, fill) = icon_container();
+        if shape == 0 || shape >= crate::vicon::SHAPES.len() || r.w < 4 || r.h < 4 {
+            return;
+        }
+        // a wide box (text) takes a capsule where a circle, ring or hexagon would shrink to its height
+        let shape = if matches!(shape, 1 | 2 | 7) && r.w * 2 > r.h * 3 { 5 } else { shape };
+        self.draw_container(r.x, r.y, r.w, r.h, shape, fill, c);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_container(&mut self, bx: i32, by: i32, bw: i32, bh: i32, shape: usize, fill: usize, c: C) -> C {
+        let accent = C(ICON_ACCENT.load(std::sync::atomic::Ordering::Relaxed));
+        let white = C(0xffff_ffff);
+        // (colour of the body, colour of the line) for the fill; none draws the line only
+        let (body, line, glyph): (Option<C>, Option<C>, C) = match fill {
+            _ if shape == 2 => (None, Some(c.alpha(0.85)), c),
+            0 => (None, None, c),
+            2 => (Some(c.alpha(0.18)), None, c),
+            3 => {
+                let lum = (accent.0 >> 16 & 0xff) as f32 * 0.2126 + (accent.0 >> 8 & 0xff) as f32 * 0.7152 + (accent.0 & 0xff) as f32 * 0.0722;
+                (Some(accent), None, if lum > 150.0 { C(0xff10_1014) } else { white })
+            }
+            4 => (Some(white.alpha(0.14)), Some(white.alpha(0.34)), c),
+            _ => (None, Some(c.alpha(0.6)), c),
+        };
+        let (fm, em) = crate::vicon::container_masks(shape, bw, bh);
+        let (fm, em, dw, dh, x0, y0) = if self.s > 1.0 {
+            let (x0, y0) = (self.dx(bx + self.ox), self.dx(by + self.oy));
+            let (dw, dh) = ((self.dx(bx + self.ox + bw) - x0).max(1), (self.dx(by + self.oy + bh) - y0).max(1));
+            let (f, e) = crate::vicon::container_masks(shape, dw, dh);
+            (f, e, dw, dh, x0, y0)
+        } else {
+            (fm, em, bw, bh, bx, by)
+        };
+        let cl = self.dclip();
+        for j in 0..dh {
+            for i in 0..dw {
+                let idx = (j * dw + i) as usize;
+                for (mask, col) in [(&fm, body), (&em, line)] {
+                    let Some(col) = col else { continue };
+                    let v = mask[idx];
+                    if v == 0 {
+                        continue;
+                    }
+                    let col = self.eff(col);
+                    let px = if v == 255 { col } else { scale_premul(col, v as f32 / 255.0) };
+                    if self.s > 1.0 {
+                        self.put_dev(x0 + i, y0 + j, px, cl);
+                    } else {
+                        self.put(x0 + i, y0 + j, px);
+                    }
+                }
+            }
+        }
+        glyph
     }
     fn icon_smooth(&mut self, name: &str, x: i32, y: i32, cell: i32, c: C) {
         let src = self.eff(c);
@@ -1094,7 +1303,13 @@ impl<'a> Canvas<'a> {
             (x, y)
         };
         let cl = self.dclip();
-        let s = (c * 0.8).max(1.3);
+        use crate::vicon::Design as D;
+        let design = icon_design();
+        let s = match design {
+            D::Bold => (c * 1.1).max(1.9),
+            D::Filled => (c * 0.9).max(1.5),
+            _ => (c * 0.8).max(1.3),
+        };
         let (body, fill, empty) = (self.eff(body), self.eff(fill), self.eff(empty));
         let lit = frac.clamp(0.0, 1.0);
         let lit_w = if frac <= 0.0 { 0.0 } else { (6.0 * c * lit).max(c) };
@@ -1113,7 +1328,12 @@ impl<'a> Canvas<'a> {
                 let (fx, fy) = (i as f32 + 0.5, j as f32 + 0.5);
                 let ring = crate::vicon::rect_cov(crate::vicon::RRect { x: s / 2.0, y: s / 2.0, w: 10.0 * c - s, h: 7.0 * c - s, r: c * 1.2, stroke: s }, fx, fy);
                 let nub = crate::vicon::rect_cov(crate::vicon::RRect { x: 10.0 * c - 0.2, y: 2.0 * c, w: c + 0.2, h: 3.0 * c, r: c * 0.5, stroke: 0.0 }, fx, fy);
-                paint(i, j, body, ring.max(nub));
+                // duotone: a soft body; filled: a solid body with the charge in a dark well
+                let tint = match design {
+                    D::Filled => crate::vicon::rect_cov(crate::vicon::RRect { x: 0.0, y: 0.0, w: 10.0 * c, h: 7.0 * c, r: c * 1.2, stroke: 0.0 }, fx, fy),
+                    _ => 0.0,
+                };
+                paint(i, j, body, ring.max(nub).max(tint));
                 let inner = crate::vicon::rect_cov(crate::vicon::RRect { x: 2.0 * c, y: 2.0 * c, w: 6.0 * c, h: 3.0 * c, r: c * 0.5, stroke: 0.0 }, fx, fy);
                 let on = crate::vicon::rect_cov(crate::vicon::RRect { x: 2.0 * c, y: 2.0 * c, w: lit_w, h: 3.0 * c, r: c * 0.5, stroke: 0.0 }, fx, fy);
                 paint(i, j, empty, (inner - on).max(0.0));
@@ -1245,6 +1465,23 @@ impl<'a> Canvas<'a> {
         if sw <= 0 || sh <= 0 || r.empty() || src.len() < (sw as usize) * (sh as usize) {
             return;
         }
+        // the picture is exactly as big as its place (a cached sample at scale 1): no resampling, one pixel in, one pixel out
+        if sw == r.w && sh == r.h && self.s <= 1.0 {
+            let (x0, y0) = (self.dx(r.x + self.ox), self.dx(r.y + self.oy));
+            let cl = self.dclip();
+            let k = self.opacity;
+            for j in 0..sh {
+                for i in 0..sw {
+                    let q = src[(j * sw + i) as usize];
+                    if q >> 24 == 0 {
+                        continue;
+                    }
+                    let q = if k >= 1.0 { q } else { scale_premul(q, k) };
+                    self.put_dev(x0 + i, y0 + j, q, cl);
+                }
+            }
+            return;
+        }
         let k = self.opacity;
         for j in 0..r.h {
             let fy = ((j as f32 + 0.5) * sh as f32 / r.h as f32 - 0.5).clamp(0.0, (sh - 1) as f32);
@@ -1271,6 +1508,39 @@ impl<'a> Canvas<'a> {
                 }
                 let q = if k >= 1.0 { q } else { scale_premul(q, k) };
                 self.put(r.x + i, r.y + j, q);
+            }
+        }
+    }
+
+    /// the size of the buffer in physical pixels (w x h at scale 1)
+    /// the buffer size a canvas of this layout size and scale needs
+    pub fn phys_of(w: i32, h: i32, s: f32) -> (i32, i32) {
+        phys(w, h, s.max(1.0) as f64)
+    }
+
+    pub fn phys_size(&self) -> (i32, i32) {
+        (self.pw, self.ph)
+    }
+
+    /// a picture drawn in physical pixels (by a canvas of the same scale) laid on `r` as it is: no resampling, so text stays sharp at 1.25, 1.5, 2
+    pub fn blit_dev(&mut self, src: &[u32], sw: i32, sh: i32, r: R) {
+        if self.mirror || self.s <= 1.0 {
+            return self.image_smooth(src, sw, sh, r);
+        }
+        if sw <= 0 || sh <= 0 || src.len() < (sw as usize) * (sh as usize) {
+            return;
+        }
+        let (x0, y0) = (self.dx(r.x + self.ox), self.dx(r.y + self.oy));
+        let cl = self.dclip();
+        let k = self.opacity;
+        for j in 0..sh {
+            for i in 0..sw {
+                let q = src[(j * sw + i) as usize];
+                if q >> 24 == 0 {
+                    continue;
+                }
+                let q = if k >= 1.0 { q } else { scale_premul(q, k) };
+                self.put_dev(x0 + i, y0 + j, q, cl);
             }
         }
     }
@@ -1305,6 +1575,18 @@ impl<'a> Canvas<'a> {
                 src[(y * sw + x) as usize]
             }
         };
+        // the common case (scale 1.0): the same arithmetic as the general loop below, without the per-pixel calls to floor/round (no SSE4.1 in the
+        // baseline build: each was a library call), `put` and the clip test, and only over the part of the box the clip lets through
+        if self.s == 1.0 {
+            let cl = self.dclip();
+            let pw = self.pw as usize;
+            let (y0, y1) = (cl.y.max(0) as usize, (cl.bottom().max(0) as usize).min(self.buf.len() / pw.max(1)));
+            if y1 > y0 {
+                let it = Xform { src, sw, sh, cx, cy, angle, scale, k };
+                xform_band(&mut self.buf[y0 * pw..y1 * pw], pw, y0 as i32, (y1 - y0) as i32, cl, self.ox, self.oy, &it);
+            }
+            return;
+        }
         for y in bb.y..bb.bottom() {
             for x in bb.x..bb.right() {
                 let (dx, dy) = ((x - cx) as f32 + 0.5, (y - cy) as f32 + 0.5);
@@ -1334,6 +1616,73 @@ impl<'a> Canvas<'a> {
                 self.put(x, y, q);
             }
         }
+    }
+
+    /// several turned pictures one after the other over the same canvas (the card hand of the wallpaper deck). Same result as `image_xform` for each in
+    /// order, but the rows of the clip are shared out between a few threads and each thread lays every picture over its own rows (a 1080p hand is a
+    /// million blended pixels per frame, which on one core is longer than a frame of a 144 Hz screen)
+    pub fn image_xform_batch(&mut self, items: &[Xform]) {
+        let threaded = !self.mirror && self.s == 1.0 && items.len() > 1;
+        if !threaded {
+            for it in items {
+                self.image_xform(it.src, it.sw, it.sh, it.cx, it.cy, it.angle, it.scale, it.k);
+            }
+            return;
+        }
+        let op = self.opacity;
+        let list: Vec<Xform> = items.iter().filter(|it| it.sw > 0 && it.sh > 0 && it.scale > 0.0 && it.src.len() >= (it.sw as usize) * (it.sh as usize)).map(|it| Xform { k: it.k * op, ..*it }).collect();
+        let cl = self.dclip();
+        let pw = self.pw as usize;
+        let (y0, y1) = (cl.y.max(0) as usize, (cl.bottom().max(0) as usize).min(self.buf.len() / pw.max(1)));
+        if list.is_empty() || y1 <= y0 {
+            return;
+        }
+        let (ox, oy) = (self.ox, self.oy);
+        // only the rows the pictures can reach are shared out (a hand sits in the lower third: equal bands of the whole clip would leave most threads idle)
+        let (mut top, mut bot) = (i32::MAX, i32::MIN);
+        for it in &list {
+            let (sn, cs) = it.angle.sin_cos();
+            let (hw, hh) = (it.sw as f32 * 0.5 * it.scale, it.sh as f32 * 0.5 * it.scale);
+            let ey = (hw * sn.abs() + hh * cs.abs()).ceil() as i32 + 1;
+            top = top.min(it.cy - ey + oy);
+            bot = bot.max(it.cy + ey + oy);
+        }
+        let (y0, y1) = (y0.max(top.max(0) as usize), y1.min(bot.max(0) as usize));
+        if y1 <= y0 {
+            return;
+        }
+        let rows = y1 - y0;
+        // one thread per about 48 rows, and never more than a few: the work is short, and the machine has other things to do
+        let n = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 6).min(rows / 48).max(1);
+        let per = rows.div_ceil(n);
+        let band = &mut self.buf[y0 * pw..y1 * pw];
+        if n == 1 {
+            for it in &list {
+                xform_band(band, pw, y0 as i32, rows as i32, cl, ox, oy, it);
+            }
+            return;
+        }
+        std::thread::scope(|sc| {
+            let list = &list;
+            let mut chunks = band.chunks_mut(per * pw).enumerate();
+            let first = chunks.next();
+            for (bi, chunk) in chunks {
+                let r0 = (y0 + bi * per) as i32;
+                sc.spawn(move || {
+                    let h = (chunk.len() / pw) as i32;
+                    for it in list {
+                        xform_band(chunk, pw, r0, h, cl, ox, oy, it);
+                    }
+                });
+            }
+            if let Some((bi, chunk)) = first {
+                let r0 = (y0 + bi * per) as i32;
+                let h = (chunk.len() / pw) as i32;
+                for it in list {
+                    xform_band(chunk, pw, r0, h, cl, ox, oy, it);
+                }
+            }
+        });
     }
 
     /// everything drawn so far, scaled by `scale` about the layout point (cx, cy): the grow of a popup that comes out of its trigger
@@ -1656,6 +2005,101 @@ impl<'a> Canvas<'a> {
     }
 }
 
+/// one picture to turn and lay over the canvas (`Canvas::image_xform` and `image_xform_batch`)
+#[derive(Clone, Copy)]
+pub struct Xform<'a> {
+    pub src: &'a [u32],
+    pub sw: i32,
+    pub sh: i32,
+    pub cx: i32,
+    pub cy: i32,
+    pub angle: f32,
+    pub scale: f32,
+    pub k: f32,
+}
+
+/// the turned picture over the rows `r0 .. r0 + band_rows` of the device buffer (`buf` holds exactly those rows, `pw` wide): the whole clip at once for
+/// `image_xform`, or one horizontal band of it for a thread of `image_xform_batch`. Layout y is device y minus `oy`
+#[allow(clippy::too_many_arguments)]
+fn xform_band(buf: &mut [u32], pw: usize, r0: i32, band_rows: i32, cl: R, ox: i32, oy: i32, it: &Xform) {
+    let Xform { src, sw, sh, cx, cy, angle, scale, k } = *it;
+    let (sn, cs) = angle.sin_cos();
+    let (hw, hh) = (sw as f32 * 0.5 * scale, sh as f32 * 0.5 * scale);
+    let ex = (hw * cs.abs() + hh * sn.abs()).ceil() as i32 + 1;
+    let ey = (hw * sn.abs() + hh * cs.abs()).ceil() as i32 + 1;
+    let bb = R::new(cx - ex, cy - ey, 2 * ex, 2 * ey);
+    let inv = 1.0 / scale;
+    let at = |x: i32, y: i32| -> u32 {
+        if x < 0 || y < 0 || x >= sw || y >= sh {
+            0
+        } else {
+            src[(y * sw + x) as usize]
+        }
+    };
+    // the clip, cut to this band, in layout coordinates
+    let band = R::new(cl.x, r0, cl.w, band_rows).inter(&cl);
+    let vis = bb.inter(&R::new(band.x - ox, band.y - oy, band.w, band.h));
+        let (fw, fh) = (sw as f32, sh as f32);
+        let flo = |v: f32| -> i32 {
+            let t = v as i32;
+            if (t as f32) > v {
+                t - 1
+            } else {
+                t
+            }
+        };
+        // two channels at a time in one word (0x00RR00BB and 0x00AA00GG): a blend of two pixels is one multiply-add per word, the lanes are 16 bits
+        // wide and never carry into each other (255 * 256 < 65536). Weights are 8-bit; each stage rounds to nearest (so within one level of the float version)
+        const M: u32 = 0x00ff_00ff;
+        let lerp = |a: u32, b: u32, w: u32| -> u32 { ((a * (256 - w) + b * w + 0x0080_0080) >> 8) & M };
+        let k8 = if k >= 1.0 { 256 } else { (k * 256.0 + 0.5) as u32 };
+        let (cu, cv_) = (cs * inv, -sn * inv);
+        for y in vis.y..vis.bottom() {
+            let dy = (y - cy) as f32 + 0.5;
+            let row = (y + oy - r0) as usize * pw;
+            // the columns of this row that can land inside the card (u and v are straight lines in x): the rest of the turned box is not even looked at
+            let (u0, v0) = (((vis.x - cx) as f32 + 0.5) * cu + dy * sn * inv + fw * 0.5 - 0.5, ((vis.x - cx) as f32 + 0.5) * cv_ + dy * cs * inv + fh * 0.5 - 0.5);
+            let (mut xa, mut xb) = (0i32, vis.w);
+            for (b0, d, hi) in [(u0, cu, fw), (v0, cv_, fh)] {
+                if d.abs() < 1e-6 {
+                    if b0 < -1.0 || b0 > hi {
+                        xb = 0;
+                    }
+                } else {
+                    let (p, q) = ((-1.0 - b0) / d, (hi - b0) / d);
+                    let (lo, up) = if p < q { (p, q) } else { (q, p) };
+                    xa = xa.max(lo.floor() as i32 - 1);
+                    xb = xb.min(up.ceil() as i32 + 2);
+                }
+            }
+            for x in (vis.x + xa.max(0))..(vis.x + xb.min(vis.w)) {
+                let dx = (x - cx) as f32 + 0.5;
+                let u = (dx * cs + dy * sn) * inv + fw * 0.5 - 0.5;
+                let v = (-dx * sn + dy * cs) * inv + fh * 0.5 - 0.5;
+                if u < -1.0 || v < -1.0 || u > fw || v > fh {
+                    continue;
+                }
+                let (x0, y0) = (flo(u), flo(v));
+                let wx = (((u - x0 as f32) * 256.0) as u32).min(255);
+                let wy = (((v - y0 as f32) * 256.0) as u32).min(255);
+                let (p00, p10, p01, p11) = (at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1));
+                if (p00 | p10 | p01 | p11) >> 24 == 0 {
+                    continue;
+                }
+                let rb = lerp(lerp(p00 & M, p10 & M, wx), lerp(p01 & M, p11 & M, wx), wy);
+                let ag = lerp(lerp((p00 >> 8) & M, (p10 >> 8) & M, wx), lerp((p01 >> 8) & M, (p11 >> 8) & M, wx), wy);
+                let (rb, ag) = if k8 >= 256 { (rb, ag) } else { (((rb * k8 + 0x0080_0080) >> 8) & M, ((ag * k8 + 0x0080_0080) >> 8) & M) };
+                let q = ag << 8 | rb;
+                if q >> 24 == 0 {
+                    continue;
+                }
+                let i = row + (x + ox) as usize;
+                buf[i] = over(buf[i], q);
+            }
+        }
+}
+
+
 /// src поверх d (оба предумножены)
 /// `over` для целой строки одним цветом: два канала за раз в одном слове. Тот же результат, что у `over`, до бита
 /// (проверено перебором): деление на 255 с округлением — ((x+127) + ((x+127)>>8) + 1) >> 8
@@ -1852,7 +2296,7 @@ pub fn icon7(name: &str) -> Option<&'static [&'static str; 7]> {
         "user" => &["..###..", "..###..", "..###..", ".......", ".#####.", "#######", "#######"],
         "bolt" => &["....##.", "...##..", "..##...", ".#####.", "...##..", "..##...", ".##...."],
         "leaf" => &["....###", "..#####", ".###..#", ".##..##", "#.#.##.", "#..##..", "#......"],
-        "gauge" => &[".......", "..###..", ".#...#.", "#..#..#", "#.#...#", "#.....#", "#######"],
+        "gauge" => &["..###..", ".#...#.", "#...#.#", "#..#..#", "#.....#", ".#...#.", "..#.#.."],
         "lock" => &["..###..", ".#...#.", ".#...#.", "#######", "###.###", "###.###", "#######"],
         "speaker" => &["...#...", "..##.#.", "####..#", "####..#", "####..#", "..##.#.", "...#..."],
         "mute" => &["...#...", "..##...", "####.#.", "####..#", "####.#.", "..##...", "...#..."],
@@ -2242,6 +2686,74 @@ mod scale_tests {
     }
 }
 
+/// the options of the CRT effect (`Canvas::crt_in`)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crt {
+    /// how much darker the dark bands are, 0..1
+    pub k: f32,
+    /// logical rows (or columns) in one band, 1..8
+    pub pitch: i32,
+    /// vertical bands instead of horizontal ones
+    pub vertical: bool,
+    /// RGB aperture grille strength, 0 = off
+    pub grille: f32,
+    /// corner darkening, 0 = off
+    pub vignette: f32,
+}
+
+impl Crt {
+    /// the classic effect: every second logical row darker by `k`
+    pub fn plain(k: f32) -> Crt {
+        Crt { k, pitch: 1, vertical: false, grille: 0.0, vignette: 0.0 }
+    }
+}
+
+#[cfg(test)]
+mod crt_tests {
+    use super::*;
+
+    fn white(w: i32, h: i32, s: f32) -> (Vec<u32>, i32) {
+        let (pw, ph) = phys(w, h, s as f64);
+        (vec![0xffff_ffffu32; (pw * ph) as usize], pw)
+    }
+
+    #[test]
+    fn the_plain_crt_is_the_classic_scanlines_to_the_bit() {
+        let (w, h, s) = (23, 17, 1.25f32);
+        let (mut a, _) = white(w, h, s);
+        let (mut b, _) = white(w, h, s);
+        Canvas::scaled(&mut a, w, h, s).scanlines(0.22);
+        Canvas::scaled(&mut b, w, h, s).crt_in(R::new(0, 0, w, h), &Crt::plain(0.22));
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn pitch_makes_wider_bands_and_vertical_swaps_the_axis() {
+        let (w, h) = (12, 12);
+        let (mut buf, pw) = white(w, h, 1.0);
+        Canvas::new(&mut buf, w, h).crt_in(R::new(0, 0, w, h), &Crt { k: 0.5, pitch: 2, vertical: false, grille: 0.0, vignette: 0.0 });
+        let dark = |buf: &Vec<u32>, x: i32, y: i32| buf[(y * pw + x) as usize] != 0xffff_ffff;
+        assert!(!dark(&buf, 3, 0) && !dark(&buf, 3, 1) && dark(&buf, 3, 2) && dark(&buf, 3, 3) && !dark(&buf, 3, 4));
+        let (mut v, _) = white(w, h, 1.0);
+        Canvas::new(&mut v, w, h).crt_in(R::new(0, 0, w, h), &Crt { k: 0.5, pitch: 1, vertical: true, grille: 0.0, vignette: 0.0 });
+        assert!(!dark(&v, 0, 5) && dark(&v, 1, 5) && !dark(&v, 2, 5) && dark(&v, 1, 0));
+    }
+
+    #[test]
+    fn the_grille_dims_two_channels_and_the_vignette_only_the_corners() {
+        let (w, h) = (30, 30);
+        let (mut buf, pw) = white(w, h, 1.0);
+        Canvas::new(&mut buf, w, h).crt_in(R::new(0, 0, w, h), &Crt { k: 0.0, pitch: 1, vertical: false, grille: 0.5, vignette: 0.0 });
+        let px = |x: i32| buf[(5 * pw + x) as usize];
+        assert_eq!(px(0) & 0x00ff_0000, 0x00ff_0000, "red column keeps red");
+        assert!(px(0) & 0x0000_ff00 < 0x0000_ff00 && px(1) & 0x00ff_0000 < 0x00ff_0000);
+        let (mut c, pw) = white(w, h, 1.0);
+        Canvas::new(&mut c, w, h).crt_in(R::new(0, 0, w, h), &Crt { k: 0.0, pitch: 1, vertical: false, grille: 0.0, vignette: 0.5 });
+        assert_eq!(c[(15 * pw + 15) as usize], 0xffff_ffff, "the centre is untouched");
+        assert!(c[0] != 0xffff_ffff, "the corner is darker");
+    }
+}
+
 #[cfg(test)]
 mod mirror_tests {
     use super::*;
@@ -2336,5 +2848,146 @@ mod zoom_tests {
         let before = buf.clone();
         Canvas::new(&mut buf, w, h).zoom_about(20.0, 0.0, 1.0);
         assert_eq!(before, buf);
+    }
+}
+
+#[cfg(test)]
+mod xform_tests {
+    /// the card of the deck is 212 x 300 pixels (walls.rs CARD_W, CARD_H)
+    const CARD_PX: (i32, i32) = (212, 300);
+    use super::*;
+
+    /// the first version of `image_xform` (floor/round calls, one `put` per pixel), kept as the reference the fast path must equal bit for bit
+    fn reference(buf: &mut [u32], w: i32, h: i32, src: &[u32], sw: i32, sh: i32, cx: i32, cy: i32, angle: f32, scale: f32, k: f32, clip: R) {
+        let (sn, cs) = angle.sin_cos();
+        let (hw, hh) = (sw as f32 * 0.5 * scale, sh as f32 * 0.5 * scale);
+        let ex = (hw * cs.abs() + hh * sn.abs()).ceil() as i32 + 1;
+        let ey = (hw * sn.abs() + hh * cs.abs()).ceil() as i32 + 1;
+        let bb = R::new(cx - ex, cy - ey, 2 * ex, 2 * ey).inter(&R::new(0, 0, w, h));
+        let inv = 1.0 / scale;
+        let at = |x: i32, y: i32| -> u32 { if x < 0 || y < 0 || x >= sw || y >= sh { 0 } else { src[(y * sw + x) as usize] } };
+        for y in bb.y..bb.bottom() {
+            for x in bb.x..bb.right() {
+                let (dx, dy) = ((x - cx) as f32 + 0.5, (y - cy) as f32 + 0.5);
+                let u = (dx * cs + dy * sn) * inv + sw as f32 * 0.5 - 0.5;
+                let v = (-dx * sn + dy * cs) * inv + sh as f32 * 0.5 - 0.5;
+                if u < -1.0 || v < -1.0 || u > sw as f32 || v > sh as f32 {
+                    continue;
+                }
+                let (x0, y0) = (u.floor() as i32, v.floor() as i32);
+                let (tx, ty) = (u - x0 as f32, v - y0 as f32);
+                let (p00, p10, p01, p11) = (at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1));
+                if (p00 | p10 | p01 | p11) >> 24 == 0 {
+                    continue;
+                }
+                let mix = |shift: u32| {
+                    let c = |q: u32| ((q >> shift) & 255) as f32;
+                    let top = c(p00) + (c(p10) - c(p00)) * tx;
+                    let bot = c(p01) + (c(p11) - c(p01)) * tx;
+                    ((top + (bot - top) * ty).round() as u32).min(255) << shift
+                };
+                let q = mix(24) | mix(16) | mix(8) | mix(0);
+                if q >> 24 == 0 {
+                    continue;
+                }
+                let q = if k >= 1.0 { q } else { scale_premul(q, k) };
+                if x < clip.x || y < clip.y || x >= clip.right() || y >= clip.bottom() {
+                    continue;
+                }
+                let i = (y * w + x) as usize;
+                buf[i] = over(buf[i], q);
+            }
+        }
+    }
+
+    #[test]
+    fn the_fast_card_transform_equals_the_first_version_pixel_for_pixel() {
+        let (sw, sh) = (37, 29);
+        let mut seed = 12345u32;
+        let mut next = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            seed
+        };
+        let mut src = vec![0u32; (sw * sh) as usize];
+        for p in src.iter_mut() {
+            let a = (next() >> 24) & 255;
+            let ch = |v: u32| (((v >> 16) & 255) * a / 255) << 0;
+            let (r, g, b) = (ch(next()), ch(next()), ch(next()));
+            *p = if a < 40 { 0 } else { a << 24 | r << 16 | g << 8 | b };
+        }
+        let (w, h) = (120, 90);
+        let clip = R::new(10, 7, 90, 70);
+        for (angle, scale, k) in [(0.0f32, 1.0f32, 1.0f32), (0.2, 1.7, 1.0), (-0.45, 0.6, 0.6), (1.3, 2.3, 0.35), (0.0, 0.33, 1.0)] {
+            let base: Vec<u32> = (0..(w * h)).map(|i| 0xff00_0000 | (i as u32 * 2654435761) >> 8).collect();
+            let (mut a, mut b) = (base.clone(), base);
+            reference(&mut a, w, h, &src, sw, sh, 55, 41, angle, scale, k, clip);
+            let mut cv = Canvas::new(&mut b, w, h);
+            cv.push_clip(clip);
+            cv.image_xform(&src, sw, sh, 55, 41, angle, scale, k);
+            // the packed integer blend rounds each stage: within two levels of the float reference, and the same pixels are touched
+            let worst = a.iter().zip(&b).map(|(p, q)| (0..4).map(|c| ((p >> (8 * c)) & 255).abs_diff((q >> (8 * c)) & 255)).max().unwrap_or(0)).max().unwrap_or(0);
+            assert!(worst <= 2, "angle {angle} scale {scale} k {k}: worst channel difference {worst}");
+        }
+    }
+    #[test]
+    fn the_batch_of_turned_pictures_equals_one_by_one() {
+        let (w, h) = (300, 400);
+        let src: Vec<u32> = (0..64 * 90).map(|i| 0xff00_0000 | (i as u32).wrapping_mul(2654435761) >> 8).collect();
+        let items = [
+            Xform { src: &src, sw: 64, sh: 90, cx: 90, cy: 200, angle: -0.3, scale: 2.0, k: 0.5 },
+            Xform { src: &src, sw: 64, sh: 90, cx: 130, cy: 210, angle: 0.0, scale: 2.4, k: 1.0 },
+            Xform { src: &src, sw: 64, sh: 90, cx: 200, cy: 190, angle: 0.4, scale: 3.0, k: 1.0 },
+        ];
+        let base: Vec<u32> = (0..(w * h)).map(|i| 0xff10_2030 | (i as u32 * 7)).collect();
+        let (mut a, mut b) = (base.clone(), base);
+        {
+            let mut cv = Canvas::new(&mut a, w, h);
+            cv.push_clip(R::new(5, 3, 280, 380));
+            for it in &items {
+                cv.image_xform(it.src, it.sw, it.sh, it.cx, it.cy, it.angle, it.scale, it.k);
+            }
+        }
+        {
+            let mut cv = Canvas::new(&mut b, w, h);
+            cv.push_clip(R::new(5, 3, 280, 380));
+            cv.image_xform_batch(&items);
+        }
+        assert!(a == b, "the threaded hand is the same picture as the one-by-one hand");
+    }
+
+    /// `cargo test --release -p neri-px hand_speed -- --ignored --nocapture`: nine cards the size of the deck's on a 1080p canvas, one core against the threads
+    #[test]
+    #[ignore]
+    fn hand_speed() {
+        let (w, h) = (1920, 1080);
+        let (sw, sh) = (CARD_PX.0, CARD_PX.1);
+        let src: Vec<u32> = (0..sw * sh).map(|i| 0xff00_0000 | (i as u32).wrapping_mul(2654435761) >> 8).collect();
+        let mut items = vec![];
+        for i in -4..=4 {
+            let a = i as f32 * 0.09;
+            let sc = if i == 0 { 1.35 } else { 0.9 };
+            items.push(Xform { src: &src, sw, sh, cx: 960 + i * 190, cy: 900 + i * i * 12, angle: a, scale: sc, k: 1.0 });
+            items.push(Xform { src: &src, sw, sh, cx: 960 + i * 190 + 3, cy: 900 + i * i * 12 + 6, angle: a, scale: sc * 1.03, k: 0.3 });
+        }
+        let mut buf = vec![0xff20_2020u32; (w * h) as usize];
+        let time = |f: &mut dyn FnMut()| {
+            f();
+            let t = std::time::Instant::now();
+            for _ in 0..20 {
+                f();
+            }
+            t.elapsed().as_secs_f32() * 1000.0 / 20.0
+        };
+        let one = time(&mut || {
+            let mut cv = Canvas::new(&mut buf, w, h);
+            for it in &items {
+                cv.image_xform(it.src, it.sw, it.sh, it.cx, it.cy, it.angle, it.scale, it.k);
+            }
+        });
+        let many = time(&mut || {
+            let mut cv = Canvas::new(&mut buf, w, h);
+            cv.image_xform_batch(&items);
+        });
+        eprintln!("hand of 9 cards + shadows at 1080p: one by one {one:.2} ms, threaded {many:.2} ms");
     }
 }

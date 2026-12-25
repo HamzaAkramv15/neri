@@ -29,7 +29,10 @@ impl App {
             ids.retain(|i| self.surfs[i].kind != SKind::Wall);
         }
         for id in ids {
+            let t = crate::prof::start();
+            let (kind, px) = self.surfs.get(&id).map_or((String::new(), 0), |s| (format!("{:?}", s.kind).chars().take_while(|c| c.is_alphanumeric()).collect(), (s.w as u64 * s.h as u64 * (s.scale.max(1.0) * s.scale.max(1.0)) as u64)));
             self.draw(id);
+            crate::prof::record(&kind, t, px);
         }
         for i in 0..self.lock_surfs.len() {
             if self.lock_surfs[i].dirty {
@@ -61,8 +64,9 @@ impl App {
         let dev = if scaled || s.viewport.is_none() || s.scale < 1.0 { 1.0 } else { s.scale as f32 };
         let (pw, ph) = if dev == 1.0 { (bw, bh) } else { crate::gfx::phys(bw, bh, dev as f64) };
         let need = (pw * ph * 4) as usize;
-        if s.pool.as_ref().map(|p| p.len() < need).unwrap_or(true) {
+        if s.pool.as_ref().map(|p| !pool_fits(p.len(), need)).unwrap_or(true) {
             s.pool = SlotPool::new(need * 2, &self.shm).ok();
+            crate::prof::note(&format!("POOL new {:?} {}x{} need={} kB", s.kind, pw, ph, need / 1024));
         }
         let Some(pool) = s.pool.as_mut() else {
             self.surfs.insert(id, s);
@@ -112,7 +116,7 @@ impl App {
                 SKind::Modal | SKind::Popup | SKind::Menu | SKind::Dim | SKind::Catcher | SKind::Osd | SKind::EditBar | SKind::Widget(_) | SKind::Dock | SKind::CurtainBadge => reveal_of(st, &s, group),
                 _ => (1.0, true),
             };
-            // the Orbit look: the OSD and the power menu open and close through the shared motion module (Pop and Window reveals)
+            // the Orbit look: the OSD, the power menu and the Settings window open and close through the shared motion module (Pop and Window reveals)
             let orbit = orbit_frame(st, &s);
             let (k, finished) = match &orbit {
                 Some((_, fin)) => (1.0, *fin),
@@ -122,7 +126,8 @@ impl App {
             if let Some((f, _)) = orbit {
                 if (f.scale - 1.0).abs() > 0.002 {
                     let c = if s.kind == SKind::Osd { crate::osd::place(st, s.w, s.h) } else { R::new(0, 0, s.w, s.h) };
-                    post = Some((f.scale, c.x + c.w / 2, c.y + c.h / 2));
+                    let py = crate::orbitkit::pivot_y(st, s.kind == SKind::Dock, s.kind == SKind::Modal && st.modal == Some(Modal::Launcher), c);
+                    post = Some((f.scale, c.x + c.w / 2, py));
                 }
             }
             if !finished {
@@ -134,6 +139,7 @@ impl App {
             let rise = match s.kind {
                 // колода обоев — во весь экран, край в край: без всплытия (иначе сверху оставалась полоса в 12 точек)
                 SKind::Modal if st.modal == Some(crate::app::Modal::Walls) => 0,
+                SKind::Modal if clip_light(st, &s) => 0,
                 SKind::Modal | SKind::Popup => 12,
                 SKind::Widget(_) => crate::widgets::RISE,
                 SKind::Osd | SKind::EditBar | SKind::Dock | SKind::CurtainBadge => 8,
@@ -184,7 +190,10 @@ impl App {
                     }
                 }
             match &s.kind {
-                SKind::Wall => crate::wall::draw(&mut ui, st, w, h),
+                SKind::Wall => {
+                    s.wall_step = if st.wall_prev.is_some() { crate::wall::step(st.wall_changed.elapsed()) } else { crate::wall::STEPS };
+                    crate::wall::draw(&mut ui, st, w, h)
+                }
                 SKind::Bar => crate::bar::draw(&mut ui, st, &s.output, w, h),
                 SKind::Dim => {
                     // затемнение цветом фона темы, а не чёрным: стол остаётся виден
@@ -215,6 +224,7 @@ impl App {
                     Some(Modal::Walls) => crate::walls::draw(&mut ui, st, w, h),
                     Some(Modal::Cheat) => crate::bar::with_window_alpha(&mut ui, &st.set, |ui| crate::cheat::draw(ui, st, w, h)),
                     Some(Modal::Gallery) => crate::gallery::window(&mut ui, st, w, h),
+                    Some(Modal::Games) => crate::bar::as_window(&mut ui, st, |ui| crate::gamehub::draw(ui, st, w, h)),
                     None => {}
                 },
                 SKind::Popup => crate::popups::draw(&mut ui, st, w, h),
@@ -235,15 +245,17 @@ impl App {
             }
             }
             // развёртка — только панели: не обои, не оверлей скриншота, не шторка; виджеты кладут её сами на подложку (widgets::panel_box), чтобы строки не резали цифры
-            if st.set.scanlines && !matches!(s.kind, SKind::Dim | SKind::Catcher | SKind::Wall | SKind::EditGrid | SKind::Curtain | SKind::CurtainBadge | SKind::DockEdge | SKind::Dock | SKind::Title(_) | SKind::Grip(_) | SKind::Widget(_)) {
-                ui.cv.scanlines(if st.t.light { 0.06 } else { 0.22 });
+            if !matches!(s.kind, SKind::Dim | SKind::Catcher | SKind::Wall | SKind::EditGrid | SKind::Curtain | SKind::CurtainBadge | SKind::DockEdge | SKind::Dock | SKind::Title(_) | SKind::Grip(_) | SKind::Widget(_)) {
+                if let Some(crt) = st.set.crt(st.t.light, s.kind == SKind::Bar) {
+                    ui.cv.crt_in(R::new(0, 0, w, h), &crt);
+                }
             }
             if let Some((f, _)) = &orbit {
                 // grows out of the bar: about the top edge of the plate, in the middle
                 if moves {
                     ui.cv.zoom_about(w as f32 / 2.0, 0.0, f.scale);
                 }
-            } else if k < 1.0 && !matches!(s.kind, SKind::Dim | SKind::Catcher) {
+            } else if k < 1.0 && !matches!(s.kind, SKind::Dim | SKind::Catcher) && !clip_light(st, &s) {
                 ui.cv.dissolve_as(k, 2, style, st.set.reveal_grain);
             }
             // размытие — с первой трети проявления (#18: раньше ждало конца анимации и появлялось
@@ -284,7 +296,21 @@ impl App {
         if let Some(vp) = &s.viewport {
             vp.set_destination(s.w.max(1), s.h.max(1));
         }
-        surf.damage_buffer(0, 0, pw, ph);
+        // only what changed since the last commit is damaged (bars: an equaliser frame is a few pixels of a wide, blurred surface); the first
+        // frame, a new size, and any change of the blur or input region damage everything
+        let partial = matches!(s.kind, SKind::Bar) && s.prev_dims == (pw, ph) && s.prev_px.len() == buf.len() && blur == s.blur_set && s.input == s.input_set;
+        if partial {
+            if let Some((x0, y0, x1, y1)) = changed_box(&s.prev_px, buf, pw as usize) {
+                surf.damage_buffer(x0 as i32, y0 as i32, (x1 - x0 + 1) as i32, (y1 - y0 + 1) as i32);
+            }
+        } else {
+            surf.damage_buffer(0, 0, pw, ph);
+        }
+        if matches!(s.kind, SKind::Bar) {
+            s.prev_px.clear();
+            s.prev_px.extend_from_slice(buf);
+            s.prev_dims = (pw, ph);
+        }
         // поверхность ввода (заголовки окон: только видимые куски)
         if s.input != s.input_set {
             if let Ok(r) = Region::new(&self.compositor) {
@@ -341,12 +367,29 @@ fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
     if !crate::orbitkit::on(st) {
         return None;
     }
-    let osd = match s.kind {
-        SKind::Osd => true,
-        SKind::Modal if st.modal == Some(Modal::Power) => false,
+    use crate::orbitkit::Rv;
+    let rv = match s.kind {
+        SKind::Osd => Rv::Osd,
+        SKind::Dock => Rv::Dock,
+        SKind::Modal => match st.modal {
+            // the power menu, settings and the games hub are centred windows: the shared window reveal
+            Some(Modal::Power | Modal::Settings | Modal::Games) => Rv::Power,
+            Some(Modal::Launcher | Modal::Clipboard) => Rv::Pop,
+            Some(Modal::Walls) => Rv::Fade,
+            _ => return None,
+        },
         _ => return None,
     };
-    Some(crate::orbitkit::reveal_frame(st, osd, s.closing, s.born.elapsed().as_secs_f32() * 1000.0))
+    // a pixel pattern chosen for the group keeps its dissolve
+    if matches!(rv, Rv::Dock | Rv::Pop) && st.set.reveal_for(anim_group(&s.kind), s.closing) != "fade" {
+        return None;
+    }
+    let (mut f, fin) = crate::orbitkit::reveal_frame(st, rv, s.closing, s.born.elapsed().as_secs_f32() * 1000.0);
+    // a capsule that hangs on a rail fades but does not zoom: it would come loose from the rail
+    if rv == Rv::Osd && crate::island::side(st) {
+        (f.scale, f.dy) = (1.0, 0.0);
+    }
+    Some((f, fin))
 }
 
 /// the finished picture scaled by `scale` about the physical point (px, py): the zoom of a Pop or Window reveal
@@ -355,6 +398,26 @@ pub(crate) fn zoom_about(buf: &mut [u32], pw: i32, ph: i32, scale: f32, px: i32,
     buf.fill(0);
     let (cx, cy) = (px + ((pw / 2 - px) as f32 * scale).round() as i32, py + ((ph / 2 - py) as f32 * scale).round() as i32);
     Canvas::new(buf, pw, ph).image_xform(&src, pw, ph, cx, cy, 0.0, scale, 1.0);
+}
+
+/// the smallest box (x0, y0, x1, y1, inclusive) holding every pixel that differs between two frames of the same width; None when they are equal
+fn changed_box(old: &[u32], new: &[u32], w: usize) -> Option<(usize, usize, usize, usize)> {
+    if w == 0 || old.len() != new.len() {
+        return Some((0, 0, w.saturating_sub(1), (new.len() / w.max(1)).saturating_sub(1)));
+    }
+    let (mut x0, mut x1, mut y0, mut y1) = (usize::MAX, 0, usize::MAX, 0);
+    for (y, (a, b)) in old.chunks_exact(w).zip(new.chunks_exact(w)).enumerate() {
+        if a == b {
+            continue;
+        }
+        let first = a.iter().zip(b).position(|(p, q)| p != q).unwrap_or(0);
+        let last = a.iter().zip(b).rposition(|(p, q)| p != q).unwrap_or(0);
+        x0 = x0.min(first);
+        x1 = x1.max(last);
+        y0 = y0.min(y);
+        y1 = y;
+    }
+    (y0 != usize::MAX).then_some((x0, y0, x1, y1))
 }
 
 /// отпечаток кадра: размер и пиксели (FNV по 64-битным словам — на бар ~30 мкс)
@@ -399,8 +462,9 @@ pub fn orbit_reveal(st: &State, s: &Surf, group: &str) -> Option<(neri_px::motio
     }
     let g = Group::of_anim_id(group);
     let m = Motion::new(true, st.set.anim_speed.max(0.1), st.set.motion_spring).with_mult(g, st.set.anims.get(group).map_or(1.0, |a| a.speed));
-    let kind = if s.kind == SKind::Popup && st.popup_is("control") { Reveal::Slide } else { Reveal::Pop };
-    let dur = if s.closing { m.close(g) } else { m.normal(g) };
+    // bar popups and the control center follow the measured tokens (MOTION-CATALOGUE.md); menus and the OSD keep the pop
+    let kind = if s.kind != SKind::Popup { Reveal::Pop } else if st.popup_is("control") { Reveal::Drop } else { Reveal::Fade };
+    let dur = if s.kind == SKind::Popup { m.reveal_ms(kind, !s.closing, g) } else if s.closing { m.close(g) } else { m.normal(g) };
     let elapsed = s.born.elapsed().as_secs_f32() * 1000.0;
     Some((m.reveal(kind, elapsed, dur, !s.closing, s.h as f32), elapsed >= dur))
 }
@@ -408,11 +472,22 @@ pub fn orbit_reveal(st: &State, s: &Surf, group: &str) -> Option<(neri_px::motio
 /// the part of the reveal a window that takes over from another one has already done when it first shows
 pub const HANDOFF_SKIP: f32 = 0.6;
 
+/// the clipboard history is opened many times a day and must feel light: it appears exactly where it is (no 12 px rise, no pixel dissolve),
+/// at once
+/// this surface is the clipboard history window
+pub fn clip_light(st: &State, s: &Surf) -> bool {
+    matches!(s.kind, SKind::Modal) && st.modal == Some(crate::app::Modal::Clipboard)
+}
+
 pub fn reveal_of(st: &State, s: &Surf, group: &str) -> (f32, bool) {
     if !st.set.anim() || st.set.reveal_for(group, s.closing) == "none" {
         return (if s.closing { 0.0 } else { 1.0 }, true);
     }
     // закрытие быстрее открытия
+    if clip_light(st, s) {
+        // the clipboard history is on screen the very frame it is asked for, and gone the very frame it is dismissed
+        return (if s.closing { 0.0 } else { 1.0 }, true);
+    }
     let dur = st.set.anim_ms(group) * if s.closing { 0.7 } else { 1.0 };
     let t = (s.born.elapsed().as_secs_f32() * 1000.0 / dur).min(1.0);
     // открытие: быстро и мягко садится (ease-out cubic); закрытие: разгоняется (ease-in)
@@ -423,4 +498,45 @@ pub fn reveal_of(st: &State, s: &Surf, group: &str) -> (f32, bool) {
 /// зеркалятся поверхности с интерфейсом (бар, окна, меню, уведомления, док); картинка рабочего стола и его виджеты остаются как есть
 pub fn mirrors(k: &SKind) -> bool {
     matches!(k, SKind::Bar | SKind::Modal | SKind::Popup | SKind::Menu | SKind::Notifs | SKind::Osd | SKind::Tip | SKind::Dock)
+}
+
+/// a pool is kept while it holds the picture twice (one buffer on screen, one being drawn) with some room: too small is replaced, and so is
+/// one that has grown past three pictures (a compositor that is slow to release buffers makes SCTK's pool double again and again; the pages
+/// stay resident) or that is left over from a much bigger surface
+pub(crate) fn pool_fits(len: usize, need: usize) -> bool {
+    len >= need && len <= need * 3 + (64 << 10)
+}
+
+#[cfg(test)]
+mod pool_tests {
+    use super::pool_fits;
+    #[test]
+    fn pool_is_replaced_when_too_small_or_grown() {
+        assert!(pool_fits(2000, 1000));
+        assert!(pool_fits(3000, 1000));
+        assert!(!pool_fits(900, 1000));
+        assert!(!pool_fits(8 << 20, 1 << 20));
+        assert!(!pool_fits(40 << 20, 4 << 20));
+    }
+}
+
+#[cfg(test)]
+mod damage_tests {
+    use super::changed_box;
+
+    #[test]
+    fn the_damage_is_the_box_of_the_pixels_that_changed() {
+        let (w, h) = (10usize, 6usize);
+        let a = vec![0u32; w * h];
+        assert_eq!(changed_box(&a, &a, w), None, "equal frames damage nothing");
+        let mut b = a.clone();
+        b[2 * w + 3] = 1;
+        b[4 * w + 7] = 1;
+        assert_eq!(changed_box(&a, &b, w), Some((3, 2, 7, 4)));
+        let mut c = a.clone();
+        c[0] = 9;
+        c[h * w - 1] = 9;
+        assert_eq!(changed_box(&a, &c, w), Some((0, 0, w - 1, h - 1)), "the corners give the whole surface");
+        assert_eq!(changed_box(&a, &a[..w], w), Some((0, 0, w - 1, 0)), "a different size is a full damage of the new frame");
+    }
 }

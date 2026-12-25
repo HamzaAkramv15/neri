@@ -49,12 +49,18 @@ fn lyrics_none(st: &State) -> bool {
 const LYR_TALL: i32 = 232;
 const LYR_SHORT: i32 = 160;
 
+/// the row heights of the Orbit dropdowns (36 high: the row floor of the type scale, 2 px between)
+const WIFI_STEP: i32 = neri_px::tokens::size::ROW_H + 2;
+const BT_STEP: i32 = neri_px::tokens::size::ROW_H + 4;
+const TRAY_STEP: i32 = neri_px::tokens::size::ROW_H + 4;
+
 pub fn size(kind: &str, st: &State) -> (i32, i32) {
     match kind {
         "cal" => (660, 372),
         "sound" => {
             let apps = st.audio.streams.len().min(6) as i32;
-            let list = |n: usize| if n > 1 { n.min(5) as i32 * 26 + 30 } else { 0 };
+            let step = if crate::popkit::on(st) { neri_px::tokens::size::CHOICE_H + 2 } else { 26 };
+            let list = |n: usize| if n > 1 { n.min(5) as i32 * step + 32 } else { 0 };
             let media = if sound_media(st) { 170 } else { 0 };
             let ports = sink_ports(st).map_or(0, |s| list(s.ports.len()));
             (420, 44 + 56 + list(st.audio.sinks.len()) + ports + 60 + list(st.audio.sources.len()) + if apps > 0 { 30 + apps * 46 } else { 0 } + media + 50)
@@ -73,16 +79,21 @@ pub fn size(kind: &str, st: &State) -> (i32, i32) {
             };
             (420, 44 + 36 + card + time + rest + 4)
         }
+        "net" if crate::popkit::on(st) && st.pop_orbits && st.net.wifi_present && st.net.wifi_on => {
+            let msg = if st.net.msg.is_empty() { 0 } else { 24 };
+            (440, 44 + 24 + st.net.active.len().max(1) as i32 * 22 + 6 + 40 + msg + ORBIT_H + 50)
+        }
         "net" => {
             let msg = if st.net.msg.is_empty() { 0 } else { 24 };
-            let wifi = if st.net.wifi_present { 40 + msg + if st.net.wifi_on { st.net.nets.len().min(8) as i32 * 28 + if st.wifi_target.is_empty() { 0 } else { 44 } } else { 0 } } else { 0 };
+            let wifi = if st.net.wifi_present { 40 + msg + if st.net.wifi_on { st.net.nets.len().min(8) as i32 * if crate::popkit::on(st) { WIFI_STEP } else { 28 } + if st.wifi_target.is_empty() { 0 } else { 44 } } else { 0 } } else { 0 };
             (420, 44 + 24 + st.net.active.len().max(1) as i32 * 22 + 130 + wifi + 50)
         }
         "privacy" => (380, crate::privacy::popup_h(st)),
         "control" => crate::control::size(st),
-        "bt" => (380, 44 + 40 + if st.bt.msg.is_empty() { 0 } else { 24 } + if st.bt.powered { st.bt.devices.len().clamp(1, 8) as i32 * 34 } else { 30 } + 50),
+        "bt" if crate::popkit::on(st) && st.pop_orbits && st.bt.present && st.bt.powered => (440, 44 + 40 + if st.bt.msg.is_empty() { 0 } else { 24 } + ORBIT_H + 50),
+        "bt" => (380, 44 + 40 + if st.bt.msg.is_empty() { 0 } else { 24 } + if st.bt.powered { st.bt.devices.len().clamp(1, 8) as i32 * if crate::popkit::on(st) { BT_STEP } else { 34 } } else { 30 } + 50),
         "sys" => (440, 44 + 4 * 74 + 40 + 50),
-        "tray" => (300, 66 + tray_items(st).count().clamp(1, 12) as i32 * 32),
+        "tray" => (300, 66 + tray_items(st).count().clamp(1, 12) as i32 * if crate::popkit::on(st) { TRAY_STEP } else { 32 }),
         // погода: шапка, сейчас, пять дней, строка о свежести; без города — подсказка
         "weather" => match crate::weather::ready(st) {
             Some(w) => (360, 44 + 36 + 70 + if w.days.is_empty() { 0 } else { 76 } + 4),
@@ -166,7 +177,7 @@ fn weather(ui: &mut Ui, st: &State, b: R) {
         return;
     };
     // место — как его назвал Open-Meteo, справа в шапке
-    ui.cv.text_right(ui.f, PX, R::new(b.x, b.y, b.w, 20), &w.place, t.text_faint);
+    ui.cv.text_right(ui.f, PX, R::new(b.x, b.y, b.w, 20), &w.place, if crate::popkit::on(st) { crate::popkit::tokens(ui, &st.set).roles.text_sub } else { t.text_faint });
     ui.cv.icon(crate::weather::icon(w.code, w.day), b.x, y + 4, 6, t.red);
     let face = crate::font::px(48);
     let tw = ui.cv.text(ui.f, face, b.x + 56, y, &crate::weather::deg(w.temp), t.text_hi);
@@ -213,7 +224,8 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
         ui.text_right(PX, R::new(b.x + 120, b.y + 4, 170, 20), &crate::hijri::text(days, crate::i18n::code() == "ar"), t.text_faint);
     }
     let cr = R::new(b.x, b.y + 66, 290, b.h - 66);
-    widgets::calendar(ui, st, cr, st.cal_month, t.red, true);
+    let acc = if crate::popkit::on(st) { crate::popkit::safe(ui, st, t.red) } else { t.red };
+    widgets::calendar(ui, st, cr, st.cal_month, acc, true);
     // уведомления
     let nx = b.x + 310;
     ui.cv.fill(R::new(nx - 10, b.y, 1, b.h), t.border);
@@ -277,7 +289,12 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
             continue;
         }
         let hov = ui.hover(r);
-        ui.cv.pxbox(r, &BoxStyle::new(if hov { t.surface_hi } else { t.surface }, if idx.iter().any(|i| st.notifs.history[*i].critical) { t.ember } else { t.border }));
+        let orb = crate::popkit::on(st);
+        if orb {
+            crate::popkit::card(ui, st, r, hov);
+        } else {
+            ui.cv.pxbox(r, &BoxStyle::new(if hov { t.surface_hi } else { t.surface }, if idx.iter().any(|i| st.notifs.history[*i].critical) { t.ember } else { t.border }));
+        }
         ui.zone(r, Act::NotifGroup(key.clone()), Cur::Pointer);
         let mut x = r.x + 8;
         if !latest.icon.is_empty() {
@@ -285,7 +302,7 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
             ui.app_icon(&icon, x, r.y + 6, 16, 1.0);
             x += 22;
         }
-        let aw = ui.text_in(PX, R::new(x, r.y + 4, r.w / 2, 18), &key, t.red);
+        let aw = ui.text_in(PX, R::new(x, r.y + 4, r.w / 2, 18), &key, if orb { crate::popkit::safe(ui, st, t.red) } else { t.red });
         let chip = format!("×{}", idx.len());
         let cw = ui.w(PX, &chip);
         ui.text_in(PX, R::new(x + aw + 8, r.y + 4, cw + 4, 18), &chip, t.ember);
@@ -339,42 +356,42 @@ fn group_head_orbit(ui: &mut Ui, st: &State, r: R, key: &str, latest: &crate::no
     ui.zone(r, Act::NotifGroup(key.to_string()), Cur::Pointer);
     centre_icon(ui, st, r, &latest.icon, urgent);
     let tx = r.x + 10 + 26 + 8;
-    let aw = ui.text_in(ok::caption(), R::new(tx, r.y + 8, r.w / 2, 14), key, if urgent { ui.t.err } else { tk.roles.accent });
+    let aw = ui.text_in(ok::caption(), R::new(tx, r.y + 9, r.w / 2, 18), key, if urgent { crate::popkit::safe(ui, st, ui.t.err) } else { crate::popkit::safe(ui, st, tk.roles.accent) });
     let chip = format!("×{n}");
     let cw = ui.w(ok::micro(), &chip);
-    ui.text_in(ok::micro(), R::new(tx + aw + 8, r.y + 8, cw + 4, 14), &chip, tk.roles.text_sub);
-    ok::glyph(ui, if open { "down" } else { "right" }, R::new(r.right() - 22 - 4 - 22, r.y + 6, 22, 22), 12, tk.roles.text_sub);
-    ok::icon_button(ui, st, R::new(r.right() - 26, r.y + 6, 22, 22), "close", Act::NotifGroupDel(key.to_string()), tk.roles.text_sub, ui.t.text_hi);
-    ui.text_in(ok::body(), R::new(tx, r.y + 26, r.right() - 14 - tx, 18), &latest.summary, tk.roles.text_sub);
+    ui.text_in(ok::micro(), R::new(tx + aw + 8, r.y + 9, cw + 4, 18), &chip, crate::popkit::safe_to(ui, st, tk.roles.text_sub, 10.0));
+    ok::glyph(ui, if open { "down" } else { "right" }, R::new(r.right() - 2 * ok::BTN - 8, r.y + 4, ok::BTN, ok::BTN), neri_px::tokens::size::GLYPH, tk.roles.text_sub);
+    ok::icon_button(ui, st, R::new(r.right() - ok::BTN - 4, r.y + 4, ok::BTN, ok::BTN), "close", Act::NotifGroupDel(key.to_string()), tk.roles.text_sub, ui.t.text_hi);
+    ui.text_in(ok::body(), R::new(tx, r.y + 30, r.right() - 14 - tx, 22), &latest.summary, crate::popkit::safe(ui, st, tk.roles.text_sub));
     58
 }
 
 fn note_card_orbit(ui: &mut Ui, st: &State, note: &crate::notif::Note, at: R) -> i32 {
     use crate::orbitkit as ok;
     let tk = ok::tok(ui, st);
-    let ch = if note.body.is_empty() { 52 } else { 70 };
+    let ch = if note.body.is_empty() { 58 } else { 78 };
     let r = R::new(at.x, at.y, at.w, ch);
     centre_card(ui, st, r, ui.hover(r), note.critical, st.notif_sel == Some(note.id));
     ui.zone(r, Act::NotifClick(note.id), Cur::Pointer);
     centre_icon(ui, st, r, &note.icon, note.critical);
     let tx = r.x + 10 + 26 + 8;
     // the ghost buttons from the right end; the header text stops before them
-    let mut bx = r.right() - 26;
+    let mut bx = r.right() - ok::BTN - 4;
     let mut btns = vec![("close", Act::NotifDel(note.id)), ("clock", Act::NotifSnooze(note.id)), ("bell-off", Act::NotifMute(note.id))];
     if note.actions.iter().any(|a| a.0 == "inline-reply") {
         btns.push(("send", Act::NotifAction(note.id, "inline-reply".into())));
     }
-    let left_of_buttons = bx - 22 * (btns.len() as i32 - 1);
+    let left_of_buttons = bx - ok::BTN * (btns.len() as i32 - 1);
     for (icon, act) in btns {
-        ok::icon_button(ui, st, R::new(bx, r.y + 6, 22, 22), icon, act, tk.roles.text_sub, ui.t.text_hi);
-        bx -= 22;
+        ok::icon_button(ui, st, R::new(bx, r.y + 4, ok::BTN, ok::BTN), icon, act, tk.roles.text_sub, ui.t.text_hi);
+        bx -= ok::BTN;
     }
     let app = if note.app.is_empty() { crate::i18n::tr("система").to_string() } else { note.app.clone() };
-    let aw = ui.text_in(ok::caption(), R::new(tx, r.y + 8, (left_of_buttons - tx - 40).max(0), 14), &app, if note.critical { ui.t.err } else { tk.roles.accent });
-    ui.text_in(ok::micro(), R::new(tx + aw + 8, r.y + 8, 60, 14), &note.time, tk.roles.text_sub);
-    ui.text_in(ok::title(), R::new(tx, r.y + 24, r.right() - 14 - tx, 16), &note.summary, ui.t.text_hi);
+    let aw = ui.text_in(ok::caption(), R::new(tx, r.y + 9, (left_of_buttons - tx - 40).max(0), 18), &app, if note.critical { crate::popkit::safe(ui, st, ui.t.err) } else { crate::popkit::safe(ui, st, tk.roles.accent) });
+    ui.text_in(ok::micro(), R::new(tx + aw + 8, r.y + 9, 60, 18), &note.time, crate::popkit::safe_to(ui, st, tk.roles.text_sub, 10.0));
+    ui.text_in(ok::title(), R::new(tx, r.y + 30, r.right() - 14 - tx, 22), &note.summary, ui.t.text_hi);
     if !note.body.is_empty() {
-        ui.text_in(ok::small(), R::new(tx, r.y + 44, r.right() - 14 - tx, 16), &note.body.replace('\n', " "), tk.roles.text_sub);
+        ui.text_in(ok::small(), R::new(tx, r.y + 52, r.right() - 14 - tx, 20), &note.body.replace('\n', " "), crate::popkit::safe(ui, st, tk.roles.text_sub));
     }
     ch + 6
 }
@@ -404,7 +421,7 @@ fn note_card(ui: &mut Ui, st: &State, note: &crate::notif::Note, at: R, _depth: 
         x += 22;
     }
     let app = if note.app.is_empty() { "система".to_string() } else { note.app.to_lowercase() };
-    let aw = ui.text_in(PX, R::new(x, r.y + 4, r.w / 2, 18), &app, t.red);
+    let aw = ui.text_in(PX, R::new(x, r.y + 4, r.w / 2, 18), &app, if crate::popkit::on(st) { crate::popkit::safe(ui, st, t.red) } else { t.red });
     ui.text_in(PX, R::new(x + aw + 8, r.y + 4, 60, 18), &note.time, t.text_faint);
     ui.ghost(R::new(r.right() - 24, r.y + 4, 20, 18), "close", Act::NotifDel(note.id));
     ui.ghost(R::new(r.right() - 46, r.y + 4, 20, 18), "clock", Act::NotifSnooze(note.id));
@@ -420,13 +437,22 @@ fn note_card(ui: &mut Ui, st: &State, note: &crate::notif::Note, at: R, _depth: 
 }
 
 // ── звук ────────────────────────────────────────────────────────────────────
+/// the mute button left of a volume slider: 28 x 28 in the Orbit look (the hit target floor), 26 x 22 in the pixel looks
+fn mute_btn(st: &State, x: i32, y: i32) -> R {
+    if crate::popkit::on(st) {
+        R::new(x, y + 16, 28, 28)
+    } else {
+        R::new(x, y + 18, 26, 22)
+    }
+}
+
 fn sound(ui: &mut Ui, st: &State, b: R) {
     let t = ui.t;
     let a = &st.audio;
     let sink = a.sinks.iter().find(|s| s.name == a.sink).map(|s| crate::audio::label(&st.set, s)).unwrap_or_default();
     let mut y = head(ui, st, b, "speaker", "звук", &sink);
     // выход
-    ui.button(R::new(b.x, y + 18, 26, 22), "", if a.muted { "mute" } else { "speaker" }, Tone::Ghost, a.muted, true, Act::VolMute);
+    ui.button(mute_btn(st, b.x, y), "", if a.muted { "mute" } else { "speaker" }, Tone::Ghost, a.muted, true, Act::VolMute);
     let v = if a.muted { "тишина".to_string() } else { format!("{:.0}%", a.volume * 100.0) };
     slide(ui, st, R::new(b.x + 34, y, b.w - 34, 40), "громкость", a.volume.min(1.0) as f32, &v, Act::VolSlider);
     y += 50;
@@ -437,7 +463,7 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
         y = pick(ui, st, b, y, "разъём", (&rows, &s.port), |p| Act::SinkPort(s.name.clone(), p));
     }
     // микрофон
-    ui.button(R::new(b.x, y + 18, 26, 22), "", if a.mic_muted { "mute" } else { "mic" }, Tone::Ghost, a.mic_muted, true, Act::MicMute);
+    ui.button(mute_btn(st, b.x, y), "", if a.mic_muted { "mute" } else { "mic" }, Tone::Ghost, a.mic_muted, true, Act::MicMute);
     let mv = if a.mic_muted { "выкл".to_string() } else { format!("{:.0}%", a.mic * 100.0) };
     slide(ui, st, R::new(b.x + 34, y, b.w - 34, 40), "микрофон", a.mic.min(1.0) as f32, &mv, Act::MicSlider);
     y += 54;
@@ -456,7 +482,7 @@ fn sound(ui: &mut Ui, st: &State, b: R) {
             let label = if s.title.is_empty() || s.title == s.app { s.app.clone() } else { format!("{} — {}", s.app, s.title) };
             let v = if s.muted { "тихо".to_string() } else { format!("{:.0}%", s.vol * 100.0) };
             slide(ui, st, R::new(b.x + 34, y, b.w - 34 - 30, 40), &label, s.vol.min(1.0) as f32, &v, Act::AppVol(s.idx));
-            ui.ghost(R::new(b.right() - 24, y + 18, 24, 22), if s.muted { "mute" } else { "speaker" }, Act::AppMute(s.idx));
+            ui.ghost(if crate::popkit::on(st) { R::new(b.right() - 28, y + 16, 28, 28) } else { R::new(b.right() - 24, y + 18, 24, 22) }, if s.muted { "mute" } else { "speaker" }, Act::AppMute(s.idx));
             y += 46;
         }
     }
@@ -489,8 +515,8 @@ pub(crate) fn pick(ui: &mut Ui, st: &State, b: R, mut y: i32, title: &str, (rows
     if crate::popkit::on(st) {
         y = crate::popkit::caption(ui, st, b.x, y, b.w, title) + 2;
         for (name, label) in rows.iter().take(5) {
-            crate::popkit::choice(ui, st, R::new(b.x, y, b.w, 24), label, *name == cur, act(name.to_string()));
-            y += 26;
+            crate::popkit::choice(ui, st, R::new(b.x, y, b.w, neri_px::tokens::size::CHOICE_H), label, *name == cur, act(name.to_string()));
+            y += neri_px::tokens::size::CHOICE_H + 2;
         }
         return y + 6;
     }
@@ -651,7 +677,7 @@ fn tray(ui: &mut Ui, st: &State, b: R) {
         return;
     }
     for it in tray_items(st).take(12) {
-        let r = R::new(b.x, y, b.w, 28);
+        let r = R::new(b.x, y, b.w, if crate::popkit::on(st) { neri_px::tokens::size::ROW_H } else { 28 });
         if crate::popkit::on(st) {
             crate::popkit::card(ui, st, r, ui.hover(r));
             ui.zone(r, Act::Tray(it.service.clone()), Cur::Pointer);
@@ -667,7 +693,7 @@ fn tray(ui: &mut Ui, st: &State, b: R) {
         if it.status == "NeedsAttention" {
             ui.cv.fill(R::new(r.right() - 12, r.cy() - 2, 4, 4), t.ember);
         }
-        y += 32;
+        y += if crate::popkit::on(st) { TRAY_STEP } else { 32 };
     }
 }
 
@@ -678,7 +704,7 @@ fn net(ui: &mut Ui, st: &State, b: R) {
     let sub = if s.online { s.ip.clone() } else { "нет сети".to_string() };
     let mut y = head(ui, st, b, "net", "сеть", &sub);
     if st.net.active.is_empty() {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), if st.net.loaded { "не подключено" } else { "смотрю…" }, t.text_faint);
+        ui.text_in(PX, R::new(b.x, y, b.w, 20), if st.net.loaded { "не подключено" } else { "смотрю…" }, if crate::popkit::on(st) { crate::popkit::tokens(ui, &st.set).roles.text_sub } else { t.text_faint });
         y += 22;
     }
     for (name, kind, dev) in &st.net.active {
@@ -688,17 +714,32 @@ fn net(ui: &mut Ui, st: &State, b: R) {
             ui.cv.fill(R::new(b.x, y + 7, 6, 6), t.ok);
         }
         ui.text_in(PX, R::new(b.x + 14, y, b.w - 120, 20), name, t.text);
-        ui.text_right(PX, R::new(b.x, y, b.w, 20), &format!("{kind} · {dev}"), t.text_faint);
+        ui.text_right(PX, R::new(b.x, y, b.w, 20), &format!("{kind} · {dev}"), if crate::popkit::on(st) { crate::popkit::tokens(ui, &st.set).roles.text_sub } else { t.text_faint });
         y += 22;
     }
     y += 6;
+    if orbit_view(ui, st, b, st.net.wifi_present && st.net.wifi_on) {
+        switch(ui, st, R::new(b.x, y, 140, 26), "wi-fi", st.net.wifi_on, Act::Wifi(!st.net.wifi_on));
+        ui.button(R::new(b.right() - 110, y, 110, 24), "искать", "search", Tone::Ghost, false, !st.net.busy, Act::WifiRescan);
+        y += 34;
+        if !st.net.msg.is_empty() {
+            ui.text_in(PX, R::new(b.x, y - 4, b.w, 20), &st.net.msg, if st.net.busy { t.text_dim } else { t.warn });
+            y += 24;
+        }
+        let k = crate::popkit::tokens(ui, &st.set).roles;
+        let planets: Vec<crate::popkit::Planet> = st.net.nets.iter().take(30).map(|n| crate::popkit::Planet { label: n.ssid.clone(), icon: if n.secure { "lock" } else { "wifi" }, ink: if n.signal >= 70 { k.accent } else if n.signal >= 40 { k.accent2 } else { k.warning }, on: n.active, act: Act::WifiNet(n.ssid.clone()) }).collect();
+        let name = st.net.active.first().map(|a| a.0.clone()).unwrap_or_default();
+        crate::popkit::orbits(ui, st, R::new(b.x, y, b.w, ORBIT_H), ("wifi", &name), &planets);
+        ui.button(R::new(b.x, b.bottom() - 28, b.w, 28), "все подключения", "gear", Tone::Plain, false, true, Act::NetEditor);
+        return;
+    }
     // ↓↑ график
     let full = s.h_rx.max().max(s.h_tx.max()).max(64.0 * 1024.0);
     let rx: Vec<f32> = s.h_rx.tail(120).iter().map(|v| v / full).collect();
     let tx: Vec<f32> = s.h_tx.tail(120).iter().map(|v| v / full).collect();
-    let w1 = ui.text_in(PX, R::new(b.x, y, 160, 20), &crate::tf!("↓ {}/с", "↓ {}/s", "↓ {}/s", crate::sys::rate(s.rx)), t.red);
+    let w1 = ui.text_in(PX, R::new(b.x, y, 160, 20), &crate::tf!("↓ {}/с", "↓ {}/s", "↓ {}/s", crate::sys::rate(s.rx)), if crate::popkit::on(st) { crate::popkit::safe(ui, st, t.red) } else { t.red });
     ui.text_in(PX, R::new(b.x + w1 + 16, y, 160, 20), &crate::tf!("↑ {}/с", "↑ {}/s", "↑ {}/s", crate::sys::rate(s.tx)), t.text_dim);
-    ui.text_right(PX, R::new(b.x, y, b.w, 20), &crate::tf!("пик {}/с", "peak {}/s", "pico {}/s", crate::sys::rate(full as f64)), t.text_faint);
+    ui.text_right(PX, R::new(b.x, y, b.w, 20), &crate::tf!("пик {}/с", "peak {}/s", "pico {}/s", crate::sys::rate(full as f64)), if crate::popkit::on(st) { crate::popkit::tokens(ui, &st.set).roles.text_sub } else { t.text_faint });
     y += 24;
     let gr = R::new(b.x, y, b.w, 90);
     if crate::popkit::on(st) {
@@ -722,13 +763,16 @@ fn net(ui: &mut Ui, st: &State, b: R) {
         }
         if st.net.wifi_on {
             for n in st.net.nets.iter().take(8) {
-                let r = R::new(b.x, y, b.w, 26);
+                let r = R::new(b.x, y, b.w, if crate::popkit::on(st) { neri_px::tokens::size::ROW_H } else { 26 });
                 if crate::popkit::on(st) {
                     wifi_row(ui, st, r, n);
-                    y += 28;
+                    y += WIFI_STEP;
                     if st.wifi_target == n.ssid {
                         let focused = st.field_focus == Some("wifi");
+                        let rad = ui.cv.style.radius;
+                        ui.cv.style.radius = crate::popkit::tokens(ui, &st.set).radii.sm.clamp(0, 255) as u8;
                         ui.field(R::new(b.x + 30, y, b.w - 130, 30), &st.wifi_pass, "пароль", focused, true, Act::SField("wifi"));
+                        ui.cv.style.radius = rad;
                         ui.button(R::new(b.right() - 92, y + 2, 92, 26), "войти", "check", Tone::Primary, false, true, Act::WifiNet(n.ssid.clone()));
                         y += 44;
                     }
@@ -770,6 +814,7 @@ fn bt(ui: &mut Ui, st: &State, b: R) {
         ui.text_in(PX, R::new(b.x, y, b.w, 20), "адаптер не найден (bluez не запущен?)", t.text_faint);
         return;
     }
+    let orbits = orbit_view(ui, st, b, s.powered);
     switch(ui, st, R::new(b.x, y, 160, 26), "включён", s.powered, Act::BtPower(!s.powered));
     if s.powered {
         ui.button(R::new(b.right() - 110, y, 110, 24), if s.discovering { "ищу…" } else { "искать" }, "search", Tone::Ghost, s.discovering, !s.discovering, Act::BtScan);
@@ -779,6 +824,13 @@ fn bt(ui: &mut Ui, st: &State, b: R) {
         ui.text_in(PX, R::new(b.x, y - 4, b.w, 20), &s.msg, t.warn);
         y += 24;
     }
+    if orbits {
+        let k = crate::popkit::tokens(ui, &st.set).roles;
+        let planets: Vec<crate::popkit::Planet> = s.devices.iter().take(30).enumerate().map(|(i, d)| crate::popkit::Planet { label: d.name.clone(), icon: d.icon7(), ink: if i % 2 == 0 { k.accent } else { k.accent2 }, on: d.connected, act: Act::BtDev(d.path.clone()) }).collect();
+        crate::popkit::orbits(ui, st, R::new(b.x, y, b.w, ORBIT_H), ("bt", &crate::tf!("подключено {conn}", "{conn} connected", "{conn} conectados")), &planets);
+        ui.button(R::new(b.x, b.bottom() - 28, b.w, 28), "все устройства", "gear", Tone::Plain, false, true, Act::BtSettings);
+        return;
+    }
     if !s.powered {
         ui.text_in(PX, R::new(b.x, y, b.w, 20), "выключен", t.text_faint);
     } else if s.devices.is_empty() {
@@ -786,7 +838,7 @@ fn bt(ui: &mut Ui, st: &State, b: R) {
     }
     if s.powered {
         for d in s.devices.iter().take(8) {
-            let r = R::new(b.x, y, b.w, 30);
+            let r = R::new(b.x, y, b.w, if crate::popkit::on(st) { neri_px::tokens::size::ROW_H } else { 30 });
             let st_txt = if s.busy == d.path { "подождите…".to_string() } else if d.connected { "подключено".to_string() } else if d.paired { "сопряжено".to_string() } else { "новое".to_string() };
             let st_txt = match d.battery {
                 Some(p) => format!("{p}% · {}", crate::i18n::tr(&st_txt)),
@@ -800,7 +852,7 @@ fn bt(ui: &mut Ui, st: &State, b: R) {
                 ui.text_in(PX, R::new(r.x + 30, r.y, r.w - 130, r.h), &d.name, if d.connected { t.text_hi } else { t.text });
                 ui.text_right(PX, R::new(r.x, r.y, r.w - 8, r.h), &st_txt, t.text_faint);
             }
-            y += 34;
+            y += if crate::popkit::on(st) { BT_STEP } else { 34 };
         }
     }
     ui.button(R::new(b.x, b.bottom() - 28, b.w, 28), "все устройства", "gear", Tone::Plain, false, true, Act::BtSettings);
@@ -818,7 +870,7 @@ fn profile(ui: &mut Ui, st: &State, b: R) {
         ui.cv.battery(b.x, y + 3, 2, bat.pct as f32 / 100.0, neri_px::gfx::BatteryColors { body: t.text_dim, fill: col, empty: t.surface_hi.lerp(t.border, 0.45) });
         let state = if bat.charging { "заряжается" } else if bat.plugged { "от сети" } else { "от батареи" };
         let w = ui.text_in(PX, R::new(b.x + 30, y, 60, 20), &format!("{}%", bat.pct), t.text);
-        ui.text_in(PX, R::new(b.x + 30 + w + 10, y, b.w - 140, 20), state, t.text_dim);
+        ui.text_in(PX, R::new(b.x + 30 + w + 10, y, b.w - 140, 20), state, if crate::popkit::on(st) { crate::popkit::tokens(ui, &st.set).roles.text_sub } else { t.text_dim });
         if let Some(m) = bat.mins {
             let left = if m >= 60 { crate::tf!("{} ч {} мин", "{} h {} min", "{} h {} min", m / 60, m % 60) } else { crate::tf!("{} мин", "{} min", "{} min", m) };
             ui.text_right(PX, R::new(b.x, y, b.w, 20), &left, t.text_faint);
@@ -831,12 +883,12 @@ fn profile(ui: &mut Ui, st: &State, b: R) {
     }
     for (k, icon, text) in crate::profile::KINDS {
         let have = p.list.iter().any(|l| l == k);
-        let r = R::new(b.x, y, b.w, 30);
+        let r = R::new(b.x, y, b.w, if crate::popkit::on(st) { neri_px::tokens::size::ROW_H } else { 30 });
         let on = p.active == *k;
         if crate::popkit::on(st) {
             crate::popkit::row(ui, st, r, icon, text, "", on, have, Act::Prof(k.to_string()));
             if on {
-                crate::popkit::icon_in(ui, "check", R::new(r.right() - 28, r.y, 20, r.h), 14, crate::popkit::tokens(ui, &st.set).roles.accent);
+                crate::popkit::icon_in(ui, "check", R::new(r.right() - 30, r.y, 22, r.h), neri_px::tokens::size::GLYPH, crate::popkit::tokens(ui, &st.set).roles.accent);
             }
         } else {
             ui.button(r, text, icon, Tone::Ghost, on, have, Act::Prof(k.to_string()));
@@ -864,6 +916,8 @@ fn sys(ui: &mut Ui, st: &State, b: R) {
         ("gauge", "видеокарта", if s.gpu_sleep { "сон".into() } else if s.gpu_temp > 0.0 { format!("{:.0}°C  {:.0}%", s.gpu_temp, s.gpu_load * 100.0) } else { "—".into() }, "gpu"),
     ];
     for (icon, label, val, src) in rows {
+        // a click on a card opens Neri Monitor on the matching page
+        ui.zone(R::new(b.x - 4, y - 2, b.w + 8, 70), Act::SysMon(match src { "cpu" => "cpu", "ram" => "memory", _ => "sensors" }), Cur::Pointer);
         ui.cv.icon(icon, b.x, y + 3, 2, t.red);
         ui.text_in(PX, R::new(b.x + 22, y, 200, 20), label, t.text_dim);
         ui.text_right(PX, R::new(b.x, y, b.w, 20), &val, t.text);
@@ -876,7 +930,7 @@ fn sys(ui: &mut Ui, st: &State, b: R) {
     ui.text_in(PX, R::new(b.x, y, 140, 20), "диск /", t.text_dim);
     ui.cv.gauge(R::new(b.x + 90, y + 4, b.w - 150, 12), 24, s.disk, t.red, t.surface.lerp(t.border, 0.3), 2);
     ui.text_right(PX, R::new(b.x, y, b.w, 20), &format!("{:.0}%", s.disk * 100.0), t.text);
-    ui.button(R::new(b.x, b.bottom() - 28, b.w, 28), "процессы", "cpu", Tone::Plain, false, true, Act::SysMon);
+    ui.button(R::new(b.x, b.bottom() - 28, b.w, 28), "процессы", "cpu", Tone::Plain, false, true, Act::SysMon("processes"));
 }
 
 impl App {
@@ -989,13 +1043,26 @@ fn wifi_row(ui: &mut Ui, st: &State, r: R, n: &crate::net::WifiNet) {
     ui.text_right(PX, R::new(r.x, r.y, r.w - 10, r.h), &sig, t.roles.text_sub);
     let mut right = r.right() - 10 - sw - 8;
     if n.secure {
-        let ic = R::new(right - 14, r.y, 14, r.h);
-        crate::popkit::icon_in(ui, "lock", ic, 12, if on { c.accent } else { t.roles.text_sub });
+        let ic = R::new(right - 20, r.y, 20, r.h);
+        crate::popkit::icon_in(ui, "lock", ic, neri_px::tokens::size::GLYPH, if on { crate::popkit::safe(ui, st, c.accent) } else { t.roles.text_sub });
         right = ic.x - 6;
     }
-    ui.text_in(PX, R::new(r.x + 34, r.y, (right - r.x - 34).max(0), r.h), &n.ssid, if on { c.accent } else { c.text });
+    ui.text_in(PX, R::new(r.x + 34, r.y, (right - r.x - 34).max(0), r.h), &n.ssid, if on { crate::popkit::safe(ui, st, c.accent) } else { c.text });
     ui.zone(r, Act::WifiNet(n.ssid.clone()), Cur::Pointer);
 }
+
+/// the Orbits | List switch at the right of a header, and whether the orbit view is on for this popup
+fn orbit_view(ui: &mut Ui, st: &State, b: R, have: bool) -> bool {
+    if !crate::popkit::on(st) || !have {
+        return false;
+    }
+    let w = 140;
+    crate::popkit::segmented(ui, st, R::new(b.right() - w, b.y, w, 28), ["орбиты", "список"], if st.pop_orbits { 0 } else { 1 }, [Act::PopView(true), Act::PopView(false)]);
+    st.pop_orbits
+}
+
+/// the height of the field of the orbit view
+pub(crate) const ORBIT_H: i32 = 330;
 
 /// a labelled slider: the 6 px track of the Orbit look, or the segmented gauge of the others
 pub(crate) fn slide(ui: &mut Ui, st: &State, r: R, label: &str, v: f32, vtext: &str, act: Act) {

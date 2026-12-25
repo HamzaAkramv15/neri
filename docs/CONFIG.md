@@ -133,6 +133,10 @@ bar and widget scripts left out, the file untouched.
 | `saverCalm` | `true` | animations stand still while the power profile is power-saver (settings → devices → power) |
 | `notifMuted` | `""` | apps whose notifications skip the popup and go to history (comma separated) |
 | `islandMedia` | `true` | with `island`: a new track shows artist, title and a position line on the island for a moment (play/pause and next under the pointer) |
+| `notifStyle` | `"pill"` | with `island`: `pill` shows a notification as the pill only (its card drops on hover, click or the `notif expand` command, or at once for an urgent message or an app in `notifAlwaysDrop`); `card` drops long messages at once (the old way); `both` adds the hover drop to that |
+| `notifDropOn` | `"hover"` | what drops the card from the pill: `hover`, `click` or `never` (the card folds back 400 ms after the pointer leaves) |
+| `notifQuiet` | `true` | urgent messages do not drop by themselves while typing, in a full-screen app or a game, or in do not disturb: they wait as the pill |
+| `notifAlwaysDrop` | `""` | apps (comma-separated, like `notifMuted`) whose card always drops at once |
 | `islandCalm` | `true` | with `island`: a message of urgency 0 without a progress value goes to the history without a pill or card |
 | `islandHover` | `true` | with `island`: buttons for remind later and close (pause and next for a track) under the pointer |
 | `islandStyle` | `"plate"` | `plate`, `notch` or `capsule`: the shape of the island pill (flat bar plate, dark notch body, round capsule) |
@@ -172,6 +176,14 @@ bar and widget scripts left out, the file untouched.
 | `animClose` | `true` | panels close with the reveal backwards; off: they vanish at once |
 | `anims` | `{}` | each group of panels its own animation (settings → animations): keys `windows`, `popups`, `menus`, `notifs`, `widgets`, `dock`, each `{"open": "", "close": "", "speed": 1.0, "motion": true}`; `open`/`close` = a `reveal` pattern or `none`, empty = as everywhere |
 | `scanlines` | `false` | every second line of the shell's panels a little darker, like an old monitor |
+| `crtStrength` | `22` | CRT: how dark the lines are, 5-60 percent (the classic look is 22; on a light theme it is scaled down) |
+| `crtPitch` | `1` | CRT: rows in one line, 1-4 |
+| `crtGrille` | `0` | CRT: the red, green and blue columns of an old tube, 0-40 percent (0 is off) |
+| `crtVignette` | `0` | CRT: darker corners of a panel, 0-60 percent (0 is off) |
+| `crtVertical` | `false` | CRT: vertical lines instead of horizontal ones |
+| `crtBar` | `true` | CRT effect on the bar (needs `scanlines`) |
+| `crtPanels` | `true` | CRT effect on windows, menus, popups, the dock and widgets (needs `scanlines`) |
+| `crtAuto` | `true` | CRT lines are much weaker on a light theme, so text stays readable |
 | `wallpaper` | `""` | path to your own image (PNG, JPEG, WebP); empty: the generated pixel wallpaper |
 | `wallDir` | `""` | the folder the wallpaper deck shows as cards (settings → wallpaper → pick, `neri open walls`; set by settings → wallpaper → folder, by a folder typed into the path field or by the picker's «folder…» button); empty: `~/Pictures/Wallpapers` (or `wallpapers`), else the folder of the current wallpaper, else `~/Pictures`. Thumbnails share neri-files' cache `~/.cache/neri/thumbs` |
 | `wallFavs` | `[]` | wallpapers marked as favourites in the deck (F, or the heart): a heart on the card and a mark on the colour ribbon |
@@ -282,6 +294,16 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `barBlur` | `true` | blur behind the bar and the pop-ups that follow it; niri decides the strength for the whole desktop, this only switches it per surface |
 | `barHighlight` | `true` | the light line along the top edge of the plate (and the gloss of the `frost` style) |
 | `barRing` | `true` | Wi-Fi, Bluetooth and sound as round ring buttons (a ring in the state colour, a faint fill when active) |
+| `barSortAlpha` | `false` | keep every zone of the bar in alphabetical order of the shown module names (case and accents ignored, the order of the language); a separator stays where it is and each run of modules between separators is sorted. Off: the order you place. Settings → bar → modules |
+| `barModuleStyle` | `""` | what stands behind every bar module: `""`/`none` (the bar's hover setting only), `pill`, `outline`, `square`, `accent`, `glass`, `underline`, `dot`, `bracket`, `tag`, `hatch`; each reacts to hover and press. Settings → bar → look |
+| `barModuleStyles` | `{}` | a plate design for single modules: module id → one of the designs above; a module without an entry uses `barModuleStyle` |
+| `barDensity` | `""` | the space between bar modules: `compact`, `""` (standard) or `roomy` |
+| `barIconStyle` | `""` | the icon design of the bar's modules: `""` follows `iconStyle`; `line`, `bold`, `filled`, `capsule` (in a ring), `badge` (cut out of a disc), `tile` (cut out of a rounded square), `tinted` (a colour for each kind of glyph), `dot` (a status dot at the corner), `pixel`. See [ICONS.md](ICONS.md). Settings → bar → look |
+| `barIconStyles` | `{}` | a design for single modules: module id → one of the ids above (`launcher`, `net`, `bt`, `vol`, `bat`, `profile`, `night`, `caffeine`, `media`, `weather`, `clock`, `notif`, `power`, `control`); a module without an entry uses `barIconStyle` |
+| `barIconShape` | `""` | the container behind each bar icon: `""`/`none`, `circle`, `ring`, `squircle`, `rounded`, `capsule`, `square`, `hexagon`; combines with any icon design (not with `capsule`, `badge`, `tile`, which draw their own). Settings → bar → look |
+| `barIconShapes` | `{}` | a container shape for single icons: module id → shape; an icon without an entry uses `barIconShape` |
+| `barIconFill` | `""` | the fill of the icon containers: `""`/`none` (no frame: the glyph alone in an invisible container), `outline`, `soft`, `accent`, `glass` |
+| `barIconFills` | `{}` | a container fill for single icons: module id → fill; an icon without an entry uses `barIconFill` |
 | `barClockGlyph` | `true` | a small clock glyph before the time and a thin divider before the date |
 | `barShadow`, `barShadowSize`, `barShadowDy` | `70`, `8`, `4` | the plate's shadow: strength in % of the style's own (0–150, 0 = none), spread (0–24 px) and offset downward (0–12 px); the bar surface grows to make room for it |
 | `barWsStyle` | `"orbs"` | workspaces in the bar: `boxes`, `dots` (a long active one), `orbs` (round, the active one bigger), `numbers`, `circles` |
@@ -301,7 +323,7 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 
 ### Windows, dock, screenshots, system
 
-`niriLook`, `niriKeys`, `niriRules`, `niriColors`, `niriScreens` (default `true`): which parts of the niri configuration Neri writes into `neri.kdl` (niri look, keys, window rules, colours and cursor, outputs). A part you switch off is left out, so your own `config.kdl` decides it. `mouseSpeed`, `touchpadSpeed` (default `0`, from `-1` to `1`): pointer speed of the mouse and of the touchpad; `mouseAccel` (default `false`: the pointer moves exactly as the hand does) and `touchpadAccel` (default `true`): pointer acceleration; `touchpadTap` (default `true`): tap to click; `touchpadNatural` (default `true`): phone-style scrolling. They are written into `input.kdl` and apply at once (settings → devices → mouse and touchpad). A widget can also carry its own card size `cw` and `ch` in pixels (drag the corner in edit mode); without them it uses the preset size.
+`niriLook`, `niriKeys`, `niriRules`, `niriColors`, `niriScreens` (default `true`): which parts of the niri configuration Neri writes into `neri.kdl` (niri look, keys, window rules, colours and cursor, outputs). A part you switch off is left out, so your own `config.kdl` decides it. `mouseSpeed`, `touchpadSpeed` (default `0`, from `-1` to `1`): pointer speed of the mouse and of the touchpad; `mouseAccel` (default `false`: the pointer moves exactly as the hand does) and `touchpadAccel` (default `true`): pointer acceleration; `touchpadTap` (default `true`): tap to click; `touchpadNatural` (default `true`): phone-style scrolling. They are written into `input.kdl` and apply at once (settings → devices → mouse and touchpad). A widget can also carry its own card size `cw` and `ch` in pixels (drag the corner in edit mode); without them it uses the preset size. At a custom size the classic clock, vitals, sky, weather, music and quote cards are laid out by the real sides (text stays at 16 px or more); the other designs scale their preset layout.
 
 `barFree` (default `false`), `barDx`, `barDy` (pixels per module id): free hand mode of the bar: modules can be dragged anywhere on the bar and keep their offsets (settings → bar → designs); off, the bar is laid out as designed and the offsets are kept for later.
 
@@ -337,11 +359,15 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `dock` | `true` | show the dock |
 | `dockSide` | `"bottom"` | `bottom` `top` `left` `right` |
 | `dockHide` | `"smart"` | `never` `smart` (visible on an empty desk) `always` |
-| `dockSize`, `dockAnim` | `40`, `"grow"` | icon size; hover: `grow` `wave` `lift` `none` |
+| `dockSize`, `dockAnim` | `40`, `"wave"` | icon size; hover: `grow` `wave` `lift` `none` |
 | `dockMargin` | `6` | the gap between the dock and the screen edge, 0–24 px in steps of 2 (settings → dock) |
 | `dockBounce`, `dockLabels`, `dockRunning`, `dockLauncher`, `dockTrash` | `true` | |
 | `dockBadges` | `false` | numbers and progress bars on the dock icons: what apps report themselves (Telegram, Firefox downloads, Thunderbird… over the Unity LauncherEntry interface) or, failing that, the number of that app's notifications in the history |
 | `dockZoom` | `8` | how many pixels an icon grows under the cursor, 0 to 32 (0: it does not grow); the wave setting (`dockAnim`) lets the neighbours grow too |
+| `dockRadius`, `dockBorder` | `-1` | corner radius (0 to 32) and border (0 to 6) of the dock plate in the Orbit look, px; `-1` follows the global `radius` and the theme |
+| `dockShadow` | `-1` | shadow strength of the dock plate, % (`0` none; `-1` follows the theme) |
+| `dockAlpha` | `0` | opacity of the dock plate, % (`0` follows the popup opacity; otherwise 20 to 100) |
+| `dockBlur` | `true` | the compositor's blur behind the dock plate (its strength is global, `blurStrength`) |
 | `dockPins` | | app ids (desktop file names) pinned to the dock |
 | `curtainStyle` | `"blur"` | what stream viewers see while the screen is hidden (Super+Shift+H), no labels: `blur` the frozen screen blurred, `pixels` in big pixels, `wall` the wallpaper |
 | `curtainCell` | `24` | pixel size of `pixels` |
@@ -409,6 +435,8 @@ monitors to `/var/lib/neri-greet/look`; the login screen reads them at its next 
 | `clipTabImages` | `true` | show the Images tab in the clipboard filter strip |
 | `clipAtPointer` | `true` | the clipboard history window opens next to the mouse pointer, on the monitor the pointer is on (needs the rebased compositor's pointer query; otherwise it is centred) |
 | `clipAlpha` | `0` | opacity of the clipboard window's plate in percent; `0` = like the other windows (`windowAlpha`); below 35 % it is held at 35 % so the text stays readable |
+| `clipRadius`, `clipBorder` | `-1` | corner radius (0 to 32) and border (0 to 6) of the clipboard window in the Orbit look, px; `-1` follows the global `radius` and the theme |
+| `clipShadow` | `-1` | shadow strength of the clipboard window, % (`0` none; `-1` follows the theme) |
 | `clipBlur` | `true` | glass blur behind the clipboard window (needs the global blur on) |
 | `clipDim` | `false` | darken the screen behind the clipboard window like a dialog; off = a popup over the desktop, a click outside still closes it |
 | `clipExclude` | `""` | app-ids (comma separated) whose copies are never kept in the clipboard history; `neri clip exclude add|remove|list` |

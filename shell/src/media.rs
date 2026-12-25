@@ -213,6 +213,7 @@ fn pick<'a>(ps: &'a [MediaState], picked: &str) -> Option<&'a MediaState> {
 impl App {
     /// строка плеера из playerctl: пустой inst — плееров не осталось
     pub fn media_got(&mut self, mut m: MediaState) {
+        m.title = clean_title(&m.title);
         let ps = &mut self.st.players;
         if m.inst.is_empty() {
             ps.clear();
@@ -286,7 +287,7 @@ impl App {
         // a new track starts: the island shows it for a moment (title and artist, play/pause and next under the pointer)
         let fresh_track = cur.playing() && !cur.title.is_empty() && cur.title != self.st.media.title;
         self.st.media = cur;
-        if fresh_track && self.st.set.island && self.st.set.island_media && crate::island::on(&self.st) {
+        if fresh_track && self.st.set.island && self.st.set.island_media && crate::island::hangs(&self.st) {
             self.show_osd("media");
         }
         self.lyrics_want();
@@ -517,5 +518,35 @@ mod bus_tests {
         let s = got.iter().find_map(|m| if let Msg::Media(s) = m { (s.title == "Test Song").then_some(s) } else { None }).expect("no media state with the track arrived");
         assert_eq!((s.inst.as_str(), s.status.as_str(), s.artist.as_str()), ("fake", "Playing", "Test Artist"));
         assert!((s.length - 215.0).abs() < 0.01, "length in seconds: {}", s.length);
+    }
+}
+
+/// a browser tab title with the name of the site or of the browser cut off the end: "Woman (Official Video) - YouTube - Mozilla Firefox"
+/// becomes "Woman (Official Video)"; a title that is nothing but such a suffix stays as it is
+pub fn clean_title(t: &str) -> String {
+    const TAILS: [&str; 12] = ["YouTube", "Mozilla Firefox", "Firefox", "Google Chrome", "Chromium", "Brave", "Opera", "Vivaldi", "Microsoft Edge", "Twitch", "YouTube Music", "Netflix"];
+    let mut s = t.trim().to_string();
+    loop {
+        let cut = TAILS.iter().find_map(|tail| {
+            [" - ", " \u{2014} ", " | ", " \u{2013} "].iter().find_map(|sep| s.strip_suffix(*tail).and_then(|r| r.strip_suffix(*sep)).filter(|r| !r.trim().is_empty()).map(str::to_string))
+        });
+        match cut {
+            Some(r) => s = r.trim().to_string(),
+            None => return s,
+        }
+    }
+}
+
+#[cfg(test)]
+mod title_tests {
+    use super::clean_title;
+
+    #[test]
+    fn a_browser_title_loses_the_site_and_the_browser() {
+        assert_eq!(clean_title("Doja Cat - Woman (Official Video) - YouTube - Mozilla Firefox"), "Doja Cat - Woman (Official Video)");
+        assert_eq!(clean_title("Песня \u{2014} Группа | YouTube"), "Песня \u{2014} Группа"); // i18n-ok
+        assert_eq!(clean_title("YouTube"), "YouTube", "nothing but the suffix stays");
+        assert_eq!(clean_title("My Firefox tips"), "My Firefox tips", "only a tail after a separator goes");
+        assert_eq!(clean_title("  plain  "), "plain");
     }
 }

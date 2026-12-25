@@ -82,11 +82,63 @@ impl App {
                 }
             }
             Some("type") => {
-                let text = c.trim_start().strip_prefix("type").unwrap_or("").strip_prefix(' ').unwrap_or("").replace("\\n", "\n");
+                let text = c.trim_start().strip_prefix("type").unwrap_or("").strip_prefix(' ').unwrap_or("").replace("\\n", "\n").replace("\\x1b", "\u{1b}");
                 for ch in text.chars() {
-                    let (sym, utf8) = if ch == '\n' { (smithay_client_toolkit::seat::keyboard::Keysym::Return, None) } else { (smithay_client_toolkit::seat::keyboard::Keysym::from(ch as u32), Some(ch.to_string())) };
+                    let (sym, utf8) = if ch == '\u{1b}' { (smithay_client_toolkit::seat::keyboard::Keysym::Escape, None) } else if ch == '\n' { (smithay_client_toolkit::seat::keyboard::Keysym::Return, None) } else { (smithay_client_toolkit::seat::keyboard::Keysym::from(ch as u32), Some(ch.to_string())) };
                     let e = smithay_client_toolkit::seat::keyboard::KeyEvent { time: 0, raw_code: 0, keysym: sym, utf8 };
                     self.on_key(&e);
+                }
+            }
+            Some("snooze") => {
+                // snooze SECS — put the newest card away for SECS seconds (the menu's entries are minutes; a test cannot wait that long)
+                let secs = it.next().and_then(|v| v.parse::<u64>().ok()).unwrap_or(5);
+                if let Some(id) = self.st.notifs.popups.last().copied() {
+                    self.notif_snooze(id, secs);
+                }
+            }
+            Some("notifinfo") => {
+                // notifinfo — what the notification state holds: shown cards, history, snoozed, and the titles of the shown ones
+                let n = &self.st.notifs;
+                let titles: Vec<String> = n.popups.iter().filter_map(|i| n.get(*i)).map(|x| x.summary.clone()).collect();
+                let _ = std::fs::write(out, format!("popups {} history {} snoozed {} titles {}\n", n.popups.len(), n.history.len(), n.snoozed.len(), titles.join("|"))); // ignore-ok: answer file of the test driver
+            }
+            Some("vizinfo") => {
+                // vizinfo — the equaliser the shell measured (bands, strongest band), the player it sees and what the island shows now
+                let v = &self.st.viz;
+                let max = v.iter().cloned().fold(0.0f32, f32::max);
+                let osd = self.st.osd.map(|(k, _)| k).unwrap_or("none");
+                let _ = std::fs::write(out, format!("bands {} max {:.3} status {} title {} osd {} pill {}\n", v.len(), max, self.st.media.status, self.st.media.title, osd, crate::island::shows(&self.st) as u8)); // ignore-ok: answer file of the test driver
+            }
+            Some("setjson") => {
+                // setjson {"barCenter":["media"]} — settings laid over the current ones, as the settings file would carry them (the same path the shot tool uses)
+                let text = c.trim_start().strip_prefix("setjson").unwrap_or("").trim();
+                if let (Ok(serde_json::Value::Object(mut base)), Ok(serde_json::Value::Object(over))) = (serde_json::to_value(&self.st.set), serde_json::from_str::<serde_json::Value>(text)) {
+                    base.extend(over);
+                    if let Ok(mut s) = serde_json::from_value::<crate::config::Settings>(serde_json::Value::Object(base)) {
+                        s.sanitize();
+                        self.st.set = s;
+                        self.settings_changed();
+                    }
+                }
+            }
+            Some("look") => {
+                // look ID — the look as the settings window changes it (orbit, hybrid, plain): the same path, `Settings::set_look` and `settings_changed`
+                let id = it.next().unwrap_or("hybrid").to_string();
+                self.st.set.set_look(&id);
+                self.settings_changed();
+            }
+            Some("replyinfo") => {
+                // replyinfo — the inline reply field: which card, whether the keyboard is on it, the text, the surfaces and how they ask for the keyboard
+                let n = &self.st.notifs;
+                let kb = self.find(&SKind::Notifs).len();
+                let _ = std::fs::write(out, format!("replying {} focus {} text {} surfs {} kb {:?}\n", n.replying.unwrap_or(0), n.reply_focus as u8, self.st.reply.field.text, kb, crate::reply::kb_mode(n.replying.is_some()))); // ignore-ok: answer file of the test driver
+            }
+            Some("replykey") => {
+                // replykey TEXT — keys straight to the toast's reply field (a nested session has no real keyboard focus to give it): not the compositor's focus path
+                let text = c.trim_start().strip_prefix("replykey").unwrap_or("").strip_prefix(' ').unwrap_or("").replace("\\n", "\n").replace("\\x1b", "\u{1b}");
+                for ch in text.chars() {
+                    let (sym, utf8) = if ch == '\u{1b}' { (smithay_client_toolkit::seat::keyboard::Keysym::Escape, None) } else if ch == '\n' { (smithay_client_toolkit::seat::keyboard::Keysym::Return, None) } else { (smithay_client_toolkit::seat::keyboard::Keysym::from(ch as u32), Some(ch.to_string())) };
+                    self.notif_key(&smithay_client_toolkit::seat::keyboard::KeyEvent { time: 0, raw_code: 0, keysym: sym, utf8 });
                 }
             }
             Some("lockinfo") => {
@@ -103,6 +155,40 @@ impl App {
             Some("notifs") => {
                 let rows: String = self.st.notifs.history.iter().map(|n| format!("{}\n", n.summary)).collect();
                 let _ = std::fs::write(out, format!("count {}\n{rows}", self.st.notifs.history.len())); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
+            // `t:fakemusic`: a playing player on the shell's own state and a synthetic equaliser stream every 30 ms (no sound device is touched);
+            // `t:volsweep`: eight volume steps a second for three seconds. Both are for NERI_PROFILE measurements in a nested session
+            Some("fakemusic") => {
+                let me = &mut self.st.media;
+                me.status = "Playing".into();
+                me.title = "Midnight City".into();
+                me.artist = "M83".into();
+                me.length = 240.0;
+                me.at = std::time::Instant::now();
+                let tx = self.tx.clone();
+                std::thread::spawn(move || {
+                    for k in 0..400u32 {
+                        let v: Vec<f32> = (0..crate::audio::BANDS).map(|b| 0.5 + 0.5 * ((k as f32 * 0.35) + b as f32 * 0.9).sin()).collect();
+                        if tx.send(crate::app::Msg::Viz(v)).is_err() {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(30));
+                    }
+                });
+                self.dirty_where(|k| matches!(k, SKind::Bar | SKind::Popup));
+            }
+            Some("volsweep") => {
+                let (tx, mut a) = (self.tx.clone(), self.st.audio.clone());
+                a.ready = true;
+                std::thread::spawn(move || {
+                    for k in 0..24u32 {
+                        a.volume = 0.30 + 0.01 * (k % 24) as f64;
+                        if tx.send(crate::app::Msg::Audio(a.clone())).is_err() {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(125));
+                    }
+                });
             }
             Some("clearnotifs") => {
                 self.st.notifs.history.clear();

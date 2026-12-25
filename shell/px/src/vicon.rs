@@ -145,9 +145,201 @@ pub fn coverage(name: &str, size: i32) -> Option<Vec<u8>> {
 
 /// the same in a state; the battery fill grows with the level, a swing turns every shape about (8, 2), and while it turns nothing snaps
 pub fn coverage_st(name: &str, size: i32, st: St) -> Option<Vec<u8>> {
+    glyph(name, size, st, Sty::LINE)
+}
+
+/// how a glyph is drawn: the stroke (grid units, and the least in pixels), and what closed shapes do (`fill` 0 hollow, up to 1 solid; with
+/// `knock` the open strokes cut through the solid shapes so a clock keeps its hands)
+#[derive(Clone, Copy, Debug)]
+struct Sty {
+    stroke: f32,
+    min_px: f32,
+    fill: f32,
+    knock: bool,
+}
+
+impl Sty {
+    const LINE: Sty = Sty { stroke: STROKE, min_px: MIN_PX, fill: 0.0, knock: false };
+}
+
+/// the icon designs of the bar (Settings -> bar): one glyph set, eight drawings
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Design {
+    /// the 1.5 px stroke of the line set
+    Line,
+    /// a 2 px stroke
+    Bold,
+    /// solid shapes, open strokes cut through them
+    Filled,
+    /// a small line glyph inside a ring
+    Capsule,
+    /// the glyph cut out of a solid disc
+    Badge,
+    /// the glyph cut out of a solid rounded square
+    Tile,
+    /// a medium stroke in a colour of its own for every kind of glyph (blue Wi-Fi, green battery, amber bell...)
+    Tinted,
+    /// a smaller line glyph with a solid status dot at its top right
+    Dot,
+}
+
+/// every design in the order the picker shows them
+pub const DESIGNS: [Design; 8] = [Design::Line, Design::Bold, Design::Filled, Design::Capsule, Design::Badge, Design::Tile, Design::Tinted, Design::Dot];
+
+impl Design {
+    /// the id in shell.json
+    pub fn id(self) -> &'static str {
+        match self {
+            Design::Line => "line",
+            Design::Bold => "bold",
+            Design::Filled => "filled",
+            Design::Capsule => "capsule",
+            Design::Badge => "badge",
+            Design::Tile => "tile",
+            Design::Tinted => "tinted",
+            Design::Dot => "dot",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Design> {
+        DESIGNS.iter().copied().find(|d| d.id() == id)
+    }
+
+    /// a design that draws its glyph inside a disc or ring a little larger than the cell (1 px each side)
+    pub fn grows(self) -> bool {
+        matches!(self, Design::Capsule | Design::Badge | Design::Tile)
+    }
+}
+
+/// coverage of a glyph in a design: the same glyph data, drawn by the design's rules; the square is `size` (a design that grows draws the
+/// disc or ring in the whole square and the glyph in an even smaller one in its middle, so `size` should be the cell plus 2)
+pub fn coverage_design(name: &str, size: i32, st: St, d: Design) -> Option<Vec<u8>> {
+    let sty = match d {
+        Design::Line => return coverage_st(name, size, st),
+        Design::Bold => Sty { stroke: 2.0, min_px: 2.0, ..Sty::LINE },
+        Design::Filled => Sty { stroke: 2.0, min_px: 1.75, fill: 1.0, knock: true },
+        Design::Tinted => Sty { stroke: 1.75, min_px: 1.5, ..Sty::LINE },
+        Design::Capsule | Design::Badge | Design::Tile | Design::Dot => Sty::LINE,
+    };
+    match d {
+        Design::Dot => {
+            // the glyph a little smaller, low and to the left; the dot sits in the corner it leaves
+            let inner = (((size as f32 * 0.82).round() as i32).max(8) & !1) | (size & 1);
+            let g = glyph(name, inner, st, sty)?;
+            let mut out = vec![0u8; (size * size) as usize];
+            let off = size - inner;
+            let r = (size as f32 * 0.17).max(1.6);
+            let (cx, cy) = (size as f32 - r - 0.2, r + 0.2);
+            for j in 0..size {
+                for i in 0..size {
+                    let (gx, gy) = (i, j - off);
+                    let gv = if gx >= 0 && gy >= 0 && gx < inner && gy < inner { g[(gy * inner + gx) as usize] as f32 / 255.0 } else { 0.0 };
+                    let d = ((i as f32 + 0.5 - cx).powi(2) + (j as f32 + 0.5 - cy).powi(2)).sqrt() - r;
+                    // a clear ring of air around the dot so it never merges with the glyph
+                    let dot = (0.5 - d).clamp(0.0, 1.0);
+                    let air = if d < 1.3 { 0.0 } else { 1.0 };
+                    out[(j * size + i) as usize] = ((gv * air).max(dot) * 255.0).round() as u8;
+                }
+            }
+            Some(out)
+        }
+        Design::Capsule | Design::Badge | Design::Tile => {
+            let inner = (((size as f32 * 0.64).round() as i32).max(8) & !1) | (size & 1);
+            let g = glyph(name, inner, st, sty)?;
+            let mut out = vec![0u8; (size * size) as usize];
+            let off = centre(size, inner);
+            let (c, k) = (size as f32 / 2.0, size as f32 / 14.0);
+            let sw = (1.2 * k).max(1.0);
+            let r = c - 0.5 - sw / 2.0 + 0.5;
+            for j in 0..size {
+                for i in 0..size {
+                    let dist = (((i as f32 + 0.5 - c).powi(2) + (j as f32 + 0.5 - c).powi(2)).sqrt()).max(0.0);
+                    let gi = (i - off, j - off);
+                    let gv = if gi.0 >= 0 && gi.1 >= 0 && gi.0 < inner && gi.1 < inner { g[(gi.1 * inner + gi.0) as usize] as f32 / 255.0 } else { 0.0 };
+                    let v = if d == Design::Capsule {
+                        let ring = (0.5 - ((dist - r).abs() - sw / 2.0)).clamp(0.0, 1.0);
+                        ring.max(gv)
+                    } else {
+                        let body = if d == Design::Tile {
+                            let sd = rrect(i as f32 + 0.5, j as f32 + 0.5, 0.5, 0.5, size as f32 - 1.0, size as f32 - 1.0, size as f32 * 0.26);
+                            (0.5 - sd).clamp(0.0, 1.0)
+                        } else {
+                            (0.5 - (dist - (c - 0.5))).clamp(0.0, 1.0)
+                        };
+                        body * (1.0 - gv)
+                    };
+                    out[(j * size + i) as usize] = (v * 255.0).round() as u8;
+                }
+            }
+            Some(out)
+        }
+        _ => glyph(name, size, st, sty),
+    }
+}
+
+/// the container shapes of an icon, in the order the settings list them (0 is none)
+pub const SHAPES: [&str; 8] = ["none", "circle", "ring", "squircle", "rounded", "capsule", "square", "hexagon"];
+
+/// the size of the box a container needs around an icon of `size` px: (width, height); the glyph stays centred in it. A capsule is wider
+pub fn container_box(shape: usize, size: i32) -> (i32, i32) {
+    let m = (size / 4).max(2);
+    match shape {
+        5 => (size + 2 * m + 8, size + 2 * m - 2),
+        _ => (size + 2 * m, size + 2 * m),
+    }
+}
+
+/// the masks of a container of `shape` (index into SHAPES, not 0) in a w x h box: (fill, edge). The edge is a one pixel line inside the shape
+pub fn container_masks(shape: usize, w: i32, h: i32) -> (Vec<u8>, Vec<u8>) {
+    let (wf, hf) = (w as f32, h as f32);
+    let m = wf.min(hf);
+    let r = match shape {
+        1 | 2 => m / 2.0,
+        3 => m * 0.36,
+        4 => m * 0.22,
+        5 => hf / 2.0,
+        _ => (m * 0.08).max(1.0),
+    };
+    let k = (w.min(h) as f32 / 20.0).max(1.0);
+    let mut fill = vec![0u8; (w * h) as usize];
+    let mut edge = vec![0u8; (w * h) as usize];
+    for j in 0..h {
+        for i in 0..w {
+            let d = if shape == 7 {
+                // a regular hexagon with vertical sides (pointed top and bottom), inscribed in the box
+                let (px, py) = (i as f32 + 0.5 - wf / 2.0, j as f32 + 0.5 - hf / 2.0);
+                let a = m / 2.0 * 0.97;
+                let (c, sn) = (0.866_025_4_f32, 0.5_f32);
+                (px.abs()).max((px * sn + py * c).abs()).max((px * sn - py * c).abs()) - a
+            } else {
+                rrect(i as f32 + 0.5, j as f32 + 0.5, 0.0, 0.0, wf, hf, r)
+            };
+            fill[(j * w + i) as usize] = ((0.5 - d).clamp(0.0, 1.0) * 255.0).round() as u8;
+            // a line of `k` px just inside the outline
+            let e = (d + k / 2.0).abs() - k / 2.0;
+            edge[(j * w + i) as usize] = ((0.5 - e).clamp(0.0, 1.0) * 255.0).round() as u8;
+        }
+    }
+    (fill, edge)
+}
+
+/// a point is inside a closed outline (even-odd)
+fn inside(v: &[(f32, f32)], x: f32, y: f32) -> bool {
+    let mut c = false;
+    let n = v.len();
+    for i in 0..n {
+        let (a, b) = (v[i], v[(i + 1) % n]);
+        if (a.1 > y) != (b.1 > y) && x < (b.0 - a.0) * (y - a.1) / (b.1 - a.1) + a.0 {
+            c = !c;
+        }
+    }
+    c
+}
+
+fn glyph(name: &str, size: i32, st: St, sty: Sty) -> Option<Vec<u8>> {
     let shapes = shapes(name)?;
     let k = size as f32 / 16.0;
-    let sw = (STROKE * k).max(MIN_PX);
+    let sw = (sty.stroke * k).max(sty.min_px);
     let w = sw / k;
     let turning = st.swing != 0.0;
     let flip = sw >= EDGE_FROM;
@@ -190,17 +382,31 @@ pub fn coverage_st(name: &str, size: i32, st: St) -> Option<Vec<u8>> {
             }
         })
         .collect();
+    // a polyline that ends where it starts is a closed shape too
+    let closed_line = |v: &[(f32, f32)]| v.len() > 3 && (v[0].0 - v[v.len() - 1].0).abs() < 1e-3 && (v[0].1 - v[v.len() - 1].1).abs() < 1e-3;
+    let fillable = sty.fill > 0.0 && !battery;
     let mut out = vec![0u8; (size * size) as usize];
     for j in 0..size {
         for i in 0..size {
             let (x, y) = ((i as f32 + 0.5) / k, (j as f32 + 0.5) / k);
-            let mut cov = 0.0f32;
+            // strokes of closed shapes, strokes of open ones (and dots, solid fills), and the fill inside closed shapes
+            let (mut shut, mut open, mut solid, mut fill) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
             for (n, p) in shapes.iter().enumerate() {
-                let dp = match p {
-                    P::Line(v) => v.windows(2).map(|c| seg(x, y, c[0].0, c[0].1, c[1].0, c[1].1)).fold(f32::MAX, f32::min) - w / 2.0,
-                    P::Poly(v) => (0..v.len()).map(|n| seg(x, y, v[n].0, v[n].1, v[(n + 1) % v.len()].0, v[(n + 1) % v.len()].1)).fold(f32::MAX, f32::min) - w / 2.0,
-                    P::Ring(cx, cy, r) => (((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r).abs() - w / 2.0,
-                    P::Dot(cx, cy, r) => ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r,
+                let (dp, is_closed, sd) = match p {
+                    P::Line(v) => {
+                        let d = v.windows(2).map(|c| seg(x, y, c[0].0, c[0].1, c[1].0, c[1].1)).fold(f32::MAX, f32::min);
+                        let cl = closed_line(v);
+                        (d - w / 2.0, cl, if cl && fillable { Some(if inside(v, x, y) { -d } else { d }) } else { None })
+                    }
+                    P::Poly(v) => {
+                        let d = (0..v.len()).map(|n| seg(x, y, v[n].0, v[n].1, v[(n + 1) % v.len()].0, v[(n + 1) % v.len()].1)).fold(f32::MAX, f32::min);
+                        (d - w / 2.0, true, if fillable { Some(if inside(v, x, y) { -d } else { d }) } else { None })
+                    }
+                    P::Ring(cx, cy, r) => {
+                        let d = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r;
+                        (d.abs() - w / 2.0, true, if fillable { Some(d) } else { None })
+                    }
+                    P::Dot(cx, cy, r) => (((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r, false, None),
                     P::Arc(cx, cy, r, a0, a1) => {
                         let (dx, dy) = (x - cx, y - cy);
                         let span = (a1 - a0).rem_euclid(360.0);
@@ -211,13 +417,34 @@ pub fn coverage_st(name: &str, size: i32, st: St) -> Option<Vec<u8>> {
                             let end = |a: f32| ((x - (cx + r * a.to_radians().cos())).powi(2) + (y - (cy + r * a.to_radians().sin())).powi(2)).sqrt();
                             end(*a0).min(end(*a1))
                         };
-                        d - w / 2.0
+                        (d - w / 2.0, false, None)
                     }
-                    P::Rect(rx, ry, rw, rh, r) => rrect(x, y, *rx, *ry, *rw, *rh, *r).abs() - w / 2.0,
-                    P::Fill(rx, ry, rw, rh, r) => rrect(x, y, *rx, *ry, *rw, *rh, *r),
+                    P::Rect(rx, ry, rw, rh, r) => {
+                        let d = rrect(x, y, *rx, *ry, *rw, *rh, *r);
+                        (d.abs() - w / 2.0, true, if fillable { Some(d) } else { None })
+                    }
+                    P::Fill(rx, ry, rw, rh, r) => (rrect(x, y, *rx, *ry, *rw, *rh, *r), false, None),
                 };
-                cov = cov.max((0.5 - dp * k).clamp(0.0, 1.0) * wt[n]);
+                let v = (0.5 - dp * k).clamp(0.0, 1.0) * wt[n];
+                if is_closed {
+                    shut = shut.max(v);
+                } else if matches!(p, P::Fill(..) | P::Dot(..)) {
+                    solid = solid.max(v);
+                } else {
+                    open = open.max(v);
+                }
+                if let Some(sd) = sd {
+                    fill = fill.max((0.5 - sd * k).clamp(0.0, 1.0) * wt[n]);
+                }
             }
+            let cov = if sty.fill <= 0.0 {
+                shut.max(open).max(solid)
+            } else if !sty.knock {
+                shut.max(open).max(solid).max(fill * sty.fill)
+            } else {
+                let base = shut.max(fill);
+                (base * (1.0 - open)).max(open * (1.0 - fill)).max(solid)
+            };
             out[(j * size + i) as usize] = (cov * 255.0).round() as u8;
         }
     }
@@ -329,6 +556,107 @@ mod tests {
         assert_eq!(c[8 * 16 + 8], 255);
         let c = coverage("close", 16).unwrap();
         assert!(c[8 * 16 + 8] > 150 && c[8 * 16 + 3] < 40);
+    }
+
+    /// the glyphs the bar draws, in every design: something solid to see at 14 px (the bar's size) and at 16, the level shows (a wifi at one
+    /// bar differs from the full one), a design that grows fills its square, and the stroke of every line design stays a whole pixel or more
+    #[test]
+    fn every_bar_glyph_reads_in_every_design() {
+        const BAR: &[&str] = &["wifi", "lan", "bt", "speaker", "mute", "bolt", "music", "clock", "moon", "gauge", "coffee", "bell", "bellx", "sun", "cloud", "cloudsun", "rain", "snow", "storm", "fog", "gear", "power", "menu", "grid"];
+        for d in DESIGNS {
+            for size in [14, 16, 18] {
+                // a design that grows is drawn in the cell plus two
+                let sz = if d.grows() { size + 2 } else { size };
+                for n in BAR {
+                    let Some(c) = coverage_design(n, sz, St::FULL, d) else { continue };
+                    assert_eq!(c.len(), (sz * sz) as usize);
+                    let solid = c.iter().filter(|v| **v >= 200).count();
+                    assert!(solid >= 6, "{n} in {d:?} at {sz}: only {solid} solid pixels");
+                    // nothing is cut by the square: the outer rim holds at most a faint line (the ring of a capsule sits on it by design)
+                    if !d.grows() && d != Design::Dot {
+                        let s = sz as usize;
+                        let edge: u32 = (0..s).map(|i| c[i] as u32 + c[(s - 1) * s + i] as u32 + c[i * s] as u32 + c[i * s + s - 1] as u32).sum();
+                        // a heavier stroke may rest on the rim, but never a whole side of it
+                        assert!(edge < 255 * (sz as u32) * if d == Design::Line { 1 } else { 2 } / 2 + 255 * (sz as u32) / 4, "{n} in {d:?} at {sz}: touches the border ({edge})");
+                    }
+                }
+                let one = coverage_design("wifi", sz, St { level: 0.34, swing: 0.0 }, d).unwrap();
+                let all = coverage_design("wifi", sz, St::FULL, d).unwrap();
+                assert!(one != all, "{d:?} at {sz}: the Wi-Fi level shows");
+                let low = coverage_design("speaker", sz, St { level: 0.0, swing: 0.0 }, d).unwrap();
+                let high = coverage_design("speaker", sz, St::FULL, d).unwrap();
+                assert!(low != high, "{d:?} at {sz}: the volume level shows");
+            }
+        }
+    }
+
+    /// the designs really differ: every pair draws the clock differently, bold has more ink than line and minimal less, filled has the most
+    #[test]
+    fn the_designs_differ_and_weigh_what_their_names_say() {
+        let ink = |d: Design| coverage_design("clock", 14, St::FULL, d).unwrap().iter().map(|v| *v as u32).sum::<u32>();
+        for (i, a) in DESIGNS.iter().enumerate() {
+            for b in &DESIGNS[i + 1..] {
+                let (sa, sb) = (if a.grows() { 16 } else { 14 }, if b.grows() { 16 } else { 14 });
+                assert!(sa != sb || coverage_design("clock", sa, St::FULL, *a) != coverage_design("clock", sb, St::FULL, *b), "{a:?} and {b:?} draw the same clock");
+            }
+        }
+        assert!(ink(Design::Bold) > ink(Design::Line), "bold is heavier than line");
+        assert!(ink(Design::Filled) > ink(Design::Bold), "filled is the most solid");
+        // filled keeps the hands of the clock: the strokes cut through the solid face
+        let c = coverage_design("clock", 16, St::FULL, Design::Filled).unwrap();
+        let (face, hand) = (c[3 * 16 + 5], c[8 * 16 + 8]);
+        assert!(face > 200 && hand < 120, "face {face}, hand {hand}");
+    }
+
+    /// the ids round trip and the line design is exactly the old line set (old pictures and files keep their look)
+    /// a container leaves an equal, whole-pixel margin on every side of the glyph at every size, so the glyph sits in the middle
+    #[test]
+    fn containers_centre_their_glyph_with_equal_whole_pixel_padding() {
+        for shape in 1..SHAPES.len() {
+            for size in 12..=40 {
+                let (w, h) = container_box(shape, size);
+                assert_eq!((w - size) % 2, 0, "shape {shape} size {size}: odd horizontal margin");
+                assert_eq!((h - size) % 2, 0, "shape {shape} size {size}: odd vertical margin");
+                assert!(w >= size + 4 && h >= size + 4, "shape {shape} size {size}: margin under 2 px");
+                let (fill, _) = container_masks(shape, w, h);
+                // the fill is symmetric left-right and top-bottom: the glyph in the middle has the same room on both sides
+                for j in 0..h {
+                    for i in 0..w / 2 {
+                        let (a, b) = (fill[(j * w + i) as usize] as i32, fill[(j * w + (w - 1 - i)) as usize] as i32);
+                        assert!((a - b).abs() <= 2, "shape {shape} {w}x{h}: not symmetric at {i},{j}");
+                    }
+                }
+                for i in 0..w {
+                    for j in 0..h / 2 {
+                        let (a, b) = (fill[(j * w + i) as usize] as i32, fill[((h - 1 - j) * w + i) as usize] as i32);
+                        assert!((a - b).abs() <= 2, "shape {shape} {w}x{h}: not symmetric (rows) at {i},{j}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// the container shapes differ: a circle covers less than a square, a capsule is wider than tall
+    #[test]
+    fn container_shapes_are_distinct() {
+        let area = |sh: usize| {
+            let (w, h) = container_box(sh, 16);
+            container_masks(sh, w, h).0.iter().map(|v| *v as u32).sum::<u32>() as f32 / (w * h) as f32
+        };
+        assert!(area(7) < area(6) && area(1) < area(3) && area(3) < area(4) && area(4) < area(6), "circle < squircle < rounded < square, hexagon under square");
+        let (w, h) = container_box(5, 16);
+        assert!(w > h);
+    }
+
+    #[test]
+    fn design_ids_round_trip_and_line_is_the_old_set() {
+        for d in DESIGNS {
+            assert_eq!(Design::from_id(d.id()), Some(d));
+        }
+        assert_eq!(Design::from_id("normal"), None);
+        for n in ["wifi", "battery", "clock", "bell"] {
+            assert_eq!(coverage_design(n, 14, St::FULL, Design::Line), coverage(n, 14));
+        }
     }
 
     /// aliases give the same picture as their first name
