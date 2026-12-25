@@ -137,7 +137,7 @@ pub fn done_note(r: &Result<UpdState, String>, ok: bool) -> crate::dbus::Incomin
         Ok(_) => (crate::tf!("обновления установлены", "updates installed", "atualizações instaladas"), String::new()),
         Err(_) => (crate::tf!("обновление не удалось", "the update did not finish", "a atualização não terminou"), crate::tf!("открой настройки → обновления: там сказано, что случилось", "open settings → updates: it says what happened", "abra configurações → atualizações: lá diz o que aconteceu")),
     };
-    crate::dbus::Incoming { id: NOTE_ID + 1, app: "neri-update".into(), icon: String::new(), summary, body, actions: vec![("default".into(), crate::i18n::tr("подробнее").to_string())], urgency: 1, image: None, timeout: -1, progress: None }
+    crate::dbus::Incoming { entry: String::new(), id: NOTE_ID + 1, app: "neri-update".into(), icon: String::new(), summary, body, actions: vec![("default".into(), crate::i18n::tr("подробнее").to_string())], urgency: 1, image: None, timeout: -1, progress: None }
 }
 
 /// когда была последняя карточка (секунды): не чаще раза в сутки, и это переживает перезапуск шелла
@@ -170,7 +170,7 @@ impl App {
                     crate::config::mkdirs(neri_px::paths::state_dir());
                     let _ = crate::config::write_state(&noted_path(), &t.to_string(), "the mark of the last update notice (it may be shown again)");
                     let body = if s.summary.security > 0 { crate::tf!("исправлений защиты: {}", "security fixes: {}", "correções de segurança: {}", s.summary.security) } else { String::new() };
-                    let n = crate::dbus::Incoming {
+                    let n = crate::dbus::Incoming { entry: String::new(),
                         id: NOTE_ID,
                         app: "neri-update".into(),
                         icon: String::new(),

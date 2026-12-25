@@ -485,6 +485,8 @@ pub(crate) fn scrim_for_surface(st: &State, kind: &crate::app::SKind, t: &crate:
     use crate::app::{Modal, SKind};
     let class = match kind {
         SKind::Modal => match st.modal {
+            // the Orbit look draws the search window and the clipboard on the popup glass token, like a drop-down
+            Some(Modal::Launcher | Modal::Clipboard) if st.set.look_id() == neri_px::look::LookId::Orbit => PlateClass::Panel,
             Some(Modal::Launcher | Modal::Clipboard | Modal::Power | Modal::Cheat) => PlateClass::Window,
             Some(Modal::Walls) | None => return None,
             _ => PlateClass::Glass,
@@ -715,7 +717,16 @@ fn notch_silhouette(ui: &mut Ui, x0: i32, pw: i32, y0: i32, hh: i32, paint: Notc
 pub fn orbit_body(ui: &mut Ui, st: &State, r: R, rad: i32, alpha: f32, e: f32) {
     let s = &st.set;
     let tk = crate::orbitkit::tok(ui, st);
-    let rad = if rad == 9 { neri_px::tokens::ORBIT_RADIUS } else { rad }.clamp(0, (r.h).min(r.w / 2));
+    // no colour, style or opacity of its own: the body is the bar's plate (its fill, outline and corner radius), in every bar shape
+    let own = !s.bar_notch_color.is_empty() || !s.bar_notch_panel.is_empty() || s.bar_notch_alpha > 0.0;
+    let plate = crate::panel_look::bar_plate(s, &ui.t);
+    let bp = if own { None } else { crate::widgetpanel::plate_colours(ui, st, &plate.style, plate.alpha, plate.opts) };
+    let rad = match (&bp, rad) {
+        (Some((brad, ..)), 9) => *brad,
+        (None, 9) => neri_px::tokens::ORBIT_RADIUS,
+        _ => rad,
+    }
+    .clamp(0, (r.h).min(r.w / 2));
     let full = R::new(r.x, r.y - rad - 2, r.w, r.h + rad + 2);
     ui.cv.push_clip(R::new(r.x - 24, r.y, r.w + 48, r.h + 24));
     if s.bar_notch_shadow && e > 0.02 {
@@ -729,11 +740,23 @@ pub fn orbit_body(ui: &mut Ui, st: &State, r: R, rad: i32, alpha: f32, e: f32) {
     }
     crate::prof::record("part:blur_round", tp, 0);
     let tp = crate::prof::start();
-    crate::widgetpanel::round_fill(ui, full, rad, tk.glass.card.alpha(alpha.clamp(0.0, 1.0)));
-    crate::prof::record("part:round_fill", tp, 0);
-    if s.bar_notch_border {
-        crate::widgetpanel::round_ring(ui, full, rad, 1, tk.border.soft.alpha(0.55));
+    match bp {
+        Some((_, fill, border, bw)) => {
+            // the open card is denser than the closed plate: it carries text and graphs
+            let a = (fill.a() as f32 / 255.0).max(0.92 * e);
+            crate::widgetpanel::round_fill(ui, full, rad, fill.alpha(a));
+            if s.bar_notch_border && bw > 0 {
+                crate::widgetpanel::round_ring(ui, full, rad, bw, border);
+            }
+        }
+        None => {
+            crate::widgetpanel::round_fill(ui, full, rad, tk.glass.card.alpha(alpha.clamp(0.0, 1.0)));
+            if s.bar_notch_border {
+                crate::widgetpanel::round_ring(ui, full, rad, 1, tk.border.soft.alpha(0.55));
+            }
+        }
     }
+    crate::prof::record("part:round_fill", tp, 0);
     ui.cv.pop_clip();
 }
 
@@ -1225,13 +1248,28 @@ fn orbit_tabs(ui: &mut Ui, st: &State, r: R, tabs: &[(&str, &str)], active: usiz
             pk::fill(ui, cell, cell.h / 2, t.glass.card_hover.alpha(t.glass.card_hover.a() as f32 / 255.0 * hv.0));
         }
         let ink = if on_ { t.on_accent } else { t.roles.text };
+        let badge = if i == 4 && st.notifs.unread > 0 { (cell.h * 7 / 10).clamp(12, 18) + 4 } else { 0 };
         let label = crate::i18n::tr(tabs[i].0);
-        let lw = ui.w(PX, label);
-        // icon + gap + name, centred as one group
-        let gw = 14 + 6 + lw;
-        let gx = cell.x + (cell.w - gw) / 2;
-        pk::icon_in(ui, tabs[i].1, R::new(gx, cell.y, 14, cell.h), 14, ink);
-        ui.text_in(PX, R::new(gx + 20, cell.y, lw + 4, cell.h), label, ink);
+        let mut lw = ui.w(PX, label);
+        // icon + gap + name, centred as one group; a narrow card drops the icon first, then cuts the name
+        let with_icon = 14 + 6 + lw + badge + 12 <= cell.w;
+        let ic = if with_icon { 20 } else { 0 };
+        let label = if lw + badge + 12 > cell.w && !with_icon { ui.f.elide(PX, label, (cell.w - badge - 12).max(20)) } else { label.to_string() };
+        lw = ui.w(PX, &label);
+        let gx = cell.x + (cell.w - ic - lw - badge) / 2;
+        if with_icon {
+            pk::icon_in(ui, tabs[i].1, R::new(gx, cell.y, 14, cell.h), 14, ink);
+        }
+        ui.text_in(PX, R::new(gx + ic, cell.y, lw + 4, cell.h), &label, ink);
+        // unread count: a small accent dot with the number on the notifications tab
+        if i == 4 && st.notifs.unread > 0 {
+            let d = (cell.h * 7 / 10).clamp(12, 18);
+            let dot = R::new(cell.right() - d - 4, cell.y + (cell.h - d) / 2, d, d);
+            pk::fill(ui, dot, d / 2, if on_ { t.on_accent } else { t.roles.accent });
+            let num = st.notifs.unread.min(9).to_string();
+            let nw = ui.w(font::px(10), &num);
+            ui.text_in(font::px(10), R::new(dot.x + (d - nw) / 2, dot.y, nw + 2, d), &num, if on_ { t.roles.accent } else { t.on_accent });
+        }
         if !on_ {
             ui.zone(cell, Act::NotchTab(i), Cur::Pointer);
         }
@@ -1365,6 +1403,68 @@ fn orbit_dash(ui: &mut Ui, st: &State, body: R) {
     }
 }
 
+/// the notifications page of the Orbit notch card: a header with the unread count and "clear", then one row per message (kind glyph, title,
+/// app and time) with snooze and close on the row; a line at the foot counts what is snoozed. Every size comes from the bar through
+/// `island::metrics`, so a thin bar gets compact rows and a tall one roomy rows
+fn orbit_notifs(ui: &mut Ui, st: &State, body: R) {
+    use crate::popkit as pk;
+    let t = pk::tokens(ui, &st.set);
+    let c = t.roles;
+    let m = crate::island::metrics(bar_h());
+    let lh = ui.f.line(PX);
+    let hist: Vec<&crate::notif::Note> = st.notifs.history.iter().rev().collect();
+    let head = if st.notifs.unread > 0 { crate::tf!("уведомления · {} новых", "notifications · {} new", "notificações · {} novas", st.notifs.unread) } else { crate::i18n::tr("уведомления").to_string() };
+    ui.text_in(PX, R::new(body.x + 2, body.y, body.w - 110, lh + 4), &head, c.text);
+    let snoozed = st.notifs.snoozed.len();
+    let clear = R::new(body.right() - 96, body.y - 2, 96, lh + 8);
+    if !hist.is_empty() {
+        let hv = ui.hover(clear);
+        pk::fill(ui, clear, clear.h / 2, if hv { t.glass.card_active } else { t.glass.card });
+        pk::ring(ui, clear, clear.h / 2, t.border.soft);
+        let cl = crate::i18n::tr("очистить");
+        let cw = ui.w(PX, cl);
+        ui.text_in(PX, R::new(clear.x + (clear.w - cw) / 2, clear.y, cw + 2, clear.h), cl, c.text_sub);
+        ui.zone(clear, Act::NotifClear, Cur::Pointer);
+    }
+    let foot = if snoozed > 0 { lh + 6 } else { 0 };
+    let top = body.y + lh + 10;
+    if hist.is_empty() {
+        ui.text_in(font::px(13), R::new(body.x + 2, top, body.w, lh), crate::i18n::tr("тихо. ничего нового"), c.text_sub);
+    }
+    let rh = (m.tile + 16).clamp(36, 52);
+    let gap = 4;
+    let rows = (((body.bottom() - foot - top) + gap) / (rh + gap)).max(1) as usize;
+    for (i, n) in hist.iter().take(rows).enumerate() {
+        let row = R::new(body.x, top + i as i32 * (rh + gap), body.w, rh);
+        let hv = pk::hot(ui, st, row, true);
+        pk::fill(ui, row, rh / 3, pk::card_fill(&t, t.glass.card, hv));
+        pk::ring(ui, row, rh / 3, t.border.soft);
+        ui.zone(row, Act::NotifClick(n.id), Cur::Pointer);
+        let tile = R::new(row.x + 6, row.y + (rh - m.tile) / 2, m.tile, m.tile);
+        pk::fill(ui, tile, m.tile / 3, if n.critical { c.accent.alpha(0.30) } else { c.accent.alpha(0.16) });
+        pk::icon_in(ui, "bell", tile, tile.w * 6 / 10, c.accent);
+        let bw = (m.tile + 2) * 2 + 10;
+        let tx = tile.right() + 8;
+        let tw = row.right() - bw - tx;
+        let title = ui.f.elide(PX, &n.summary, tw);
+        ui.text_in(PX, R::new(tx, row.y + rh / 2 - lh - 1, tw, lh), &title, c.text);
+        let sub = ui.f.elide(font::px(12), &format!("{} · {}", n.app, n.time), tw);
+        ui.text_in(font::px(12), R::new(tx, row.y + rh / 2 + 1, tw, lh), &sub, c.text_sub);
+        for (k, (icon, act)) in [("clock", Act::NotifSnooze(n.id)), ("close", Act::NotifDel(n.id))].into_iter().enumerate() {
+            let b = R::new(row.right() - 6 - (2 - k as i32) * (m.tile + 2), row.y + (rh - m.tile) / 2, m.tile, m.tile);
+            if ui.hover(b) {
+                pk::fill(ui, b, b.h / 2, t.glass.card_active);
+            }
+            pk::icon_in(ui, icon, b, b.w * 6 / 10, c.text_sub);
+            ui.zone(b, act, Cur::Pointer);
+        }
+    }
+    if snoozed > 0 {
+        let s = crate::tf!("отложено: {}", "snoozed: {}", "adiadas: {}", snoozed);
+        ui.text_in(font::px(12), R::new(body.x + 2, body.bottom() - lh, body.w, lh), &s, c.text_sub);
+    }
+}
+
 /// the system page of the Orbit panel (video: "Your computer"): processor and memory each on a card with a live line graph, temperature and
 /// storage beside them
 fn orbit_system(ui: &mut Ui, st: &State, body: R) {
@@ -1437,6 +1537,7 @@ fn notch_tab_body(ui: &mut Ui, st: &State, out: &str, body: R, tab: usize) {
             wv.size = "m".into();
             crate::widgets::vitals_body(ui, st, &wv, body.inset(6), c);
         }
+        _ if crate::orbitkit::on(st) => orbit_notifs(ui, st, body),
         _ => {
             let list: Vec<&crate::notif::Note> = st.notifs.history.iter().rev().take(4).collect();
             if list.is_empty() {
@@ -1568,7 +1669,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
             plates.push(R::new(rs - pad_in, 0, w - rs + pad_in, bar_h()));
         }
         // середину не рисуем плашкой, пока над ней остров: таблетка сама плашка
-        if gw > 0 && !island_covers(st) && !(embedded(set) && set.bar_notch_plate == "never") {
+        if gw > 0 && !island_covers(st) && !(embedded(set) && (set.bar_notch_plate == "never" || notch_is_open())) {
             let c = R::new(scx - pad_in, 0, gw + 2 * pad_in, bar_h());
             // не залезать на соседей: между плашками просвет не меньше выбранного (bar_split_gap)
             let gap = set.bar_split_gap;
@@ -1584,7 +1685,7 @@ fn draw_bar(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
             for (a, b) in spans(ui, st, out, &mut set.bar_left.iter(), pad_l, 1, tw(0, tw_now)).into_iter().chain(spans(ui, st, out, &mut set.bar_right.iter().rev(), w - pad_r, -1, tw(2, tw_now))) {
                 plates.push(R::new(a - pad_in, 0, b - a + 2 * pad_in, bar_h()));
             }
-            if gw > 0 && !island_covers(st) && !(embedded(set) && set.bar_notch_plate == "never") {
+            if gw > 0 && !island_covers(st) && !(embedded(set) && (set.bar_notch_plate == "never" || notch_is_open())) {
                 let (lo, hi) = (sx0 - mid + set.bar_split_gap, sx1 + mid - set.bar_split_gap);
                 for (a, b) in spans(ui, st, out, &mut set.bar_center.iter(), scx, 1, tw(1, tw_now)) {
                     let (x0, x1) = ((a - pad_in).max(lo), (b + pad_in).min(hi));

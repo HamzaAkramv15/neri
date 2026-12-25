@@ -505,6 +505,20 @@ const TARGETS: &[&str] = &[
     "launcher:pick-actions",
     "launcher:pick-none",
     "notif:orbit",
+    "dock:orbit",
+    "dock:orbit-badges",
+    "dock:orbit-hover",
+    "launcher:orbit",
+    "launcher:orbit-groups",
+    "launcher:orbit-grow",
+    "launcher:orbit-calc",
+    "launcher:orbit-r0",
+    "launcher:orbit-pick",
+    "clip:orbit",
+    "clip:orbit-search",
+    "clip:orbit-select",
+    "clip:orbit-empty",
+    "walls:orbit",
     "notif:orbit-actions",
     "notif:orbit-progress",
     "notif:orbit-island-mix",
@@ -568,7 +582,7 @@ pub fn run(args: &[String]) -> i32 {
                 return 0;
             }
             // widget:КИНД-СУФФИКС — любой вид любого размера (s, m, l) с подложкой (f): `widget:graph-lf`; для проверки всех видов подряд
-            t if TARGETS.contains(&t) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.split('-').next().unwrap_or("")).is_some()) => targets.push(t.to_string()),
+            t if TARGETS.contains(&t) || t.strip_prefix("bar:d-").is_some_and(|r| r.split_once('@').is_some_and(|(id, st)| crate::barlib::builtin().iter().any(|d| d.id == id) && (st == "note" || st == "closed" || st.strip_prefix("open").is_some_and(|n| n.len() == 1)))) || t.strip_prefix("widget:").is_some_and(|r| crate::widgetkind::get(r.split('-').next().unwrap_or("")).is_some()) => targets.push(t.to_string()),
             t => {
                 eprintln!("shot: unknown target {t}; `neri-shell shot list`");
                 return 2;
@@ -730,15 +744,47 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     // образцы формы бара: свои настройки — только на этот снимок
     if kind == "bar" && !arg.is_empty() {
         let (set, media, wins) = (st.set.clone(), st.media.title.clone(), st.niri.wins.clone());
+        let (unread0, snoozed0) = (st.notifs.unread, std::mem::take(&mut st.notifs.snoozed));
         let v = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         // NERI_SHOT_SET with a bar option keeps the owner's float/split/pills choice (matrix pictures of one style)
-        let design = arg.strip_prefix("d-");
+        // `d-<id>@<state>`: the same design with the notch in the bar and one state forced (closed, open0..4, note), for the matrix over the whole library
+        let (design, notch_state) = match arg.strip_prefix("d-") {
+            Some(r) => match r.split_once('@') {
+                Some((id, s)) => (Some(id), Some(s)),
+                None => (Some(r), None),
+            },
+            None => (None, None),
+        };
         let keep = design.is_some() || std::env::var("NERI_SHOT_SET").is_ok_and(|t| t.contains("barSplit") || t.contains("barFloat") || t.contains("barPills"));
         // a built-in bar design (panel_designs.rs and the older ones) applied to the settings, as the designs list does
         if let Some(d) = design.and_then(|id| crate::barlib::builtin().into_iter().find(|d| d.id == id)) {
             crate::barlib::apply(&mut st.set, &d);
             st.media.title = "Midnight City".into();
             mock_weather(st, true);
+        }
+        if let Some(state) = notch_state {
+            st.set.bar_notch = true;
+            st.set.bar_notch_mods = v(&["notchdyn"]);
+            st.set.island = true;
+            st.media.artist = "M83".into();
+            if state == "note" {
+                let mut n = mock_note();
+                (n.id, n.app, n.summary) = (1, "mail".into(), "New mail".into());
+                st.notifs.history = vec![n];
+                st.notifs.popups = vec![1];
+            }
+            if state == "open4" {
+                mock_notes(st);
+            }
+            if state.starts_with("open") {
+                st.media.status = "Playing".into();
+                st.viz = vec![0.3, 0.6, 0.4, 0.8, 0.5, 0.9, 0.35, 0.7, 0.45, 0.6, 0.3, 0.5, 0.8, 0.4, 0.6];
+            }
+            crate::bar::set_notch_frame(None);
+            match state.strip_prefix("open").and_then(|t| t.parse::<usize>().ok()) {
+                Some(tab) => crate::bar::set_notch_state(true, tab),
+                None => crate::bar::set_notch_state(false, 0),
+            }
         }
         if !keep {
             st.set.bar_float = true;
@@ -811,6 +857,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 n.body = "From Sam".into();
                 st.notifs.history = vec![n];
                 st.notifs.popups = vec![1];
+            }
+            if arg.contains("open4") {
+                mock_notes(st);
             }
             crate::bar::set_notch_frame(None);
             if let Some(i) = arg.find("open") {
@@ -1010,6 +1059,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         st.notifs.popups.clear();
         st.media.title = media;
         st.niri.wins = wins;
+        (st.notifs.unread, st.notifs.snoozed) = (unread0, snoozed0);
         (st.mic, st.camera, st.niri.casts) = (vec![], vec![], vec![]);
         return;
     }
@@ -1027,6 +1077,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         // обои — как у шелла, только без нити
         st.wall = crate::wall::prepare(&crate::wall::Job::new(&st.set, &st.t, 1920, 1080, crate::wall::source(st))).0.map(std::rc::Rc::new);
     }
+    // `dock:hover`: the pointer over the third icon, hovered for NERI_SHOT_REVEAL=open:MS ms (the strip of the magnification)
+    let mut dock_ptr: Option<(f64, f64)> = None;
     let (w, h) = match kind {
         // бар как на мониторе 1920: с отступом и тенью, если он плашкой
         "bar" if crate::bar::vert(&st.set) => {
@@ -1506,7 +1558,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 "setting" => "?caffeine",
                 "all" => "firefox",
                 "search" => "cargo rel",
-                "groups" => "fi",
+                "groups" | "grow" => "fi",
                 "r0" => "",
                 "r1" | "r5" | "r10" => "fi",
                 _ => "",
@@ -1522,6 +1574,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     st.launcher.items.truncate(n);
                     st.launcher.heads.retain(|h| h.0 < n);
                 }
+            }
+            // `launcher:orbit-grow`: typed "fi" a moment ago, the window on its way from the bar alone to the ten results (NERI_SHOT_REVEAL=open:MS)
+            if arg == "grow" {
+                let ms = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| v.split_once(':').and_then(|x| x.1.parse::<u64>().ok())).unwrap_or(100);
+                let g = crate::search::geom::Geo::of(&st.set);
+                st.launcher.h_tw.set((g.box_h(0) as f32, g.box_h(st.launcher.items.len()) as f32, Some(Instant::now() - std::time::Duration::from_millis(ms))));
             }
             crate::launcher::size(&st.set, st.launcher.pick)
         }
@@ -2021,7 +2079,15 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.launcher_entries.insert("firefox".into(), e(142, Some(0.6)));
                 st.launcher_entries.insert("steam".into(), e(0, Some(0.25)));
             }
-            crate::dock::size(st)
+            let (w, h) = crate::dock::size(st);
+            if arg == "hover" {
+                let ms = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| v.split_once(':').and_then(|x| x.1.parse::<u64>().ok())).unwrap_or(400);
+                st.dock_hov.set((Some(2), None, std::time::Instant::now() - std::time::Duration::from_millis(ms)));
+                let p = crate::dock::panel(st, w, h);
+                let x = p.x + crate::dock::ROOM + 8 + if st.set.dock_launcher { st.set.dock_size + 12 + 9 } else { 0 } + 2 * (st.set.dock_size + 12) + (st.set.dock_size + 12) / 2;
+                dock_ptr = Some((x as f64, p.cy() as f64));
+            }
+            (w, h)
         }
         _ => (300, 200),
     };
@@ -2032,7 +2098,17 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     let reveal = std::env::var("NERI_SHOT_REVEAL").ok().and_then(|v| {
         let (m, ms) = v.split_once(':')?;
         let ms: f32 = ms.parse().ok()?;
-        (crate::orbitkit::on(st) && matches!(kind, "osd" | "power")).then(|| crate::orbitkit::reveal_frame(st, kind == "osd", m == "close", ms).0)
+        use crate::orbitkit::Rv;
+        let rv = match kind {
+            "osd" => Rv::Osd,
+            "power" => Rv::Power,
+            "dock" if arg != "hover" => Rv::Dock,
+            "launcher" if arg != "grow" => Rv::Pop,
+            "clip" => Rv::Pop,
+            "walls" => Rv::Fade,
+            _ => return None,
+        };
+        crate::orbitkit::on(st).then(|| crate::orbitkit::reveal_frame(st, rv, m == "close", ms).0)
     });
     {
         let mut ui = Ui {
@@ -2041,7 +2117,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             ic: &mut res.icons,
             t: st.t,
             zones: vec![],
-            ptr: if hover_ptr { Some((w as f64 / 2.0, 20.0)) } else { None },
+            ptr: if hover_ptr { Some((w as f64 / 2.0, 20.0)) } else { dock_ptr },
             down: false,
             anim: false,
             blink: true,
@@ -2058,6 +2134,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         {
             use crate::bar::PlateClass::{Glass, Panel, Window};
             let class = match kind {
+                "launcher" | "clip" if crate::orbitkit::on(st) => Some(Panel),
                 "launcher" | "clip" | "power" | "power-armed" | "cheat" => Some(Window),
                 "popup" | "tip" | "menu" | "notif" | "osd" => Some(Panel),
                 "settings" | "welcome" | "reply" | "displays" => Some(Glass),
@@ -2214,7 +2291,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     }
     if let Some(f) = reveal.filter(|f| (f.scale - 1.0).abs() > 0.002) {
         let c = if kind == "osd" { crate::osd::place(st, w, h) } else { crate::gfx::R::new(0, 0, w, h) };
-        crate::render::zoom_about(&mut buf, pw, ph, f.scale, (c.x + c.w / 2) * pw / w, (c.y + c.h / 2) * ph / h);
+        let py = crate::orbitkit::pivot_y(st, kind == "dock", kind == "launcher", c);
+        crate::render::zoom_about(&mut buf, pw, ph, f.scale, (c.x + c.w / 2) * pw / w, py * ph / h);
     }
     save_png(&buf, pw, ph, path);
 }
@@ -2367,6 +2445,26 @@ fn mock_apps() -> Vec<crate::icons::App> {
         .collect()
 }
 
+/// the notifications page fixture: four messages (one urgent), two unread, one snoozed
+fn mock_notes(st: &mut State) {
+            // the notifications page with a few messages, one urgent, and one snoozed
+            st.notifs.history = ["Sam|New mail|mail", "Rina|Are you coming tonight?|chat", "Downloads|report.pdf finished|files", "System|Battery is low|power"]
+                .iter()
+                .enumerate()
+                .map(|(i, s)| {
+                    let p: Vec<&str> = s.split('|').collect();
+                    let mut n = mock_note();
+                    n.id = i as u32 + 1;
+                    (n.app, n.summary, n.time, n.critical) = (p[2].into(), p[1].into(), format!("12:{:02}", 10 + i), i == 3);
+                    n
+                })
+                .collect();
+            st.notifs.unread = 2;
+            let mut s = mock_note();
+            s.id = 9;
+            st.notifs.snoozed = vec![(std::time::Instant::now() + std::time::Duration::from_secs(600), s)];
+}
+
 fn mock_note() -> crate::notif::Note {
     crate::notif::Note {
         id: 1,
@@ -2384,6 +2482,7 @@ fn mock_note() -> crate::notif::Note {
         left: 7.0,
         count: 1,
         progress: None,
+        entry: String::new(),
     }
 }
 
@@ -2433,4 +2532,30 @@ fn mock_privacy(st: &mut State) {
         Cast { stream: 1, session: 1, pipewire: true, active: true, output: "DP-2".into(), pw_node: Some(90), who: "OBS Studio".into(), ..Default::default() },
         Cast { stream: 2, session: 2, pipewire: true, active: false, window: Some(77), ..Default::default() },
     ];
+}
+
+#[cfg(test)]
+mod tests {
+    /// the matrix over the whole bar-design library: every built-in design, with the notch in the bar, closed-with-a-message and open on the
+    /// notifications page, renders and writes its picture (a new design from the library is covered the moment it is added)
+    #[test]
+    fn every_bar_design_renders_with_the_notch_in_every_state() {
+        let dir = std::env::temp_dir().join(format!("neri-matrix-{}", std::process::id()));
+        let mut args: Vec<String> = vec!["--defaults".into(), "-o".into(), dir.to_string_lossy().into()];
+        let designs = crate::barlib::builtin();
+        assert!(designs.len() >= 40, "the library lost designs: {}", designs.len());
+        for d in &designs {
+            for s in ["note", "open4"] {
+                args.push(format!("bar:d-{}@{s}", d.id));
+            }
+        }
+        assert_eq!(super::run(&args), 0);
+        for d in &designs {
+            for s in ["note", "open4"] {
+                let f = dir.join(format!("bar-d-{}@{s}.png", d.id));
+                assert!(f.metadata().is_ok_and(|m| m.len() > 2000), "{} is missing", f.display());
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir); // ignore-ok: test cleanup
+    }
 }

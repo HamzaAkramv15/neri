@@ -366,8 +366,8 @@ impl App {
             Act::PillExpand => self.pill_expand_toggle(),
             Act::NotifClick(id) => {
                 if button == MMB {
-                    // средняя кнопка: заглушить программу — дальше её карточки не всплывают, а идут в историю
-                    self.notif_mute_app(id);
+                    // middle button: close it without opening anything
+                    self.notif_click(id, false);
                 } else if button == RMB {
                     self.st.notifs.remove(id, false);
                     crate::dbus::notif_closed(id, 2);

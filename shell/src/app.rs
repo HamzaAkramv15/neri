@@ -537,6 +537,8 @@ pub struct State {
     pub launcher_entries: std::collections::HashMap<String, crate::launcher_entry::Entry>,
     /// наведение в доке для анимации: (сейчас, до этого, когда сменилось)
     pub dock_hov: std::cell::Cell<(Option<usize>, Option<usize>, Instant)>,
+    /// the pinned app being dragged to a new place in the dock (its id) once the pointer has moved far enough
+    pub dock_drag: Option<String>,
     pub trash_full: bool,
     pub upd: crate::update::Upd,
     /// новая страница обновлений (updpage.rs): ответ neri-updates, раскрытая группа
@@ -834,6 +836,7 @@ impl State {
             apps_stamp: 0,
             launcher_entries: Default::default(),
             dock_hov: std::cell::Cell::new((None, None, Instant::now())),
+            dock_drag: None,
             trash_full: false,
             upd: crate::update::Upd::load(),
             ups: Default::default(),

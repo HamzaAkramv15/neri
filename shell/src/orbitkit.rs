@@ -64,14 +64,53 @@ pub fn motion(st: &State, anim: &str, group: Group) -> Motion {
     Motion::new(st.set.anim(), st.set.anim_speed.max(0.1), st.set.motion_spring).with_mult(group, k)
 }
 
-/// the frame of the reveal that the OSD (Pop) and the power menu (Window) use in the Orbit look, `el` ms after it began (closing: the fade-out);
-/// the second value is true when it is over. The live renderer and the animation strips of `shot` both ask this one function
-pub fn reveal_frame(st: &State, osd: bool, closing: bool, el: f32) -> (neri_px::motion::Frame, bool) {
+/// the surfaces that open through the shared motion module in the Orbit look
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rv {
+    Osd,
+    Power,
+    /// the dock: pops out of its edge
+    Dock,
+    /// the search window and the clipboard: the same pop as a drop-down
+    Pop,
+    /// the wallpaper deck covers the screen: fade only
+    Fade,
+}
+
+/// the frame of an Orbit reveal, `el` ms after it began (closing: the fade-out); the second value is true when it is over. The live renderer
+/// and the animation strips of `shot` both ask this one function
+pub fn reveal_frame(st: &State, rv: Rv, closing: bool, el: f32) -> (neri_px::motion::Frame, bool) {
     use neri_px::motion::Reveal;
-    let (anim, group, kind) = if osd { ("notifs", Group::Popup, Reveal::Pop) } else { ("windows", Group::Window, Reveal::Window) };
+    let (anim, group, kind) = match rv {
+        Rv::Osd => ("notifs", Group::Popup, Reveal::Pop),
+        Rv::Power => ("windows", Group::Window, Reveal::Window),
+        Rv::Dock => ("dock", Group::Panel, Reveal::Pop),
+        Rv::Pop => ("windows", Group::Popup, Reveal::Pop),
+        Rv::Fade => ("windows", Group::Window, Reveal::Fade),
+    };
     let m = motion(st, anim, group);
     let dur = if closing { m.close(group) } else { m.normal(group) };
-    (m.reveal(kind, el, dur, !closing, 0.0), dur <= 0.0 || el >= dur)
+    let mut f = m.reveal(kind, el, dur, !closing, 0.0);
+    if rv == Rv::Dock {
+        // the dock comes out of the edge it sits on: from below for a bottom dock, from above for a top one, in place at the sides
+        f.dy = match st.set.dock_side.as_str() {
+            "bottom" => -f.dy,
+            "top" => f.dy,
+            _ => 0.0,
+        };
+    }
+    (f, dur <= 0.0 || el >= dur)
+}
+
+/// the y that a reveal's scale holds still: the dock's edge, the search window's top, else the middle of `c`
+pub fn pivot_y(st: &State, dock: bool, top: bool, c: R) -> i32 {
+    if dock {
+        crate::dock::panel(st, c.w, c.h).cy()
+    } else if top {
+        0
+    } else {
+        c.y + c.h / 2
+    }
 }
 
 // ---------------------------------------------------------------- the plate
