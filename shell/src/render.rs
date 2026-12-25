@@ -174,7 +174,11 @@ impl App {
             // over the window token instead of cutting in
             if matches!(s.kind, SKind::Wall | SKind::Bar | SKind::Dock | SKind::DockEdge | SKind::Widget(_) | SKind::Taskbar) {
                 let (a, running) = crate::orbitkit::intro(st);
-                ui.cv.opacity *= a;
+                // after an unlock the wallpaper is the picture the lock already showed: it stays whole, the rest fades in over it
+                let still = matches!(s.kind, SKind::Wall) && st.intro_wall;
+                if !still {
+                    ui.cv.opacity *= a;
+                }
                 ui.anim |= running;
             }
             let (w, h) = (s.w, s.h - rise);

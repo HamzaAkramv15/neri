@@ -19,7 +19,7 @@ Every animation of the Orbit look draws from the tokens of `neri_px::motion` (`s
 | Desktop widgets | pop up into place from below (was an ad-hoc dissolve) | `Reveal::Pop`, widgets group | token |
 | Widget arrange mode | frame and handles fade in and out, handles grow from half size | `glide`, fast, Panel | new |
 | Dimming behind windows, widget grid | fade over the window token (was the old dissolve timing) | `Reveal::Fade` | token |
-| Lock screen | the clock comes up, the card follows 3 rows of stagger later; the right password fades both out over the close token, then the screen opens (tick guard 150 ms) | `reveal`, `stagger`, `close` | new |
+| Lock screen | the clock comes up, the card follows 3 rows of stagger later; the right password fades both out and the wallpaper's veil and scan lines with them over the normal token, so the last lock frame is the bare wallpaper; then the screen opens and the bar, dock and widgets fade in over the same wallpaper (it does not fade in again; tick guard 150 ms). Ctrl+Space shows or hides the typed password | `reveal`, `stagger`, `normal`, `intro` | new |
 | Hover fills (popup rows, chips, ring buttons) | one timing: `FOLLOW_MS` for fills, fast for grow | `fill_ms`, `hover_ms` | one shared follower |
 | Login screen | lives in the neri-greet repository (it already dissolves in and out and shakes); not changed here | | not in this tree |
 
