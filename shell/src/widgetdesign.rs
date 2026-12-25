@@ -723,7 +723,7 @@ pub(crate) fn ring_clock(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     let room = r.w - x - pad;
     let leap = (tm.year % 4 == 0 && tm.year % 100 != 0) || tm.year % 400 == 0;
     let pct = (yday(&tm) * 100 / if leap { 366 } else { 365 }).min(100);
-    let day = neri_px::i18n::long_date(crate::i18n::tr(RU_DAY_FULL[tm.wday as usize]), tm.day, (tm.mon - 1) as usize, crate::i18n::tr(RU_MON[(tm.mon - 1) as usize]));
+    let mut day = neri_px::i18n::long_date(crate::i18n::tr(RU_DAY_FULL[tm.wday as usize]), tm.day, (tm.mon - 1) as usize, crate::i18n::tr(RU_MON[(tm.mon - 1) as usize]));
     let mut year = crate::tf!("год: {}% пути вокруг солнца", "year: {}% round the sun", "ano: {}% ao redor do sol", pct);
     if ui.w(PX, &year) > room {
         year = crate::tf!("год: {}%", "year: {}%", "ano: {}%", pct);
@@ -732,6 +732,10 @@ pub(crate) fn ring_clock(ui: &mut Ui, st: &State, w: &Widget, r: R, c: C) {
     let block = if w.date { hh + GAP_INNER + lh2 + GAP_INNER + 4 } else { lh2 + GAP_INNER + 4 };
     let mut y = centre(0, r.h, block);
     if w.date {
+        // a long name that fits at no size: the day and the month only
+        if ui.w(font::px(12), &day) > room {
+            day = format!("{} {}", tm.day, crate::i18n::tr(RU_MON[(tm.mon - 1) as usize]));
+        }
         let face = [16u16, 14, 12].iter().map(|z| font::px(*z)).find(|f| ui.f.width(*f, &day) <= room).unwrap_or(font::px(12));
         ui.text(face, x, y, &day, t.text);
         y += hh + GAP_INNER;
