@@ -327,7 +327,7 @@ impl App {
                 self.sync_notifs();
             }
             // on a toast card the reply is typed in the card itself; elsewhere (the notification centre) it is the small window
-            Act::NotifAction(id, key) if key == "inline-reply" && kind == Some(SKind::Notifs) => self.reply_inline_open(id),
+            Act::NotifAction(id, key) if key == "inline-reply" && kind == Some(SKind::Notifs) && crate::orbitkit::on(&self.st) => self.reply_inline_open(id),
             Act::NotifAction(id, key) if key == "inline-reply" => self.reply_open(id),
             Act::NotifReplyField(_) => {}
             Act::NotifReplySend(_) => self.reply_inline_send(),

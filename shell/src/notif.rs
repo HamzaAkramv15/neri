@@ -107,7 +107,8 @@ pub fn card_visible(st: &State, n: &Note) -> bool {
     let s = &st.set;
     let quiet = s.notif_quiet && (st.field_focus.is_some() || st.game.fullscreen || st.game.game || dnd_on(s));
     let expanded = st.notifs.expanded && s.notif_drop_on != "never";
-    card_shows(&s.notif_style, crate::island::rich(n), n.critical, is_muted(&s.notif_always_drop, &n.app), expanded, quiet)
+    // the card whose reply field is open stays a card, wherever the pointer goes
+    st.notifs.replying == Some(n.id) || card_shows(&s.notif_style, crate::island::rich(n), n.critical, is_muted(&s.notif_always_drop, &n.app), expanded, quiet)
 }
 
 /// what the copy button puts on the clipboard: the title, then the text under it

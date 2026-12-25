@@ -878,13 +878,28 @@ def case_notifreply(e):
     e.send("t:clearnotifs", 0.5)
     env = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
     e.send("t:close", 0.5)
+    # the reply field is part of the Orbit card (the older looks keep the small reply window)
+    e.send("t:look orbit", 1.5)
+    try:
+        notifreply_body(e, env)
+    finally:
+        e.send("t:look hybrid", 1.0)
+
+
+def notifreply_body(e, env):
     # the island is a pill for a short note; a card with a button shows as a card
     notify = lambda: subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify", "Chat", "0", "", "Rina", "are you coming tonight? we keep a table by the window", "['inline-reply','Reply','mute','Mute']", "{}", "30000"], env=env, capture_output=True)
     notify()
     time.sleep(1.2)
-    zs = e.zones("notifs")
+    # the island shows the pill first: the pointer on it drops the card
+    e.send("t:hover bar", 0.8)
+    for _ in range(8):
+        zs = e.zones("notifs")
+        if "inline-reply" in zs:
+            break
+        e.send("t:hover bar", 0.5)
     pat = [l.split(None, 5)[-1] for l in zs.splitlines() if "NotifAction(" in l and "inline-reply" in l]
-    e.check(bool(pat), f"the card has a reply button ({zs.split(chr(10))[:3]})")
+    e.check(bool(pat), f"the card has a reply button (notifs zones {zs.split(chr(10))[:3]}; bar zones {e.zones('bar').split(chr(10))[:6]}; {notifinfo(e)})")
     if not pat:
         return
     e.send("t:replyinfo", 0.3)
@@ -908,6 +923,11 @@ def case_notifreply(e):
     # Escape closes without sending
     notify()
     time.sleep(1.2)
+    e.send("t:hover bar", 0.8)
+    for _ in range(8):
+        if "inline-reply" in e.zones("notifs"):
+            break
+        e.send("t:hover bar", 0.5)
     e.click("notifs", "inline-reply")
     time.sleep(0.5)
     sig = notif_signals(e, 0.8, lambda: (e.send("t:replykey xyz", 0.3), e.send("t:replykey \\x1b", 0.3)))
