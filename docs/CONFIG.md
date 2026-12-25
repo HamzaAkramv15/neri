@@ -350,6 +350,10 @@ Settings → look → «pixel look» moves these keys, `iconPixel` and `cursor` 
 | `deskSnap` | `true` | desk mode: a title bar let go at a screen edge snaps the window (left or right edge: half, corner: quarter, top edge: the whole work area); a soft frame shows the place while you drag |
 | `titleLeft` | `false` | desk mode: the window buttons sit left of the title (close first, as on macOS and Ubuntu) instead of on the right |
 | `deskTaskbar` | `true` | desk mode: a taskbar along the bottom edge with one entry per window (click: focus, minimize or restore; middle click: close; right click: window menu) |
+| `deskTitleCompact` | `false` | desk mode: low title bars, 24 px instead of 30 (snap zones and the hint follow the height) |
+| `deskTaskbarEdge` | `"bottom"` | desk mode: the screen edge of the taskbar: `bottom`, `top`, `left`, `right` (a side taskbar shows icons only; snap zones keep clear of it) |
+| `deskGroup` | `"never"` | desk mode: windows of one app as one taskbar entry with a count: `never`, `when-full` (only when the entries have no room for names), `always`; a click walks through the group |
+| `deskStyle` | `""` | desk mode: the style the desk settings started from (`windows`, `macos`, `gnome`, empty = custom). A style is a json file in `shell/data/desk-styles` (`version`, `id`, `name`, `chrome`, `shelf`); picking one writes its values into `titleLeft`, `deskTitleCompact`, `deskTaskbarEdge`, `deskGroup`, each of which can then be changed alone |
 | (state, not a setting) `~/.local/state/neri/desk-modes.json` | `{}` | desk mode per workspace: `{"name": "desk" or "scroll"}`. Only a NAMED workspace keeps its own mode (ids and numbers change between runs); an unnamed one follows `stacking`. Setting a mode on an unnamed workspace names it "Desk N" first. Switch with Settings > Windows or `Super+Shift+D`. Super+arrows move focus as before on a scrolling workspace. |
 | `floatMedia`, `floatPip` | `true` | photo/video viewers and picture-in-picture open floating |
 | `floatApps` | `""` | more app-ids to open floating, comma separated |

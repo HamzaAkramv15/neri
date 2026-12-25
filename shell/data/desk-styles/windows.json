@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "windows",
+  "name": "Windows",
+  "chrome": {
+    "buttons_left": false,
+    "compact": false
+  },
+  "shelf": {
+    "edge": "bottom",
+    "grouping": "when-full"
+  }
+}

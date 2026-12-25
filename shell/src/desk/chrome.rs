@@ -3,6 +3,7 @@
 // Все числа — токены, все координаты целые, центровка общая (orbitkit::centre).
 
 use crate::app::{State, TITLE_H};
+use crate::config::Settings;
 use crate::gfx::R;
 use crate::icons;
 use crate::orbitkit::{self, centre};
@@ -17,21 +18,27 @@ const GLYPH: i32 = 14;
 const PAD: i32 = 10;
 const ICON: i32 = 16;
 
+/// высота полосы заголовка: 30 px, с настройкой «низкие заголовки» 24
+pub fn title_h(set: &Settings) -> i32 {
+    if set.desk_title_compact { TITLE_COMPACT } else { TITLE_H }
+}
+pub const TITLE_COMPACT: i32 = 24;
+
 /// где какая кнопка: порядок слева направо при кнопках справа (Windows) и слева (macOS, Ubuntu: закрыть первой)
 pub fn button_order(left: bool) -> [&'static str; 3] {
     if left { ["close", "min", "max"] } else { ["min", "max", "close"] }
 }
 
 /// x кнопок и прямоугольник названия внутри полосы шириной `w`: (кнопки по порядку, место названия, x значка)
-pub fn layout(w: i32, left: bool) -> ([i32; 3], R, i32) {
+pub fn layout(w: i32, left: bool, th: i32) -> ([i32; 3], R, i32) {
     let strip = 3 * BTN_W;
     if left {
         let bx = [PAD / 2, PAD / 2 + BTN_W, PAD / 2 + 2 * BTN_W];
         let x = PAD / 2 + strip + 4;
-        ([bx[0], bx[1], bx[2]], R::new(x + ICON + 8, 0, (w - x - ICON - 8 - PAD).max(0), TITLE_H), x)
+        ([bx[0], bx[1], bx[2]], R::new(x + ICON + 8, 0, (w - x - ICON - 8 - PAD).max(0), th), x)
     } else {
         let x0 = w - PAD / 2 - strip;
-        ([x0, x0 + BTN_W, x0 + 2 * BTN_W], R::new(PAD + ICON + 8, 0, (x0 - PAD - ICON - 8 - 4).max(0), TITLE_H), PAD)
+        ([x0, x0 + BTN_W, x0 + 2 * BTN_W], R::new(PAD + ICON + 8, 0, (x0 - PAD - ICON - 8 - 4).max(0), th), PAD)
     }
 }
 
@@ -50,7 +57,7 @@ pub fn draw(ui: &mut Ui, st: &State, id: u64, w: i32, h: i32) {
     round_ring(ui, tall, rad, 1, if focused { roles.accent.alpha(0.6) } else { roles.border });
     ui.zone(R::new(0, 0, w, h), Act::TDrag(id), Cur::Default);
 
-    let (bx, title, ix) = layout(w, left);
+    let (bx, title, ix) = layout(w, left, h);
     let icon = icons::icon_for(&st.apps, &win.app_id);
     ui.app_icon(&icon, ix, centre(R::new(0, 0, w, h), 0, ICON).y, ICON, if focused { 1.0 } else { 0.6 });
     let name = if win.title.is_empty() { win.app_id.clone() } else { win.title.clone() };
@@ -67,18 +74,19 @@ pub fn draw(ui: &mut Ui, st: &State, id: u64, w: i32, h: i32) {
         let danger = *kind == "close";
         let mut ink = if focused { roles.text_sub } else { roles.text_sub.alpha(0.7) };
         if hot {
-            let d = centre(cell, DISC, DISC);
+            let disc = DISC.min(h - 4);
+            let d = centre(cell, disc, disc);
             if danger {
-                round_fill(ui, d, DISC / 2, roles.error.alpha(0.92));
+                round_fill(ui, d, disc / 2, roles.error.alpha(0.92));
                 ink = tk.on_accent;
             } else {
-                round_fill(ui, d, DISC / 2, tk.surface_hover.alpha(0.9));
+                round_fill(ui, d, disc / 2, tk.surface_hover.alpha(0.9));
                 ink = roles.text;
             }
         }
         ui.note(neri_px::a11y::Role::Button, kind_name(kind), "", cell, false, false, true, 0.0);
         // знак «свернуть» нарисован у нижнего края клетки: поднять, чтобы три знака стояли на одной линии
-        let lift = if *kind == "min" { 3 } else { 0 };
+        let lift = if *kind == "min" { if h >= TITLE_H { 3 } else { 1 } } else { 0 };
         orbitkit::glyph(ui, kind, R::new(cell.x, cell.y - lift, cell.w, cell.h), GLYPH, ink);
         ui.zone(cell, act, Cur::Pointer);
     }
@@ -105,7 +113,9 @@ mod tests {
     fn buttons_and_title_never_overlap_on_either_side() {
         for left in [false, true] {
             for w in [200, 320, 800, 1920] {
-                let (bx, t, ix) = layout(w, left);
+                for th in [TITLE_H, TITLE_COMPACT] {
+                let (bx, t, ix) = layout(w, left, th);
+                assert_eq!(t.h, th, "the title text rect is as tall as the strip");
                 for b in bx {
                     assert!(b >= 0 && b + BTN_W <= w, "button inside the strip (w {w}, left {left})");
                 }
@@ -115,7 +125,17 @@ mod tests {
                 assert!(t.right() <= b0 || t.x >= b2, "the title text clears the buttons (w {w}, left {left})");
                 assert!(ix + ICON <= t.x, "the icon clears the title");
             }
+            }
         }
+    }
+
+    #[test]
+    fn the_compact_strip_is_lower_and_still_holds_the_buttons() {
+        let mut set = Settings::default();
+        assert_eq!(title_h(&set), TITLE_H);
+        set.desk_title_compact = true;
+        assert_eq!(title_h(&set), TITLE_COMPACT);
+        assert!(TITLE_COMPACT < TITLE_H && TITLE_COMPACT >= DISC.min(TITLE_COMPACT - 4) + 4);
     }
 
     #[test]

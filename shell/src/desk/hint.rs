@@ -3,7 +3,7 @@
 // «Window»-анимацию (Rv::Fade), а между зонами просто переезжает.
 
 use super::snap::{self, Zone};
-use crate::app::{App, SKind, State, TITLE_H};
+use crate::app::{App, SKind, State};
 use crate::gfx::R;
 use crate::ui::Ui;
 use crate::widgetpanel::{round_fill, round_ring};
@@ -39,14 +39,13 @@ impl App {
     /// рабочая область монитора: весь экран без места бара
     pub fn work_area(&self, out: &str) -> R {
         let (ow, oh) = self.output_size(out);
-        let (t, r, b, l) = self.bar_reserve(out);
-        // панель задач держит нижний край: окна ложатся над ней
-        let tb = if self.find_on(&SKind::Taskbar, out).is_some() { super::taskbar::TB_H } else { 0 };
-        R::new(l, t, (ow - l - r).max(0), (oh - t - b - tb).max(0))
+        // панель задач держит свой край: окна ложатся рядом с ней
+        let tb = self.find_on(&SKind::Taskbar, out).map(|_| super::taskbar::Edge::parse(&self.st.set.desk_taskbar_edge));
+        super::taskbar::area((ow, oh), self.bar_reserve(out), tb)
     }
 
     /// отступ между зонами и от краёв: тот же, что между окнами ленты
-    fn snap_gap(&self) -> i32 {
+    pub(super) fn snap_gap(&self) -> i32 {
         self.st.set.win_gap.clamp(0, 24)
     }
 
@@ -111,7 +110,7 @@ impl App {
 
     /// поставить окно так, чтобы вместе с заголовком оно заняло `zone`
     pub fn snap_to(&mut self, win: u64, zone: R) {
-        let c = snap::client_rect(zone, TITLE_H);
+        let c = snap::client_rect(zone, super::chrome::title_h(&self.st.set));
         // где окно сейчас: niri уже получил все сдвиги заголовка, а его ответ ещё мог не дойти
         let base = self.drag_base.take().filter(|b| b.0 == win).map(|b| b.1);
         let sent = self.tdrag.filter(|t| t.0 == win).map(|t| t.1).unwrap_or((0.0, 0.0));
@@ -142,7 +141,7 @@ impl App {
         let gap = self.snap_gap();
         let now = R::new(x.round() as i32, y.round() as i32, w.layout.size.0.round() as i32, w.layout.size.1.round() as i32);
         let cur = ALL.iter().copied().find(|z| {
-            let c = snap::client_rect(snap::zone_rect(area, *z, gap), TITLE_H);
+            let c = snap::client_rect(snap::zone_rect(area, *z, gap), super::chrome::title_h(&self.st.set));
             (c.x - now.x).abs() <= 3 && (c.y - now.y).abs() <= 3 && (c.w - now.w).abs() <= 3 && (c.h - now.h).abs() <= 3
         });
         let d = match dir {

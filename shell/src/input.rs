@@ -480,6 +480,7 @@ impl App {
                 }
             }
             Act::PowerDo(i) => self.st.power_cur = *i,
+            Act::TMax(id) => self.flyout_hover(*id),
             Act::Menu(i) => {
                 if let Some(m) = self.st.menu.as_mut() {
                     m.cur = Some(*i);

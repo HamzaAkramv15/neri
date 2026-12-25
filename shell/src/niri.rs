@@ -425,6 +425,15 @@ impl Niri {
             self.restore(id);
         }
     }
+    /// окно группы вперёд: свёрнутое возвращается, остальное получает фокус
+    pub fn toggle_minimize_or_focus(&mut self, id: u64) {
+        let Some(w) = self.win(id).cloned() else { return };
+        if self.is_min(&w) {
+            self.restore(id);
+        } else {
+            self.act(json!({"FocusWindow": {"id": id}}));
+        }
+    }
     pub fn toggle_minimize(&mut self, id: u64) {
         let Some(w) = self.win(id).cloned() else { return };
         if self.is_min(&w) {

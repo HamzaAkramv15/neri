@@ -1588,6 +1588,10 @@ def case_desk(e):
         e.send(f"t:titledrop {a}", 1.5)
         w2 = desk_wins(e)[a]
         e.check(abs(w2["w"] - before["w"]) <= 4 and abs(w2["h"] - before["h"]) <= 4, f"dragged away from the edge the window has its old size back ({before['w']}x{before['h']} -> {w2['w']}x{w2['h']})")
+        # the layout flyout: the middle third of the thirds layout (layout 1, zone 1) puts the window in the middle of the work area
+        e.send(f"t:flypick {a} 1 1", 1.5)
+        wf = desk_wins(e)[a]
+        e.check(wf["w"] > 100 and wf["x"] > 40 and abs(wf["w"] - 600) < 300, f"flyout: the middle third took the window ({wf['x']}, {wf['y']}, {wf['w']}x{wf['h']})")
         # the taskbar: a click on an entry focuses it, another click on the focused one minimizes it, a third brings it back
         b = ids[1]
         if not desk_wins(e)[b]["focused"]:

@@ -9,8 +9,12 @@ use crate::widgetpanel::{round_fill, round_ring};
 
 /// размер картинки
 pub fn size(arg: &str) -> (i32, i32) {
-    if arg.starts_with("snap") {
+    if arg.starts_with("flyout") {
+        super::flyout::size(super::snap::layouts(false).len())
+    } else if arg.starts_with("snap") {
         (760, 430)
+    } else if arg.starts_with("taskbar-left") || arg.starts_with("taskbar-right") {
+        (super::taskbar::TB_H, 360)
     } else if arg.starts_with("taskbar") {
         (900, super::taskbar::TB_H)
     } else {
@@ -22,7 +26,7 @@ pub fn size(arg: &str) -> (i32, i32) {
 pub fn taskbar_setup(st: &mut State, arg: &str) {
     use crate::niri::Win;
     let apps = [("kitty", "~/projects/neri"), ("firefox", "niri wiki — Firefox"), ("org.kde.dolphin", "Documents"), ("mpv", "trailer.mkv"), ("telegram", "Telegram")];
-    let n = if arg.contains("many") { 20 } else { apps.len() };
+    let n = if arg.contains("many") { 20 } else if arg.contains("group") { 9 } else { apps.len() };
     st.niri.wins.clear();
     for i in 0..n {
         let (app, title) = apps[i % apps.len()];
@@ -36,7 +40,7 @@ pub fn taskbar_setup(st: &mut State, arg: &str) {
 /// где в картинке стоит кнопка закрытия (для наведения указателя)
 pub fn close_centre(arg: &str) -> (f64, f64) {
     let left = arg.contains("left");
-    let (bx, _, _) = chrome::layout(WIN_A.2, left);
+    let (bx, _, _) = chrome::layout(WIN_A.2, left, TITLE_H);
     let i = chrome::button_order(left).iter().position(|k| *k == "close").unwrap_or(2);
     ((WIN_A.0 + bx[i] + chrome::BTN_W / 2) as f64, (WIN_A.1 + TITLE_H / 2) as f64)
 }
@@ -49,19 +53,20 @@ fn window(ui: &mut Ui, st: &State, id: u64, (x, y, w, bh): (i32, i32, i32, i32))
     let tk = crate::orbitkit::tok(ui, st);
     let rad = tk.radii.lg;
     // тело окна: под полосой, нижние углы скруглены
-    let body = R::new(x, y + TITLE_H - rad, w, bh + rad);
+    let th = chrome::title_h(&st.set);
+    let body = R::new(x, y + th - rad, w, bh + rad);
     round_fill(ui, body, rad, tk.roles.background);
     round_ring(ui, body, rad, 1, tk.roles.border);
     // пара «строк содержимого»
     for i in 0..4 {
         let lw = [w * 6 / 10, w * 8 / 10, w * 45 / 100, w * 7 / 10][i as usize];
-        round_fill(ui, R::new(x + 18, y + TITLE_H + 20 + i * 22, lw - 36, 8), 4, tk.roles.text_sub.alpha(0.16));
+        round_fill(ui, R::new(x + 18, y + th + 20 + i * 22, lw - 36, 8), 4, tk.roles.text_sub.alpha(0.16));
     }
     // как у настоящей поверхности: всё, что ниже полосы, обрезано
-    ui.cv.push_clip(R::new(x, y, w, TITLE_H));
+    ui.cv.push_clip(R::new(x, y, w, th));
     ui.cv.ox += x;
     ui.cv.oy += y;
-    crate::titles::draw(ui, st, id, w, TITLE_H);
+    crate::titles::draw(ui, st, id, w, th);
     ui.cv.ox -= x;
     ui.cv.oy -= y;
     ui.cv.pop_clip();
@@ -73,6 +78,10 @@ pub fn draw(ui: &mut Ui, st: &State, arg: &str, w: i32, h: i32) {
     for y in 0..h {
         let k = y as f32 / h as f32;
         ui.cv.fill(R::new(0, y, w, 1), tk.bg_crust.lerp(tk.bg_base, 0.2 + 0.8 * k));
+    }
+    if arg.starts_with("flyout") {
+        super::flyout::draw(ui, st, w, h);
+        return;
     }
     if arg.starts_with("taskbar") {
         // стол под панелью: тот же градиент, панель по общему рисунку

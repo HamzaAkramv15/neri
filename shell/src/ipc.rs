@@ -189,6 +189,8 @@ impl crate::app::App {
             }
             // режим «стол» на рабочем столе в фокусе: стол ↔ лента (безымянный получает имя «Desk N»)
             "deskmode" => self.desk_mode_toggle(),
+            "tbwalk next" => self.taskbar_walk(1),
+            "tbwalk prev" => self.taskbar_walk(-1),
             c if c.starts_with("snap ") => self.snap_key(c["snap ".len()..].trim()),
             "minimize" => {
                 if let Some(id) = self.st.niri.focused_win().map(|w| w.id) {

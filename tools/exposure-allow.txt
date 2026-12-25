@@ -259,3 +259,16 @@ island.rs SIDE_TOP allow how far under the rail's top end a stack starts: clears
 toast.rs DETACH allow the gap between a detached card and the bar's plate: geometry
 toast.rs REPLY_H allow the height of the reply field row in a card: geometry of the card
 notif.rs TOKEN_WAIT_MS allow how long a click waits for the compositor's activation token before the action goes out: a protocol timeout, not a taste
+desk/chrome.rs TITLE_COMPACT allow height of the compact title strip, the option's one value (a pixel rhythm like TITLE_H)
+desk/taskbar.rs MIN_V allow lowest entry of the side taskbar (the pixel rhythm of the column)
+desk/taskbar.rs BADGE allow height of the window-count badge on a grouped entry (part of the badge drawing)
+desk/taskbar.rs BADGE_FONT allow size of the digits in that badge (part of the badge drawing)
+desk/style.rs VERSION allow the version of the style file format: a format number, not a taste
+desk/flyout.rs DWELL allow how long the pointer rests on the maximize button before the layout flyout opens (a hover delay like the tooltip dwell)
+desk/flyout.rs GRACE allow how long the pointer may be off the button and the flyout before it closes
+desk/flyout.rs TILE_W allow width of one layout thumbnail in the flyout (the pixel rhythm)
+desk/flyout.rs TILE_H allow height of one layout thumbnail in the flyout (the pixel rhythm)
+desk/flyout.rs PAD allow inner margin of the flyout plate (the pixel rhythm)
+desk/flyout.rs GAP allow gap between layout thumbnails (the pixel rhythm)
+desk/flyout.rs MINI_GAP allow gap between zones inside a thumbnail (the pixel rhythm)
+desk/flyout.rs BELOW allow distance from the maximize button to the flyout

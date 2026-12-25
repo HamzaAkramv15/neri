@@ -20,6 +20,12 @@ pub enum Zone {
     TopRight,
     BottomLeft,
     BottomRight,
+    /// трети (только из выбора раскладки при наведении на «развернуть», не от края)
+    LeftThird,
+    MidThird,
+    RightThird,
+    LeftTwoThirds,
+    RightTwoThirds,
 }
 
 /// какая зона под указателем: `area` — рабочая область (без бара), (px, py) — указатель в тех же координатах;
@@ -74,6 +80,7 @@ pub fn zone_rect(area: R, z: Zone, gap: i32) -> R {
     let g = gap.max(0);
     let hw = (a.w - g) / 2;
     let hh = (a.h - g) / 2;
+    let third = (a.w - 2 * g) / 3;
     let (rx, ry) = (a.x + hw + g, a.y + hh + g);
     let (rw, rh) = (a.w - hw - g, a.h - hh - g);
     match z {
@@ -86,6 +93,22 @@ pub fn zone_rect(area: R, z: Zone, gap: i32) -> R {
         Zone::TopRight => R::new(rx, a.y, rw, hh),
         Zone::BottomLeft => R::new(a.x, ry, hw, rh),
         Zone::BottomRight => R::new(rx, ry, rw, rh),
+        Zone::LeftThird => R::new(a.x, a.y, third, a.h),
+        Zone::MidThird => R::new(a.x + third + g, a.y, third, a.h),
+        Zone::RightThird => R::new(a.x + 2 * (third + g), a.y, a.w - 2 * (third + g), a.h),
+        Zone::LeftTwoThirds => R::new(a.x, a.y, 2 * third + g, a.h),
+        Zone::RightTwoThirds => R::new(a.x + third + g, a.y, a.w - third - g, a.h),
+    }
+}
+
+/// раскладки выбора при наведении на «развернуть»: каждая — набор зон, которые вместе заполняют рабочую область. На портретном экране
+/// половины идут сверху и снизу, трети не предлагаются (узко)
+pub fn layouts(portrait: bool) -> Vec<Vec<Zone>> {
+    use Zone::*;
+    if portrait {
+        vec![vec![Top, Bottom], vec![TopLeft, TopRight, BottomLeft, BottomRight]]
+    } else {
+        vec![vec![Left, Right], vec![LeftThird, MidThird, RightThird], vec![LeftTwoThirds, RightThird], vec![LeftThird, RightTwoThirds], vec![TopLeft, TopRight, BottomLeft, BottomRight]]
     }
 }
 
@@ -136,6 +159,30 @@ mod tests {
             ("16:9 with a 44 px bar on top", R::new(0, 44, 1920, 1036)),
             ("16:9 with a bar on the left", R::new(60, 0, 1860, 1080)),
         ]
+    }
+
+    #[test]
+    fn every_flyout_layout_tiles_the_area_without_overlap_on_every_shape() {
+        for (name, area) in shapes() {
+            for gap in [0, 8] {
+                for portrait in [area.h > area.w * 6 / 5, false] {
+                    for lay in layouts(portrait) {
+                        let rs: Vec<R> = lay.iter().map(|z| zone_rect(area, *z, gap)).collect();
+                        for (i, a) in rs.iter().enumerate() {
+                            assert!(a.w > 0 && a.h > 0 && a.x >= area.x && a.right() <= area.right() && a.y >= area.y && a.bottom() <= area.bottom(), "{name} {lay:?}: inside");
+                            for b in &rs[i + 1..] {
+                                assert!(a.inter(b).empty(), "{name} {lay:?} gap {gap}: zones overlap");
+                            }
+                        }
+                        // together they cover the area minus the gaps: the biggest hole is the gap
+                        let covered: i64 = rs.iter().map(|r| r.w as i64 * r.h as i64).sum();
+                        let inner = area.inset(gap);
+                        assert!(covered <= inner.w as i64 * inner.h as i64);
+                        assert!(covered * 100 >= inner.w as i64 * inner.h as i64 * 90, "{name} {lay:?}: fills the area");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

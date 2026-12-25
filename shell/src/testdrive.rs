@@ -96,6 +96,13 @@ impl App {
                     self.title_release(win, true);
                 }
             }
+            // a cell of the layout flyout picked, as a click would: `t:flypick WIN LAYOUT ZONE`
+            Some("flypick") => {
+                let n: Vec<u64> = it.filter_map(|x| x.parse().ok()).collect();
+                if let [w, l, z] = n[..] {
+                    self.flyout_pick(w, l as u8, z as u8);
+                }
+            }
             Some("snaphint") => {
                 let _ = std::fs::write(out, format!("{:?}\n", self.snap.as_ref().map(|h| (h.zone, h.rect.x, h.rect.y, h.rect.w, h.rect.h)))); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
             }

@@ -89,6 +89,8 @@ pub enum SKind {
     Snap,
     /// панель задач режима «стол» (desk/taskbar.rs)
     Taskbar,
+    /// выбор раскладки при наведении на «развернуть» (desk/flyout.rs)
+    Flyout,
     /// сетка под виджетами, пока их расставляют (widgets.rs)
     EditGrid,
     /// шторка для трансляций и значок «скрыто» (curtain.rs)
@@ -345,6 +347,8 @@ pub struct State {
     pub osd_last: Instant,
     /// подсказка бара: ждёт или показана
     pub tip: Option<crate::tips::Tip>,
+    /// плашка раскладок над «развернуть»: окно и портретный ли экран (рисует desk/flyout.rs)
+    pub flyout: Option<(u64, bool)>,
     /// характер (personality.rs): лимиты реплик, последнее известное «от сети», «полная» уже сказана
     pub quip: crate::personality::Gate,
     /// обновления самого дистрибутива (sysupd.rs)
@@ -667,6 +671,8 @@ pub struct App {
     pub tdrag: Option<(u64, (f64, f64))>,
     /// подсказка прилипания, пока тащат заголовок к краю, и где окно стояло в начале перетаскивания
     pub snap: Option<crate::desk::hint::SnapHint>,
+    /// плашка раскладок над «развернуть» (desk/flyout.rs)
+    pub fly: Option<crate::desk::flyout::Fly>,
     /// размер окна до прилипания: Super+стрелка вниз возвращает его
     pub pre_snap: std::collections::HashMap<u64, (i32, i32)>,
     pub drag_base: Option<(u64, (f64, f64))>,
@@ -730,6 +736,7 @@ impl State {
             osd: None,
             osd_last: Instant::now(),
             tip: None,
+            flyout: None,
             quip: Default::default(),
             sys_upd: Default::default(),
             health: vec![],
@@ -1005,6 +1012,7 @@ pub fn run() {
         tray_anchor: None,
         tdrag: None,
         snap: None,
+        fly: None,
         drag_base: None,
         pre_snap: Default::default(),
         look_pending: (false, false),
