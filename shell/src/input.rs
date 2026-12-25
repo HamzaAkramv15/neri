@@ -169,10 +169,20 @@ impl App {
                     }
                 }
             }
-            PointerEventKind::Axis { vertical, .. } => {
+            PointerEventKind::Axis { vertical, horizontal, .. } => {
+                // the wallpaper deck is a row of cards: a sideways swipe of the touchpad (or a tilt wheel) turns it as well, from anywhere on the deck
+                let deck = self.st.modal == Some(crate::app::Modal::Walls) && self.surfs.get(&sid).is_some_and(|s| s.kind == SKind::Modal);
+                let vertical = if deck && neri_px::wheel::scroll_of(vertical.discrete, vertical.value120, vertical.absolute).is_none() { horizontal } else { vertical };
                 // щелчок мыши — шаг; тачпад — много мелких сдвигов, они копятся в целые шаги (neri_px::wheel), а не каждый
                 // считается шагом
                 let Some(s) = neri_px::wheel::scroll_of(vertical.discrete, vertical.value120, vertical.absolute) else { return };
+                if deck {
+                    let n = self.wheel.feed(s);
+                    if n != 0 {
+                        self.walls_scroll(n.signum());
+                    }
+                    return;
+                }
                 let n = self.wheel.feed(s);
                 if n == 0 {
                     return;

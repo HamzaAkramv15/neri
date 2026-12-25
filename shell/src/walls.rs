@@ -242,6 +242,7 @@ fn make(p: &Path) -> Option<Img> {
 fn spawn(tiles: Arc<[PathBuf]>, q: Arc<(Mutex<Q>, Condvar)>, scheme: String, send: impl Fn(usize, Option<Img>, Option<crate::wallpal::Palette>) -> bool + Send + 'static) {
     let _ = std::thread::Builder::new().name("walls".into()).spawn(move || {
         crate::wall::lower_priority();
+        let mut warmed: std::collections::HashSet<usize> = std::collections::HashSet::new();
         let mut made = 0;
         loop {
             let i = {
@@ -256,6 +257,16 @@ fn spawn(tiles: Arc<[PathBuf]>, q: Arc<(Mutex<Q>, Condvar)>, scheme: String, sen
                     if let Some(i) = ring(front, n, hand() + SPARE).into_iter().find(|&i| !g.have[i]) {
                         g.have[i] = true;
                         break i;
+                    }
+                    // all thumbnails of the hand are made: warm the screen-sized copy of one more card around the front one (so that trying it on the
+                    // desktop does not have to decode a 4K picture), then look again: a newly wanted thumbnail always comes first
+                    if let Some(i) = ring(front, n, hand() + SPARE).into_iter().find(|&i| i > 0 && !warmed.contains(&i)) {
+                        warmed.insert(i);
+                        drop(g);
+                        let _ = crate::wall::screen_copy(&tiles[i], crate::wall::NEED_LONG.load(std::sync::atomic::Ordering::Relaxed));
+                        let Ok(again) = m.lock() else { return };
+                        g = again;
+                        continue;
                     }
                     // делать нечего: память больших декодов — системе, пока ждём
                     if made > 0 {
