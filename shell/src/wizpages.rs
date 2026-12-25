@@ -63,9 +63,9 @@ fn pick(ui: &mut Ui, r: R, name: &str, desc: &str, on: bool, act: Act, art: impl
     let ty = pv.bottom() + 6;
     if let Some(k) = &k {
         orb_mark(ui, k, r.x + 12, ty + 3, on);
-        ui.text_in(PX, R::new(r.x + 34, ty, r.w - 44, 20), name, if on { k.roles.text } else { k.roles.text });
+        ui.text_in(PX, R::new(r.x + 34, ty, r.w - 44, 20), name, k.roles.text);
         if !desc.is_empty() {
-            ui.text_in(PX, R::new(r.x + 14, ty + 22, r.w - 28, 20), desc, k.roles.text_sub);
+            ui.text_in(PX, R::new(r.x + 12, ty + 22, r.w - 24, 20), desc, k.roles.text_sub);
         }
     } else {
         ui.cv.fill(R::new(r.x + 12, ty + 6, 8, 8), if on { t.red } else { t.border });
@@ -283,8 +283,8 @@ pub fn hello(ui: &mut Ui, st: &State, b: R) {
         let r = R::new(b.x + i as i32 * (q + 10), y, q, 74);
         if orb() {
             let k = orb_plate(ui, r, false, 16);
-            neri_px::orbit::file_tile(&mut ui.cv, &k, icon, R::new(r.x + 10, r.y + 10, 22, 22), k.roles.accent, false);
-            ui.text_in(PX, R::new(r.x + 40, r.y + 10, r.w - 46, 22), name, k.roles.text);
+            neri_px::orbit::file_tile(&mut ui.cv, &k, icon, R::new(r.x + 8, r.y + 10, 20, 20), k.roles.accent, false);
+            ui.text_in(PX, R::new(r.x + 34, r.y + 10, r.w - 36, 22), name, k.roles.text);
             ui.wrap(PX, R::new(r.x + 12, r.y + 38, r.w - 22, 34), what, k.roles.text_sub, 2);
             continue;
         }
