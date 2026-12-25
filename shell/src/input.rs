@@ -506,6 +506,7 @@ impl App {
                 Some(Modal::Walls) => self.walls_key(e),
                 Some(Modal::Cheat) => self.cheat_key(e),
                 Some(Modal::Gallery) => self.gallery_key(e),
+                Some(Modal::Games) => self.hub_key(e),
                 None => {}
             },
             Some(SKind::Popup) => self.popup_key(e),

@@ -90,6 +90,7 @@ mod icongallery;
 mod iconmotion;
 mod gpu;
 mod health;
+mod gamehub;
 mod games;
 mod i18n;
 mod config;

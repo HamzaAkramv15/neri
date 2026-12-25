@@ -114,22 +114,43 @@ fn chip_room(total: usize, hidden: usize) -> i32 {
 
 /// the cards of the stack that take part: in the island look the short ones are the pill's business
 fn visible(st: &State) -> Vec<&Note> {
+    // beside a vertical rail every note is shown: the short ones as a pill, the others as a card
     let island = crate::island::on(st);
     st.notifs.popups.iter().filter_map(|id| st.notifs.get(*id)).filter(|n| !island || crate::notif::card_visible(st, n)).collect()
+}
+
+/// a note that is a pill beside a vertical rail (short, and its card is not dropped): a capsule, not a card
+fn is_pill(st: &State, n: &Note) -> bool {
+    crate::island::side(st) && !crate::notif::card_visible(st, n)
+}
+
+/// the height of what is drawn for a note: a pill beside a rail, else the card
+fn shown_h(st: &State, f: &mut Fonts, n: &Note) -> i32 {
+    if is_pill(st, n) { crate::island::side_h(st.set.num("bar_height")) } else { card_h(f, n) }
+}
+
+/// the width of what is drawn for a note
+fn shown_w(st: &State, f: &mut Fonts, n: &Note) -> i32 {
+    if is_pill(st, n) { crate::island::side_pill_w(f, n, st.set.num("bar_height")) } else { card_w() }
 }
 
 /// the surface for the visible cards: a card and its shadow room on every side
 pub fn size(st: &State, f: &mut Fonts) -> (i32, i32) {
     sync(st);
     let island = crate::island::on(st);
+    let side = crate::island::side(st);
     let cards = visible(st);
     let (full, hidden) = fold(cards.len(), st.notifs.more);
     let mut h = -STACK_GAP;
     for n in cards.iter().take(full) {
-        h += card_h(f, n) + STACK_GAP;
+        h += shown_h(st, f, n) + STACK_GAP;
     }
     h = h.max(0) + chip_room(cards.len(), hidden);
-    if island {
+    if side {
+        // the fillets above the first and under the last card need EAR rows of the surface; the width is the widest thing shown
+        let w = cards.iter().take(full).map(|n| shown_w(st, f, n)).max().unwrap_or(card_w());
+        (w + crate::island::SEAM, h.max(1) + 2 * EAR)
+    } else if island {
         (card_w() + 16, h.max(1) + 8)
     } else {
         (card_w() + 2 * MARGIN, h.max(1) + 2 * MARGIN)
@@ -159,6 +180,12 @@ fn since_ms(t: std::time::Instant) -> f32 {
 pub fn draw(ui: &mut Ui, st: &State, w: i32) {
     sync(st);
     let island = crate::island::on(st);
+    // beside a vertical rail: the flat side of every shape is on the rail (in drawn coordinates, so a mirrored canvas keeps it there)
+    let rail = crate::island::side(st);
+    let flat_l = crate::island::flat_left(&st.set.bar_pos, ui.cv.mirror);
+    if rail {
+        crate::island::pill_hover_reset();
+    }
     let low = crate::bar::low(&st.set);
     let m = ok::motion(st, "notifs", Group::Popup);
     let pos = st.set.notif_pos.as_str();
@@ -166,11 +193,12 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
     let side = if pos.ends_with("left") { -1.0 } else if matches!(pos, "top" | "bottom") { 0.0 } else { 1.0 };
     let cards = visible(st);
     let (full, hidden) = fold(cards.len(), st.notifs.more);
-    let top = if island { 0 } else { MARGIN };
+    let top = if island { 0 } else if rail { EAR } else { MARGIN };
     let mut y = top as f32;
     let mut last_bottom = top;
     for n in cards.iter().take(full) {
-        let ch = card_h(ui.f, n);
+        let pill = is_pill(st, n);
+        let ch = shown_h(st, ui.f, n);
         let leaving = st.notifs.leaving_since(n.id);
         let (elapsed, opening, dur) = match leaving {
             Some(at) => (since_ms(at), false, st.notifs.leave_s * 1000.0),
@@ -178,10 +206,14 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
         };
         // an island card unfolds out of the pill it hangs on (it comes down from under the bar, clipped by the bar's edge) and folds back up into it,
         // eased, through the shared motion; the others come from their screen edge
-        let kind = if island { Reveal::Slide } else if side == 0.0 { Reveal::Fade } else { Reveal::Side };
-        let mut fr = m.reveal(kind, elapsed, dur, opening, ch as f32);
+        let kind = if island || rail { Reveal::Slide } else if side == 0.0 { Reveal::Fade } else { Reveal::Side };
+        let cw = shown_w(st, ui.f, n);
+        // beside a rail the card comes out of the rail along x: the slide's travel is its width
+        let mut fr = m.reveal(kind, elapsed, dur, opening, if rail { cw as f32 } else { ch as f32 });
         let shut = if opening { 0.0 } else { neri_px::motion::ease_out_cubic(neri_px::motion::progress(elapsed, dur)) };
-        if island && !opening {
+        if rail && !opening {
+            fr.dy = -(cw as f32) * 0.5 * shut;
+        } else if island && !opening {
             fr.dy = -(ch as f32) * 0.5 * shut;
         } else if !opening && side != 0.0 {
             // a card that is done slips a little towards its edge while it fades
@@ -195,8 +227,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
         ui.anim |= run;
         let slot = ch as f32 * (1.0 - shut);
         let z0 = ui.zones.len();
-        let cw = card_w();
-        let x = if island {
+        let x = if rail {
+            (if flat_l { crate::island::SEAM } else { w - crate::island::SEAM - cw }) + (if flat_l { fr.dy } else { -fr.dy }).round() as i32
+        } else if island {
             (w - cw) / 2
         } else if side < 0.0 {
             MARGIN
@@ -205,7 +238,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
         } else {
             w - MARGIN - cw
         } + (fr.dx * side).round() as i32;
-        let r = R::new(x, dy.round() as i32 + if island { fr.dy.round() as i32 } else { 0 }, cw, ch);
+        let r = R::new(x, dy.round() as i32 + if island && !rail { fr.dy.round() as i32 } else { 0 }, cw, ch);
         // the card ends where its slot ends: what the shut slot gave up is not painted over the cards that closed up
         let shutting = leaving.is_some() && slot < ch as f32;
         if shutting {
@@ -217,7 +250,19 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
         let (lift, run) = neri_px::motion::follow((n.id as i32, -9001), if hot { 1.0 } else { 0.0 });
         ui.anim |= run;
         let pressed = hot && ui.down;
-        let rad = if island {
+        let rad = if rail {
+            // beside the rail: the flat side is on the rail, the far side is rounded, the fillets above and under it join the rail's plate
+            let tk = ok::tok(ui, st);
+            let fill = tk.plate(Plate::Bar).fill;
+            let rad = if pill { ch / 2 } else { tk.radii.lg };
+            let edge = if n.critical { ui.t.err } else { tk.border.glass };
+            ui.cv.push_clip(r);
+            hung_shape(ui, r, flat_l, rad, fill, edge);
+            ui.cv.pop_clip();
+            side_ears(ui, r, flat_l, fill);
+            ui.cv.push_clip(r);
+            rad
+        } else if island {
             // the flat side hangs on the bar, the far side is rounded: bar and card read as one shape
             ui.cv.push_clip(r);
             let (rt, rb) = if low { (tk.radii.lg, 0) } else { (0, tk.radii.lg) };
@@ -243,16 +288,24 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
         // under the pointer the plate brightens a little (it eases in and out), a press darkens it: the card answers before it does anything
         if !island {
             let (up, down) = if pressed { (0.0, 0.07) } else { (0.045 * lift, 0.0) };
+            // beside a rail the shape reaches past its flat side (clipped there), so the tint has no rounded corners at the rail
+            let tint = if rail { if flat_l { R::new(r.x - rad - 2, r.y, r.w + rad + 2, r.h) } else { R::new(r.x, r.y, r.w + rad + 2, r.h) } } else { r };
             if up > 0.0 {
-                crate::widgetpanel::round_fill(ui, r, rad, ui.t.text_hi.alpha(up));
+                crate::widgetpanel::round_fill(ui, tint, rad, ui.t.text_hi.alpha(up));
             }
             if down > 0.0 {
-                crate::widgetpanel::round_fill(ui, r, rad, ui.t.shade.alpha(down));
+                crate::widgetpanel::round_fill(ui, tint, rad, ui.t.shade.alpha(down));
             }
         }
         ui.zone(r, Act::NotifClick(n.id), Cur::Pointer);
-        draw_card(ui, st, n, r, true);
-        if island {
+        if pill {
+            // the content keeps clear of the flat side, where the rail is
+            let inner = if flat_l { R::new(r.x + 4, r.y, r.w - 4, r.h) } else { R::new(r.x, r.y, r.w - 4, r.h) };
+            crate::island::side_pill(ui, st, n, inner);
+        } else {
+            draw_card(ui, st, n, r, true);
+        }
+        if island || rail {
             ui.cv.pop_clip();
         }
         if shutting {
@@ -266,7 +319,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
     }
     ui.cv.opacity = 1.0;
     if cards.len() > FULL + 1 {
-        stack_chip(ui, st, w, last_bottom, hidden, cards.len());
+        stack_chip(ui, st, w, last_bottom, hidden, cards.len(), if rail { Some(flat_l) } else { None });
     }
 }
 
@@ -291,12 +344,47 @@ fn ears(ui: &mut Ui, r: R, low: bool, fill: crate::gfx::C) {
     }
 }
 
+/// a shape that hangs on a vertical rail inside `r`: rounded on the far side, flat where it meets the rail. It is drawn as a full rounded
+/// rectangle that reaches past the flat side and is clipped to `r`, so the flat side has no border and the radius is the same all round
+fn hung_shape(ui: &mut Ui, r: R, flat_l: bool, rad: i32, fill: crate::gfx::C, edge: crate::gfx::C) {
+    let grown = if flat_l { R::new(r.x - rad - 2, r.y, r.w + rad + 2, r.h) } else { R::new(r.x, r.y, r.w + rad + 2, r.h) };
+    crate::widgetpanel::round_fill(ui, grown, rad, fill);
+    crate::widgetpanel::round_ring(ui, grown, rad, 1, edge);
+}
+
+/// a capsule on a vertical rail (the volume capsule): the plate of the bar, rounded on the far side, with the fillets
+pub fn hang_capsule(ui: &mut Ui, st: &State, r: R, flat_l: bool) {
+    let tk = ok::tok(ui, st);
+    let fill = tk.plate(Plate::Bar).fill;
+    ui.cv.push_clip(r);
+    hung_shape(ui, r, flat_l, r.h / 2, fill, tk.border.glass);
+    ui.cv.pop_clip();
+    side_ears(ui, r, flat_l, fill);
+}
+
+/// the two fillets of a shape on a vertical rail: above and under it, concave, from the rail's edge outwards, in the plate's colour
+fn side_ears(ui: &mut Ui, r: R, flat_l: bool, fill: crate::gfx::C) {
+    // the rail's own border column under the card and its fillets is covered: the rail and the card are one body
+    let seam = if flat_l { r.x - crate::island::SEAM } else { r.right() };
+    ui.cv.fill(R::new(seam, r.y - EAR, crate::island::SEAM, r.h + 2 * EAR), fill);
+    for (dx, h) in ear_rows(EAR).iter().enumerate() {
+        if *h <= 0 {
+            continue;
+        }
+        let x = if flat_l { r.x + dx as i32 } else { r.right() - 1 - dx as i32 };
+        ui.cv.fill(R::new(x, r.y - h, 1, *h), fill);
+        ui.cv.fill(R::new(x, r.bottom(), 1, *h), fill);
+    }
+}
+
 /// what hangs under the last full card of a long stack: the folded cards peeking out (each narrower and fainter than the one before it)
 /// and the chip that unfolds them ("and 3 more") or folds them again
-fn stack_chip(ui: &mut Ui, st: &State, w: i32, bottom: i32, hidden: usize, total: usize) {
+fn stack_chip(ui: &mut Ui, st: &State, w: i32, bottom: i32, hidden: usize, total: usize, rail: Option<bool>) {
     let tk = ok::tok(ui, st);
     let cw = card_w();
-    let x = if st.set.notif_pos.ends_with("left") && !crate::island::on(st) {
+    let x = if let Some(flat_l) = rail {
+        if flat_l { crate::island::SEAM } else { w - crate::island::SEAM - cw }
+    } else if st.set.notif_pos.ends_with("left") && !crate::island::on(st) {
         MARGIN
     } else if matches!(st.set.notif_pos.as_str(), "top" | "bottom") || crate::island::on(st) {
         (w - cw) / 2

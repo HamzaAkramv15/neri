@@ -224,6 +224,7 @@ impl App {
                     Some(Modal::Walls) => crate::walls::draw(&mut ui, st, w, h),
                     Some(Modal::Cheat) => crate::bar::with_window_alpha(&mut ui, &st.set, |ui| crate::cheat::draw(ui, st, w, h)),
                     Some(Modal::Gallery) => crate::gallery::window(&mut ui, st, w, h),
+                    Some(Modal::Games) => crate::bar::as_window(&mut ui, st, |ui| crate::gamehub::draw(ui, st, w, h)),
                     None => {}
                 },
                 SKind::Popup => crate::popups::draw(&mut ui, st, w, h),
@@ -374,7 +375,8 @@ fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
         SKind::Dock => Rv::Dock,
         SKind::Snap => Rv::Fade,
         SKind::Modal => match st.modal {
-            Some(Modal::Power | Modal::Settings) => Rv::Power,
+            // the power menu, settings and the games hub are centred windows: the shared window reveal
+            Some(Modal::Power | Modal::Settings | Modal::Games) => Rv::Power,
             Some(Modal::Launcher | Modal::Clipboard) => Rv::Pop,
             Some(Modal::Walls) => Rv::Fade,
             _ => return None,
@@ -385,7 +387,12 @@ fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
     if matches!(rv, Rv::Dock | Rv::Pop) && st.set.reveal_for(anim_group(&s.kind), s.closing) != "fade" {
         return None;
     }
-    Some(crate::orbitkit::reveal_frame(st, rv, s.closing, s.born.elapsed().as_secs_f32() * 1000.0))
+    let (mut f, fin) = crate::orbitkit::reveal_frame(st, rv, s.closing, s.born.elapsed().as_secs_f32() * 1000.0);
+    // a capsule that hangs on a rail fades but does not zoom: it would come loose from the rail
+    if rv == Rv::Osd && crate::island::side(st) {
+        (f.scale, f.dy) = (1.0, 0.0);
+    }
+    Some((f, fin))
 }
 
 /// the finished picture scaled by `scale` about the physical point (px, py): the zoom of a Pop or Window reveal
