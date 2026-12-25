@@ -1356,6 +1356,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("signature check", "checar assinatura"),
     ("signatures", "assinaturas"),
     ("silence — nothing playing", "silêncio — nada tocando"),
+    ("New Year", "Ano Novo"),
     ("size", "tamanho"),
     ("skipped an unknown file:", "arquivo desconhecido ignorado:"),
     ("skipped, it runs commands (add --yes if the file is yours):", "ignorado, executa comandos (adicione --yes se o arquivo for seu):"),
