@@ -568,6 +568,8 @@ pub(crate) fn tab_look(ui: &mut Ui, st: &State, b: R) {
     }
     y = title(ui, b.x, y, b.w, "значки программ");
     y = crate::iconsets::draw_icons(ui, st, b, y);
+    y = title(ui, b.x, y, b.w, "рамки значков");
+    y = crate::iconsets::draw_frames(ui, st, b, y);
     y = title(ui, b.x, y, b.w, "курсор");
     crate::iconsets::draw_cursors(ui, st, b, y);
 }

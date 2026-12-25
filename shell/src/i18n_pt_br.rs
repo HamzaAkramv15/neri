@@ -1,6 +1,22 @@
 // Brazilian Portuguese. Keys are the English reference labels.
 #[rustfmt::skip]
 const PT_BR: &[(&str, &str)] = &[
+    ("icon frames", "molduras dos ícones"),
+    ("as designed", "como projetado"),
+    ("framed", "com moldura"),
+    ("programs and places", "programas e lugares"),
+    ("states and alerts", "estados e alertas"),
+    ("viewer", "visualizador"),
+    ("player", "reprodutor"),
+    ("monitor", "monitor"),
+    ("error", "erro"),
+    ("warning", "aviso"),
+    ("not on this computer", "não existe neste computador"),
+    ("hint", "dica"),
+    ("loading", "carregando"),
+    ("dangerous action", "ação perigosa"),
+    ("alert: normal", "alerta: normal"),
+    ("alert: urgent", "alerta: urgente"),
     ("tomorrow", "amanhã"),
     ("yesterday", "ontem"),
     ("all day", "dia todo"),

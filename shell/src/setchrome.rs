@@ -89,7 +89,10 @@ pub fn cap(s: &str) -> String {
 
 /// icon centred in a square of side `side` (the one helper for every icon tile)
 pub fn icon_tile(ui: &mut Ui, r: R, icon: &str, fill: crate::gfx::C, ink: crate::gfx::C) {
-    ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(fill, crate::theme::CLEAR) });
+    // the icon-frames setting of the settings window: off is the bare glyph
+    if neri_px::frames::app_icons("settings") {
+        ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(fill, crate::theme::CLEAR) });
+    }
     let cell = if r.w >= 32 { 3 } else { 2 };
     ui.cv.icon_in(icon, r, cell, ink);
 }
