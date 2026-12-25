@@ -1445,23 +1445,49 @@ fn orbit_notifs(ui: &mut Ui, st: &State, body: R) {
     }
     let rh = (m.tile + 16).clamp(36, 52);
     let gap = 4;
-    let rows = (((body.bottom() - foot - top) + gap) / (rh + gap)).max(1) as usize;
-    for (i, n) in hist.iter().take(rows).enumerate() {
-        let row = R::new(body.x, top + i as i32 * (rh + gap), body.w, rh);
-        let hv = pk::hot(ui, st, row, true);
+    let mut y = top;
+    for n in hist.iter() {
+        // the row whose arrow is open grows by the message: up to four wrapped lines of the body, then the sender and the time in full
+        let open = st.notifs.detail == Some(n.id);
+        let body_lines = if open && !n.body.trim().is_empty() {
+            let avail = (body.w - (m.tile + 14) - 12).max(40);
+            (ui.w(font::px(13), n.body.trim()) / avail + 1).clamp(1, 4)
+        } else {
+            0
+        };
+        let extra = if open { body_lines * (lh + 1) + if body_lines > 0 { 8 } else { 0 } } else { 0 };
+        let rhx = rh + extra;
+        if y + rhx > body.bottom() - foot && y > top {
+            break;
+        }
+        let row = R::new(body.x, y, body.w, rhx);
+        y += rhx + gap;
+        let hv = pk::hot(ui, st, R::new(row.x, row.y, row.w, rh), true);
         pk::fill(ui, row, rh / 3, pk::card_fill(&t, t.glass.card, hv));
         pk::ring(ui, row, rh / 3, t.border.soft);
         ui.zone(row, Act::NotifClick(n.id), Cur::Pointer);
         let tile = R::new(row.x + 6, row.y + (rh - m.tile) / 2, m.tile, m.tile);
         pk::fill(ui, tile, m.tile / 3, if n.critical { c.accent.alpha(0.30) } else { c.accent.alpha(0.16) });
         pk::icon_in(ui, "bell", tile, tile.w * 6 / 10, c.accent);
-        let bw = (m.tile + 2) * 2 + 10;
+        // the arrow sits left of snooze and close: a small round target, the chevron turns down when the details are open
+        let abw = m.tile - 6;
+        let bw = (m.tile + 2) * 2 + 10 + abw + 4;
         let tx = tile.right() + 8;
         let tw = row.right() - bw - tx;
         let title = ui.f.elide(PX, &n.summary, tw);
         ui.text_in(PX, R::new(tx, row.y + rh / 2 - lh - 1, tw, lh), &title, c.text);
         let sub = ui.f.elide(font::px(12), &format!("{} · {}", n.app, n.time), tw);
         ui.text_in(font::px(12), R::new(tx, row.y + rh / 2 + 1, tw, lh), &sub, c.text_sub);
+        let ar = R::new(row.right() - 6 - 2 * (m.tile + 2) - abw - 2, row.y + (rh - abw) / 2, abw, abw);
+        if ui.hover(ar) || open {
+            pk::fill(ui, ar, ar.h / 2, t.glass.card_active);
+        }
+        pk::icon_in(ui, if open { "up" } else { "down" }, ar, ar.w * 7 / 10, if open { c.accent } else { c.text_sub });
+        ui.zone(ar, Act::NotifDetail(n.id), Cur::Pointer);
+        if open && body_lines > 0 {
+            ui.cv.fill(R::new(tx, row.y + rh + 1, row.w - (tx - row.x) - 12, 1), t.border.soft);
+            ui.wrap(font::px(13), R::new(tx, row.y + rh + 6, row.right() - tx - 12, body_lines * (lh + 1)), &n.body, c.text, body_lines as usize);
+        }
         for (k, (icon, act)) in [("clock", Act::NotifSnooze(n.id)), ("close", Act::NotifDel(n.id))].into_iter().enumerate() {
             let b = R::new(row.right() - 6 - (2 - k as i32) * (m.tile + 2), row.y + (rh - m.tile) / 2, m.tile, m.tile);
             if ui.hover(b) {

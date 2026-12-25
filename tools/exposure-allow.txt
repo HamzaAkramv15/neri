@@ -288,3 +288,5 @@ desk/tbhover.rs PAD allow inner margin of that list (the pixel rhythm)
 desk/tbhover.rs MAX_ROWS allow most rows in that list (a limit, not a look)
 desk/tbhover.rs GAP allow distance between the list and its taskbar entry
 desk/preview.rs SW_MARGIN allow margin around the plate in the picture only (never drawn on a real desktop)
+cursor_sage.rs WAIT_FRAMES allow frames of the spinner cursor: a cursor-file format choice (twelve steps of the ring), not a look setting
+cursor_sage.rs FAR allow the distance of "no shape here" in the cursor drawing: a numeric sentinel

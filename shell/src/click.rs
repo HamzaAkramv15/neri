@@ -367,6 +367,12 @@ impl App {
                     self.open_menu(crate::menu::MenuState::new(&out, ax, ay, crate::i18n::tr("отложить"), items));
                 }
             }
+            Act::NotifDetail(id) => {
+                let n = &mut self.st.notifs;
+                n.detail = if n.detail == Some(id) { None } else { Some(id) };
+                self.sync_notifs();
+                self.dirty(&SKind::Bar);
+            }
             Act::NotifMore => {
                 self.st.notifs.more = !self.st.notifs.more;
                 self.sync_notifs();

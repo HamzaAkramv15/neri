@@ -256,6 +256,8 @@ pub enum Act {
     PillExpand,
     /// the island's hover buttons: remind later (10 min) and dismiss
     NotifSnooze(u32),
+    /// the tiny arrow on a history row: show or hide the whole message
+    NotifDetail(u32),
     /// unfold or fold the cards behind the newest ones in a long stack of toasts
     NotifMore,
     /// заглушить программу этой записи (из центра)

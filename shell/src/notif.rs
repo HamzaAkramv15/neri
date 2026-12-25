@@ -131,6 +131,8 @@ pub type Snoozed = (Instant, Note);
 pub struct Notifs {
     /// the card whose inline reply field is open, and whether the keyboard is on it (the surface asks for it only then)
     pub replying: Option<u32>,
+    /// the history row of the bar card that shows its details (the tiny arrow on the row), by id
+    pub detail: Option<u32>,
     pub reply_focus: bool,
     pub popups: Vec<u32>,
     pub history: Vec<Note>,

@@ -115,7 +115,7 @@ pub fn build(ramp: [u32; 5], pixel: bool, tint: bool) -> Sets {
     let mut cursors = vec![Card { name: "neri".into(), title: crate::tf!("пиксельный, в цвет палитры", "pixel, in the palette", "pixel, na paleta"), imgs: vec![] }];
     // sage: the smooth Orbit cursor (its preview is drawn live in the shell's colours, see `cards`)
     cursors.push(Card { name: "sage".into(), title: crate::tf!("sage: гладкий, Orbit", "sage: smooth, Orbit", "sage: suave, Orbit"), imgs: vec![] });
-    cursors.push(Card { name: "sage-dark".into(), title: crate::tf!("sage тёмный: светлый контур", "sage dark: light rim", "sage escuro: contorno claro"), imgs: vec![] });
+    cursors.push(Card { name: "sage-dark".into(), title: crate::tf!("sage тёмный", "sage dark", "sage escuro"), imgs: vec![] });
     cursors.extend(all.iter().filter(|f| f.cursors).map(|f| Card { name: f.name.clone(), title: f.title.clone(), imgs: cursor_img(&f.dir, 32).into_iter().collect() }));
     cursors.push(Card { name: "system".into(), title: crate::tf!("не трогать", "leave alone", "não mexer"), imgs: vec![] });
     Sets { icons, cursors }
@@ -291,11 +291,7 @@ fn cards(ui: &mut Ui, cards: &[Card], sel: &str, b: R, y: i32, act: fn(usize) ->
             match c.name.as_str() {
                 "neri" => neri_arrow(ui, pr, 3),
                 "sage" | "sage-dark" => {
-                    let ink = if c.name == "sage-dark" {
-                        crate::cursor_sage::Ink { body: t.bg.lerp(crate::gfx::C(0xff000000), 0.55).0, rim: t.text.lerp(crate::gfx::C(0xffffffff), 0.35).0, accent: t.red.0, on_accent: t.bg.0, shadow: 0xff000000, stop: 0xffe5484d }
-                    } else {
-                        crate::cursor_sage::Ink { body: t.text.0, rim: t.bg.lerp(crate::gfx::C(0xff000000), 0.7).0, accent: t.red.0, on_accent: t.bg.0, shadow: 0xff000000, stop: 0xffe5484d }
-                    };
+                    let ink = crate::cursor_sage::ink_of(t.bg.0, t.text.0, t.red.0, c.name == "sage-dark");
                     let img = Img { w: 32, h: 32, px: crate::cursor_sage::frame("default", 0, 32, &ink) };
                     ui.cv.image(&img, pr.x + (pr.w - 32) / 2, pr.y + (pr.h - 32) / 2, 1.0);
                 }

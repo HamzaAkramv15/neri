@@ -8,6 +8,7 @@ offers (from CHANGELOG.ru.md when the interface is Russian); `tools/release.sh X
 has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
+- A tiny arrow on every notification row of the bar card opens the whole message under it (the full text, up to four lines) and closes it again.
 - New cursor «sage»: smooth, rounded shapes with a thin rim and a soft shadow in the palette's accent (an arrow, a ring pointer, an I-beam, crosshair, grab hands, resize arrows, a spinner and more, drawn at 24-64 px). It has a dark variant (a dark pointer with a light rim). Pick it in Settings > Effects > cursor or with `neri cursor sage` / `neri cursor sage-dark`. The bar's launcher button in the Orbit look is the rounded four-square icon of the dock, on a soft tile when hovered.
 - The lock screen takes the login screen's Orbit design (avatar disc, round glass field with round dots, key chips, a round send arrow). Menus in the Orbit look use the drop-down's glass plate, rounder rows and tinted icon tiles. The bar's open notification card now stays open while its own menu (snooze) is showing, instead of closing and leaving the menu alone. More surfaces now open with the shared motion: tooltips, the edit bar, the broadcast curtain, the taskbar, and the reply, cheat sheet, gallery and display-mode windows.
 - The terminal (kitty) takes the Orbit look: round tab pills, more room around the text, a thin beam cursor, dimmed inactive splits. The colours still follow the palette.

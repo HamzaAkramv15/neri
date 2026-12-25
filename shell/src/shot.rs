@@ -39,6 +39,7 @@ const TARGETS: &[&str] = &[
     "bar:notch-open2",
     "bar:notch-open3",
     "bar:notch-open4",
+    "bar:notch-open4-detail",
     "bar:notch-frame20",
     "bar:notch-frame50",
     "bar:emb-hug",
@@ -974,8 +975,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.notifs.history = vec![n];
                 st.notifs.popups = vec![1];
             }
-            if state == "open4" {
+            if state.starts_with("open4") {
                 mock_notes(st);
+                notes_detail(st, state.contains("detail"));
             }
             if state.starts_with("open") {
                 st.media.status = "Playing".into();
@@ -1061,6 +1063,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             }
             if arg.contains("open4") {
                 mock_notes(st);
+                notes_detail(st, arg.contains("detail"));
             }
             crate::bar::set_notch_frame(None);
             if let Some(i) = arg.find("open") {
@@ -2893,6 +2896,17 @@ fn mock_apps() -> Vec<crate::icons::App> {
 }
 
 /// the notifications page fixture: four messages (one urgent), two unread, one snoozed
+/// `-detail` pictures: the first row of the notifications page has its arrow open, with a long message
+fn notes_detail(st: &mut State, on: bool) {
+    if !on {
+        return;
+    }
+    st.notifs.detail = st.notifs.history.last().map(|n| n.id);
+    if let Some(n) = st.notifs.history.last_mut() {
+        n.body = "The battery is at 12 %. Plug in the charger or save your work: the laptop will go to sleep at 5 %.".into();
+    }
+}
+
 fn mock_notes(st: &mut State) {
             // the notifications page with a few messages, one urgent, and one snoozed
             st.notifs.history = ["Sam|New mail|mail", "Rina|Are you coming tonight?|chat", "Downloads|report.pdf finished|files", "System|Battery is low|power"]

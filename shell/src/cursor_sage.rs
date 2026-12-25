@@ -220,7 +220,18 @@ fn layer(name: &str, frame: usize, p: P) -> Layer {
     l
 }
 
-fn mix(a: u32, b: u32, t: f32) -> u32 {
+/// the colours that the shell's own previews and the theme writer share
+pub const BLACK: u32 = 0xff000000;
+pub const WHITE: u32 = 0xffffffff;
+pub const STOP_RED: u32 = 0xffe5484d;
+
+/// the ink of a preview or a theme from the body, rim and accent colours of the palette (`dark`: a dark body with a light rim)
+pub fn ink_of(bg: u32, text: u32, accent: u32, dark: bool) -> Ink {
+    let (body, rim) = if dark { (mix(bg, BLACK, 0.55), mix(text, WHITE, 0.35)) } else { (text, mix(bg, BLACK, 0.7)) };
+    Ink { body, rim, accent, on_accent: bg, shadow: BLACK, stop: STOP_RED }
+}
+
+pub fn mix(a: u32, b: u32, t: f32) -> u32 {
     let m = |s: u32| (((a >> s) & 255) as f32 * (1.0 - t) + ((b >> s) & 255) as f32 * t).round() as u32;
     (m(24) << 24) | (m(16) << 16) | (m(8) << 8) | m(0)
 }
