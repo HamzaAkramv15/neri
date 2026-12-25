@@ -62,9 +62,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
     // the hint sits on a plate at the bottom of the screen: it reads on any picture under it
     let tw = ui.w(neri_px::font::PX, &hint);
     let pr = R::new((w - tw - 40) / 2, h - 64, tw + 40, 34);
-    ui.cv.rounded(R::new(pr.x - 1, pr.y + 2, pr.w + 2, pr.h + 1), pr.h / 2, ui.t.shade.alpha(0.30));
-    ui.cv.rounded(pr, pr.h / 2, ui.t.panel);
-    ui.cv.round_ring(pr, pr.h / 2, 1, ui.t.border);
+    let (sh, pn, bd) = (ui.t.shade.alpha(0.30), ui.t.panel, ui.t.border);
+    neri_px::pickshape::shadow(ui, pr, pr.h / 2, sh);
+    neri_px::pickshape::fill(ui, pr, pr.h / 2, pn);
+    neri_px::pickshape::ring(ui, pr, pr.h / 2, 1, bd);
     ui.text_center(neri_px::font::PX, pr, &hint, ui.t.text);
 }
 

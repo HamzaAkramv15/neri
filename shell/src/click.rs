@@ -93,7 +93,7 @@ impl App {
             }
             // ── выбор обоев ─────────────────────────────────────────────────
             Act::WallPick(i) => self.walls_choose(i),
-            Act::WallColour(k) => self.walls_colour(k),
+            Act::WallRole(a) => self.wallrole_act(a),
             Act::WallMode => self.walls_mode(),
             Act::WallFront(i) => self.walls_front(i),
             Act::WallsBack => self.walls_back(),

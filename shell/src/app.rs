@@ -504,6 +504,8 @@ pub struct State {
     pub wall_instant: bool,
     /// акцент примеряемых обоев (колода, «цвета по обоям»): тема стола уже в нём, но в настройки он ещё не записан
     pub accent_preview: Option<crate::wallpal::Colours>,
+    /// the wallpaper deck's colour roles: which role the swatches set, the filter by colour, the undo (wallroles.rs)
+    pub wallroles: crate::wallroles::Roles,
     /// когда сменились обои (начало перехода)
     pub wall_changed: std::time::Instant,
     /// в wall лежит уменьшенная копия (wall_park): полная уже у niri
@@ -860,6 +862,7 @@ impl State {
             wall_preview: None,
             wall_instant: false,
             accent_preview: None,
+            wallroles: Default::default(),
             wall_changed: std::time::Instant::now(),
             wall_parked: false,
             wall_stamp: 0,

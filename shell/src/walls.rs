@@ -67,11 +67,9 @@ pub enum Target {
 /// palette's second colour
 pub fn chosen(wl: &Walls, i: usize) -> Option<crate::wallpal::Colours> {
     let p = wl.pals.get(&i)?;
-    let second = p.secondary.map(crate::wallpal::pack_rgb);
-    match wl.swatch_pick.get(&i).and_then(|k| p.swatches.get(*k)) {
-        Some(sw) => Some((crate::wallpal::accent_from_swatch(*sw), second)),
-        None => p.accent.map(|a| (crate::wallpal::pack_rgb(a), second)),
-    }
+    let engine = p.accent.map(|a| (crate::wallpal::pack_rgb(a), p.secondary.map(crate::wallpal::pack_rgb)));
+    // the person's primary and secondary for this picture (wallroles.rs) replace the engine's
+    crate::wallroles::entry_for(wl.tiles.get(i)?).colours(engine)
 }
 
 #[derive(Default)]
@@ -87,8 +85,6 @@ pub struct Walls {
     pub thumbs: HashMap<usize, Option<Rc<Img>>>,
     /// акцент, который дала бы картинка (DH1): считается по миниатюре, пока выбор открыт; None — серая, акцент не сменится
     pub pals: HashMap<usize, crate::wallpal::Palette>,
-    /// the swatch of the palette picked by hand for a card (its number in the row under «поставить обои»); none: the palette's own accent
-    pub swatch_pick: HashMap<usize, usize>,
     /// какая карточка сейчас показана на столе
     pub previewing: Option<usize>,
     /// пробел: колода отходит в сторону, видны только обои (ещё пробел или Esc — назад)
@@ -168,6 +164,14 @@ fn list(dir: &Path, sort: &str, f: &Filter) -> (Vec<PathBuf>, usize, usize) {
     if f.favs_only {
         v.retain(|p| f.favs.iter().any(|x| Path::new(x) == p.as_path()));
     }
+    if let Some(h) = f.hue {
+        let mut c = crate::wallcolour::Cache::load(&f.scheme);
+        v.retain(|p| {
+            let own = f.primaries.iter().find(|(q, _)| q == p).map(|(_, c)| *c);
+            crate::wallroles::family_of(own.or_else(|| c.accent(p, &f.scheme).flatten())) == h
+        });
+        c.save();
+    }
     let q = neri_px::matchx::words(&f.query);
     if !q.is_empty() {
         v.retain(|p| neri_px::matchx::all_words_in(&file_name(p).to_lowercase(), &q));
@@ -192,6 +196,9 @@ pub struct Filter {
     pub favs_only: bool,
     pub query: String,
     pub scheme: String,
+    /// only the pictures whose leading colour is in this hue family (wallroles::FAMILIES), the person's remembered primaries counted
+    pub hue: Option<u8>,
+    pub primaries: Vec<(PathBuf, u32)>,
 }
 
 /// клетки строк top.. (видимых) и по spare строк сверху и снизу
@@ -789,35 +796,9 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         let label = if done { "✓ поставлено" } else { "поставить обои" };
         let lw = ui.w(PX, label) + 50;
         ui.button(R::new((w - lw) / 2, pr.bottom() + 12, lw, 32), label, if done { "" } else { "check" }, Tone::Primary, done, !done, Act::WallPick(wl.cur));
-        // the palette this wallpaper gives in the chosen mode, as it was extracted: click a colour to make it the accent (the desktop above follows), the
-        // button under it changes the mode; the hex is the colour that will lead the desktop
-        if !live && !done && st.set.wall_accent {
-            let y0 = pr.bottom() + 12 + 32 + 12;
-            let sw = ((h as f32 / 36.0) as i32).clamp(22, 30);
-            if let Some(p) = wl.pals.get(&wl.cur) {
-                let n = p.swatches.len().min(8) as i32;
-                let picked = wl.swatch_pick.get(&wl.cur).copied();
-                let gap = 8;
-                let total = n * sw + (n - 1).max(0) * gap;
-                for (k, c) in p.swatches.iter().take(8).enumerate() {
-                    let r = R::new((w - total) / 2 + k as i32 * (sw + gap), y0, sw, sw);
-                    ui.cv.fill(r, crate::gfx::C::hex(crate::wallpal::pack_rgb(*c)));
-                    ui.cv.outline(R::new(r.x - 1, r.y - 1, r.w + 2, r.h + 2), t.border, 1);
-                    if picked == Some(k) {
-                        ui.cv.outline(R::new(r.x - 4, r.y - 4, r.w + 8, r.h + 8), t.text, 2);
-                    }
-                    ui.zone(r, Act::WallColour(k), Cur::Pointer);
-                }
-            }
-            // one row under the strip: the colour that will lead the desktop (hex), and the button that changes the mode
-            let mode = crate::wall::SCHEMES.iter().find(|x| x.0 == st.set.wall_scheme).map(|x| x.1).unwrap_or("тональная");
-            let label = crate::tf!("режим: {}", "mode: {}", "modo: {}", crate::i18n::tr(mode));
-            let (bw, hex) = (ui.w(PX, &label) + 40, chosen(wl, wl.cur).map(|(a, _)| format!("#{a:06x}")).unwrap_or_default());
-            let hw = ui.w(PX, &hex).max(60);
-            let total = hw + 16 + bw;
-            let ry = y0 + sw + 8;
-            ui.text_in(PX, R::new((w - total) / 2, ry + 5, hw, 20), &hex, t.text_dim);
-            ui.button(R::new((w - total) / 2 + hw + 16, ry, bw, 26), &label, "drop", Tone::Ghost, false, true, Act::WallMode);
+        // the colour roles of this wallpaper, its palette to pick them from, the mode and the filter by colour (wallroles.rs)
+        if !live && st.set.wall_accent {
+            crate::wallroles::strip(ui, st, w, pr.bottom() + 12 + 32 + 12);
         }
     }
     ui.cv.oy = 0;
@@ -1015,7 +996,7 @@ impl App {
             let o = std::mem::take(&mut self.st.walls);
             self.st.walls = Walls { gen, back, target: o.target, pick: crate::proc::have("neri-files"), query: o.query, typing: o.typing, favs_only: o.favs_only, cards: o.cards, slide_ms: self.st.set.wall_slide.max(0) as u64, ..Default::default() };
         }
-        let f = Filter { favs: self.st.set.wall_favs.clone(), favs_only: self.st.walls.favs_only, query: self.st.walls.query.clone(), scheme: self.st.set.wall_scheme.clone() };
+        let f = Filter { favs: self.st.set.wall_favs.clone(), favs_only: self.st.walls.favs_only, query: self.st.walls.query.clone(), scheme: self.st.set.wall_scheme.clone(), hue: self.st.wallroles.hue, primaries: if self.st.wallroles.hue.is_some() { crate::wallroles::remembered() } else { vec![] } };
         let (wd, cur, tx, sort) = (self.st.set.wall_dir.clone(), crate::wall::own(&self.st.set), self.tx.clone(), self.st.set.wall_sort.clone());
         let _ = std::thread::Builder::new().name("walls-list".into()).spawn(move || {
             crate::wall::lower_priority();
@@ -1177,25 +1158,12 @@ impl App {
 
     /// выбрать: передняя карта растёт в обои (если анимации есть), потом обои ставятся
     /// выбрать: сразу поставить, без анимации; карта говорит «поставлено», колода остаётся открытой (Esc — закрыть)
-    /// swatch `k` of the front card's palette becomes the accent of the preview (and, with "set wallpaper", of the desktop)
-    pub fn walls_colour(&mut self, k: usize) {
-        let i = self.st.walls.cur;
-        if self.st.walls.pals.get(&i).and_then(|p| p.swatches.get(k)).is_none() {
-            return;
-        }
-        self.st.walls.swatch_pick.insert(i, k);
-        let c = chosen(&self.st.walls, i);
-        self.preview_accent(c);
-        self.dirty(&SKind::Modal);
-    }
-
     /// the next palette mode (tonal, as in picture, vivid, muted, mono): every card's palette is made again in it, and the desktop preview follows
     pub fn walls_mode(&mut self) {
         let next = crate::wall::next_scheme(&self.st.set.wall_scheme);
         self.st.set.wall_scheme = next.into();
         let scheme = self.st.set.wall_scheme.clone();
         let wl = &mut self.st.walls;
-        wl.swatch_pick.clear();
         let loaded: Vec<usize> = wl.pals.keys().copied().collect();
         for i in loaded {
             if let Some(Some(im)) = wl.thumbs.get(&i) {

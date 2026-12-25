@@ -153,6 +153,7 @@ mod colourwin;
 mod eyedrop;
 mod wallcolour;
 mod wallpal;
+mod wallroles;
 mod schemeprev;
 #[cfg(test)]
 mod wallstudy;

@@ -116,8 +116,9 @@ impl App {
                 self.set_cursor(c);
                 if before.as_ref().map(|z| (&z.act, z.r)) != after.as_ref().map(|z| (&z.act, z.r)) {
                     self.mark(sid);
-                    if let Some(z) = &after {
-                        self.on_hover(&z.act);
+                    match &after {
+                        Some(z) => self.on_hover(&z.act),
+                        None => self.wallrole_hover(None),
                     }
                 }
             }
@@ -491,6 +492,7 @@ impl App {
             Act::PowerDo(i) => self.st.power_cur = *i,
             Act::TMax(id) => self.flyout_hover(*id),
             Act::TbWin(id) => self.tbhover_hover(*id),
+            Act::WallRole(_) | Act::WallPick(_) | Act::WallFront(_) => self.wallrole_hover(Some(a)),
             Act::Menu(i) => {
                 if let Some(m) = self.st.menu.as_mut() {
                     m.cur = Some(*i);

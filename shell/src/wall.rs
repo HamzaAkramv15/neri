@@ -705,6 +705,8 @@ impl App {
         self.dirty(&SKind::Modal);
         // новые обои: виджеты на них — в тон
         self.widget_contrast();
+        // the person's own primary and secondary for this picture (wallroles.rs) hold whenever it is set, not only in the deck
+        let accent = crate::wallroles::apply(&self.st, accent);
         // примерка не меняет сохранённый акцент: стол показывает его сразу (тема в памяти), записывается он при выборе
         let previewing = self.st.wall_preview.is_some();
         if previewing && accent_from_image(&self.st.set) {

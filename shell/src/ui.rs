@@ -92,8 +92,8 @@ pub enum Act {
     SWall(&'static str),
     /// выбор обоев (walls.rs): клетка, колесо над сеткой, другая папка, другой файл, назад
     WallPick(usize),
-    /// колода обоев: другой цвет из тех, что предлагает картинка (номер в ряду под «поставить обои»)
-    WallColour(usize),
+    /// the deck's colour roles: a swatch of the picture, which role, swap, undo, reset, the filter by colour (wallroles.rs)
+    WallRole(crate::wallroles::RoleAct),
     /// колода обоев: следующий режим палитры
     WallMode,
     /// колода обоев: карта вперёд (примерка на столе)

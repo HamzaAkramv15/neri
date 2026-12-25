@@ -604,6 +604,9 @@ const TARGETS: &[&str] = &[
     "clip:orbit-select",
     "clip:orbit-empty",
     "walls:orbit",
+    "walls-accent:orbit",
+    "walls-roles",
+    "walls-roles:orbit",
     "notif:orbit-actions",
     "notif:orbit-progress",
     "notif:orbit-island-mix",
@@ -749,7 +752,7 @@ pub fn run(args: &[String]) -> i32 {
         let orbit_pic = t.starts_with("popup:") || t.starts_with("tip:") || t.starts_with("menu:");
         let orbit_pic = orbit_pic && t.ends_with("-orbit");
         // the games window draws in the Orbit look with its icons and style: whatever it set is put back for the next picture
-        let orbit_pic = orbit_pic || t.starts_with("games:") || t.starts_with("states:") || t.starts_with("colour:orbit") || t.starts_with("settings:orbit");
+        let orbit_pic = orbit_pic || t.starts_with("games:") || t.starts_with("states:") || t.starts_with("colour:orbit") || t.starts_with("settings:orbit") || t.starts_with("walls-accent:orbit") || t.starts_with("walls-roles:orbit");
         let (style_before, theme_before) = (neri_px::style::current(), st.t);
         let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel, st.set.icon_theme.clone());
         // NERI_SHOT_REPEAT=N draws the target N times and reports the time of each frame (how heavy a page is when it is redrawn)
@@ -903,7 +906,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             let saved = (st.set.clone(), st.t);
             st.set.set_look("orbit");
             st.t = neri_px::look::Look::from_json(&st.set.style_value(), Some(st.set.light)).theme;
-            if k == "games" || k == "colour" || k == "settings" {
+            if k == "games" || k == "colour" || k == "settings" || k.starts_with("walls-") {
                 neri_px::gfx::set_vector_icons(true);
                 neri_px::style::set(neri_px::style::Style::ORBIT);
             }
@@ -2013,12 +2016,15 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.set.wall_kanji = false;
             (w, h)
         }
-        "walls" | "walls-accent" | "walls-1080" | "walls-skipped" => {
+        "walls" | "walls-accent" | "walls-1080" | "walls-skipped" | "walls-roles" => {
             st.modal = Some(Modal::Walls);
-            if kind == "walls-accent" || kind == "walls-1080" {
+            if kind == "walls-accent" || kind == "walls-1080" || kind == "walls-roles" {
                 st.set.wall_accent = true;
             }
             crate::walls::mock(st);
+            if kind == "walls-roles" {
+                crate::wallroles::mock(st);
+            }
             // K-11: a folder of 620 pictures with 7 in formats the shell does not read: the header says what is not in the deck and why
             if kind == "walls-skipped" {
                 st.walls.more = 120;
@@ -2775,7 +2781,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "reply" => crate::reply::draw(&mut ui, st, w, h),
             "power" | "power-armed" => crate::power::draw(&mut ui, st, w, h),
             "displays" => crate::displaymode::draw(&mut ui, st, w, h),
-            "walls" | "walls-accent" | "walls-1080" | "walls-skipped" => {
+            "walls" | "walls-accent" | "walls-1080" | "walls-skipped" | "walls-roles" => {
                 // показ на своих обоях: сначала слой обоев (передняя карта), потом колода поверх
                 if std::env::var_os("NERI_SHOT_WALLDIR").is_some() {
                     crate::wall::draw(&mut ui, st, w, h);

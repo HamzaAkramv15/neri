@@ -80,9 +80,9 @@ pub fn draw<A: Action>(ui: &mut Ui<A>, x: i32, y: i32, cells: &[Option<Rgb>], na
     let disc = R::new(x + RING, y + RING, d, d);
     let rim = R::new(x, y, d + 2 * RING, d + 2 * RING);
     // the rim and a soft shadow under it
-    ui.cv.rounded(R::new(rim.x - 1, rim.y + 2, rim.w + 2, rim.h + 2), (rim.w + 2) / 2, t.shade.alpha(0.30));
-    ui.cv.rounded(rim, rim.w / 2, t.panel);
-    ui.cv.round_ring(rim, rim.w / 2, 1, t.border);
+    crate::pickshape::shadow(ui, rim, rim.w / 2, t.shade.alpha(0.30));
+    crate::pickshape::disc(ui, rim, t.panel);
+    crate::pickshape::ring(ui, rim, rim.w / 2, 1, t.border);
     // the magnified pixels, clipped to the disc by per-pixel coverage
     let rf = d as f32 / 2.0;
     let mut img = Vec::with_capacity((d * d) as usize);
@@ -100,7 +100,7 @@ pub fn draw<A: Action>(ui: &mut Ui<A>, x: i32, y: i32, cells: &[Option<Rgb>], na
             img.push(px(c, k));
         }
     }
-    ui.cv.image_smooth(&img, d, d, disc);
+    crate::pickshape::picture(ui, &img, disc);
     // the middle cell: a light frame over a dark one reads on any colour
     let mid = R::new(disc.x + (CELLS / 2) * ZOOM, disc.y + (CELLS / 2) * ZOOM, ZOOM, ZOOM);
     ui.cv.outline(R::new(mid.x - 1, mid.y - 1, mid.w + 2, mid.h + 2), t.shade, 1);
@@ -112,12 +112,12 @@ pub fn draw<A: Action>(ui: &mut Ui<A>, x: i32, y: i32, cells: &[Option<Rgb>], na
     let tw = ui.w(crate::font::PX, &label);
     let pw = (tw + 16 + 8 + 16 + 12).min(size().0.max(tw + 52));
     let pr = R::new(x + (rim.w - pw) / 2, y + rim.h + GAP, pw, LABEL_H);
-    ui.cv.rounded(R::new(pr.x - 1, pr.y + 2, pr.w + 2, pr.h + 1), pr.h / 2, t.shade.alpha(0.30));
-    ui.cv.rounded(pr, pr.h / 2, t.panel);
-    ui.cv.round_ring(pr, pr.h / 2, 1, t.border);
+    crate::pickshape::shadow(ui, pr, pr.h / 2, t.shade.alpha(0.30));
+    crate::pickshape::fill(ui, pr, pr.h / 2, t.panel);
+    crate::pickshape::ring(ui, pr, pr.h / 2, 1, t.border);
     let chip = R::new(pr.x + 8, pr.y + (pr.h - 16) / 2, 16, 16);
-    ui.cv.rounded(chip, 8, t.border);
-    ui.cv.rounded(R::new(chip.x + 1, chip.y + 1, 14, 14), 7, col);
+    crate::pickshape::disc(ui, chip, t.border);
+    crate::pickshape::disc(ui, R::new(chip.x + 1, chip.y + 1, 14, 14), col);
     ui.text_in(crate::font::PX, R::new(chip.right() + 8, pr.y, pr.w - 40, pr.h), &label, t.text);
 }
 

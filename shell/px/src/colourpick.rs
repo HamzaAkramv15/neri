@@ -567,14 +567,14 @@ pub const HEIGHT: i32 = 446;
 // rounded rectangle whose radius is half its side, a ring is a bigger disc with a smaller one cut by colour
 
 fn disc<A: Action>(ui: &mut Ui<A>, r: R, c: C) {
-    ui.cv.rounded(r, r.w.min(r.h) / 2, c);
+    crate::pickshape::disc(ui, r, c);
 }
 
 fn plate<A: Action>(ui: &mut Ui<A>, r: R, rad: i32, fill: C, line: C) {
-    ui.cv.rounded(r, rad, line);
+    crate::pickshape::fill(ui, r, rad, line);
     let i = R::new(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
     if i.w > 0 && i.h > 0 {
-        ui.cv.rounded(i, (rad - 1).max(0), fill);
+        crate::pickshape::fill(ui, i, (rad - 1).max(0), fill);
     }
 }
 
@@ -613,12 +613,12 @@ fn shaped<A: Action>(ui: &mut Ui<A>, r: R, rad: i32, at: &dyn Fn(i32, i32) -> Rg
             px.push(premul(at(x, y), coverage(x, y, r.w, r.h, rad)));
         }
     }
-    ui.cv.image_smooth(&px, r.w, r.h, r);
+    crate::pickshape::picture(ui, &px, r);
 }
 
 /// the 1 px hairline round the picture (an inside ring in the border colour)
 fn hair<A: Action>(ui: &mut Ui<A>, r: R, rad: i32, c: C) {
-    ui.cv.round_ring(r, rad.min(r.w / 2).min(r.h / 2), 1, c);
+    crate::pickshape::ring(ui, r, rad, 1, c);
 }
 
 /// the two greys of the transparency checker, drawn from the theme (a light and a dark step of its own surface), not fixed colours
@@ -746,7 +746,7 @@ pub fn draw<A: Action>(ui: &mut Ui<A>, r: R, p: &mut Picker, x: &Texts, focused:
     let rad_md = radius(ui, tk.radii.md);
     // ── the square
     let img = p.square_img(l.square.w, l.square.h, t.surface, rad_md).clone_view();
-    ui.cv.image_smooth(&img.px, img.w, img.h, l.square);
+    crate::pickshape::picture(ui, &img.px, l.square);
     hair(ui, l.square, rad_md, if focus_on(Part::Square) { t.red } else { t.border });
     let (fx, fy) = p.square_xy();
     let (kx, ky) = (l.square.x + (fx * (l.square.w - 1) as f32).round() as i32, l.square.y + (fy * (l.square.h - 1) as f32).round() as i32);
@@ -777,7 +777,7 @@ pub fn draw<A: Action>(ui: &mut Ui<A>, r: R, p: &mut Picker, x: &Texts, focused:
             let on = (p.model == Model::Hsv) == (i == 0);
             let hov = ui.hover(cell);
             if on {
-                ui.cv.rounded(cell, radius(ui, cell.h / 2), tk.tile_on_fill);
+                crate::pickshape::fill(ui, cell, radius(ui, cell.h / 2), tk.tile_on_fill);
                 hair(ui, cell, radius(ui, cell.h / 2), tk.tile_on_border);
             }
             ui.cv.text_center(ui.f, SMALL, cell, label, if on || hov { t.text_hi } else { t.text });

@@ -40,7 +40,7 @@ fn put(s: &mut crate::config::Settings, key: &str, v: String) {
 }
 
 pub fn palette_file() -> std::path::PathBuf {
-    neri_px::paths::state_dir().join("neri/colour-palettes.txt")
+    neri_px::paths::state_dir().join("colour-palettes.txt")
 }
 
 /// `recent=#aabbcc,#112233` and `saved=...`, one line each (the state folder, not the cache: a saved colour is the person's)

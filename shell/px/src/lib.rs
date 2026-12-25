@@ -10,6 +10,7 @@ pub mod brand;
 pub mod colour;
 pub mod colourpick;
 pub mod loupe;
+pub mod pickshape;
 pub mod face;
 pub mod frames;
 pub mod font;
