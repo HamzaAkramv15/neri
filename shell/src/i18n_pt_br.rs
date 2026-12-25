@@ -866,6 +866,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("app name… Enter picks it", "nome do app… Enter escolhe"),
     ("Enter picks · Esc back to the apps", "Enter escolhe · Esc volta aos apps"),
     ("Enter picks · arrows move · Esc back to shortcuts", "Enter escolhe · setas movem · Esc volta aos atalhos"),
+    ("Enter starts · arrows move · Esc closes", "Enter abre · setas movem · Esc fecha"),
     ("no such app", "app não encontrado"),
     ("notification", "notificação"),
     ("notifications", "notificações"),
