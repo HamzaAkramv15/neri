@@ -891,6 +891,7 @@ def notifreply_body(e, env):
     notify = lambda: subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify", "Chat", "0", "", "Rina", "are you coming tonight? we keep a table by the window", "['inline-reply','Reply','mute','Mute']", "{}", "30000"], env=env, capture_output=True)
     notify()
     time.sleep(1.2)
+    print("   after notify:", notifinfo(e), e.zones("bar").split(chr(10))[:5], flush=True)
     # the island shows the pill first: the pointer on it drops the card
     e.send("t:hover bar", 0.8)
     for _ in range(8):
