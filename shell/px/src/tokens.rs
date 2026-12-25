@@ -490,7 +490,9 @@ impl Tokens {
         if t.plate_floor > 0.0 {
             let worst = if t.light { C::hex(0x000000) } else { WHITE };
             let ground = t.bg.alpha(1.0).lerp(worst, 1.0 - t.plate_floor);
-            k.accent_ink = ensure_contrast(k.roles.accent, &[ground], INK_NOMINAL_ACCENT, t.light);
+            // accent text mostly sits on an accent tint (a selected pill, a chip): that tint is part of the ground
+            let tinted = ground.lerp(k.roles.accent, 0.25);
+            k.accent_ink = ensure_contrast(k.roles.accent, &[ground, tinted], INK_NOMINAL_ACCENT, t.light);
             k.roles.text_sub = ensure_contrast(k.roles.text_sub, &[ground], INK_NOMINAL_SUB, t.light);
         } else {
             k.accent_ink = k.roles.accent;
