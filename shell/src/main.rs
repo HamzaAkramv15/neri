@@ -84,6 +84,8 @@ mod crashlog;
 mod schema;
 mod sdnotify;
 mod svcunits;
+mod ask;
+mod statesheet;
 mod gallery;
 mod tokgallery;
 mod icongallery;

@@ -245,10 +245,8 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     let (lx, rx) = (b.x, b.x + half + 20);
     let mut y = title(ui, b.x, b.y, b.w, "экран входа: greetd + neri-greet");
     if !p.installed {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), "не установлен: модуль neri-greet ставится из neri setup", t.warn);
-        y += 22;
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), "настройки ниже применятся, когда он появится", t.text_faint);
-        y += 30;
+        neri_px::states::show(ui, R::new(b.x, y, b.w, 84), neri_px::states::State::<Act>::warn("lock", "экран входа не установлен", "модуль neri-greet ставится из neri setup").fix("настройки ниже применятся, когда он появится").size(neri_px::states::Size::Inline));
+        y += 96;
     } else {
         let (dm, dc) = match p.dm {
             Some(true) => ("greetd — менеджер входа", t.text_dim),

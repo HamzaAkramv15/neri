@@ -425,6 +425,11 @@ pub fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
 }
 
+/// is motion on (the switch, reduced motion and lite mode turn it off): loops such as the shimmer of a skeleton stand still when it is not
+pub fn enabled() -> bool {
+    ENABLED.load(Ordering::Relaxed)
+}
+
 #[derive(Default)]
 pub struct Follower {
     at: HashMap<(i32, i32), (f32, f32, f32, f32)>,

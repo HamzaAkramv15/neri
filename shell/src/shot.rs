@@ -523,6 +523,15 @@ const TARGETS: &[&str] = &[
     "barsheet:icons",
     "barsheet:shapes",
     "barsheet:heights",
+    "states:empty",
+    "states:error",
+    "states:offline",
+    "states:unavailable",
+    "states:success",
+    "states:hint",
+    "states:loading",
+    "states:danger",
+    "states:sheet",
     "gallery",
     "gallery:light",
     "gallery:sakura",
@@ -722,7 +731,7 @@ pub fn run(args: &[String]) -> i32 {
         let orbit_pic = t.starts_with("popup:") || t.starts_with("tip:") || t.starts_with("menu:");
         let orbit_pic = orbit_pic && t.ends_with("-orbit");
         // the games window draws in the Orbit look with its icons and style: whatever it set is put back for the next picture
-        let orbit_pic = orbit_pic || t.starts_with("games:");
+        let orbit_pic = orbit_pic || t.starts_with("games:") || t.starts_with("states:");
         let (style_before, theme_before) = (neri_px::style::current(), st.t);
         let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel);
         // NERI_SHOT_REPEAT=N draws the target N times and reports the time of each frame (how heavy a page is when it is redrawn)
@@ -902,7 +911,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
     st.jelly = std::env::var("NERI_SHOT_JELLY").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let (kind, arg) = target.split_once(':').unwrap_or((target, ""));
     // `popup:NAME-orbit`: the same picture in the Orbit look (the default look is still hybrid); the loop restores the look afterwards
-    let orbit_pic = matches!(kind, "popup" | "tip" | "menu") && arg.ends_with("-orbit");
+    let orbit_pic = (matches!(kind, "popup" | "tip" | "menu") && arg.ends_with("-orbit")) || kind == "states";
     let arg = arg.strip_suffix("-orbit").unwrap_or(arg);
     if orbit_pic {
         st.set.set_look("orbit");
@@ -1435,7 +1444,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     _ => 0,
                 };
                 if arg == "network-known" {
-                    st.net_forget = "u3".into();
+                    let name = st.net.saved.iter().find(|k| k.uuid == "u3").map(|k| k.name.clone()).unwrap_or_default();
+                    st.ask = Some(crate::ask::AskReq::new("wifi", crate::tf!("забыть сеть «{}»?", "forget the network “{}”?", "esquecer a rede “{}”?", name), "пароль сети будет удалён с этого компьютера: чтобы подключиться снова, его придётся ввести заново", "забыть", "оставить", crate::ui::Act::Net(crate::netx::NetOp::Forget("u3".into()))));
                 }
             }
             if st.sel_widget == 0 {
@@ -2417,6 +2427,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         // every component in every state (gallery.rs)
         "barsheet" => crate::modchip::sheet_size(arg),
         "gallery" => (crate::gallery::W, crate::gallery::H),
+        "states" => crate::statesheet::size(arg),
         "tokens" => (crate::tokgallery::W, crate::tokgallery::H),
         "desk" => {
             st.set.stacking = true;
@@ -2650,6 +2661,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "wall-transition" => crate::wall::draw(&mut ui, st, w, h),
             "cheat" => crate::cheat::draw(&mut ui, st, w, h),
             "gallery-window" => crate::gallery::window(&mut ui, st, w, h),
+            "states" => crate::statesheet::draw(&mut ui, st, arg, w, h),
             "popup" => {
                 // NERI_SHOT_REVEAL=MS[:close]: the picture at that moment of the open (or close) reveal, from the shared motion module; the dy
                 // (rise) is printed, the strip tool applies it (the picture has no band above the plate)

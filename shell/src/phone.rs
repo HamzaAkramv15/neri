@@ -83,7 +83,11 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     let mut y = title(ui, b.x, b.y, b.w, "телефон");
     y += ui.wrap(PX, R::new(b.x, y, b.w, 40), "Телефон через KDE Connect: уведомления, буфер обмена, файлы. Здесь — устройства и «найти телефон».", t.text_dim, 2) + 6;
     let Some(f) = &s.found else {
-        ui.text_in(PX, R::new(b.x, y, b.w, 20), if s.checking { "проверяю…" } else { "ещё не проверялось" }, t.text_dim);
+        if s.checking {
+            neri_px::states::loading_state(ui, R::new(b.x, y, b.w, 200), "проверяю…");
+        } else {
+            neri_px::states::show(ui, R::new(b.x, y, b.w, 160), neri_px::states::State::<Act>::empty("phone", "ещё не проверялось", ""));
+        }
         return;
     };
     if !f.tool {

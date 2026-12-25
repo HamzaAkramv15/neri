@@ -1382,7 +1382,7 @@ fn orbit_dash(ui: &mut Ui, st: &State, body: R) {
     ui.text_in(PX, R::new(rr.x, hy, rr.w, lh), head.trim_end(), c.text);
     let mut y = hy + lh + 4;
     if hist.is_empty() {
-        ui.text_in(font::px(13), R::new(rr.x, y, rr.w, lh), crate::i18n::tr("тихо. ничего нового"), c.text_sub);
+        neri_px::states::show(ui, R::new(rr.x, y, rr.w, 64), neri_px::states::State::<Act>::empty("bell", "тихо. ничего нового", "").size(neri_px::states::Size::Compact));
     }
     let mut apps: Vec<&str> = vec![];
     for n in &hist {
@@ -1441,7 +1441,7 @@ fn orbit_notifs(ui: &mut Ui, st: &State, body: R) {
     let foot = if snoozed > 0 { lh + 6 } else { 0 };
     let top = body.y + lh + 10;
     if hist.is_empty() {
-        ui.text_in(font::px(13), R::new(body.x + 2, top, body.w, lh), crate::i18n::tr("тихо. ничего нового"), c.text_sub);
+        neri_px::states::show(ui, R::new(body.x, top, body.w, 64), neri_px::states::State::<Act>::empty("bell", "тихо. ничего нового", "").size(neri_px::states::Size::Compact));
     }
     let rh = (m.tile + 16).clamp(36, 52);
     let gap = 4;
@@ -1553,7 +1553,7 @@ fn notch_tab_body(ui: &mut Ui, st: &State, out: &str, body: R, tab: usize) {
         _ => {
             let list: Vec<&crate::notif::Note> = st.notifs.history.iter().rev().take(4).collect();
             if list.is_empty() {
-                ui.text_in(PX, R::new(body.x, body.y + 8, body.w, 20), "тихо. ничего нового", t.text_faint);
+                neri_px::states::show(ui, R::new(body.x, body.y + 4, body.w, 40), neri_px::states::State::<Act>::empty("bell", "тихо. ничего нового", "").size(neri_px::states::Size::Compact));
             }
             for (i, n) in list.iter().enumerate() {
                 let row_r = R::new(body.x, body.y + i as i32 * 42, body.w, 38);

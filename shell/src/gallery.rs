@@ -9,7 +9,7 @@ use crate::gfx::R;
 use crate::ui::{Act, Field, Tone, Ui};
 
 pub const W: i32 = 760;
-pub const H: i32 = 1150;
+pub const H: i32 = 1440;
 
 fn heading(ui: &mut Ui, x: i32, y: i32, text: &str) -> i32 {
     let t = ui.t;
@@ -102,19 +102,32 @@ pub fn sheet(ui: &mut Ui, _st: &State, w: i32, h: i32) {
     }
     y += 70;
 
-    y = heading(ui, m, y, "states: empty, loading, error (neri_px::states)");
+    y = heading(ui, m, y, "states: empty, loading, error, offline, success, danger (neri_px::states; the full sheet is `shot states:sheet`)");
     let bw = (w - 2 * m - 2 * 16) / 3;
-    for (i, name) in ["empty", "loading", "error"].into_iter().enumerate() {
-        let r = R::new(m + i as i32 * (bw + 16), y, bw, 236);
-        ui.cv.pxbox(r, &crate::gfx::BoxStyle::new(t.surface, t.border));
-        let inner = R::new(r.x, r.y, r.w, r.h);
+    for (i, name) in ["empty", "loading", "error", "offline", "success", "danger"].into_iter().enumerate() {
+        let r = R::new(m + (i as i32 % 3) * (bw + 16), y + (i as i32 / 3) * 276, bw, 260);
+        if neri_px::orbit::on() {
+            let f = neri_px::orbit::card_fill(ui);
+            neri_px::orbit::card(ui, r, f);
+        } else {
+            ui.cv.pxbox(r, &crate::gfx::BoxStyle::new(t.surface, t.border));
+        }
         match name {
-            "empty" => neri_px::states::empty_state(ui, inner, "search", "nothing found", "try another word", Some(("clear the search", a.clone()))),
-            "loading" => neri_px::states::loading_state(ui, inner, "looking around"),
-            _ => neri_px::states::error_state(ui, inner, "could not connect", "the server did not answer in time", "check the network", Some(("try again", a.clone()))),
+            "empty" => neri_px::states::empty_state(ui, r, "search", "nothing found", "try another word", Some(("clear the search", a.clone()))),
+            "loading" => neri_px::states::loading_state(ui, r, "looking around"),
+            "error" => neri_px::states::error_state(ui, r, "could not connect", "the server did not answer in time", "check the network", Some(("try again", a.clone()))),
+            "offline" => neri_px::states::offline_state(ui, r, "no network", "connect to Wi-Fi or plug in a cable", Some(("open networks", a.clone()))),
+            "success" => neri_px::states::success_state(ui, r, "saved", "the settings are written"),
+            _ => {
+                ui.cv.push_clip(r);
+                neri_px::states::skeleton(ui, R::new(r.x + 12, r.y + 12, r.w - 24, r.h - 24), 4);
+                let q = neri_px::states::Ask { icon: "trash", title: "delete 12 items?", consequence: "they will be gone for good: there is no way back", danger: "delete", safe: "keep" };
+                neri_px::states::confirm_overlay(ui, r, &q, neri_px::states::Focus::Safe, a.clone(), a.clone());
+                ui.cv.pop_clip();
+            }
         }
     }
-    y += 252;
+    y += 2 * 276 + 4;
 
     y = heading(ui, m, y, "key hints (neri_px::keyhint)");
     neri_px::keyhint::hints(ui, m, y, w - m, &[("Enter", "open"), ("Esc", "close"), ("Ctrl+P", "pin"), ("Del", "delete"), ("Tab", "next")]);
