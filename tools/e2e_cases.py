@@ -1717,11 +1717,12 @@ def case_games(e):
     e.send("t:key Esc", 0.8)
     e.check(wait_zones(e, lambda t: "Hub(0, " in t), "Esc on the performance page goes back to the games")
     # Tab goes to the rail, Down + Enter picks a source
-    e.send("t:key Tab", 0.3)
-    e.send("t:key Down", 0.3)
-    e.send("t:key Enter", 0.6)
+    e.send("t:key Tab", 0.4)
+    e.send("t:key Down", 0.4)
+    e.send("t:key Enter", 0.8)
     wait_zones(e, lambda t: "Hub(0, " not in t)
-    e.check("Hub(0, " not in e.zones("modal"), "Enter on the rail's second row (Recently played) filtered the shelf: the fixture game was never played")
+    zz = e.zones("modal")
+    e.check("Hub(4, 1)" in zz and "Hub(0, " not in zz, "Enter on the rail's second row (Recently played) filtered the shelf: the fixture game was never played")
     # Esc until the window is gone
     for _ in range(6):
         e.send("t:key Esc", 0.4)

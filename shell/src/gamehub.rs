@@ -1791,15 +1791,15 @@ impl App {
             h.drawer = false;
             h.dfx.set(None);
             h.focus = Pane::Shelf;
+        } else if h.page() == Page::Perf {
+            h.page = Some(Page::Library);
+            h.focus = Pane::Shelf;
         } else if !h.field.text.is_empty() {
             h.field.clear();
             h.scroll = 0;
         } else if h.drawer && h.page() == Page::Library {
             h.drawer = false;
             h.dfx.set(None);
-        } else if h.page() == Page::Perf {
-            h.page = Some(Page::Library);
-            h.focus = Pane::Shelf;
         } else {
             self.close_modal();
             return false;
