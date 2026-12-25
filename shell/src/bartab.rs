@@ -385,11 +385,72 @@ fn design_salt(id: &str, own: Option<&serde_json::Map<String, serde_json::Value>
 fn tile_set(s: &crate::config::Settings, d: &crate::barlib::BarDesign) -> crate::config::Settings {
     let mut n = s.clone();
     crate::barlib::apply(&mut n, d);
-    if n.bar_shape == "notch" {
-        n.bar_shape = "hug".into();
-        n.bar_notch = true;
-    }
+    tile_modules(&mut n, &d.id);
     n
+}
+
+/// the modules a design's tile shows: a handful at a readable size instead of all of them squeezed into a few pixels (the plate, the shape
+/// and the gaps are what tell the designs apart on a 250 px tile). Designs of one family get their own set, so the tiles differ
+fn tile_modules(n: &mut crate::config::Settings, id: &str) {
+    let v = |a: &[&str]| a.iter().map(|m| m.to_string()).collect::<Vec<_>>();
+    let set = match id {
+        "skin-cosmos" => Some((v(&["launcher"]), v(&["clock"]), v(&["net", "vol", "bat"]))),
+        "skin-zen" => Some((v(&["workspaces"]), v(&["clock"]), v(&["bat"]))),
+        "skin-xianxia" => Some((v(&["launcher", "workspaces"]), v(&["clock"]), v(&["vol", "bat"]))),
+        "skin-wabisabi" => Some((v(&[]), v(&["clock"]), v(&["net", "bat"]))),
+        "skin-wasteland" => Some((v(&["launcher", "ram"]), v(&[]), v(&["bat"]))),
+        "skin-terminal" => Some((v(&["cpu"]), v(&["clock"]), v(&["bat"]))),
+        "skin-hud" => Some((v(&["launcher"]), v(&["clock"]), v(&["bat"]))),
+        "panel" => Some((v(&["launcher", "workspaces"]), v(&["clock"]), v(&["net", "vol", "bat"]))),
+        "float" => Some((v(&["launcher", "workspaces"]), v(&["clock"]), v(&["vol", "bat", "control"]))),
+        "split" => Some((v(&["launcher", "workspaces"]), v(&["clock"]), v(&["net", "bat", "power"]))),
+        "pills" => Some((v(&["launcher", "workspaces"]), v(&["clock"]), v(&["net", "vol", "bat"]))),
+        "hug" => Some((v(&["launcher", "workspaces"]), v(&["clock"]), v(&["vol", "bat"]))),
+        _ => None,
+    };
+    // a notch: the slab in the middle carries the modules, with one small group at each side when the bar has one
+    if crate::bar::shape(n) == "notch" {
+        n.bar_left.clear();
+        n.bar_center.clear();
+        n.bar_right.clear();
+        n.bar_notch_mods = v(&["launcher", "notchdyn", "vol", "bat"]);
+        return;
+    }
+    if n.bar_notch {
+        n.bar_left = v(&["launcher"]);
+        n.bar_center.clear();
+        n.bar_right = v(&["vol", "bat"]);
+        return;
+    }
+    if let Some((l, c, r)) = set {
+        n.bar_left = l;
+        n.bar_center = c;
+        n.bar_right = r;
+        return;
+    }
+    // any other design: what it has, thinned: no separators, no window list or mode label; at most 2 on the left (a system reading
+    // instead of the second one when the design is about readings), 1 in the middle (the clock first), 3 on the right (battery, volume, net first)
+    let plain = |l: &[String]| l.iter().filter(|m| !matches!(m.as_str(), "sep" | "spacer" | "tasks" | "mode" | "notchdyn" | "notch")).cloned().collect::<Vec<_>>();
+    let sys = |m: &String| matches!(m.as_str(), "cpu" | "ram" | "temp" | "gpu" | "disk");
+    let left = plain(&n.bar_left);
+    let mut l: Vec<String> = left.iter().filter(|m| !sys(m)).take(1).cloned().collect();
+    if let Some(m) = left.iter().find(|m| sys(m)) {
+        l.push(m.clone());
+    } else {
+        let more: Vec<String> = left.iter().filter(|m| !l.contains(m)).take(1).cloned().collect();
+        l.extend(more);
+    }
+    let center = plain(&n.bar_center);
+    let c: Vec<String> = center.iter().find(|m| m.as_str() == "clock").or(center.first()).cloned().into_iter().collect();
+    let right = plain(&n.bar_right);
+    let rank = |m: &str| ["bat", "vol", "net", "control", "notif", "power"].iter().position(|x| *x == m).unwrap_or(9);
+    let mut keep: Vec<&String> = right.iter().collect();
+    keep.sort_by_key(|m| rank(m));
+    keep.truncate(3);
+    let r: Vec<String> = right.iter().filter(|m| keep.contains(m)).cloned().collect();
+    n.bar_left = l;
+    n.bar_center = c;
+    n.bar_right = r;
 }
 
 /// one line about a design, made from what it sets: where the bar sits, how it is built, how many modules it carries
