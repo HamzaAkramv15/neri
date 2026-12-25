@@ -408,12 +408,7 @@ impl App {
 
     pub(crate) fn on_drag_end(&mut self, p: &Press) {
         if let Act::TDrag(win) | Act::TSize(win) = p.act {
-            if matches!(p.act, Act::TDrag(_)) && self.snap_commit(win) {
-                self.sync_titles();
-            } else {
-                self.title_drag_end(win);
-            }
-            self.snap_cancel();
+            self.title_release(win, matches!(p.act, Act::TDrag(_)));
         }
         if let Act::MDrag = p.act {
             self.mdrag = None;

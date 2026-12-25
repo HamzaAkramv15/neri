@@ -74,7 +74,7 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, _h: i32) {
     if hot {
         round_fill(ui, l, tk.radii.sm, tk.surface_hover.alpha(0.9));
     }
-    orbitkit::glyph(ui, "menu", l, 18, if hot { roles.text } else { roles.text_sub });
+    orbitkit::glyph(ui, "grid", l, 18, if hot { roles.text } else { roles.text_sub });
     ui.note(neri_px::a11y::Role::Button, "запуск программ", "", l, false, false, true, 0.0);
     ui.zone(l, Act::Launcher, Cur::Pointer);
     // записи

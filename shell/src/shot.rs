@@ -519,6 +519,9 @@ const TARGETS: &[&str] = &[
     "desk:orbit-titles-hover",
     "desk:orbit-titles-hover-left",
     "desk:orbit-snap",
+    "desk:orbit-taskbar",
+    "desk:orbit-taskbar-many",
+    "desk:taskbar",
     "launcher:orbit",
     "launcher:orbit-groups",
     "launcher:orbit-grow",
@@ -2149,6 +2152,9 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.set.stacking = true;
             st.niri.stacking = true;
             st.set.title_left = arg.contains("left");
+            if arg.starts_with("taskbar") {
+                crate::desk::preview::taskbar_setup(st, arg);
+            }
             if arg.contains("hover") {
                 dock_ptr = Some(crate::desk::preview::close_centre(arg));
             }

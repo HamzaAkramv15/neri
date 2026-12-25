@@ -1503,6 +1503,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("window gap", "espaço entre janelas"),
     ("window title bars", "barras de título das janelas"),
     ("snap to edges", "encaixar nas bordas"),
+    ("snap the window to half, a quarter or the whole screen (desk mode)", "encaixar a janela em metade, um quarto ou na tela inteira (modo mesa)"),
     ("taskbar", "barra de tarefas"),
     ("windows along the bottom: a click hides or brings back the window", "janelas na parte de baixo: um clique oculta ou traz de volta a janela"),
     ("launch programs", "abrir programas"),

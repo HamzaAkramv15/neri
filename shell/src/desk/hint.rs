@@ -168,6 +168,16 @@ impl App {
         }
     }
 
+    /// заголовок или ручка отпущены: окно встаёт в зону под подсказкой, иначе остаётся где отпустили (не под баром)
+    pub fn title_release(&mut self, win: u64, title: bool) {
+        if title && self.snap_commit(win) {
+            self.sync_titles();
+        } else {
+            self.title_drag_end(win);
+        }
+        self.snap_cancel();
+    }
+
     /// перетаскивание кончилось не прилипанием: подсказка гаснет, запомненное место забывается
     pub fn snap_cancel(&mut self) {
         self.drag_base = None;

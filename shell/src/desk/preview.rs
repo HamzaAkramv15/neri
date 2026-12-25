@@ -9,7 +9,28 @@ use crate::widgetpanel::{round_fill, round_ring};
 
 /// размер картинки
 pub fn size(arg: &str) -> (i32, i32) {
-    if arg.starts_with("snap") { (760, 430) } else { (740, 284) }
+    if arg.starts_with("snap") {
+        (760, 430)
+    } else if arg.starts_with("taskbar") {
+        (900, super::taskbar::TB_H)
+    } else {
+        (740, 284)
+    }
+}
+
+/// окна для картинки панели задач: пять окон, активное, свёрнутое и зовущее; `many` — двадцать
+pub fn taskbar_setup(st: &mut State, arg: &str) {
+    use crate::niri::Win;
+    let apps = [("kitty", "~/projects/neri"), ("firefox", "niri wiki — Firefox"), ("org.kde.dolphin", "Documents"), ("mpv", "trailer.mkv"), ("telegram", "Telegram")];
+    let n = if arg.contains("many") { 20 } else { apps.len() };
+    st.niri.wins.clear();
+    for i in 0..n {
+        let (app, title) = apps[i % apps.len()];
+        st.niri.wins.push(Win { id: i as u64 + 1, app_id: app.into(), title: title.into(), ws: Some(1), focused: i == 0, urgent: i == 4 && n == 5, floating: true, ..Default::default() });
+    }
+    if n == 5 {
+        st.niri.hidden.push(4);
+    }
 }
 
 /// где в картинке стоит кнопка закрытия (для наведения указателя)
@@ -52,6 +73,11 @@ pub fn draw(ui: &mut Ui, st: &State, arg: &str, w: i32, h: i32) {
     for y in 0..h {
         let k = y as f32 / h as f32;
         ui.cv.fill(R::new(0, y, w, 1), tk.bg_crust.lerp(tk.bg_base, 0.2 + 0.8 * k));
+    }
+    if arg.starts_with("taskbar") {
+        // стол под панелью: тот же градиент, панель по общему рисунку
+        super::taskbar::draw(ui, st, "", w, h);
+        return;
     }
     if arg.starts_with("snap") {
         let area = R::new(0, 44, w, h - 44);

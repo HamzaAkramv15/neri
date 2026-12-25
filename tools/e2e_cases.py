@@ -1288,7 +1288,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which
@@ -1356,3 +1356,75 @@ def case_keyapp(e):
     e.check(e.zones("modal").count("KeyRec") < before, "folding a group hides its rows")
     e.shot("keys-tree-folded")
 
+
+
+def desk_wins(e):
+    """the shell's view of the windows: {id: dict(app, x, y, w, h, focused, minimized, floating)}"""
+    e.send("t:wins", 0.4)
+    d = {}
+    for l in e.out().splitlines():
+        p = l.split()
+        if len(p) == 9:
+            d[int(p[0])] = dict(app=p[1], x=int(p[2]), y=int(p[3]), w=int(p[4]), h=int(p[5]), focused=p[6] == "1", minimized=p[7] == "1", floating=p[8] == "1")
+    return d
+
+
+def case_desk(e):
+    print("desk mode: off it changes nothing; on, title bars, taskbar and snapping work, and off again it is all gone")
+    known_bar(e, island=False)
+    e.send("t:close", 0.5)
+    # the mode is off by default: no taskbar, no title strips
+    e.check(not e.zones("taskbar").strip(), "desk mode off: there is no taskbar")
+    env = {**os.environ, "WAYLAND_DISPLAY": os.path.join(e.RUN, e.WL), "XDG_RUNTIME_DIR": e.RUN, "HOME": e.HOME, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    procs = [subprocess.Popen([os.path.expanduser("~/.local/bin/neri-files")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(2)]
+    try:
+        for _ in range(70):
+            ws = desk_wins(e)
+            if len(ws) >= 2:
+                break
+            time.sleep(0.5)
+        e.check(len(ws) >= 2, f"two windows opened ({len(ws)})")
+        e.check(not any(w["floating"] for w in ws.values()), "desk mode off: new windows are tiled, as always")
+        e.send("stacking", 2.0)
+        ws = desk_wins(e)
+        ids = sorted(ws)
+        e.check(all(w["floating"] for w in ws.values()), "desk mode on: every window floats")
+        tb = e.zones("taskbar")
+        e.check(all(f"TbWin({i})" in tb for i in ids), "the taskbar has one entry per window")
+        for i in ids:
+            e.check("TMax" in e.zones(f"title:{i}"), f"window {i} has its title bar with window buttons")
+        e.shot("desk-on")
+        # snapping: drag a title bar to the left edge, the hint shows, the window takes the left half
+        a = ids[0]
+        e.send(f"t:titledrag {a} 3 300", 0.8)
+        e.send("t:snaphint", 0.3)
+        e.check("Left" in e.out(), f"at the left edge the hint shows the left half ({e.out().strip()})")
+        e.shot("desk-snap-hint")
+        e.send(f"t:titledrop {a}", 1.5)
+        e.send("t:snaphint", 0.3)
+        e.check("None" in e.out(), "the hint is gone after the drop")
+        w = desk_wins(e)[a]
+        # the Files window has a minimum width of its own, so only the left edge and the top are exact
+        e.check(abs(w["x"] - 8) <= 3 and w["w"] >= 440 and w["w"] < 700 and w["y"] >= 30, f"the window took the left half of the screen (x {w['x']}, y {w['y']}, width {w['w']})")
+        e.shot("desk-snapped")
+        # the taskbar: a click on an entry focuses it, another click on the focused one minimizes it, a third brings it back
+        b = ids[1]
+        if not desk_wins(e)[b]["focused"]:
+            e.click("taskbar", f"TbWin({b})")
+            e.settle(1.0)
+        e.check(desk_wins(e)[b]["focused"], "a click on a taskbar entry focuses its window")
+        e.click("taskbar", f"TbWin({b})")
+        e.settle(1.2)
+        e.check(desk_wins(e)[b]["minimized"], "a click on the focused entry minimizes the window")
+        e.click("taskbar", f"TbWin({b})")
+        e.settle(1.2)
+        wb = desk_wins(e)[b]
+        e.check(not wb["minimized"] and wb["focused"], "a click on a minimized entry brings the window back")
+        # off again: the taskbar and the strips go, the windows tile
+        e.send("stacking", 2.0)
+        e.check(not e.zones("taskbar").strip(), "desk mode off again: the taskbar is gone")
+        e.check(not e.zones(f"title:{ids[0]}").strip(), "desk mode off again: the title bars are gone")
+    finally:
+        for p in procs:
+            p.terminate()
+        e.send("t:close", 0.3)

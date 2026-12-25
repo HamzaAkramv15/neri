@@ -226,3 +226,20 @@ tick.rs IDLE_SHED_SECS allow internal memory housekeeping interval, not a look o
 bar.rs DROP_JOIN allow rows of the bar's bottom edge handed to the open card's drop: geometry of the join, not a taste
 bar.rs DROP_FILLET allow radius of the concave corners of the drop: geometry of the join, follows the bar radius family
 island.rs PILL_MAX allow the widest arriving pill, a layout cap (a quarter of the bar at most), not a taste
+desk/snap.rs EDGE allow how close the pointer must be to a screen edge to snap (a hit-target measurement, like the 6 px resize edge)
+desk/snap.rs CORNER allow length of the corner zone along an edge; a hit-target measurement of the snap gesture
+desk/chrome.rs BTN_W allow width of one window-button hit target in the title strip (the pixel rhythm of the strip)
+desk/chrome.rs DISC allow diameter of the hover disc behind a window button (part of the button drawing)
+desk/chrome.rs GLYPH allow size of a window-button glyph (part of the button drawing)
+desk/chrome.rs PAD allow inner margin of the title strip (the pixel rhythm of the strip)
+desk/chrome.rs ICON allow size of the app icon in the title strip (the pixel rhythm of the strip)
+desk/taskbar.rs PLATE_H allow height of the taskbar plate; a setting row for the taskbar size comes with the style engine
+desk/taskbar.rs MARGIN allow gap between the taskbar plate and the screen edge (a floating plate, like the dock margin)
+desk/taskbar.rs PAD allow inner margin of the taskbar plate (the pixel rhythm)
+desk/taskbar.rs CELL_H allow height of a taskbar entry (the pixel rhythm)
+desk/taskbar.rs GAP allow gap between taskbar entries (the pixel rhythm)
+desk/taskbar.rs ICON allow size of the app icon in a taskbar entry (the pixel rhythm)
+desk/taskbar.rs MIN_W allow narrowest taskbar entry (icon only)
+desk/taskbar.rs MAX_W allow widest taskbar entry
+desk/taskbar.rs ICON_ONLY allow width below which an entry shows only its icon
+desk/taskbar.rs LAUNCH_W allow width of the launcher button in the taskbar
