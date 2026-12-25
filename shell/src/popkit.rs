@@ -290,10 +290,12 @@ pub fn keycap_w(ui: &mut Ui, text: &str) -> i32 {
 
 pub fn keycap(ui: &mut Ui, st: &State, r: R, text: &str) {
     let t = tokens(ui, &st.set);
+    // its own solid backing: the digits read the same over any wallpaper, blur on or off
+    fill(ui, r, t.radii.sm.min(r.h / 2), t.glass.popup_solid);
     ring(ui, r, t.radii.sm.min(r.h / 2), t.border.glass);
     let face = crate::orbitkit::small();
     let tw = ui.w(face, text);
-    ui.text_in(face, crate::orbitkit::centre(r, tw, r.h), text, safe(ui, st, t.roles.text_sub));
+    ui.text_in(face, crate::orbitkit::centre(r, tw, r.h), text, t.roles.text);
 }
 
 /// the filter chips of a list: "All 99", "Text 81": a pill each, equal gaps, the chosen one in the accent tile colours. `act(i)` is the click
@@ -307,6 +309,8 @@ pub fn chips(ui: &mut Ui, st: &State, r: R, labels: &[(String, String)], chosen:
         let c = R::new(x, r.y, w.min((r.right() - x).max(0)), r.h);
         let on_ = i == chosen;
         let hov = ui.hover(c);
+        // a solid pill behind the small counts keeps them readable over any wallpaper
+        fill(ui, c, c.h / 2, t.glass.popup_solid);
         if on_ || hov {
             fill(ui, c, c.h / 2, if on_ { t.tile_on_fill } else { t.glass.card_hover });
         }
@@ -317,7 +321,7 @@ pub fn chips(ui: &mut Ui, st: &State, r: R, labels: &[(String, String)], chosen:
         let content = crate::orbitkit::centre(c, nw + if cw > 0 { cw + 6 } else { 0 }, c.h);
         ui.text_in(face, R::new(content.x, c.y, nw + 2, c.h), name, ink);
         if cw > 0 {
-            ui.text_in(small, R::new(content.x + nw + 6, c.y, cw + 2, c.h), count, if on_ { ink } else { t.text_muted });
+            ui.text_in(small, R::new(content.x + nw + 6, c.y, cw + 2, c.h), count, if on_ { ink } else { t.roles.text });
         }
         ui.zone(c, act(i), Cur::Pointer);
         x += w + 6;
