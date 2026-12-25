@@ -362,6 +362,10 @@ impl App {
                     self.open_menu(crate::menu::MenuState::new(&out, ax, ay, crate::i18n::tr("отложить"), items));
                 }
             }
+            Act::NotifMore => {
+                self.st.notifs.more = !self.st.notifs.more;
+                self.sync_notifs();
+            }
             Act::NotifDismiss(id) => self.notif_click(id, false),
             Act::PillExpand => self.pill_expand_toggle(),
             Act::NotifClick(id) => {

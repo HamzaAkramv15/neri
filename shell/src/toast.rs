@@ -26,6 +26,8 @@ pub const STACK_GAP: i32 = 8;
 const HEAD_H: i32 = ok::BTN;
 const IMG_MAX: (i32, i32) = (84, 64);
 const BODY_LINES: usize = 3;
+/// how far a finished card slips towards its screen edge while it fades
+const SIDE_OUT: f32 = 12.0;
 
 static CARD_W: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(W);
 
@@ -87,23 +89,50 @@ pub fn card_h(f: &mut Fonts, n: &Note) -> i32 {
     (h + PADY).max(ok::HOLDER + 2 * PADY)
 }
 
+/// how many cards of a stack are drawn in full; older ones fold behind them under a "and N more" chip (one more card is not worth a chip)
+pub const FULL: usize = 3;
+/// the chip that folds and unfolds the rest, and how far each folded card peeks out under the last full one
+pub const CHIP_H: i32 = ok::ACTION_H;
+pub const PEEK: i32 = 5;
+
+/// of `total` cards: how many are drawn in full and how many fold behind them
+pub fn fold(total: usize, more: bool) -> (usize, usize) {
+    if more || total <= FULL + 1 {
+        (total, 0)
+    } else {
+        (FULL, total - FULL)
+    }
+}
+
+/// the height under the last card for the chip row and the peeking plates (0: no chip)
+fn chip_room(total: usize, hidden: usize) -> i32 {
+    if total <= FULL + 1 {
+        return 0;
+    }
+    STACK_GAP + hidden.min(2) as i32 * PEEK + CHIP_H
+}
+
+/// the cards of the stack that take part: in the island look the short ones are the pill's business
+fn visible(st: &State) -> Vec<&Note> {
+    let island = crate::island::on(st);
+    st.notifs.popups.iter().filter_map(|id| st.notifs.get(*id)).filter(|n| !island || crate::notif::card_visible(st, n)).collect()
+}
+
 /// the surface for the visible cards: a card and its shadow room on every side
 pub fn size(st: &State, f: &mut Fonts) -> (i32, i32) {
     sync(st);
     let island = crate::island::on(st);
-    let mut h = 0;
-    for id in &st.notifs.popups {
-        if let Some(n) = st.notifs.get(*id) {
-            if island && !crate::notif::card_visible(st, n) {
-                continue;
-            }
-            h += card_h(f, n) + STACK_GAP;
-        }
+    let cards = visible(st);
+    let (full, hidden) = fold(cards.len(), st.notifs.more);
+    let mut h = -STACK_GAP;
+    for n in cards.iter().take(full) {
+        h += card_h(f, n) + STACK_GAP;
     }
+    h = h.max(0) + chip_room(cards.len(), hidden);
     if island {
-        (card_w() + 16, (h - STACK_GAP).max(1) + 8)
+        (card_w() + 16, h.max(1) + 8)
     } else {
-        (card_w() + 2 * MARGIN, (h - STACK_GAP).max(1) + 2 * MARGIN)
+        (card_w() + 2 * MARGIN, h.max(1) + 2 * MARGIN)
     }
 }
 
@@ -114,7 +143,19 @@ pub fn own(st: &State) -> Own {
     Own { radius: if o.radius >= 0 { o.radius } else { radius_for(st.set.bar_radius) }, alpha, border: o.border, shadow: o.shadow, blur: crate::notifcentre::blur_on(&st.set), room: MARGIN }
 }
 
-/// the stack of toasts
+/// ms since `t`; the pictures (the clock is frozen there) take it in whole 10 ms steps, so a few ms of drawing time never change a frame
+fn since_ms(t: std::time::Instant) -> f32 {
+    let ms = t.elapsed().as_secs_f32() * 1000.0;
+    static FROZEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *FROZEN.get_or_init(|| std::env::var_os("NERI_FROZEN_NOW").is_some()) {
+        (ms / 10.0).round() * 10.0
+    } else {
+        ms
+    }
+}
+
+/// the stack of toasts. The newest card is on top; the ones behind move down when a new one comes (they follow their place), a card that
+/// goes folds its slot shut so the rest close up, older cards beyond `FULL` fold behind the last full one under a chip
 pub fn draw(ui: &mut Ui, st: &State, w: i32) {
     sync(st);
     let island = crate::island::on(st);
@@ -123,29 +164,36 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
     let pos = st.set.notif_pos.as_str();
     // the side a card comes from: its screen edge (left corners the left, centred ones none)
     let side = if pos.ends_with("left") { -1.0 } else if matches!(pos, "top" | "bottom") { 0.0 } else { 1.0 };
-    let mut y = if island { 0 } else { MARGIN };
-    for id in &st.notifs.popups {
-        let Some(n) = st.notifs.get(*id) else { continue };
-        if island && !crate::notif::card_visible(st, n) {
-            continue;
-        }
+    let cards = visible(st);
+    let (full, hidden) = fold(cards.len(), st.notifs.more);
+    let top = if island { 0 } else { MARGIN };
+    let mut y = top as f32;
+    let mut last_bottom = top;
+    for n in cards.iter().take(full) {
         let ch = card_h(ui.f, n);
         let leaving = st.notifs.leaving_since(n.id);
         let (elapsed, opening, dur) = match leaving {
-            Some(at) => (at.elapsed().as_secs_f32() * 1000.0, false, st.notifs.leave_s * 1000.0),
-            None => (n.born.elapsed().as_secs_f32() * 1000.0, true, m.normal(Group::Popup)),
+            Some(at) => (since_ms(at), false, st.notifs.leave_s * 1000.0),
+            None => (since_ms(n.born), true, m.normal(Group::Popup)),
         };
         // an island card unfolds out of the pill it hangs on (it comes down from under the bar, clipped by the bar's edge) and folds back up into it,
         // eased, through the shared motion; the others come from their screen edge
         let kind = if island { Reveal::Slide } else if side == 0.0 { Reveal::Fade } else { Reveal::Side };
         let mut fr = m.reveal(kind, elapsed, dur, opening, ch as f32);
+        let shut = if opening { 0.0 } else { neri_px::motion::ease_out_cubic(neri_px::motion::progress(elapsed, dur)) };
         if island && !opening {
-            let e = neri_px::motion::ease_out_cubic(neri_px::motion::progress(elapsed, dur));
-            fr.dy = -(ch as f32) * 0.5 * e;
+            fr.dy = -(ch as f32) * 0.5 * shut;
+        } else if !opening && side != 0.0 {
+            // a card that is done slips a little towards its edge while it fades
+            fr.dx = SIDE_OUT * shut;
         }
         if dur > 0.0 && elapsed < dur {
             ui.anim = true;
         }
+        // the place the card belongs to, and the place it is drawn at: it glides there when a card above came or went
+        let (dy, run) = neri_px::motion::follow((n.id as i32, -9000), y);
+        ui.anim |= run;
+        let slot = ch as f32 * (1.0 - shut);
         let z0 = ui.zones.len();
         let cw = card_w();
         let x = if island {
@@ -157,19 +205,28 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
         } else {
             w - MARGIN - cw
         } + (fr.dx * side).round() as i32;
-        let r = R::new(x, y + if island { fr.dy.round() as i32 } else { 0 }, cw, ch);
+        let r = R::new(x, dy.round() as i32 + if island { fr.dy.round() as i32 } else { 0 }, cw, ch);
+        // the card ends where its slot ends: what the shut slot gave up is not painted over the cards that closed up
+        let shutting = leaving.is_some() && slot < ch as f32;
+        if shutting {
+            ui.cv.push_clip(R::new(0, y.round() as i32 - MARGIN, w, slot.round() as i32 + MARGIN));
+        }
         ui.cv.opacity = fr.alpha;
         let tk = ok::tok(ui, st);
-        if island {
+        let hot = leaving.is_none() && ui.hover(r);
+        let (lift, run) = neri_px::motion::follow((n.id as i32, -9001), if hot { 1.0 } else { 0.0 });
+        ui.anim |= run;
+        let pressed = hot && ui.down;
+        let rad = if island {
             // the flat side hangs on the bar, the far side is rounded: bar and card read as one shape
-            let vis = r;
-            ui.cv.push_clip(vis);
+            ui.cv.push_clip(r);
             let (rt, rb) = if low { (tk.radii.lg, 0) } else { (0, tk.radii.lg) };
             let fill = tk.plate(Plate::Bar).fill;
             crate::notif::pill2(ui, r, rt, rb, fill, if n.critical { ui.t.err } else { tk.border.glass });
             // the flat side sits on the bar: no border row across it, so the card joins the bar plate without a seam
             let seam = if low { R::new(r.x + 1, r.bottom() - 1, r.w - 2, 1) } else { R::new(r.x + 1, r.y, r.w - 2, 1) };
             ui.cv.fill(seam, fill);
+            tk.radii.lg
         } else {
             let rad = ok::plate(ui, st, r, Plate::Toast, &own(st));
             if n.critical {
@@ -178,18 +235,64 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32) {
             if !n.critical && n.life > 0.0 {
                 time_line(ui, st, n, r, rad);
             }
+            rad
+        };
+        // under the pointer the plate brightens a little (it eases in and out), a press darkens it: the card answers before it does anything
+        if !island {
+            let (up, down) = if pressed { (0.0, 0.07) } else { (0.045 * lift, 0.0) };
+            if up > 0.0 {
+                crate::widgetpanel::round_fill(ui, r, rad, ui.t.text_hi.alpha(up));
+            }
+            if down > 0.0 {
+                crate::widgetpanel::round_fill(ui, r, rad, ui.t.shade.alpha(down));
+            }
         }
         ui.zone(r, Act::NotifClick(n.id), Cur::Pointer);
         draw_card(ui, st, n, r, true);
         if island {
             ui.cv.pop_clip();
         }
+        if shutting {
+            ui.cv.pop_clip();
+        }
         if leaving.is_some() {
             ui.zones.truncate(z0);
         }
-        y += ch + STACK_GAP;
+        last_bottom = y.round() as i32 + ch;
+        y += slot + STACK_GAP as f32 * (1.0 - shut);
     }
     ui.cv.opacity = 1.0;
+    if cards.len() > FULL + 1 {
+        stack_chip(ui, st, w, last_bottom, hidden, cards.len());
+    }
+}
+
+/// what hangs under the last full card of a long stack: the folded cards peeking out (each narrower and fainter than the one before it)
+/// and the chip that unfolds them ("and 3 more") or folds them again
+fn stack_chip(ui: &mut Ui, st: &State, w: i32, bottom: i32, hidden: usize, total: usize) {
+    let tk = ok::tok(ui, st);
+    let cw = card_w();
+    let x = if st.set.notif_pos.ends_with("left") && !crate::island::on(st) {
+        MARGIN
+    } else if matches!(st.set.notif_pos.as_str(), "top" | "bottom") || crate::island::on(st) {
+        (w - cw) / 2
+    } else {
+        w - MARGIN - cw
+    };
+    let rad = tk.radii.lg.min(CHIP_H);
+    // the folded cards sit behind the last full one: only what hangs below its edge is painted
+    ui.cv.push_clip(R::new(0, bottom, w, STACK_GAP + 2 * PEEK));
+    for k in (1..=hidden.min(2) as i32).rev() {
+        let inset = 8 * k;
+        let r = R::new(x + inset, bottom - rad, cw - 2 * inset, rad + k * PEEK);
+        let a = 1.0 - 0.28 * k as f32;
+        crate::widgetpanel::round_fill(ui, r, rad.min(12), tk.plate(Plate::Toast).fill.alpha(a));
+        crate::widgetpanel::round_ring(ui, r, rad.min(12), 1, tk.border.glass.alpha(a));
+    }
+    ui.cv.pop_clip();
+    let y = bottom + STACK_GAP + hidden.min(2) as i32 * PEEK;
+    let label = if hidden > 0 { crate::tf!("и ещё {}", "and {} more", "e mais {}", total - FULL) } else { crate::tf!("скрыть лишние", "show fewer", "mostrar menos") };
+    ok::text_button(ui, st, R::new(x, y, cw, CHIP_H), &label, Act::NotifMore, tk.roles.accent);
 }
 
 /// what is left of the toast's time: a 2 px rounded line along the bottom edge, inside the corners; it stands still under the pointer
@@ -330,6 +433,17 @@ mod tests {
             assert!(lines.iter().all(|l| f.width(face, l) <= 280 + 2), "every line fits the card");
             assert!(lines.last().is_some_and(|l| l.ends_with('…')), "the cut shows: {:?}", lines.last());
         }
+    }
+
+    #[test]
+    fn a_long_stack_folds_behind_the_newest_cards_and_one_extra_card_is_not_folded() {
+        assert_eq!(fold(0, false), (0, 0));
+        assert_eq!(fold(FULL + 1, false), (FULL + 1, 0), "one more card is shown, a chip for it would be a bigger thing than the card");
+        assert_eq!(fold(FULL + 4, false), (FULL, 4));
+        assert_eq!(fold(FULL + 4, true), (FULL + 4, 0), "the chip unfolds all");
+        assert_eq!(chip_room(FULL + 1, 0), 0);
+        assert_eq!(chip_room(FULL + 4, 4), STACK_GAP + 2 * PEEK + CHIP_H, "two peeking cards at most");
+        assert_eq!(chip_room(FULL + 4, 0), STACK_GAP + CHIP_H, "unfolded: only the chip that folds again");
     }
 
     #[test]

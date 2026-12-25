@@ -142,6 +142,8 @@ pub struct Notifs {
     pub snoozed: Vec<Snoozed>,
     /// пришло, пока центр был закрыт: число на колокольчике (notifcentre.rs)
     pub unread: u32,
+    /// a long stack shows every card (the chip "and N more" was pressed), not just the newest few
+    pub more: bool,
 }
 
 /// сколько секунд убранное можно вернуть
@@ -821,6 +823,9 @@ impl App {
         if island {
             // таблетка в баре следует за списком: перерисовать бар
             self.dirty(&SKind::Bar);
+        }
+        if shown <= crate::toast::FULL + 1 {
+            self.st.notifs.more = false;
         }
         let empty = shown == 0 || self.st.locked;
         let ids = self.find(&SKind::Notifs);

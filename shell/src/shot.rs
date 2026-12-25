@@ -522,6 +522,10 @@ const TARGETS: &[&str] = &[
     "notif:orbit-actions",
     "notif:orbit-progress",
     "notif:orbit-island-mix",
+    "notif:orbit-stack",
+    "notif:orbit-stack-more",
+    "notif:orbit-enter",
+    "notif:orbit-exit",
     "notif:orbit-shot",
     "osd:orbit",
     "osd:orbit-bright",
@@ -707,6 +711,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             return;
         }
     }
+    neri_px::motion::reset_follow();
     // кадр движения знака Neri для проверки петли: NERI_SHOT_JELLY=0..15
     crate::bar::reset_event_widen();
     st.jelly = std::env::var("NERI_SHOT_JELLY").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -1057,6 +1062,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         st.osd = None;
         st.notifs.history.clear();
         st.notifs.popups.clear();
+        (st.notifs.leaving, st.notifs.more, st.notifs.leave_s) = (Vec::new(), false, 0.0);
         st.media.title = media;
         st.niri.wins = wins;
         (st.notifs.unread, st.notifs.snoozed) = (unread0, snoozed0);
@@ -1956,6 +1962,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             s
         }
         "notif" if arg != "shot" => {
+            (st.notifs.leaving, st.notifs.more, st.notifs.leave_s) = (Vec::new(), false, 0.0);
             st.set.island = arg.starts_with("island");
             if st.notifs.history.is_empty() {
                 st.notifs.history.push(mock_note());
@@ -2004,10 +2011,43 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.notifs.history.extend([short, big]);
                 st.notifs.popups.extend([2, 3]);
             }
+            // a long stack: five cards, the newest three in full and the rest folded under a chip ("stack-more": unfolded)
+            if arg.starts_with("stack") {
+                st.notifs.history.clear();
+                st.notifs.popups.clear();
+                for (i, (app, sum, body)) in [("Mail", "Weekly report is ready", "Seven days of numbers are in the shared folder."), ("Chat", "Rina: are you coming tonight?", ""), ("Files", "Copying finished", "128 files to /run/media/usb"), ("Steam", "Download complete", "Cyberpunk 2077 is ready to play"), ("neri", "Plugged in", "")].into_iter().enumerate() {
+                    let mut n = mock_note();
+                    n.id = i as u32 + 1;
+                    (n.app, n.summary, n.body) = (app.into(), sum.into(), body.into());
+                    st.notifs.history.push(n);
+                    st.notifs.popups.push(i as u32 + 1);
+                }
+                st.notifs.more = arg == "stack-more";
+            }
+            // the motion of a card caught in the middle, in a stack of three: the top one coming in (50 ms old), the middle one going out (30 ms in)
+            if arg == "enter" || arg == "exit" {
+                st.notifs.history.clear();
+                st.notifs.popups.clear();
+                for (i, (app, sum, body)) in [("Mail", "Weekly report is ready", "Seven days of numbers are in the shared folder."), ("Chat", "Rina: are you coming tonight?", ""), ("Files", "Copying finished", "128 files to /run/media/usb")].into_iter().enumerate() {
+                    let mut n = mock_note();
+                    n.id = i as u32 + 1;
+                    (n.app, n.summary, n.body) = (app.into(), sum.into(), body.into());
+                    st.notifs.history.push(n);
+                    st.notifs.popups.push(i as u32 + 1);
+                }
+                let at = std::time::Instant::now();
+                if arg == "enter" {
+                    st.notifs.history[0].born = at - std::time::Duration::from_millis(50);
+                } else {
+                    st.notifs.leave_s = 0.11;
+                    st.notifs.leaving.push((2, at - std::time::Duration::from_millis(30)));
+                }
+            }
             crate::notif::size(st, &mut res.fonts)
         }
         "notif" => {
             // превью скриншота: широкая, высокая и крошечная области
+            (st.notifs.leaving, st.notifs.more, st.notifs.leave_s) = (Vec::new(), false, 0.0);
             st.notifs.history.clear();
             st.notifs.popups.clear();
             for (i, (w, h)) in [(1600u32, 300u32), (300, 1000), (40, 30)].into_iter().enumerate() {
