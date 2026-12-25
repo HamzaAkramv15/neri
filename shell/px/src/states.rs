@@ -316,19 +316,24 @@ fn compact<A: Action>(ui: &mut Ui<A>, r: R, s: State<A>) {
     let title = (ui.tr)(s.title);
     let line = (ui.tr)(s.line);
     let btn_w = s.action.as_ref().map_or(0, |(l, _)| (ui.w(font::PX, l) + 28).max(80));
-    let room = r.w - 24 - tile_s - 10 - if btn_w > 0 { btn_w + 10 } else { 0 };
-    let tw = ui.f.width(tf, title).max(if line.is_empty() { 0 } else { ui.f.width(lf, line) }).min(room.max(40));
+    let room = (r.w - 24 - tile_s - 10 - if btn_w > 0 { btn_w + 10 } else { 0 }).max(40);
+    // a title that does not fit on one line takes a second one instead of being cut
+    let tlines = ui.f.wrap(tf, title, room, 2);
+    let tw = tlines.iter().map(|l| ui.f.width(tf, l)).max().unwrap_or(0).max(if line.is_empty() { 0 } else { ui.f.width(lf, line) }).min(room);
     let group = tile_s + 10 + tw + if btn_w > 0 { 10 + btn_w } else { 0 };
     let x0 = r.x + (r.w - group).max(0) / 2;
-    let h = tile_s.max(lh * if line.is_empty() { 1 } else { 2 });
+    let rows = tlines.len() as i32 + if line.is_empty() { 0 } else { 1 };
+    let h = tile_s.max(lh * rows);
     let y0 = r.y + (r.h - h).max(0) / 2;
     tile(&mut ui.cv, &k, s.icon, R::new(x0, y0 + (h - tile_s) / 2, tile_s, tile_s), c);
     let tx = x0 + tile_s + 10;
-    if line.is_empty() {
-        ui.cv.text_in(ui.f, tf, R::new(tx, y0, tw, h), title, k.roles.text);
-    } else {
-        ui.cv.text_in(ui.f, tf, R::new(tx, y0, tw, lh), title, k.roles.text);
-        ui.cv.text_in(ui.f, lf, R::new(tx, y0 + lh, tw, lh), line, k.roles.text_sub);
+    let top = y0 + (h - lh * rows) / 2;
+    for (i, l) in tlines.iter().enumerate() {
+        ui.cv.text_in(ui.f, tf, R::new(tx, top + i as i32 * lh, tw + 2, lh), l, k.roles.text);
+    }
+    if !line.is_empty() {
+        let fl = ui.f.wrap(lf, line, tw.max(40), 1);
+        ui.cv.text_in(ui.f, lf, R::new(tx, top + tlines.len() as i32 * lh, tw + 2, lh), fl.first().map_or(line, |x| x.as_str()), k.roles.text_sub);
     }
     if let Some((label, act)) = s.action {
         orbit::btn(ui, R::new(tx + tw + 10, y0 + (h - 26) / 2, btn_w, 26), label, "", Tone::Ghost, false, true, act);
