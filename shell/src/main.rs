@@ -76,6 +76,7 @@ mod nettab;
 mod privtab;
 mod histtab;
 mod keepopaque;
+mod winanim;
 mod soundtab;
 mod sandbox;
 mod txlog;

@@ -51,6 +51,7 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "look", label: "курсор", kw: "cursor mouse pointer theme size" },
     Entry { tab: "look", label: "стиль", kw: "look orbit hybrid pixel plain neutral glass new default theme old" },
     Entry { tab: "look", label: "вернуть прежний вид", kw: "look back old previous hybrid pixel before orbit switch" },
+    Entry { tab: "anim", label: "окна программ", kw: "window open close animation niri fade dissolve orbit" },
     Entry { tab: "anim", label: "пружинное движение", kw: "spring bounce overshoot elastic motion" },
     Entry { tab: "look", label: "углы", kw: "" },
     Entry { tab: "look", label: "тень", kw: "" },

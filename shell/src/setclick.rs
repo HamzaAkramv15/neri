@@ -550,6 +550,10 @@ impl App {
                     s.bar_sep_color = cycle(&[("border", ""), ("accent", ""), ("dim", "")], &s.bar_sep_color).into();
                     self.settings_changed();
                 }
+                "window_anim" => {
+                    s.window_anim = cycle(&[("look", ""), ("dissolve", ""), ("fade", ""), ("off", "")], &s.window_anim).into();
+                    self.settings_changed();
+                }
                 "reveal" => {
                     s.reveal = cycle(&[("dither", ""), ("scan", ""), ("noise", ""), ("wipe", ""), ("blocks", ""), ("fade", ""), ("none", "")], &s.reveal).into();
                     self.settings_changed();

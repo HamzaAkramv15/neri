@@ -341,6 +341,8 @@ pub struct Settings {
     pub reveal_grain: i32,
     /// закрывать панели с анимацией (иначе — сразу)
     pub anim_close: bool,
+    /// как niri открывает и закрывает окна: look (решает вид) | dissolve | fade | off (winanim.rs)
+    pub window_anim: String,
     /// свои анимации групп панелей (ANIM_GROUPS); нет ключа — как везде
     pub anims: std::collections::BTreeMap<String, Anim>,
     /// строки развёртки поверх панелей шелла
@@ -1048,7 +1050,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "fonts" => &["fontShell", "fontFiles", "fontView", "fontUi", "fontPt", "fontSize", "fontMono", "browserMenus", "browserFont", "terminalFish", "fetchFull"],
         "access" => &["highContrast", "reduceMotion"],
         "power" => &["lockAfter", "screenOffAfter", "lockSleep", "profileBattery", "profileAc", "kbdLight", "kbdIdleSecs", "caffeineMinutes", "caffeineAuto"],
-        "anim" => &["animations", "animSpeed", "motionSpring", "animClose", "reveal", "revealGrain", "anims"],
+        "anim" => &["animations", "animSpeed", "motionSpring", "animClose", "windowAnim", "reveal", "revealGrain", "anims"],
         "wall" => &["wallDir", "wallFit", "wallPixel", "wallTone", "wallDim", "wallHand", "wallCard", "wallDeckDim", "wallSlide", "wallRadius", "wallCardAlpha", "wallShadow", "wallKanji"],
         "bar" => &["bar*", "taskWidth", "cpuStyle", "tempStyle", "trayMode", "trayPixel", "batHideFull", "privacyMic", "privacyCam", "privacyScreen", "mediaViz", "mediaView", "controlTiles"],
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
@@ -1287,6 +1289,7 @@ impl Default for Settings {
             shadow: "soft".into(),
             colors: Default::default(),
             anim_close: true,
+            window_anim: "look".into(),
             anims: Default::default(),
             scanlines: false,
             crt_strength: 22,
@@ -1855,6 +1858,9 @@ impl Settings {
             self.tray_mode = "icons".into();
         }
         self.blur_strength = self.blur_strength.clamp(1, 8);
+        if !crate::winanim::MODES.contains(&self.window_anim.as_str()) {
+            self.window_anim = "look".into();
+        }
         self.clip_width = self.clip_width.clamp(320, 640);
         self.clip_rows = self.clip_rows.clamp(4, 12);
         self.clip_max_items = self.clip_max_items.clamp(50, 2000);
@@ -2567,6 +2573,7 @@ impl Settings {
         self.float_kdl(&mut l);
         self.layout_kdl(&mut l);
         self.corners_kdl(&mut l);
+        crate::winanim::kdl(crate::winanim::effective(&self.window_anim, self.look_id(), self.animations && !self.lite && !self.reduce_motion), &mut l);
         crate::games::kdl(self, lvl > 0, &mut l);
         crate::skwd::kdl(self, &mut l);
         crate::keepopaque::kdl(self.keep_playing_opaque, &mut l);
