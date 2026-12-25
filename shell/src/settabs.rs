@@ -1076,6 +1076,21 @@ pub(crate) fn tab_windows(ui: &mut Ui, st: &State, b: R) {
     y = title(ui, b.x, y, b.w, "режим «стол»");
     ui.toggle(R::new(b.x, y, half, 40), "окна плавают, как в DE", "Super+Shift+Space — назад к ленте", s.stacking, Act::SBool("stacking"));
     ui.toggle(R::new(b.x + half + 20, y, half, 40), "заголовки окон", "полоса с кнопками над окном", s.titlebars, Act::SBool("titlebars"));
+    y += 52;
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_snap", None);
+    crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "title_left", None);
+    y += 52;
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_taskbar", None);
+    crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "desk_title_compact", None);
+    y += 52;
+    // режим этого рабочего стола: хранится по имени стола (безымянный получает имя при первом переключении)
+    let here = st.niri.ws.iter().find(|w| w.focused).map(|w| w.id);
+    crate::settings::opt_btn(ui, R::new(b.x + half + 20, y + 6, half, 26), "панель задач у края", crate::widgets::name_of(crate::desk::taskbar::EDGES, &s.desk_taskbar_edge), Act::SCycle("desk_taskbar_edge"));
+    crate::settings::opt_btn(ui, R::new(b.x, y + 6, half, 26), "окна одной программы вместе", crate::widgets::name_of(crate::desk::taskbar::GROUPS, &s.desk_group), Act::SCycle("desk_group"));
+    y += 52;
+    let style = crate::desk::style::names().into_iter().find(|x| x.0 == s.desk_style).map(|x| x.1).unwrap_or_else(|| "свой".to_string());
+    crate::settings::opt_btn(ui, R::new(b.x + half + 20, y + 6, half, 26), "стиль «стола»", &style, Act::SCycle("desk_style"));
+    ui.toggle(R::new(b.x, y, half, 40), "этот рабочий стол — «стол»", "помнится по имени стола; Super+Shift+D", st.niri.desk_on_ws(here), Act::SBool("desk_ws"));
 }
 
 pub(crate) fn tab_shots(ui: &mut Ui, st: &State, b: R) {

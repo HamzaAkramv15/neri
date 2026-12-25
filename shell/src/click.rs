@@ -418,9 +418,14 @@ impl App {
                     }
                 }
             },
+            Act::TbWin(id) => self.taskbar_click(id, button, &out, ax, ay),
             Act::TSize(id) => self.st.niri.act(serde_json::json!({"FocusWindow": {"id": id}})),
             Act::TMin(id) => self.st.niri.minimize(id),
-            Act::TMax(id) => self.window_op(id, "maximize"),
+            Act::TMax(id) => {
+                self.flyout_close();
+                self.window_op(id, "maximize")
+            }
+            Act::FlyPick(w, l, z) => self.flyout_pick(w, l, z),
             Act::TClose(id) => self.st.niri.close_window(id),
             // ── виджеты ─────────────────────────────────────────────────────
             Act::WDrag(id) | Act::WMenu(id) => {

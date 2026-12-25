@@ -5,7 +5,7 @@
 // окнами выше, не рисуются и не ловят клики (порядок — по времени фокуса: на столе фокус только
 // по щелчку, а щелчок окно и поднимает, см. keys::kdl).
 
-use crate::app::{App, SKind, State, TITLE_H};
+use crate::app::{App, SKind, State};
 use crate::font::PX;
 use crate::gfx::{BoxStyle, R};
 use crate::icons;
@@ -17,8 +17,16 @@ use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, La
 use smithay_client_toolkit::shell::WaylandSurface;
 
 /// плавающие окна видимых столов, снизу вверх
+/// Окна монитора снизу вверх. ИЗВЕСТНОЕ ОГРАНИЧЕНИЕ: niri не отдаёт настоящий порядок окон по оси Z (в IPC нет списка), только момент
+/// последнего фокуса; порядок «по фокусу» верен, пока окна поднимает щелчок (на «столе» так и есть), но окно, которое подняла сама
+/// программа или niri без фокуса, шелл узнает с запозданием, и его заголовок на миг лежит неверно. Полоса заголовка и панель задач —
+/// поверхности слоя Top, поэтому над ВСЕМИ окнами: закрытые другими окнами куски полосы шелл вырезает сам (`visible`), панель задач
+/// окна не закрывают (у неё своя зона: рабочая область её обходит).
 fn stack(st: &State, out: &str) -> Vec<Win> {
     let Some(ws) = st.niri.active_ws(out) else { return vec![] };
+    if !st.niri.desk_on_ws(Some(ws.id)) {
+        return vec![];
+    }
     let mut v: Vec<Win> = st.niri.wins.iter().filter(|w| w.ws == Some(ws.id) && w.floating && !st.niri.is_min(w) && w.layout.pos.is_some()).cloned().collect();
     v.sort_by(|a, b| a.focused.cmp(&b.focused).then(a.ts.partial_cmp(&b.ts).unwrap_or(std::cmp::Ordering::Equal)));
     v
@@ -60,6 +68,9 @@ fn visible(bar: R, above: &[R]) -> Vec<R> {
 }
 
 pub fn draw(ui: &mut Ui, st: &State, id: u64, w: i32, h: i32) {
+    if crate::orbitkit::on(st) {
+        return crate::desk::chrome::draw(ui, st, id, w, h);
+    }
     let t = ui.t;
     let Some(win) = st.niri.win(id) else { return };
     let r = R::new(0, 0, w, h);
@@ -164,12 +175,14 @@ fn piece(id: u64, out: &str, r: R, above: &[R]) -> Option<Want> {
 
 impl App {
     pub fn sync_titles(&mut self) {
-        let on = self.st.niri.stacking && self.st.set.titlebars && !self.st.locked && !self.st.niri.overview;
+        self.sync_taskbar();
+        let on = self.st.niri.desk_any() && self.st.set.titlebars && !self.st.locked && !self.st.niri.overview;
         let (mut titles, mut grips): (Vec<Want>, Vec<Want>) = (vec![], vec![]);
         if on {
             for out in self.output_names() {
                 let (ow, oh) = self.output_size(&out);
                 let top = self.bar_bottom(&out);
+                let th = crate::desk::chrome::title_h(&self.st.set);
                 let wins = stack(&self.st, &out);
                 for (i, w) in wins.iter().enumerate() {
                     let tr = tile(w);
@@ -180,9 +193,9 @@ impl App {
                     // окно выше вместе со своим заголовком и ручкой
                     let above: Vec<R> = wins[i + 1..].iter().flat_map(|a| {
                         let ar = tile(a);
-                        [ar, R::new(ar.x, ar.y - TITLE_H, ar.w, TITLE_H), grip_of(ar)]
+                        [ar, R::new(ar.x, ar.y - th, ar.w, th), grip_of(ar)]
                     }).collect();
-                    let bar = R::new(tr.x, tr.y - TITLE_H, tr.w, TITLE_H);
+                    let bar = R::new(tr.x, tr.y - th, tr.w, th);
                     if bar.bottom() > 0 && bar.y < oh {
                         titles.extend(piece(w.id, &out, bar, &above));
                     }
@@ -335,15 +348,17 @@ impl App {
     /// выше этого y заголовок окна залез бы под бар (бар может плавать с отступом)
     fn win_top(&self, w: &Win) -> i32 {
         let out = self.st.niri.ws.iter().find(|x| Some(x.id) == w.ws).map(|x| x.output.clone()).unwrap_or_else(|| self.focus_out());
-        self.bar_bottom(&out) + TITLE_H
+        // панель задач у верхнего края тоже занимает место: заголовок не должен уйти под неё
+        let tb = if self.find_on(&SKind::Taskbar, &out).is_some() && self.st.set.desk_taskbar_edge == "top" { crate::desk::taskbar::TB_H } else { 0 };
+        self.bar_bottom(&out) + tb + crate::desk::chrome::title_h(&self.st.set)
     }
 
     /// новое плавающее окно под самым баром — сдвинуть, чтобы заголовок поместился
     pub fn fit_title(&mut self, id: u64) {
-        if !(self.st.niri.stacking && self.st.set.titlebars) {
+        if !(self.st.niri.desk_any() && self.st.set.titlebars) {
             return;
         }
-        if let Some(w) = self.st.niri.win(id) {
+        if let Some(w) = self.st.niri.win(id).filter(|w| self.st.niri.desk_on_win(w)) {
             let top = self.win_top(w);
             if let Some((_, y)) = w.layout.pos {
                 if (y as i32) < top && w.floating {
@@ -351,5 +366,29 @@ impl App {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_strip_loses_exactly_the_part_a_window_above_covers() {
+        let bar = R::new(100, 100, 400, 30);
+        // no overlap: whole
+        assert_eq!(visible(bar, &[R::new(600, 100, 50, 50)]), vec![bar]);
+        // a window above covers the right part: only the left part stays
+        let v = visible(bar, &[R::new(300, 90, 300, 300)]);
+        assert_eq!(v, vec![R::new(100, 100, 200, 30)]);
+        // covers the middle: two pieces, the covered columns are gone
+        let v = visible(bar, &[R::new(200, 0, 100, 300)]);
+        assert_eq!(v.iter().map(|r| r.w).sum::<i32>(), 300);
+        assert!(v.iter().all(|r| r.inter(&R::new(200, 0, 100, 300)).empty()));
+        // fully covered: nothing
+        assert!(visible(bar, &[R::new(0, 0, 1000, 1000)]).is_empty());
+        // two windows above: both holes are cut
+        let v = visible(bar, &[R::new(100, 0, 50, 300), R::new(450, 0, 50, 300)]);
+        assert_eq!(v.iter().map(|r| r.w).sum::<i32>(), 300);
     }
 }

@@ -75,6 +75,10 @@ pub struct Niri {
     /// уровень форка (0 — сток): от него зависит, какие правила niri поймёт
     pub level: u32,
     pub stacking: bool,
+    /// режим «стол» по столам (desk/modes.rs): общий режим — `stacking`, здесь исключения по имени стола
+    pub desk_modes: crate::desk::modes::Modes,
+    /// колонка, из которой окно ушло в плавающие: на обратном пути оно встаёт на своё место в ленте
+    pub col_memo: Vec<(u64, u32)>,
     /// сток: окна, которые сделали плавающими мы, и спрятанные «свёрнутые»
     pub floated_by_us: Vec<u64>,
     pub hidden: Vec<u64>,
@@ -242,6 +246,7 @@ impl Niri {
             })
             .ok();
         let mut n = Niri { tx: Some(tx), ..Default::default() };
+        n.desk_modes = crate::desk::modes::Modes::load();
         n.stacking = std::fs::read_to_string(crate::config::state_dir().join("stacking")).map(|s| s.trim() == "1").unwrap_or(false);
         let lvl = fork_level();
         n.neri = lvl > 0;
@@ -268,6 +273,70 @@ impl Niri {
     }
     pub fn win(&self, id: u64) -> Option<&Win> {
         self.wins.iter().find(|w| w.id == id)
+    }
+    /// «стол» ли на этом рабочем столе: имя из таблицы режимов, иначе общий режим
+    pub fn desk_on_ws(&self, ws: Option<u64>) -> bool {
+        let name = ws.and_then(|i| self.ws.iter().find(|x| x.id == i)).and_then(|x| x.name.as_deref());
+        self.desk_modes.effective(name, self.stacking) == crate::desk::modes::Mode::Desk
+    }
+    pub fn desk_on_win(&self, w: &Win) -> bool {
+        self.desk_on_ws(w.ws)
+    }
+    /// хоть где-то «стол»: от этого зависит, нужны ли шеллу его поверхности и клавиши
+    pub fn desk_any(&self) -> bool {
+        self.stacking || self.desk_modes.any_desk()
+    }
+    /// задать режим рабочему столу (None — как общий). Безымянному стол сперва получает имя: режим хранится по имени
+    pub fn set_ws_mode(&mut self, ws_id: u64, m: Option<crate::desk::modes::Mode>) {
+        let Some(ws) = self.ws.iter().find(|x| x.id == ws_id).cloned() else { return };
+        let name = match ws.name.clone() {
+            Some(n) => n,
+            None if m.is_some() => {
+                let taken: Vec<&str> = self.ws.iter().filter_map(|x| x.name.as_deref()).collect();
+                let n = crate::desk::modes::Modes::fresh_name(&taken);
+                self.act(json!({"SetWorkspaceName": {"name": n, "workspace": {"Id": ws_id}}}));
+                if let Some(x) = self.ws.iter_mut().find(|x| x.id == ws_id) {
+                    x.name = Some(n.clone());
+                }
+                n
+            }
+            None => return,
+        };
+        let was = self.desk_on_ws(Some(ws_id));
+        self.desk_modes.set(&name, m);
+        self.desk_modes.save();
+        let now = self.desk_on_ws(Some(ws_id));
+        if now && !was {
+            self.float_ws(ws_id);
+        } else if was && !now {
+            self.tile_ws(ws_id);
+        }
+    }
+    /// окна стола становятся плавающими (запоминая колонку)
+    fn float_ws(&mut self, ws_id: u64) {
+        let ids: Vec<(u64, Option<u32>)> = self.wins.iter().filter(|w| w.ws == Some(ws_id) && !w.floating && !self.is_min(w)).map(|w| (w.id, w.layout.col.filter(|c| c.1 == 1).map(|c| c.0))).collect();
+        for (id, col) in ids {
+            self.floated_by_us.push(id);
+            if let Some(c) = col {
+                self.col_memo.retain(|x| x.0 != id);
+                self.col_memo.push((id, c));
+            }
+            self.act(json!({"ToggleWindowFloating": {"id": id}}));
+        }
+    }
+    /// обратно в ленту: окна, которые плавающими сделали мы, встают в свои колонки (по возрастанию номера, чтобы сдвиги не мешали)
+    fn tile_ws(&mut self, ws_id: u64) {
+        let mut ids: Vec<u64> = self.wins.iter().filter(|w| w.ws == Some(ws_id) && w.floating && self.floated_by_us.contains(&w.id)).map(|w| w.id).collect();
+        ids.sort_by_key(|id| self.col_memo.iter().find(|x| x.0 == *id).map(|x| x.1).unwrap_or(u32::MAX));
+        for id in ids {
+            self.act(json!({"ToggleWindowFloating": {"id": id}}));
+            if let Some(c) = self.col_memo.iter().find(|x| x.0 == id).map(|x| x.1) {
+                self.act(json!({"FocusWindow": {"id": id}}));
+                self.act(json!({"MoveColumnToIndex": {"index": c as usize}}));
+            }
+            self.floated_by_us.retain(|x| *x != id);
+            self.col_memo.retain(|x| x.0 != id);
+        }
     }
     pub fn is_min(&self, w: &Win) -> bool {
         self.hidden.contains(&w.id)
@@ -356,6 +425,15 @@ impl Niri {
             self.restore(id);
         }
     }
+    /// окно группы вперёд: свёрнутое возвращается, остальное получает фокус
+    pub fn toggle_minimize_or_focus(&mut self, id: u64) {
+        let Some(w) = self.win(id).cloned() else { return };
+        if self.is_min(&w) {
+            self.restore(id);
+        } else {
+            self.act(json!({"FocusWindow": {"id": id}}));
+        }
+    }
     pub fn toggle_minimize(&mut self, id: u64) {
         let Some(w) = self.win(id).cloned() else { return };
         if self.is_min(&w) {
@@ -372,7 +450,7 @@ impl Niri {
         self.stacking = on;
         let _ = crate::config::write_state(&crate::config::state_dir().join("stacking"), if on { "1\n" } else { "0\n" }, "the stacking-mode mark");
         if on {
-            let ids: Vec<u64> = self.wins.iter().filter(|w| !w.floating && !self.is_min(w)).map(|w| w.id).collect();
+            let ids: Vec<u64> = self.wins.iter().filter(|w| !w.floating && !self.is_min(w) && self.desk_on_win(w)).map(|w| w.id).collect();
             for id in ids {
                 self.floated_by_us.push(id);
                 self.act(json!({"ToggleWindowFloating": {"id": id}}));
@@ -393,7 +471,21 @@ impl Niri {
         let Some((k, d)) = m.into_iter().next() else { return out };
         match k.as_str() {
             "WorkspacesChanged" => {
-                self.ws = d["workspaces"].as_array().map(|a| a.iter().map(parse_ws).collect()).unwrap_or_default();
+                let fresh: Vec<Ws> = d["workspaces"].as_array().map(|a| a.iter().map(parse_ws).collect()).unwrap_or_default();
+                // стол переименовали (тот же id, другое имя): режим едет за ним
+                let mut moved = false;
+                for n in &fresh {
+                    if let (Some(old), Some(new)) = (self.ws.iter().find(|o| o.id == n.id).and_then(|o| o.name.clone()), n.name.as_deref()) {
+                        if old != new {
+                            self.desk_modes.rename(&old, new);
+                            moved = true;
+                        }
+                    }
+                }
+                if moved {
+                    self.desk_modes.save();
+                }
+                self.ws = fresh;
                 self.ws.sort_by(|a, b| a.output.cmp(&b.output).then(a.idx.cmp(&b.idx)));
             }
             "WorkspaceActivated" => {
@@ -430,7 +522,7 @@ impl Niri {
                 if !known {
                     out.push(Ev::NewWindow(w.id));
                     // сток в режиме «стол»: новые окна тоже плавающие
-                    if self.stacking && !w.floating {
+                    if self.desk_on_ws(w.ws) && !w.floating {
                         self.floated_by_us.push(w.id);
                         self.act(json!({"ToggleWindowFloating": {"id": w.id}}));
                     }
@@ -447,6 +539,7 @@ impl Niri {
                 self.hidden.retain(|x| *x != id);
                 self.floated_by_us.retain(|x| *x != id);
                 self.min_order.retain(|x| *x != id);
+                self.col_memo.retain(|x| x.0 != id);
             }
             "WindowFocusChanged" => {
                 let id = d["id"].as_u64();

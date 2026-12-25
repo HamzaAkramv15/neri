@@ -382,6 +382,20 @@ pub struct Settings {
     /// режим «стол»: все окна плавают, у каждого заголовок как в DE
     pub stacking: bool,
     pub titlebars: bool,
+    /// режим «стол»: окно, отпущенное у края экрана, встаёт на половину, четверть или во весь экран (desk/snap.rs)
+    pub desk_snap: bool,
+    /// режим «стол»: кнопки окна слева (закрыть первой), как в macOS и Ubuntu
+    pub title_left: bool,
+    /// режим «стол»: панель задач внизу экрана (desk/taskbar.rs)
+    pub desk_taskbar: bool,
+    /// режим «стол»: полоса заголовка ниже (24 вместо 30 px), больше места окну
+    pub desk_title_compact: bool,
+    /// режим «стол»: край экрана с панелью задач: bottom, top, left, right (у бокового края — только значки)
+    pub desk_taskbar_edge: String,
+    /// режим «стол»: окна одной программы одной записью: never, when-full (когда тесно) или always
+    pub desk_group: String,
+    /// режим «стол»: с какого стиля начали (windows, macos, gnome или пусто): подсказка для кнопки, сами значения в соседних настройках
+    pub desk_style: String,
     pub icon_theme: String,
     /// значки программ пиксельными: чистая сетка 16–30 клеток (neri-px pixelate)
     pub icon_pixel: bool,
@@ -1033,7 +1047,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "bar" => &["bar*", "taskWidth", "cpuStyle", "tempStyle", "trayMode", "trayPixel", "batHideFull", "privacyMic", "privacyCam", "privacyScreen", "mediaViz", "mediaView", "controlTiles"],
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
         "dock" => &["dock*"],
-        "windows" => &["stacking", "titlebars", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
+        "windows" => &["stacking", "titlebars", "deskSnap", "titleLeft", "deskTaskbar", "deskTitleCompact", "deskTaskbarEdge", "deskGroup", "deskStyle", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
         "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge", "islandMedia", "islandCalm", "notifStyle", "notifDropOn", "notifQuiet", "notifAlwaysDrop", "islandHover", "islandStyle", "islandAlpha", "islandRadius", "islandShadow", "islandBlur", "islandSpeed", "islandOsd", "overrideMode"],
         "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
@@ -1291,6 +1305,13 @@ impl Default for Settings {
             touchpad_natural: true,
             stacking: false,
             titlebars: true,
+            desk_snap: true,
+            title_left: false,
+            desk_taskbar: true,
+            desk_title_compact: false,
+            desk_taskbar_edge: "bottom".into(),
+            desk_group: "never".into(),
+            desk_style: String::new(),
             icon_theme: String::new(),
             icon_pixel: true,
             icon_tint: false,
@@ -1802,6 +1823,12 @@ impl Settings {
         self.bar_notch_alpha = if self.bar_notch_alpha < 0.03 { 0.0 } else { self.bar_notch_alpha.clamp(0.2, 1.0) };
         if self.bar_center_align != "after-left" {
             self.bar_center_align = "center".into();
+        }
+        if !crate::desk::taskbar::GROUPS.iter().any(|(k, _)| *k == self.desk_group) {
+            self.desk_group = "never".into();
+        }
+        if !crate::desk::taskbar::EDGES.iter().any(|(k, _)| *k == self.desk_taskbar_edge) {
+            self.desk_taskbar_edge = "bottom".into();
         }
         if !crate::bar::EDGES.iter().any(|(k, _)| *k == self.bar_pos) {
             self.bar_pos = "top".into();

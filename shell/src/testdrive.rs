@@ -6,6 +6,7 @@
 //   slider КЛЮЧ ЗНАЧЕНИЕ  — выставить ползунок настроек так, как это делает перетаскивание
 //   clearnotifs           — очистить историю и карточки уведомлений (чистое начало случая)
 //   lq ТЕКСТ              — набрать запрос в открытом лаунчере; пишет строки результата «название | подпись»
+//   wins | titledrag ID X Y | titledrop ID | snaphint — режим «стол» (см. ниже в коде)
 //   close                 — закрыть все окна, панели и меню (чистое начало случая)
 //   bardrag SIDE:INDEX|new:ID TOSIDE TOINDEX — перетащить фишку модуля бара (вкладка бар → модули)
 //   nav next|prev|activate|left|right — обход с клавиатуры в окне настроек; пишет выбранный узел
@@ -29,6 +30,8 @@ fn kind_of(k: &str) -> Option<SKind> {
         "dock" => SKind::Dock,
         "menu" => SKind::Menu,
         "editbar" => SKind::EditBar,
+        "taskbar" => SKind::Taskbar,
+        w if w.starts_with("title:") => SKind::Title(w.strip_prefix("title:")?.parse().ok()?),
         w => SKind::Widget(w.strip_prefix("widget:")?.parse().ok()?),
     })
 }
@@ -66,6 +69,42 @@ impl App {
                         let _ = std::fs::write(&out, format!("no zone matches {pat}\n")); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
                     }
                 }
+            }
+            // режим «стол»: `wins` — окна niri (id приложение x y w h фокус свёрнуто плавает), `titledrag ID X Y` — потянуть заголовок так,
+            // чтобы указатель оказался в (X, Y) монитора, `titledrop ID` — отпустить, `snaphint` — зона под подсказкой
+            Some("wins") => {
+                let mut s = String::new();
+                for w in &self.st.niri.wins {
+                    let (x, y) = w.layout.pos.unwrap_or((-1.0, -1.0));
+                    s.push_str(&format!("{} {} {} {} {} {} {} {} {}\n", w.id, w.app_id, x.round(), y.round(), w.layout.size.0.round(), w.layout.size.1.round(), w.focused as u8, self.st.niri.is_min(w) as u8, w.floating as u8));
+                }
+                let _ = std::fs::write(out, s); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
+            Some("titledrag") => {
+                let v: Vec<f64> = it.filter_map(|x| x.parse().ok()).collect();
+                if let [id, tx, ty] = v[..] {
+                    let win = id as u64;
+                    let Some((sid, m, sz, o)) = self.surfs.iter().find(|(_, s)| s.kind == SKind::Title(win)).map(|(i, s)| (*i, s.margin, (s.w, s.h), s.output.clone())) else { return };
+                    let (px, py) = (m.0 as f64 + 40.0, m.1 as f64 + sz.1 as f64 / 2.0);
+                    let shift = self.snap_drag_begin(win, sid, px);
+                    self.title_drag(win, sid, (m.0 + shift, m.1), tx - px, ty - py);
+                    self.snap_update(win, &o, tx, ty);
+                }
+            }
+            Some("titledrop") => {
+                if let Some(win) = it.next().and_then(|x| x.parse::<u64>().ok()) {
+                    self.title_release(win, true);
+                }
+            }
+            // a cell of the layout flyout picked, as a click would: `t:flypick WIN LAYOUT ZONE`
+            Some("flypick") => {
+                let n: Vec<u64> = it.filter_map(|x| x.parse().ok()).collect();
+                if let [w, l, z] = n[..] {
+                    self.flyout_pick(w, l as u8, z as u8);
+                }
+            }
+            Some("snaphint") => {
+                let _ = std::fs::write(out, format!("{:?}\n", self.snap.as_ref().map(|h| (h.zone, h.rect.x, h.rect.y, h.rect.w, h.rect.h)))); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
             }
             Some("close") => self.close_all(),
             // an application chosen for a shortcut (what the launcher's pick mode does): `t:keyapp ID NAME`

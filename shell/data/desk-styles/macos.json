@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "macos",
+  "name": "macOS",
+  "chrome": {
+    "buttons_left": true,
+    "compact": false
+  },
+  "shelf": {
+    "edge": "bottom",
+    "grouping": "always"
+  }
+}

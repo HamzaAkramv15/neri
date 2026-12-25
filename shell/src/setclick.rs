@@ -105,6 +105,10 @@ impl App {
                 crate::agents::write_portals(&self.st.set);
                 self.dirty(&SKind::Modal);
             }
+            Act::SBool("desk_ws") => {
+                self.desk_mode_toggle();
+                self.dirty(&SKind::Modal);
+            }
             Act::SBool(k) if k.starts_with("shot_") => {
                 // настройки скриншотов — файл neri-shot, а не настройки шелла
                 self.st.shot_cfg.fresh();
@@ -146,6 +150,19 @@ impl App {
                     "titlebars" => {
                         s.titlebars = !s.titlebars;
                         self.sync_titles();
+                    }
+                    "desk_taskbar" => {
+                        s.desk_taskbar = !s.desk_taskbar;
+                        self.sync_taskbar();
+                    }
+                    "title_left" => {
+                        s.title_left = !s.title_left;
+                        self.sync_titles();
+                        self.dirty_where(|k| matches!(k, SKind::Title(_)));
+                    }
+                    "desk_snap" => {
+                        s.desk_snap = !s.desk_snap;
+                        crate::keys::write(s);
                     }
                     "wall_kanji" => s.wall_kanji = !s.wall_kanji,
                     "theme_gtk4" => {
@@ -476,6 +493,28 @@ impl App {
                 "bar_center_align" => {
                     s.bar_center_align = if s.bar_center_align == "after-left" { "center" } else { "after-left" }.into();
                     self.settings_changed();
+                }
+                "desk_style" => {
+                    let ids: Vec<String> = crate::desk::style::names().into_iter().map(|x| x.0).collect();
+                    let at = ids.iter().position(|i| *i == s.desk_style).map(|i| i + 1).unwrap_or(0);
+                    if let Some(st) = ids.get(at).and_then(|i| crate::desk::style::find(i)) {
+                        st.apply(s);
+                    } else {
+                        s.desk_style = String::new();
+                    }
+                    crate::keys::write(s);
+                    self.resync_taskbar();
+                    self.sync_titles();
+                    self.dirty_all();
+                }
+                "desk_group" => {
+                    s.desk_group = cycle(crate::desk::taskbar::GROUPS, &s.desk_group).into();
+                    self.dirty_where(|k| matches!(k, SKind::Taskbar));
+                }
+                "desk_taskbar_edge" => {
+                    s.desk_taskbar_edge = cycle(crate::desk::taskbar::EDGES, &s.desk_taskbar_edge).into();
+                    self.resync_taskbar();
+                    self.sync_titles();
                 }
                 "bar_pos" => {
                     s.bar_pos = cycle(crate::bar::EDGES, &s.bar_pos).into();

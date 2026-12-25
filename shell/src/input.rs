@@ -242,7 +242,16 @@ impl App {
             }
             Act::TDrag(win) => {
                 if p.moved {
+                    let shift = self.snap_drag_begin(win, sid, ax);
+                    let start = (start.0 + shift, start.1);
+                    if shift != 0 {
+                        if let Some(p) = self.press.as_mut() {
+                            p.start = start;
+                        }
+                    }
                     self.title_drag(win, sid, start, dx, dy);
+                    let out = self.surfs.get(&sid).map(|s| s.output.clone()).unwrap_or_default();
+                    self.snap_update(win, &out, ax, ay);
                 }
                 return;
             }
@@ -406,7 +415,7 @@ impl App {
 
     pub(crate) fn on_drag_end(&mut self, p: &Press) {
         if let Act::TDrag(win) | Act::TSize(win) = p.act {
-            self.title_drag_end(win);
+            self.title_release(win, matches!(p.act, Act::TDrag(_)));
         }
         if let Act::MDrag = p.act {
             self.mdrag = None;
@@ -471,6 +480,7 @@ impl App {
                 }
             }
             Act::PowerDo(i) => self.st.power_cur = *i,
+            Act::TMax(id) => self.flyout_hover(*id),
             Act::Menu(i) => {
                 if let Some(m) = self.st.menu.as_mut() {
                     m.cur = Some(*i);

@@ -1460,7 +1460,7 @@ def case_barfree(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which
@@ -1528,3 +1528,98 @@ def case_keyapp(e):
     e.check(e.zones("modal").count("KeyRec") < before, "folding a group hides its rows")
     e.shot("keys-tree-folded")
 
+
+
+def desk_wins(e):
+    """the shell's view of the windows: {id: dict(app, x, y, w, h, focused, minimized, floating)}"""
+    e.send("t:wins", 0.4)
+    d = {}
+    for l in e.out().splitlines():
+        p = l.split()
+        if len(p) == 9:
+            d[int(p[0])] = dict(app=p[1], x=int(p[2]), y=int(p[3]), w=int(p[4]), h=int(p[5]), focused=p[6] == "1", minimized=p[7] == "1", floating=p[8] == "1")
+    return d
+
+
+def case_desk(e):
+    print("desk mode: off it changes nothing; on, title bars, taskbar and snapping work, and off again it is all gone")
+    known_bar(e, island=False)
+    e.send("t:close", 0.5)
+    # the mode is off by default: no taskbar, no title strips
+    e.check(not e.zones("taskbar").strip(), "desk mode off: there is no taskbar")
+    env = {**os.environ, "WAYLAND_DISPLAY": os.path.join(e.RUN, e.WL), "XDG_RUNTIME_DIR": e.RUN, "HOME": e.HOME, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    procs = [subprocess.Popen([os.path.expanduser("~/.local/bin/neri-files")], env=env, stdout=subprocess.DEVNULL, stderr=open(os.path.join(e.OUT, f"desk-files-{n}.log"), "w")) for n in range(2)]
+    try:
+        for _ in range(70):
+            ws = desk_wins(e)
+            if len(ws) >= 2:
+                break
+            time.sleep(0.5)
+        e.check(len(ws) >= 2, f"two windows opened ({len(ws)}; exit codes {[p.poll() for p in procs]})")
+        e.check(not any(w["floating"] for w in ws.values()), "desk mode off: new windows are tiled, as always")
+        order0 = sorted(ws, key=lambda i: ws[i]["x"])
+        e.send("stacking", 2.0)
+        ws = desk_wins(e)
+        ids = sorted(ws)
+        e.check(all(w["floating"] for w in ws.values()), "desk mode on: every window floats")
+        tb = e.zones("taskbar")
+        e.check(all(f"TbWin({i})" in tb for i in ids), "the taskbar has one entry per window")
+        for i in ids:
+            e.check("TMax" in e.zones(f"title:{i}"), f"window {i} has its title bar with window buttons")
+        e.shot("desk-on")
+        # snapping: drag a title bar to the left edge, the hint shows, the window takes the left half
+        a = ids[0]
+        before = desk_wins(e)[a]
+        e.send(f"t:titledrag {a} 3 300", 0.8)
+        e.send("t:snaphint", 0.3)
+        import re
+        hint = [int(n) for n in re.findall(r"-?\d+", e.out())]  # x y w h of the hint rectangle
+        e.check("Left" in e.out(), f"at the left edge the hint shows the left half ({e.out().strip()})")
+        e.shot("desk-snap-hint")
+        e.send(f"t:titledrop {a}", 1.5)
+        e.send("t:snaphint", 0.3)
+        e.check("None" in e.out(), "the hint is gone after the drop")
+        w = desk_wins(e)[a]
+        # the Files window has a minimum width of its own, so only the left edge and the top are exact
+        e.check(len(hint) == 4 and abs(w["x"] - hint[0]) <= 3 and abs(w["y"] - (hint[1] + 30)) <= 3 and abs(w["w"] - hint[2]) <= 40 and w["w"] < desk_wins(e)[ids[1]]["x"] + desk_wins(e)[ids[1]]["w"], f"the window took the left half of the screen (hint {hint}, window x {w['x']}, y {w['y']}, width {w['w']})")
+        e.shot("desk-snapped")
+        # dragging a snapped window away gives it its old size back
+        e.send(f"t:titledrag {a} 600 300", 1.0)
+        e.send(f"t:titledrop {a}", 1.5)
+        w2 = desk_wins(e)[a]
+        e.check(abs(w2["w"] - before["w"]) <= 4 and abs(w2["h"] - before["h"]) <= 4, f"dragged away from the edge the window has its old size back ({before['w']}x{before['h']} -> {w2['w']}x{w2['h']})")
+        # the layout flyout: the middle third of the thirds layout (layout 1, zone 1) puts the window in the middle of the work area
+        e.send(f"t:flypick {a} 1 1", 1.5)
+        wf = desk_wins(e)[a]
+        e.check(wf["w"] > 100 and wf["x"] > 40 and abs(wf["w"] - 600) < 300, f"flyout: the middle third took the window ({wf['x']}, {wf['y']}, {wf['w']}x{wf['h']})")
+        # the taskbar: a click on an entry focuses it, another click on the focused one minimizes it, a third brings it back
+        b = ids[1]
+        if not desk_wins(e)[b]["focused"]:
+            e.click("taskbar", f"TbWin({b})")
+            e.settle(1.0)
+        e.check(desk_wins(e)[b]["focused"], "a click on a taskbar entry focuses its window")
+        e.click("taskbar", f"TbWin({b})")
+        e.settle(1.2)
+        e.check(desk_wins(e)[b]["minimized"], "a click on the focused entry minimizes the window")
+        e.click("taskbar", f"TbWin({b})")
+        e.settle(1.2)
+        wb = desk_wins(e)[b]
+        e.check(not wb["minimized"] and wb["focused"], "a click on a minimized entry brings the window back")
+        # off again: the taskbar and the strips go, the windows tile
+        e.send("stacking", 2.0)
+        e.check(not e.zones("taskbar").strip(), "desk mode off again: the taskbar is gone")
+        e.check(not e.zones(f"title:{ids[0]}").strip(), "desk mode off again: the title bars are gone")
+        # per workspace: the global mode stays off, this workspace alone becomes a desk, and back to the strip in the same column order
+        e.send("deskmode", 2.0)
+        ws = desk_wins(e)
+        e.check(all(w["floating"] for w in ws.values()), "deskmode: this workspace's windows float")
+        e.check(all(f"TbWin({i})" in e.zones("taskbar") for i in ids), "deskmode: the taskbar shows up for this workspace")
+        e.send("deskmode", 2.5)
+        ws = desk_wins(e)
+        e.check(not any(w["floating"] for w in ws.values()), "deskmode again: the windows are tiled")
+        e.check(not e.zones("taskbar").strip(), "deskmode again: the taskbar is gone")
+        e.check(sorted(ws, key=lambda i: ws[i]["x"]) == order0, f"back in the strip the columns keep their old order ({order0})")
+    finally:
+        for p in procs:
+            p.terminate()
+        e.send("t:close", 0.3)

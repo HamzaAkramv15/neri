@@ -1,0 +1,11 @@
+// Режим «стол» в стиле классического рабочего стола: прилипание окон к краям, заголовки, панель задач.
+// Всё только в шелле (niri не меняется) и включается тем же переключателем «стол», что и раньше.
+
+pub mod chrome;
+pub mod flyout;
+pub mod hint;
+pub mod modes;
+pub mod preview;
+pub mod snap;
+pub mod style;
+pub mod taskbar;

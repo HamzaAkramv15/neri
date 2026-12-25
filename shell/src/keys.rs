@@ -214,6 +214,9 @@ pub const BINDS: &[Bind] = &[
     b("displays", "shell", "Mod+P", NR, r#"spawn "neri-shell" "msg" "displays";"#, ("режимы экранов", "Display modes"), true),
     b("bar", "shell", "Mod+B", NR, r#"spawn "neri-shell" "msg" "bar";"#, ("спрятать бар", "Toggle bar"), true),
     b("stacking", "shell", "Mod+Shift+Space", NR, r#"spawn "neri-shell" "msg" "stacking";"#, ("режим: стол / лента", "Mode: desk / tiling"), true),
+    b("tb-next", "windows", "Mod+Alt+Right", "", r#"spawn "neri-shell" "msg" "tbwalk" "next";"#, ("панель задач: следующее окно", "Taskbar: next window"), false),
+    b("tb-prev", "windows", "Mod+Alt+Left", "", r#"spawn "neri-shell" "msg" "tbwalk" "prev";"#, ("панель задач: прошлое окно", "Taskbar: previous window"), false),
+    b("deskmode", "shell", "Mod+Shift+D", "", r#"spawn "neri-shell" "msg" "deskmode";"#, ("этот стол: стол / лента", "This workspace: desk / tiling"), false),
     b("minimize", "shell", "Mod+N", NR, r#"spawn "neri-shell" "msg" "minimize";"#, ("свернуть окно", "Minimize window"), true),
     b("restore", "shell", "Mod+Shift+N", NR, r#"spawn "neri-shell" "msg" "restore";"#, ("вернуть свёрнутое", "Restore last minimized"), true),
     b("overview", "shell", "Mod+Tab", NR, "toggle-overview;", ("обзор столов", "Overview"), true),
@@ -440,6 +443,8 @@ pub fn kdl(set: &crate::config::Settings) -> String {
         // на «столе» все окна плавают, а maximize-column их не трогает: там Mod+F разворачивает
         // само окно до краёв (niri ≥ 25.11; ниже 26.04 neri не ставится)
         let desk_max = set.stacking && b.id == "maximize";
+        // Super+стрелки ставят окно в зону на любом столе режима «стол»; на столе-ленте шелл сам пошлёт фокус (desk/hint.rs snap_key)
+        let snap_binds = set.stacking || crate::desk::modes::Modes::load().any_desk();
         if b.overlay {
             let title = if desk_max { crate::tf!("развернуть окно", "Maximize window", "Maximizar janela") } else { title_of(b).to_string() };
             line += &format!(" hotkey-overlay-title={}", kdl_str(&title));
@@ -447,6 +452,11 @@ pub fn kdl(set: &crate::config::Settings) -> String {
         // neri-files не выбран при установке: домашняя папка в файловом менеджере по умолчанию
         let act = match b.id {
             _ if desk_max => "maximize-window-to-edges;",
+            // «стол» с прилипанием: Mod+стрелки ставят окно на половину, четверть или во весь экран (Mod+H/J/K/L двигают фокус, как раньше)
+            "focus-left" if snap_binds && set.desk_snap => r#"spawn "neri-shell" "msg" "snap" "left";"#,
+            "focus-right" if snap_binds && set.desk_snap => r#"spawn "neri-shell" "msg" "snap" "right";"#,
+            "focus-up" if snap_binds && set.desk_snap => r#"spawn "neri-shell" "msg" "snap" "up";"#,
+            "focus-down" if snap_binds && set.desk_snap => r#"spawn "neri-shell" "msg" "snap" "down";"#,
             "files" if !crate::proc::have("neri-files") => r#"spawn-sh "xdg-open ~";"#,
             _ => b.act,
         };

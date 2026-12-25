@@ -441,6 +441,7 @@ const TARGETS: &[&str] = &[
     "osd:bright",
     "settings:shots",
     "settings:shots-scroll",
+    "settings:windows-desk",
     "settings:windows",
     "settings:dock",
     "settings:launcher",
@@ -541,6 +542,21 @@ const TARGETS: &[&str] = &[
     "dock:orbit",
     "dock:orbit-badges",
     "dock:orbit-hover",
+    "desk:titles",
+    "desk:orbit-titles",
+    "desk:orbit-titles-left",
+    "desk:orbit-titles-hover",
+    "desk:orbit-titles-hover-left",
+    "desk:orbit-titles-compact",
+    "desk:orbit-snap",
+    "desk:orbit-taskbar",
+    "desk:orbit-taskbar-many",
+    "desk:orbit-flyout",
+    "desk:orbit-taskbar-group",
+    "desk:orbit-taskbar-left",
+    "desk:orbit-taskbar-right",
+    "desk:orbit-taskbar-top",
+    "desk:taskbar",
     "launcher:orbit",
     "launcher:orbit-list",
     "launcher:orbit-list-search",
@@ -1297,7 +1313,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         }
         "settings" => {
             st.modal = Some(Modal::Settings);
-            st.stab = crate::settings::find(if arg.starts_with("access") { "access" } else if arg.starts_with("network") { "network" } else { arg }).map(|t| t.id).unwrap_or("color");
+            st.stab = crate::settings::find(if arg.starts_with("access") { "access" } else if arg == "windows-desk" { "windows" } else if arg.starts_with("network") { "network" } else { arg }).map(|t| t.id).unwrap_or("color");
             // страница выбора шрифта (список всех семейств системы) — как её видно из вкладки «шрифты»
             if arg.starts_with("fonts-pick") {
                 st.stab = "fonts";
@@ -1346,6 +1362,11 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     let v = [("gpu", "auto"), ("window", "default"), ("scale", "0"), ("upscale", "off"), ("fps", "0"), ("sync", "auto"), ("shader_cache", "game"), ("overlay", "off"), ("gamemode", "on"), ("backup_saves", "off")];
                     st.game_open = Some(("being-a-dik".into(), v.iter().map(|(k, x)| (k.to_string(), x.to_string())).collect()));
                 }
+            }
+            // the desk-mode block at the end of the windows page
+            if arg == "windows-desk" {
+                st.sscroll = (330, "windows");
+                st.sscroll_h.set(1000);
             }
             if arg.starts_with("games-eco") || arg == "games-open" {
                 st.stab = "games";
@@ -1625,7 +1646,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             if arg == "look-sets" {
                 st.stab = "look";
                 st.sscroll = (330, "look");
-                st.sscroll_h.set(1400);
+                st.sscroll_h.set(1000);
             }
             if arg == "system-scroll" {
                 // вкладка пролистана: шапка и полоса прокрутки на месте, зоны под шапкой обрезаны
@@ -2376,6 +2397,24 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         "barsheet" => crate::modchip::sheet_size(arg),
         "gallery" => (crate::gallery::W, crate::gallery::H),
         "tokens" => (crate::tokgallery::W, crate::tokgallery::H),
+        "desk" => {
+            st.set.stacking = true;
+            st.niri.stacking = true;
+            st.set.title_left = arg.contains("left");
+            st.set.desk_title_compact = arg.contains("compact");
+            if arg.starts_with("taskbar") {
+                st.set.desk_taskbar_edge = ["left", "right", "top"].iter().find(|e| arg.starts_with(&format!("taskbar-{e}"))).unwrap_or(&"bottom").to_string();
+                st.set.desk_group = if arg.contains("group") { "always" } else { "never" }.into();
+                crate::desk::preview::taskbar_setup(st, arg);
+            }
+            if arg.starts_with("flyout") {
+                st.flyout = Some((1, false));
+                dock_ptr = Some(crate::desk::flyout::zone_centre(1, 1, false));
+            } else if arg.contains("hover") {
+                dock_ptr = Some(crate::desk::preview::close_centre(arg));
+            }
+            crate::desk::preview::size(arg)
+        }
         "dock" => {
             st.set.dock_pins = vec!["org.kde.dolphin".into(), "kitty".into(), "firefox".into(), "steam".into()];
             if arg == "badges" {
@@ -2632,6 +2671,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "lock" => crate::lock::draw(&mut ui, st, w, h, true),
             "curtain" if arg == "badge" => crate::curtain::draw_badge(&mut ui, w, h),
             "curtain" => crate::curtain::draw(&mut ui, st, "shot", w, h),
+            "desk" => {
+                bench_draws(target, || crate::desk::preview::draw(&mut ui, st, arg, w, h));
+                crate::desk::preview::draw(&mut ui, st, arg, w, h)
+            }
             "dock" => {
                 bench_draws(target, || crate::dock::draw(&mut ui, st, w, h));
                 crate::dock::draw(&mut ui, st, w, h)

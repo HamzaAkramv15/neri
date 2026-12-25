@@ -268,8 +268,12 @@ pub enum Act {
     SysMon(&'static str),
     // заголовки окон
     TDrag(u64),
+    /// запись окна на панели задач (desk/taskbar.rs)
+    TbWin(u64),
     TMin(u64),
     TMax(u64),
+    /// клетка раскладки в плашке над «развернуть»: окно, раскладка, зона (desk/flyout.rs)
+    FlyPick(u64, u8, u8),
     TClose(u64),
     /// угол плавающего окна на «столе»: тянуть — размер
     TSize(u64),
