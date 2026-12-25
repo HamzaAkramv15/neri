@@ -47,7 +47,8 @@ fn pick(dir: &Path) -> Option<(PathBuf, Kind)> {
                 continue;
             }
             let stem = squash(p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default().as_str());
-            let mut score = 10 - depth * 4;
+            // a folder that has both (Ren'Py ships a .sh and an .exe): the Linux program, it needs no runner
+            let mut score = 10 - depth * 4 + if kind == Kind::Native { 6 } else { 0 };
             if stem == want {
                 score += 20;
             } else if !want.is_empty() && (want.contains(&stem) || stem.contains(&want)) {
@@ -90,7 +91,9 @@ pub fn find(home: &Path, listed: &[Game]) -> Vec<Found> {
         let Some((exe, kind)) = hit else { continue };
         let id = registry::slug(&name);
         // the folder name is the game's name; version tails and "pc" stay (the person can rename in the hub)
-        if id.is_empty() || listed.iter().any(|g| g.id == id || g.exe.as_deref() == Some(exe.as_path())) {
+        // on the list already: by its id, or by any program inside this folder (a game added by hand under another name)
+        let folder = if p.is_dir() { Some(p.as_path()) } else { None };
+        if id.is_empty() || listed.iter().any(|g| g.id == id || g.exe.as_deref() == Some(exe.as_path()) || folder.is_some_and(|d| g.exe.as_deref().is_some_and(|e| e.starts_with(d)))) {
             continue;
         }
         out.push(Found { name, exe, kind });
@@ -128,6 +131,18 @@ mod tests {
         assert_eq!(n.kind, Kind::Windows);
         assert!(n.exe.ends_with("Nivalis Nights.exe"));
         assert_eq!(f.iter().find(|x| x.name.starts_with("BeingADIK")).unwrap().kind, Kind::Native);
+        let _ = std::fs::remove_dir_all(&h); // ignore-ok: a scratch folder of the test
+    }
+
+    #[test]
+    fn a_game_added_by_hand_under_another_name_is_not_offered_and_linux_wins_over_windows() {
+        let h = tmp("hand");
+        touch(&h.join("Games/BeingADIK-0.8.2-pc/BeingADIK.exe"));
+        touch(&h.join("Games/BeingADIK-0.8.2-pc/BeingADIK.sh"));
+        assert_eq!(find(&h, &[]).first().map(|f| f.kind), Some(Kind::Native));
+        let mut g = Game::new("Being a DIK", Kind::Native);
+        g.exe = Some(h.join("Games/BeingADIK-0.8.2-pc/BeingADIK.sh"));
+        assert!(find(&h, &[g]).is_empty());
         let _ = std::fs::remove_dir_all(&h); // ignore-ok: a scratch folder of the test
     }
 
