@@ -190,7 +190,8 @@ def page(h, g=None, sat=0.58, z=16, lab=None, ink=INK):
 
 def folder(accent, g=None, open_=False, z=16):
     h = hue_of(accent)
-    front = accent if contrast_white(accent) >= INK_MIN else tone(h, 0.62, 0.58)
+    front = accent if contrast_white(accent) >= INK_MIN else tone(h, 0.62)
+    front = parse_hex(hexc(front))   # whole 8 bit values: the shell's recolor step (iconsets.rs) derives the same colours
     back = mix(front, BLACK, 0.30)
     k = 1 if z == 16 else 1.5
     if z == 16:
@@ -511,6 +512,7 @@ def write(outdir, accent):
         shutil.rmtree(outdir)
     files = build(accent)
     files["index.theme"] = index()
+    files[".accent"] = hexc(accent) + "\n"
     for p, t in sorted(files.items()):
         f = os.path.join(outdir, p)
         os.makedirs(os.path.dirname(f), exist_ok=True)
