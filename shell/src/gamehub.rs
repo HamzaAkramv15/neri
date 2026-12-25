@@ -57,6 +57,12 @@ pub const OP_SETTINGS: u8 = 8;
 pub const OP_COUCH: u8 = 9;
 pub const OP_REPLAY: u8 = 10;
 pub const OP_SHOT: u8 = 11;
+/// the whole drawer: the wheel over it scrolls the profile; a click on it does nothing
+pub const OP_DRAWER: u8 = 12;
+/// a text row of the profile (launch options): opens the field
+pub const OP_EDIT: u8 = 13;
+/// the profile of a game Neri has not listed yet: add the Steam library to Neri's list
+pub const OP_ADD: u8 = 14;
 
 /// where a game comes from
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -184,6 +190,29 @@ impl Reads {
     }
 }
 
+/// the recording programs found: the recorder at all, one that can keep the last seconds (gpu-screen-recorder), the screenshot module
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rec {
+    pub recorder: bool,
+    pub replay: bool,
+    pub shot: bool,
+}
+
+impl Rec {
+    pub fn found() -> Rec {
+        let have = crate::proc::have;
+        Rec { recorder: have("gpu-screen-recorder") || have("wf-recorder"), replay: have("gpu-screen-recorder"), shot: have("neri-shot") }
+    }
+}
+
+/// a text setting of the profile while its field is open
+pub struct Edit {
+    pub key: String,
+    pub field: Field,
+    /// what `neri-game set` said when it refused the text
+    pub err: Option<String>,
+}
+
 #[derive(Default)]
 pub struct Hub {
     pub items: Vec<Item>,
@@ -198,9 +227,19 @@ pub struct Hub {
     pub field: Field,
     /// (label, value) of the open game's settings as `neri-game show` prints them
     pub profile: Vec<(String, String)>,
+    /// `neri-game show` answered for the open game (an empty profile after it means the game is not in Neri's list)
+    pub profile_loaded: bool,
+    /// the profile's scroll (px) and what the last drawing found as the most it can go
+    pub dscroll: i32,
+    pub dmax: std::cell::Cell<i32>,
+    pub gmax: std::cell::Cell<i32>,
+    /// a text row being edited (launch options)
+    pub edit: Option<Edit>,
     pub couch: bool,
     /// instant replay is running (`neri-game record status`)
     pub replay: bool,
+    /// what can record here: set when the window opens (None for a program that is missing)
+    pub rec: Rec,
     /// readings for the pictures (None: the machine's own, from `Sys`)
     pub fake: Option<Reads>,
     /// cover pictures as the launchers keep them, small (decoded once, off the draw path)
@@ -433,19 +472,25 @@ fn play_button(ui: &mut Ui, st: &State, r: R, label: &str, act: Act) {
 
 /// a quiet button with a label (ghost): used beside the play button
 fn quiet_button(ui: &mut Ui, st: &State, r: R, icon: &str, label: &str, act: Act) {
+    quiet_button_if(ui, st, r, icon, label, act, true);
+}
+
+/// the same button, dimmed and dead when `on_` is false (a program it needs is missing)
+fn quiet_button_if(ui: &mut Ui, st: &State, r: R, icon: &str, label: &str, act: Act, on_: bool) {
     let t = tk(ui, st);
-    let hv = popkit::hot(ui, st, r, true);
-    popkit::fill(ui, r, r.h / 2, popkit::card_fill(&t, t.glass.card, hv));
-    popkit::ring(ui, r, r.h / 2, t.border.glass.lerp(t.border.glass_hover, hv.0));
-    ui.note(neri_px::a11y::Role::Button, label, "", r, false, false, true, 0.0);
+    let hv = popkit::hot(ui, st, r, on_);
+    popkit::fill(ui, r, r.h / 2, if on_ { popkit::card_fill(&t, t.glass.card, hv) } else { t.glass.card.alpha(0.5) });
+    popkit::ring(ui, r, r.h / 2, if on_ { t.border.glass.lerp(t.border.glass_hover, hv.0) } else { t.border.soft });
+    ui.note(neri_px::a11y::Role::Button, label, "", r, false, false, on_, 0.0);
     let gw = if icon.is_empty() { 0 } else { 14 + 8 };
     let lw = ui.w(small(), label);
     let x0 = r.x + vicon::centre(r.w, gw + lw);
+    let (ic, tc) = if on_ { (t.roles.text_sub, t.roles.text) } else { (t.roles.text_sub.alpha(0.55), t.roles.text_sub.alpha(0.75)) };
     if !icon.is_empty() {
-        popkit::icon_in(ui, icon, R::new(x0, r.y, 14, r.h), 14, t.roles.text_sub);
+        popkit::icon_in(ui, icon, R::new(x0, r.y, 14, r.h), 14, ic);
     }
-    ui.text_in(small(), R::new(x0 + gw, r.y, lw + 2, r.h), label, t.roles.text);
-    ui.zone(r, act, Cur::Pointer);
+    ui.text_in(small(), R::new(x0 + gw, r.y, lw + 2, r.h), label, tc);
+    ui.zone(r, if on_ { act } else { Act::Block }, if on_ { Cur::Pointer } else { Cur::Default });
 }
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
@@ -613,6 +658,7 @@ fn library(ui: &mut Ui, st: &State, r: R) {
     let rows = (shown.len() as i32 + cols - 1) / cols;
     let total = rows * (tile_h + GAP) - GAP;
     let max = (total - grid.h).max(0);
+    hub.gmax.set(max);
     let scroll = hub.scroll.clamp(0, max);
     ui.cv.push_clip(grid);
     for (n, &i) in shown.iter().enumerate() {
@@ -750,6 +796,7 @@ fn drawer_draw(ui: &mut Ui, st: &State, r: R) {
     let rad = t.radii.lg.min(22);
     popkit::fill(ui, r, rad, t.glass.card);
     popkit::ring(ui, r, rad, t.border.soft);
+    ui.zone(r, Act::Hub(OP_DRAWER, 0), Cur::Default);
     let x = r.x + 16;
     let wd = r.w - 32;
     icon_button(ui, st, R::new(r.right() - 8 - BTN, r.y + 8, BTN, BTN), "close", Act::Hub(OP_CLOSE_DRAWER, 0), c.text_sub, c.text);
@@ -791,25 +838,84 @@ fn drawer_draw(ui: &mut Ui, st: &State, r: R) {
         y += hh + 8;
     }
     y = popkit::caption(ui, st, x + 2, y, wd, &crate::tf!("Профиль игры", "Game profile", "Perfil do jogo"));
-    for (i, (k, v)) in st.hub.profile.iter().enumerate() {
-        if y + 32 > r.bottom() - 8 {
-            break;
+    profile_rows(ui, st, R::new(x, y, wd, (r.bottom() - 8 - y).max(0)), it);
+}
+
+/// the rows of the profile, scrolled inside their own box (the drawer's top stays): a switch, a cycling row, or a text row
+fn profile_rows(ui: &mut Ui, st: &State, area: R, it: &Item) {
+    let t = tk(ui, st);
+    let c = t.roles;
+    let hub = &st.hub;
+    if hub.profile.is_empty() {
+        if hub.profile_loaded {
+            // the game is not in Neri's list: say so, and offer what can be done
+            let steam = it.src == Src::Steam;
+            let msg = if steam { crate::tf!("Neri ещё не знает эту игру. Добавь библиотеку Steam, и тут появятся её настройки.", "Neri does not list this game yet. Add the Steam library and its settings appear here.", "O Neri ainda não lista este jogo. Adicione a biblioteca da Steam e as configurações aparecem aqui.") } else { crate::tf!("Настройки есть у игр, которые запускает сам Neri. Эту запускает её лаунчер.", "Settings are kept for games Neri starts itself. This one is started by its launcher.", "As configurações valem para jogos que o próprio Neri inicia. Este é iniciado pelo lançador dele.") };
+            let hh = ui.wrap(small(), R::new(area.x + 2, area.y + 2, area.w - 4, 80), &msg, c.text_sub, 4);
+            if steam {
+                quiet_button(ui, st, R::new(area.x, area.y + hh + 14, area.w, 36), "plus", &crate::tf!("Добавить игры Steam", "Add the Steam games", "Adicionar jogos da Steam"), Act::Hub(OP_ADD, 0));
+            }
         }
-        let rr = R::new(x, y, wd, 32);
-        if v == "on" || v == "off" {
-            popkit::switch(ui, st, R::new(x + 4, y + 2, wd - 8, 28), &profile_label(k), v == "on", Act::Hub(OP_TOGGLE, i));
-            y += 32;
-        } else {
-            popkit::row(ui, st, rr, profile_icon(k), &profile_label(k), &profile_value(k, v), false, true, Act::Hub(OP_CYCLE, i));
-            y += 36;
-        }
+        return;
     }
+    // the layout first (heights), then the visible part
+    let h_of = |k: &str| -> i32 {
+        match hub.edit.as_ref().filter(|e| e.key == k) {
+            _ if is_switch(k) => 32,
+            Some(e) => 46 + e.err.as_ref().map_or(0, |_| 34),
+            None => 36,
+        }
+    };
+    let total: i32 = hub.profile.iter().map(|(k, _)| h_of(k)).sum();
+    let max = (total - area.h).max(0);
+    hub.dmax.set(max);
+    let scroll = hub.dscroll.clamp(0, max);
+    ui.cv.push_clip(area);
+    let mut y = area.y - scroll;
+    for (i, (k, v)) in hub.profile.iter().enumerate() {
+        let hh = h_of(k);
+        if y + hh >= area.y && y <= area.bottom() {
+            let rr = R::new(area.x, y, area.w - if max > 0 { 8 } else { 0 }, 32);
+            if is_switch(k) {
+                let on_ = v == "on";
+                popkit::switch(ui, st, R::new(rr.x + 4, y + 2, rr.w - 8, 28), &profile_label(k), on_, Act::Hub(OP_TOGGLE, i));
+            } else if let Some(e) = hub.edit.as_ref().filter(|e| e.key == *k) {
+                let hint = crate::tf!("слова через пробел", "words with spaces", "palavras com espaços");
+                ui.text_in(caption(), R::new(rr.x + 2, y, rr.w, 14), &profile_label(k), c.text_sub);
+                ui.field(R::new(rr.x, y + 14, rr.w, 28), &e.field, &hint, true, false, Act::Block);
+                if let Some(err) = &e.err {
+                    ui.wrap(caption(), R::new(rr.x + 2, y + 46, rr.w - 4, 32), err, popkit::safe(ui, st, c.warning), 2);
+                }
+            } else if v == "@steam" {
+                popkit::row(ui, st, R::new(rr.x, y, rr.w, 32), profile_icon(k), &profile_label(k), &crate::tf!("в Steam", "Set in Steam", "Na Steam"), false, false, Act::Block);
+            } else {
+                let act = if k == "options" { Act::Hub(OP_EDIT, i) } else { Act::Hub(OP_CYCLE, i) };
+                popkit::row(ui, st, R::new(rr.x, y, rr.w, 32), profile_icon(k), &profile_label(k), &profile_value(k, v), false, true, act);
+            }
+        }
+        y += hh;
+    }
+    ui.cv.pop_clip();
+    if max > 0 {
+        let th = (area.h * area.h / total).max(24);
+        let ty = area.y + (area.h - th) * scroll / max;
+        popkit::fill(ui, R::new(area.right() - 4, ty, 4, th), 2, t.border.glass.alpha(0.8));
+    }
+}
+
+/// the settings that are plain on/off (the others cycle through words, even when one of the words is "off")
+fn is_switch(k: &str) -> bool {
+    matches!(k, "gamemode" | "backup_saves")
 }
 
 fn profile_icon(k: &str) -> &'static str {
     match k {
         "preset" => "sliders",
         "gpu" => "gpu",
+        "dnd" => "bell-off",
+        "kbd" => "keys",
+        "options" => "term",
+        "runner" => "braces",
         "window" => "window",
         "upscale" => "image",
         "fps" => "gauge",
@@ -831,6 +937,10 @@ pub fn profile_label(k: &str) -> String {
         "backup_saves" => crate::tf!("Копия сохранений", "Back up saves", "Copiar saves"),
         "scale" => crate::tf!("Масштаб картинки", "Render scale", "Escala"),
         "sync" => crate::tf!("Синхронизация", "Sync", "Sincronização"),
+        "dnd" => crate::tf!("Уведомления в игре", "Notifications in game", "Notificações no jogo"),
+        "kbd" => crate::tf!("Подсветка клавиатуры", "Keyboard light", "Luz do teclado"),
+        "options" => crate::tf!("Параметры запуска", "Launch options", "Opções de início"),
+        "runner" => crate::tf!("Версия Proton", "Proton version", "Versão do Proton"),
         "shader_cache" => crate::tf!("Кеш шейдеров", "Shader cache", "Cache de shaders"),
         _ => k.replace('_', " "),
     }
@@ -839,6 +949,17 @@ pub fn profile_label(k: &str) -> String {
 pub fn profile_value(k: &str, v: &str) -> String {
     let none = crate::tf!("нет", "none", "nenhum");
     match (k, v) {
+        ("dnd", "default") => crate::tf!("как в настройках", "as in settings", "como nas configurações"),
+        ("dnd", "on") => crate::tf!("тишина", "silent", "silêncio"),
+        ("dnd", "off") => crate::tf!("показывать", "show them", "mostrar"),
+        ("kbd", "default") => crate::tf!("как в настройках", "as in settings", "como nas configurações"),
+        ("kbd", "accurate") => crate::tf!("точный", "accurate", "preciso"),
+        ("kbd", "natural") => crate::tf!("естественный", "natural", "natural"),
+        ("kbd", "vivid") => crate::tf!("яркий", "vivid", "vívido"),
+        ("kbd", "cinematic") => crate::tf!("кино", "cinematic", "cinema"),
+        ("kbd", "subtle") => crate::tf!("мягкий", "subtle", "suave"),
+        ("runner", "") => crate::tf!("новейшая", "newest", "mais nova"),
+        ("options", "") => crate::tf!("нет", "none", "nenhuma"),
         (_, "" | "0" | "off") => none,
         ("preset", "balanced") => crate::tf!("Баланс", "Balanced", "Equilibrado"),
         ("preset", "performance") => crate::tf!("Скорость", "Performance", "Desempenho"),
@@ -935,14 +1056,31 @@ fn perf(ui: &mut Ui, st: &State, r: R) {
     popkit::card(ui, st, rec, false);
     ui.text_in(body(), R::new(rec.x + 16, rec.y + 12, rec.w - 32, 28), &crate::tf!("Запись и снимки", "Recording and shots", "Gravação e capturas"), c.text);
     let rec_on = st.hub.replay_on();
-    popkit::switch(ui, st, R::new(rec.x + 16, rec.y + 50, rec.w - 32, 28), &crate::tf!("Повтор последних 30 секунд", "Instant replay, last 30 seconds", "Replay dos últimos 30 segundos"), rec_on, Act::Hub(OP_REPLAY, 0));
-    let hint = crate::tf!("Нужен gpu-screen-recorder или wf-recorder.", "Needs gpu-screen-recorder or wf-recorder.", "Precisa de gpu-screen-recorder ou wf-recorder.");
-    ui.text_in(caption(), R::new(rec.x + 16 + 44, rec.y + 78, rec.w - 32 - 44, 18), &hint, c.text_sub);
+    let rc = st.hub.rec;
+    if rc.recorder {
+        popkit::switch(ui, st, R::new(rec.x + 16, rec.y + 50, rec.w - 32, 28), &crate::tf!("Повтор последних 30 секунд", "Instant replay, last 30 seconds", "Replay dos últimos 30 segundos"), rec_on, Act::Hub(OP_REPLAY, 0));
+        let hint = if rec_on {
+            crate::tf!("Идёт. «Сохранить» запишет последние секунды в Видео/neri-replays.", "Running. Save writes the last seconds to Videos/neri-replays.", "Em andamento. Salvar grava os últimos segundos em Vídeos/neri-replays.")
+        } else if rc.replay {
+            crate::tf!("Включая, ты выберешь окно или экран.", "Turning it on asks which screen or window.", "Ao ligar, você escolhe a tela ou a janela.")
+        } else {
+            crate::tf!("Есть только wf-recorder: запись идёт, повтора нет.", "Only wf-recorder is here: it records, it cannot keep a replay.", "Só o wf-recorder está aqui: grava, mas não mantém replay.")
+        };
+        ui.wrap(caption(), R::new(rec.x + 16 + 44, rec.y + 78, rec.w - 32 - 44, 32), &hint, c.text_sub, 2);
+    } else {
+        ui.text_in(small(), R::new(rec.x + 16, rec.y + 52, rec.w - 32, 24), &na(), c.text_sub);
+        let hint = crate::tf!("Нужен gpu-screen-recorder или wf-recorder.", "Needs gpu-screen-recorder or wf-recorder.", "Precisa de gpu-screen-recorder ou wf-recorder.");
+        ui.wrap(caption(), R::new(rec.x + 16, rec.y + 78, rec.w - 32, 32), &hint, c.text_sub, 2);
+    }
     let b1 = crate::tf!("Сохранить повтор", "Save the replay", "Salvar o replay");
     let b2 = crate::tf!("Снимок экрана", "Screenshot", "Captura de tela");
     let (w1, w2) = (ui.w(small(), &b1) + 14 + 8 + 28, ui.w(small(), &b2) + 14 + 8 + 28);
-    quiet_button(ui, st, R::new(rec.x + 16, rec.y + 120, w1, 36), "play-disc", &b1, Act::Hub(OP_REPLAY, 1));
-    quiet_button(ui, st, R::new(rec.x + 16 + w1 + 8, rec.y + 120, w2, 36), "image", &b2, Act::Hub(OP_SHOT, 0));
+    quiet_button_if(ui, st, R::new(rec.x + 16, rec.y + 134, w1, 36), "play-disc", &b1, Act::Hub(OP_REPLAY, 1), rec_on && rc.replay);
+    quiet_button_if(ui, st, R::new(rec.x + 16 + w1 + 8, rec.y + 134, w2, 36), "image", &b2, Act::Hub(OP_SHOT, 0), rc.shot);
+    if !rc.shot {
+        let m = crate::tf!("Снимки: {} (нужен модуль neri-shot)", "Screenshots: {} (the neri-shot module)", "Capturas: {} (módulo neri-shot)", na());
+        ui.text_in(caption(), R::new(rec.x + 16, rec.y + 134 + 36 + 2, rec.w - 32, 14), &m, c.text_sub);
+    }
     let own = R::new(r.x + half + 12, y, half, 190);
     popkit::card(ui, st, own, false);
     ui.text_in(body(), R::new(own.x + 16, own.y + 12, own.w - 32, 28), &crate::tf!("Пока ты играешь", "While you play", "Enquanto você joga"), c.text);
@@ -1081,6 +1219,12 @@ fn couch(ui: &mut Ui, st: &State, fr: R) {
 
 
 /// read the library (`neri-game list --json`) and decode the covers: slow, so never on the drawing thread
+/// `neri-game record status` in words: a recording (the instant replay) is running
+fn replay_running() -> bool {
+    let o = std::process::Command::new("neri-game").args(["record", "status"]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
+    o.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).starts_with("recording"))
+}
+
 pub fn load_lib() -> (Vec<LibRow>, Vec<(String, image::RgbaImage)>) {
     let out = std::process::Command::new("neri-game").args(["list", "--json"]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
     let rows: Vec<LibRow> = out.ok().and_then(|o| serde_json::from_slice(&o.stdout).ok()).unwrap_or_default();
@@ -1104,8 +1248,14 @@ use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 impl App {
     /// the window opens: the library is read in a thread (`neri-game list --json`, covers decoded small there), the doctor in another
     pub fn hub_open(&mut self) {
-        self.st.hub = Hub::default();
+        self.st.hub = Hub { rec: Rec::found(), ..Hub::default() };
         let tx = self.tx.clone();
+        if self.st.hub.rec.recorder {
+            let tx = self.tx.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(crate::app::Msg::HubRec(replay_running()));
+            });
+        }
         std::thread::spawn(move || {
             let (rows, covers) = load_lib();
             let _ = tx.send(crate::app::Msg::HubLib(rows, covers));
@@ -1159,6 +1309,7 @@ impl App {
         let h = &mut self.st.hub;
         if h.sel.and_then(|i| h.items.get(i)).is_some_and(|it| it.id == id) {
             h.profile = items.to_vec();
+            h.profile_loaded = true;
         }
     }
 
@@ -1167,8 +1318,54 @@ impl App {
         let id = it.id.clone();
         self.st.hub.sel = Some(i);
         self.st.hub.drawer = true;
-        self.st.hub.profile.clear();
+        let h = &mut self.st.hub;
+        h.profile.clear();
+        h.profile_loaded = false;
+        h.dscroll = 0;
+        h.edit = None;
         crate::games::items_async(id, self.tx.clone());
+    }
+
+    /// `neri-game record status` says a recording runs
+    pub fn hub_rec(&mut self, on_: bool) {
+        if self.st.modal == Some(crate::app::Modal::Games) {
+            self.st.hub.replay = on_;
+            self.dirty(&SKind::Modal);
+        }
+    }
+
+    /// a change was tried: the settings are read again, and a refused text stays open with the reason
+    pub fn hub_set(&mut self, id: &str, key: &str, err: Option<String>, items: &[(String, String)]) {
+        if self.st.modal != Some(crate::app::Modal::Games) {
+            return;
+        }
+        let same = self.st.hub.sel.and_then(|i| self.st.hub.items.get(i)).is_some_and(|it| it.id == id);
+        if !same {
+            return;
+        }
+        let h = &mut self.st.hub;
+        h.profile = items.to_vec();
+        h.profile_loaded = true;
+        match (err, h.edit.as_mut()) {
+            (Some(e), Some(ed)) if ed.key == key => ed.err = Some(e),
+            (None, Some(ed)) if ed.key == key => h.edit = None,
+            _ => {}
+        }
+        self.dirty(&SKind::Modal);
+    }
+
+    /// run `neri-game ARGS` in a thread (never on the draw path), then read the game's settings again
+    fn hub_neri_game(&self, args: Vec<String>, id: String, key: String) {
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let o = std::process::Command::new("neri-game").args(&args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).output();
+            let err = match o {
+                Ok(o) if o.status.success() => None,
+                Ok(o) => Some(String::from_utf8_lossy(&o.stderr).trim().trim_start_matches("neri-game: ").to_string()).filter(|e| !e.is_empty()),
+                Err(_) => Some(crate::tf!("neri-game не найден", "neri-game was not found", "neri-game não foi encontrado")),
+            };
+            let _ = tx.send(crate::app::Msg::HubSet(id.clone(), key, err, crate::games::load_items(&id)));
+        });
     }
 
     fn hub_play(&mut self, i: usize) {
@@ -1204,15 +1401,52 @@ impl App {
                 self.toggle_modal(crate::app::Modal::Settings, false);
                 return;
             }
-            OP_CYCLE => {
+            OP_CYCLE | OP_TOGGLE => {
                 // `neri-game next ID KEY`: the next value of this setting, then the settings are read again
                 let h = &self.st.hub;
                 if let (Some(it), Some((k, _))) = (h.sel.and_then(|s| h.items.get(s)), h.profile.get(i)) {
-                    let (id, k, tx) = (it.id.clone(), k.clone(), self.tx.clone());
+                    self.hub_neri_game(vec!["next".into(), it.id.clone(), k.clone()], it.id.clone(), k.clone());
+                }
+            }
+            OP_EDIT => {
+                let h = &mut self.st.hub;
+                if let Some((k, v)) = h.profile.get(i).cloned() {
+                    let mut field = Field::default();
+                    field.set(&v);
+                    h.edit = Some(Edit { key: k, field, err: None });
+                }
+            }
+            OP_ADD => {
+                // the Steam library into Neri's list (`neri-game scan` only writes Neri's own files); the settings are read again
+                let h = &self.st.hub;
+                if let Some(it) = h.sel.and_then(|s| h.items.get(s)) {
+                    self.hub_neri_game(vec!["scan".into()], it.id.clone(), String::new());
+                }
+            }
+            OP_REPLAY => {
+                // the switch starts or stops the instant replay (the last 30 seconds are kept); the button saves them
+                let rec = self.st.hub.rec;
+                let args: Vec<&str> = match (i, self.st.hub.replay) {
+                    (0, true) => vec!["record", "stop"],
+                    (0, false) if rec.recorder => vec!["record", "start", "30"],
+                    (1, true) if rec.replay => vec!["record", "save"],
+                    _ => vec![],
+                };
+                if !args.is_empty() {
+                    let args: Vec<String> = args.into_iter().map(String::from).collect();
+                    let tx = self.tx.clone();
                     std::thread::spawn(move || {
-                        let _ = std::process::Command::new("neri-game").args(["next", &id, &k]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
-                        let _ = tx.send(crate::app::Msg::GameItems(id.clone(), crate::games::load_items(&id)));
+                        let _ = std::process::Command::new("neri-game").args(&args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+                        let _ = tx.send(crate::app::Msg::HubRec(replay_running()));
                     });
+                }
+            }
+            OP_SHOT => {
+                // the screenshot module takes the whole screen two seconds after the window is gone
+                if self.st.hub.rec.shot {
+                    self.close_all();
+                    App::spawn(&["neri-shot".into(), "screen".into(), "--delay".into(), "2".into()]);
+                    return;
                 }
             }
             _ => {}
@@ -1220,13 +1454,41 @@ impl App {
         self.dirty(&SKind::Modal);
     }
 
-    pub fn hub_scroll(&mut self, up: bool) {
+    /// the wheel: over the profile drawer it moves the profile, elsewhere the shelf (both stop at the end the last drawing found)
+    pub fn hub_scroll(&mut self, op: u8, up: bool) {
         let h = &mut self.st.hub;
-        h.scroll = (h.scroll + if up { -90 } else { 90 }).max(0);
+        let step = if up { -60 } else { 60 };
+        if matches!(op, OP_DRAWER | OP_CYCLE | OP_TOGGLE | OP_EDIT | OP_CLOSE_DRAWER | OP_ADD) && h.drawer && h.page() == Page::Library {
+            h.dscroll = (h.dscroll + step).clamp(0, h.dmax.get());
+        } else {
+            h.scroll = (h.scroll + step * 3 / 2).clamp(0, h.gmax.get());
+        }
         self.dirty(&SKind::Modal);
     }
 
     pub fn hub_key(&mut self, e: &KeyEvent) {
+        // a text row is open: the keys are its own (Enter keeps the text through `neri-game set`, Escape drops it)
+        if self.st.hub.edit.is_some() {
+            match e.keysym {
+                Keysym::Escape => self.st.hub.edit = None,
+                Keysym::Return | Keysym::KP_Enter => {
+                    let h = &self.st.hub;
+                    if let (Some(ed), Some(it)) = (h.edit.as_ref(), h.sel.and_then(|s| h.items.get(s))) {
+                        self.hub_neri_game(vec!["set".into(), it.id.clone(), ed.key.clone(), ed.field.text.trim().to_string()], it.id.clone(), ed.key.clone());
+                    }
+                }
+                _ => {
+                    let mods = self.mods;
+                    if let Some(ed) = self.st.hub.edit.as_mut() {
+                        if App::edit_field(&mut ed.field, e, &mods) {
+                            ed.err = None;
+                        }
+                    }
+                }
+            }
+            self.dirty(&SKind::Modal);
+            return;
+        }
         let couch = self.st.hub.couch;
         let shown = self.st.hub.shown();
         let pos = self.st.hub.sel.and_then(|s| shown.iter().position(|&i| i == s));
@@ -1238,6 +1500,7 @@ impl App {
             let p = pos.map_or(0, |p| (p as i64 + delta).clamp(0, shown.len() as i64 - 1) as usize);
             hub.sel = Some(shown[p]);
         };
+        let before = self.st.hub.sel;
         match e.keysym {
             Keysym::Escape if couch => self.st.hub.couch = false,
             Keysym::Escape if !self.st.hub.field.text.is_empty() => self.st.hub.field.clear(),
@@ -1273,6 +1536,10 @@ impl App {
                 }
             }
             _ => {}
+        }
+        // the drawer follows the arrow keys: its settings are the new game's, not the old one's
+        if let (true, Some(now), true) = (self.st.hub.drawer && !self.st.hub.couch, self.st.hub.sel, self.st.hub.sel != before) {
+            self.hub_select(now);
         }
         self.dirty(&SKind::Modal);
     }
@@ -1319,11 +1586,18 @@ pub fn mock(st: &mut State, arg: &str) {
     ];
     v[3].problem = Some(crate::tf!("«runner»: нет Proton: neri-game prepare", "«runner»: no Proton runner: neri-game prepare", "«runner»: sem Proton: neri-game prepare"));
     hub.items = v;
-    hub.profile = [("preset", "balanced"), ("gpu", "auto"), ("window", "borderless"), ("upscale", "fsr"), ("fps", "0"), ("overlay", "off"), ("gamemode", "on"), ("backup_saves", "off")]
+    // the rows `neri-game show` prints (tune::CYCLES in its order, then the two text rows)
+    hub.profile = [("gpu", "auto"), ("window", "borderless"), ("scale", "0"), ("upscale", "fsr"), ("fps", "0"), ("sync", "auto"), ("shader_cache", "system"), ("overlay", "off"), ("gamemode", "on"), ("backup_saves", "off"), ("dnd", "default"), ("kbd", "default"), ("options", ""), ("runner", "")]
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
+    hub.profile_loaded = true;
     hub.replay = arg.contains("replay");
+    if arg.contains("rec") {
+        hub.rec = Rec { recorder: true, replay: true, shot: true };
+    } else if arg.contains("perf-wf") {
+        hub.rec = Rec { recorder: true, replay: false, shot: true };
+    }
     if arg.contains("perf") {
         hub.page = Some(Page::Perf);
         hub.fake = Some(mock_series());
@@ -1337,6 +1611,38 @@ pub fn mock(st: &mut State, arg: &str) {
     if arg.contains("detail") {
         hub.sel = Some(0);
         hub.drawer = true;
+        let set = |hub: &mut Hub, k: &str, v: &str| {
+            if let Some(r) = hub.profile.iter_mut().find(|r| r.0 == k) {
+                r.1 = v.to_string();
+            }
+        };
+        if arg.contains("custom") {
+            set(hub, "dnd", "on");
+            set(hub, "kbd", "cinematic");
+            set(hub, "options", "-windowed -novid");
+            set(hub, "runner", "GE-Proton9-27");
+        }
+        if arg.contains("options") {
+            // the launch options open for typing, and the words `neri-game set` gave back for a text it refused
+            let mut field = Field::default();
+            field.set("-w 1280 $HOME");
+            hub.edit = Some(Edit { key: "options".into(), field, err: Some(crate::tf!("«$» нужна оболочка, а её нет: пиши простые слова", "$ needs a shell, and none is used: write the plain words", "$ precisa de um shell, e nenhum é usado: escreva palavras simples")) });
+            hub.dscroll = 10_000;
+        }
+        if arg.contains("scrolled") {
+            hub.dscroll = 10_000;
+        }
+        if arg.contains("steam") {
+            // a Steam game: its launch options and Proton belong to Steam
+            hub.sel = Some(1);
+            set(hub, "options", "@steam");
+            set(hub, "runner", "@steam");
+            hub.dscroll = 10_000;
+        }
+        if arg.contains("unlisted") {
+            hub.sel = Some(1);
+            hub.profile.clear();
+        }
     }
     if arg.contains("steam") {
         hub.filter = Some(Filter::From(Src::Steam));

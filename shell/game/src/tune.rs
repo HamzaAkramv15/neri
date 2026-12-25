@@ -68,6 +68,9 @@ pub const KEYS: &[(&str, &str)] = &[
     ("overlay", "off | fps | full"),
     ("gamemode", "on | off"),
     ("backup_saves", "on | off"),
+    ("dnd", "default | on | off (notifications while it runs)"),
+    ("kbd", "default | accurate | natural | vivid | cinematic | subtle (keyboard light style while it runs)"),
+    ("options", "launch options: NAME=value words, then arguments; empty clears (not for Steam games: Steam has its own)"),
     ("runner", "a runner folder name, or empty for the newest"),
 ];
 
@@ -108,6 +111,16 @@ pub fn set_field(g: &mut Game, key: &str, value: &str) -> Result<(), String> {
         "overlay" => g.overlay = one_of(&["off", "fps", "full"]).map(|x| if x == "off" { String::new() } else { x })?,
         "gamemode" => g.gamemode = onoff()?,
         "backup_saves" => g.backup_saves = onoff()?,
+        "dnd" => g.dnd = one_of(&["default", "on", "off"]).map(|x| if x == "default" { String::new() } else { x })?,
+        "kbd" => g.kbd = one_of(&["default", "accurate", "natural", "vivid", "cinematic", "subtle"]).map(|x| if x == "default" { String::new() } else { x })?,
+        "options" => {
+            if g.kind == crate::registry::Kind::Steam {
+                return Err("options: Steam keeps the launch options of its own games (Library, the game's Properties)".into());
+            }
+            let w = if matches!(v.to_lowercase().as_str(), "none" | "off") { "" } else { v };
+            parse_options(w)?;
+            g.options = w.to_string();
+        }
         "runner" => {
             if v.contains('/') || v.contains("..") {
                 return Err("runner: a folder name, not a path".into());
@@ -133,7 +146,68 @@ pub const CYCLES: &[(&str, &[&str])] = &[
     ("overlay", &["off", "fps", "full"]),
     ("gamemode", &["off", "on"]),
     ("backup_saves", &["off", "on"]),
+    ("dnd", &["default", "on", "off"]),
+    ("kbd", &["default", "accurate", "natural", "vivid", "cinematic", "subtle"]),
 ];
+
+/// launch options as words: leading NAME=value words are variables, the rest arguments. Plain words, "double" or 'single' quotes and a backslash
+/// are understood; nothing else (no `$`, backticks, `;`, `|`, `&`, `>`: there is no shell, and an option that needs one is refused, not guessed).
+/// Err: a sentence for the person.
+pub fn parse_options(text: &str) -> Result<(Vec<(String, String)>, Vec<String>), String> {
+    if text.len() > 1024 {
+        return Err("options: at most 1024 characters".into());
+    }
+    if text.chars().any(|c| c.is_control() && c != ' ' && c != '\t') {
+        return Err("options: no control characters".into());
+    }
+    let mut words: Vec<String> = vec![];
+    let (mut cur, mut have, mut quote) = (String::new(), false, None::<char>);
+    let mut it = text.chars();
+    while let Some(c) = it.next() {
+        match (c, quote) {
+            ('\'', None) | ('"', None) => {
+                quote = Some(c);
+                have = true;
+            }
+            (q, Some(open)) if q == open => quote = None,
+            ('\\', _) if quote != Some('\'') => match it.next() {
+                Some(n) => {
+                    cur.push(n);
+                    have = true;
+                }
+                None => return Err("options: a backslash at the end".into()),
+            },
+            (c, None) if c.is_whitespace() => {
+                if have {
+                    words.push(std::mem::take(&mut cur));
+                    have = false;
+                }
+            }
+            (c, None) if matches!(c, '$' | '`' | ';' | '|' | '&' | '<' | '>' | '(' | ')' | '*' | '?' | '~' | '{' | '}') => {
+                return Err(format!("options: {c} needs a shell, and none is used: write the plain words"));
+            }
+            (c, _) => {
+                cur.push(c);
+                have = true;
+            }
+        }
+    }
+    if quote.is_some() {
+        return Err("options: a quote is not closed".into());
+    }
+    if have {
+        words.push(cur);
+    }
+    let (mut env, mut args) = (vec![], vec![]);
+    for w in words {
+        let var = args.is_empty().then(|| w.split_once('=')).flatten().filter(|(k, _)| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !k.starts_with(|c: char| c.is_ascii_digit()));
+        match var {
+            Some((k, v)) => env.push((k.to_string(), v.to_string())),
+            None => args.push(w),
+        }
+    }
+    Ok((env, args))
+}
 
 /// the value of a setting as words (the empty default is its name)
 pub fn value_of(g: &Game, key: &str) -> String {
@@ -149,6 +223,9 @@ pub fn value_of(g: &Game, key: &str) -> String {
         "overlay" => or(&g.overlay, "off"),
         "gamemode" => if g.gamemode { "on" } else { "off" }.to_string(),
         "backup_saves" => if g.backup_saves { "on" } else { "off" }.to_string(),
+        "dnd" => or(&g.dnd, "default"),
+        "kbd" => or(&g.kbd, "default"),
+        "options" => g.options.clone(),
         "runner" => g.runner.clone(),
         _ => String::new(),
     }
@@ -183,6 +260,16 @@ pub struct Launch {
 pub fn build_launch(g: &Game, argv: &[String], tools: &Tools, cache_dir: &std::path::Path) -> Launch {
     let mut l = Launch::default();
     let mut inner: Vec<String> = argv.to_vec();
+    // the person's launch options: arguments after the program's own, variables before everything (a Steam game has none here: Steam owns them)
+    if g.kind != crate::registry::Kind::Steam {
+        match parse_options(&g.options) {
+            Ok((env, args)) => {
+                l.env.extend(env);
+                inner.extend(args);
+            }
+            Err(e) => l.notes.push(format!("the launch options were ignored: {e}")),
+        }
+    }
     if g.gamemode {
         if tools.gamemoderun {
             inner.insert(0, "gamemoderun".into());
@@ -277,6 +364,53 @@ mod tests {
     }
     fn game() -> Game {
         Game::new("T", Kind::Windows)
+    }
+
+    #[test]
+    fn launch_options_are_words_not_shell() {
+        let (e, a) = parse_options("DXVK_HUD=fps  \"-w 1280\" -novid 'a b' c\\ d").unwrap();
+        assert_eq!(e, [("DXVK_HUD".to_string(), "fps".to_string())]);
+        assert_eq!(a, ["-w 1280", "-novid", "a b", "c d"]);
+        // a NAME=value after the first argument is an argument, not a variable
+        assert_eq!(parse_options("-x A=1").unwrap().1, ["-x", "A=1"]);
+        assert_eq!(parse_options("").unwrap(), (vec![], vec![]));
+        for bad in ["$HOME", "a; rm x", "a | b", "`x`", "a > b", "\"open", "end\\", "a\u{1}b", "~/x", "*.exe"] {
+            assert!(parse_options(bad).is_err(), "{bad:?}");
+        }
+        assert!(parse_options(&"a ".repeat(600)).is_err());
+        // inside quotes the special characters are plain text
+        assert_eq!(parse_options("'$HOME;x'").unwrap().1, ["$HOME;x"]);
+    }
+
+    #[test]
+    fn options_go_after_the_program_and_never_to_a_steam_game() {
+        let mut g = game();
+        set_field(&mut g, "options", "WINEDEBUG=-all -windowed").unwrap();
+        let l = build_launch(&g, &argv(), &ALL, Path::new("/c"));
+        assert_eq!(l.argv, ["umu-run", "/g/game.exe", "-windowed"]);
+        assert!(l.env.contains(&("WINEDEBUG".to_string(), "-all".to_string())));
+        assert!(set_field(&mut g, "options", "$x").is_err());
+        set_field(&mut g, "options", "none").unwrap();
+        assert!(g.options.is_empty());
+        let mut s = Game::new("S", Kind::Steam);
+        assert!(set_field(&mut s, "options", "-x").is_err(), "Steam owns its launch options");
+        s.options = "-x".into();
+        assert_eq!(build_launch(&s, &argv(), &ALL, Path::new("/c")).argv, argv());
+    }
+
+    #[test]
+    fn dnd_and_keyboard_style_cycle_and_reject_the_unknown() {
+        let mut g = game();
+        assert_eq!(value_of(&g, "dnd"), "default");
+        assert_eq!(next_value(&g, "dnd").as_deref(), Some("on"));
+        set_field(&mut g, "dnd", "off").unwrap();
+        assert_eq!(g.dnd, "off");
+        set_field(&mut g, "dnd", "default").unwrap();
+        assert!(g.dnd.is_empty());
+        set_field(&mut g, "kbd", "cinematic").unwrap();
+        assert_eq!(value_of(&g, "kbd"), "cinematic");
+        assert!(set_field(&mut g, "kbd", "rainbow").is_err());
+        assert!(set_field(&mut g, "dnd", "maybe").is_err());
     }
 
     #[test]
@@ -375,10 +509,10 @@ mod tests {
         // a value set by hand that is not in the cycle goes to the first
         set_field(&mut g, "scale", "70").unwrap();
         assert_eq!(next_value(&g, "scale").as_deref(), Some("0"));
-        assert!(next_value(&g, "runner").is_none(), "free text has no cycle");
+        assert!(next_value(&g, "runner").is_none() && next_value(&g, "options").is_none(), "free text has no cycle");
         // every key a person can type, except the free text, can be cycled on a page
         for (k, _) in KEYS {
-            assert!(*k == "runner" || CYCLES.iter().any(|c| c.0 == *k), "{k} has no cycle");
+            assert!(matches!(*k, "runner" | "options") || CYCLES.iter().any(|c| c.0 == *k), "{k} has no cycle");
         }
     }
 
@@ -406,7 +540,7 @@ mod tests {
         assert_eq!(Preset::parse("Performance"), Some(Preset::Performance));
         assert_eq!(Preset::parse("nope"), None);
         for k in KEYS {
-            assert!(set_field(&mut g, k.0, "definitely not a value").is_err() || k.0 == "runner", "{} accepted nonsense", k.0);
+            assert!(set_field(&mut g, k.0, "definitely not a value").is_err() || matches!(k.0, "runner" | "options"), "{} accepted nonsense", k.0);
         }
     }
 }

@@ -108,6 +108,49 @@ pub struct GameMode {
     pub prof_before: Option<String>,
     /// игра в фокусе у GameMode (gameboost.rs)
     pub boost: crate::gameboost::Boost,
+    /// the game `neri-game` keeps going now, with the person's choices for it (None: none, or it was not started through neri-game)
+    pub now: Option<Now>,
+}
+
+/// the line `neri-game` writes while a game runs (neri-game/src/now.rs: `pid TAB id TAB dnd TAB kbd`)
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Now {
+    pub pid: u32,
+    pub id: String,
+    pub dnd: String,
+    pub kbd: String,
+}
+
+impl Now {
+    pub fn parse(text: &str) -> Option<Now> {
+        let mut f = text.lines().next()?.split('\t');
+        let pid = f.next()?.parse().ok()?;
+        let id = f.next()?.to_string();
+        let (dnd, kbd) = (f.next().unwrap_or("").to_string(), f.next().unwrap_or("").to_string());
+        (!id.is_empty()).then_some(Now { pid, id, dnd, kbd })
+    }
+    /// read the line from the runtime folder; a line whose process is gone is nothing
+    pub fn read(runtime: &std::path::Path) -> Option<Now> {
+        let n = std::fs::read_to_string(runtime.join("neri-game-now")).ok().and_then(|t| Now::parse(&t))?;
+        std::path::Path::new(&format!("/proc/{}", n.pid)).exists().then_some(n)
+    }
+}
+
+/// does a running game silence the notifications: the game's own choice (on / off) beats the global switch, "" follows it
+pub fn dnd_for_game(global: bool, own: &str) -> bool {
+    match own {
+        "on" => true,
+        "off" => false,
+        _ => global,
+    }
+}
+
+/// the style of the adaptive keyboard light to use now: the focused game's own choice, else the global one
+pub fn kbd_style<'a>(global: &'a str, game_focused: bool, now: Option<&'a Now>) -> &'a str {
+    match now {
+        Some(n) if game_focused && ["accurate", "natural", "vivid", "cinematic", "subtle"].contains(&n.kbd.as_str()) => &n.kbd,
+        _ => global,
+    }
 }
 
 impl App {
@@ -124,6 +167,11 @@ impl App {
             None => (false, false, None),
         };
         crate::gameboost::focus(&self.st.set, &mut self.st.game.boost, pid);
+        // the person's choices for the game neri-game runs: read only while a game is in focus or was a moment ago
+        if game || self.st.game.now.is_some() {
+            let rt = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_default();
+            self.st.game.now = if rt.as_os_str().is_empty() { None } else { Now::read(&rt) };
+        }
         let was = std::mem::replace(&mut self.st.game.fullscreen, full);
         if was && !full {
             // вышли из полноэкранного: накопившееся под ним — нарисовать
@@ -149,7 +197,8 @@ impl App {
 
     /// уведомления сейчас только в историю: «не беспокоить» или игра на весь экран
     pub fn quiet(&self) -> bool {
-        crate::notif::dnd_on(&self.st.set) || (self.st.set.game_dnd && (self.st.game.game || self.st.game.fullscreen))
+        let own = self.st.game.now.as_ref().filter(|_| self.st.game.game).map_or("", |n| n.dnd.as_str());
+        crate::notif::dnd_on(&self.st.set) || (dnd_for_game(self.st.set.game_dnd, own) && (self.st.game.game || self.st.game.fullscreen))
     }
 }
 

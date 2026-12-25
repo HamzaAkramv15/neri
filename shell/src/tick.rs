@@ -250,7 +250,7 @@ impl App {
             paused,
             battery: self.st.sys.bat.is_some_and(|b| !b.charging && !b.plugged),
             focus,
-            profile: &self.st.set.kbd_adapt_profile,
+            profile: crate::games::kbd_style(&self.st.set.kbd_adapt_profile, self.st.game.game, self.st.game.now.as_ref()),
             out_size: self.output_size(&output),
             gamma: self.st.set.kbd_adapt_gamma,
             tune: (self.st.set.kbd_adapt_saturation, self.st.set.kbd_adapt_brightness),

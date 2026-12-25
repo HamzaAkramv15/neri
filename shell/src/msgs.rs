@@ -131,6 +131,8 @@ impl App {
                 }
             }
             Msg::HubLib(rows, covers) => self.hub_lib(rows, covers),
+            Msg::HubSet(id, key, err, items) => self.hub_set(&id, &key, err, &items),
+            Msg::HubRec(on_) => self.hub_rec(on_),
             Msg::GameList(l) => {
                 if self.st.game_list != l {
                     self.hub_rows(&l);

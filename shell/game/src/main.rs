@@ -90,7 +90,10 @@ fn start(mut g: Game, argv: Vec<String>, extra: Vec<(String, String)>, cwd: Opti
     }
     // the memory guard: the game runs in its own cgroup with a hard memory cap that leaves the desktop a reserve (guard.rs)
     let (argv, cap) = neri_game::guard::wrap_here(&l.argv);
+    let now = neri_game::now::Now { pid: std::process::id(), id: g.id.clone(), dnd: g.dnd.clone(), kbd: g.kbd.clone() };
+    neri_game::now::write(&runtime_dir(), &now);
     let result = run_with_retry(&argv, &env, cwd, &log, Duration::from_secs(25), 2);
+    neri_game::now::clear(&runtime_dir(), now.pid);
     if let Ok(o) = &result {
         launch::Last::from_outcome(o).write(&log);
     }
@@ -294,10 +297,31 @@ fn main() -> ExitCode {
             for (k, vals) in tune::CYCLES {
                 println!("{k}\t{}\t{}", tune::value_of(&g, k), vals.join(","));
             }
+            // the runner and the launch options are text, not a cycle (the third column is empty); a Steam game's belong to Steam: "@steam"
+            let steam = g.kind == Kind::Steam;
+            println!("runner\t{}\t", if steam { "@steam".to_string() } else { g.runner.clone() });
+            println!("options\t{}\t", if steam { "@steam".to_string() } else { g.options.clone() });
             ExitCode::SUCCESS
         }
         ["next", id, key] => {
             let Some(mut g) = registry::find(&h, id) else { eprintln!("neri-game: no game {id}"); return ExitCode::from(1) };
+            if *key == "runner" && g.kind != Kind::Steam {
+                // the installed runners in turn: the newest (empty) first
+                let mut names = vec![String::new()];
+                names.extend(launch::runner_names(&h));
+                let at = names.iter().position(|n| *n == g.runner).map_or(0, |i| (i + 1) % names.len());
+                let v = names[at].clone();
+                return match tune::set_field(&mut g, key, &v).and_then(|_| g.save(&h).map_err(|e| e.to_string())) {
+                    Ok(()) => {
+                        println!("{} · runner = {}", g.name, if v.is_empty() { "newest" } else { &v });
+                        ExitCode::SUCCESS
+                    }
+                    Err(e) => {
+                        eprintln!("neri-game: {e}");
+                        ExitCode::from(2)
+                    }
+                };
+            }
             let Some(v) = tune::next_value(&g, key) else { eprintln!("neri-game: {key} has no cycle"); return ExitCode::from(2) };
             match tune::set_field(&mut g, key, &v).and_then(|_| g.save(&h).map_err(|e| e.to_string())) {
                 Ok(()) => {
