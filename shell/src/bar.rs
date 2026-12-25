@@ -1451,7 +1451,7 @@ fn orbit_notifs(ui: &mut Ui, st: &State, body: R) {
     let ge = neri_px::motion::Group::Element;
     let slot = crate::listfx::SLOT_NOTCH;
     crate::listfx::begin(slot);
-    let mut ry = top + crate::listfx::spacer(slot, None, &fxm, ge);
+    let mut ry = top + crate::listfx::ghosts(ui, slot, None, top, &fxm, ge);
     for n in hist.iter().take(rows) {
         let f = crate::listfx::row(slot, n.id as u64, rh + gap, &fxm, ge);
         let row = R::new(body.x, ry, body.w, rh);
@@ -1489,7 +1489,11 @@ fn orbit_notifs(ui: &mut Ui, st: &State, body: R) {
             ui.cv.opacity = was_op;
             ui.zones.truncate(z0);
         }
-        ry += ((rh + gap) as f32 * f.grow).round() as i32 + crate::listfx::spacer(slot, Some(n.id as u64), &fxm, ge);
+        if !moving && fxm.fast(ge) > 0.0 && row.bottom() <= body.bottom() {
+            crate::listfx::remember(ui, slot, n.id as u64, row);
+        }
+        let shown = ((rh + gap) as f32 * f.grow).round() as i32;
+        ry += shown + crate::listfx::ghosts(ui, slot, Some(n.id as u64), ry + shown, &fxm, ge);
     }
     crate::listfx::end(slot, &fxm, ge, &mut ui.anim);
     if snoozed > 0 {

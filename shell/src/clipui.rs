@@ -885,10 +885,21 @@ fn orbit_page(ui: &mut Ui, st: &State, lay: &Layout, now: i64, wiping: bool) {
         ui.anim |= run;
         let card = R::new(r.x, y.round() as i32, r.w, r.h - 2);
         let rad = t.radii.md.min(card.h / 2);
+        crate::listfx::begin(crate::listfx::SLOT_CLIP);
+        let was_op = ui.cv.opacity;
+        let ke = c
+            .shown
+            .get(c.cur)
+            .and_then(|&i| c.entries.get(i))
+            .map_or(0, |e| crate::listfx::key_of(&e.key));
+        ui.cv.opacity = was_op
+            * crate::listfx::fade_peek(crate::listfx::SLOT_CLIP, ke, c.cur - scroll, &fxm, ge);
         crate::popkit::fill(ui, card, rad, t.tile_on_fill);
         crate::popkit::ring(ui, card, rad, t.tile_on_border);
+        ui.cv.opacity = was_op;
+    } else {
+        crate::listfx::begin(crate::listfx::SLOT_CLIP);
     }
-    crate::listfx::begin(crate::listfx::SLOT_CLIP);
     for (vi, &ei) in c.shown.iter().enumerate().skip(scroll).take(rows + 1) {
         let Some(e) = c.entries.get(ei) else { continue };
         let r = R::new(lay.list.x, lay.list.y + (vi - scroll) as i32 * rh, lay.list.w, rh);

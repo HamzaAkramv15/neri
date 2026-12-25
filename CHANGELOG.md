@@ -8,6 +8,7 @@ offers (from CHANGELOG.ru.md when the interface is Russian); `tools/release.sh X
 has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
+- **Motion sweep:** every surface now moves in one language (see docs/MOTION-SWEEP.md): the calendar month and the notch card's tabs slide, tab and switch capsules glide, removed notification rows fade and close their place (✕, snooze, mute, clear all), new rows open theirs, launcher and clipboard rows come in one after another, the chosen row's plate glides, workspace orbs and pills glide, dock and taskbar icons glide and fade in, widgets pop into place, the arrange frame fades, the lock screen reveals and fades out on a right password. Speed, per-group multipliers, reduce motion and lite mode apply to all of it.
 - The lock screen takes the login screen's Orbit design (avatar disc, round glass field with round dots, key chips, a round send arrow). Menus in the Orbit look use the drop-down's glass plate, rounder rows and tinted icon tiles. The bar's open notification card now stays open while its own menu (snooze) is showing, instead of closing and leaving the menu alone. More surfaces now open with the shared motion: tooltips, the edit bar, the broadcast curtain, the taskbar, and the reply, cheat sheet, gallery and display-mode windows.
 - The terminal (kitty) takes the Orbit look: round tab pills, more room around the text, a thin beam cursor, dimmed inactive splits. The colours still follow the palette.
 

@@ -257,7 +257,7 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
         // the last rows are still closing: the empty note waits below the room they hold
         let held = if orb {
             crate::listfx::begin(crate::listfx::SLOT_CENTRE);
-            let h = crate::listfx::spacer(crate::listfx::SLOT_CENTRE, None, &fxm, neri_px::motion::Group::Element);
+            let h = crate::listfx::ghosts(ui, crate::listfx::SLOT_CENTRE, None, y, &fxm, neri_px::motion::Group::Element);
             crate::listfx::end(crate::listfx::SLOT_CENTRE, &fxm, neri_px::motion::Group::Element, &mut ui.anim);
             h
         } else {
@@ -272,7 +272,7 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
     let clip = R::new(nr.x, y, nr.w, nr.bottom() - y);
     if orb {
         crate::listfx::begin(crate::listfx::SLOT_CENTRE);
-        y += crate::listfx::spacer(crate::listfx::SLOT_CENTRE, None, &fxm, neri_px::motion::Group::Element);
+        y += crate::listfx::ghosts(ui, crate::listfx::SLOT_CENTRE, None, y, &fxm, neri_px::motion::Group::Element);
     }
     // по программам: одна запись — карточка как есть; несколько — заголовок группы с числом и последним уведомлением, щелчок раскрывает
     // найденное: группы без совпадений пропадают, в группе остаются только подходящие
@@ -291,18 +291,18 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
         }
         if idx.len() == 1 {
             let note = &st.notifs.history[idx[0]];
-            y += fx_row(ui, st, &fxm, clip, y, note.id as u64, centre_h(note), |ui| note_card(ui, st, note, R::new(nr.x, y, nr.w, 0), 0));
+            y += fx_row(ui, st, &fxm, clip, 0, y, note.id as u64, centre_h(note), |ui| note_card(ui, st, note, R::new(nr.x, y, nr.w, 0), 0));
             continue;
         }
         let open = st.notif_open.as_deref() == Some(key.as_str());
         let latest = &st.notifs.history[idx[0]];
         let r = R::new(nr.x, y, nr.w, 52);
         if crate::orbitkit::on(st) {
-            y += fx_row(ui, st, &fxm, clip, y, crate::listfx::key_of(&key), 58, |ui| group_head_orbit(ui, st, r, &key, latest, idx.len(), open, idx.iter().any(|i| st.notifs.history[*i].critical)));
+            y += fx_row(ui, st, &fxm, clip, 0, y, crate::listfx::key_of(&key), 58, |ui| group_head_orbit(ui, st, r, &key, latest, idx.len(), open, idx.iter().any(|i| st.notifs.history[*i].critical)));
             if open {
                 for i in &idx {
                     let note = &st.notifs.history[*i];
-                    y += fx_row(ui, st, &fxm, clip, y, note.id as u64, centre_h(note), |ui| note_card(ui, st, note, R::new(nr.x + 14, y, nr.w - 14, 0), 0));
+                    y += fx_row(ui, st, &fxm, clip, 14, y, note.id as u64, centre_h(note), |ui| note_card(ui, st, note, R::new(nr.x + 14, y, nr.w - 14, 0), 0));
                 }
             }
             continue;
@@ -349,16 +349,21 @@ fn centre_h(note: &crate::notif::Note) -> i32 {
 /// one row of a list in the Orbit look: it draws itself as `draw` says (which returns the height it took) and, while it comes in, opens its room
 /// first and fades up after; the room of a row that has just left is held after it and closes (listfx, the element group)
 #[allow(clippy::too_many_arguments)]
-fn fx_row(ui: &mut Ui, st: &State, m: &neri_px::motion::Motion, clip: R, y: i32, id: u64, h: i32, draw: impl FnOnce(&mut Ui) -> i32) -> i32 {
+fn fx_row(ui: &mut Ui, st: &State, m: &neri_px::motion::Motion, clip: R, ind: i32, y: i32, id: u64, h: i32, draw: impl FnOnce(&mut Ui) -> i32) -> i32 {
     if !crate::orbitkit::on(st) {
         return draw(ui);
     }
     let slot = crate::listfx::SLOT_CENTRE;
     let g = neri_px::motion::Group::Element;
     let f = crate::listfx::row(slot, id, h, m, g);
-    let spare = |after: u64| crate::listfx::spacer(slot, Some(after), m, g);
+    let below = |ui: &mut Ui, at: i32| crate::listfx::ghosts(ui, slot, Some(id), at, m, g);
     if f.grow >= 1.0 && f.alpha >= 1.0 {
-        return draw(ui) + spare(id);
+        let adv = draw(ui);
+        // what it looks like now, for the moment it is removed (the card without the gap under it)
+        if y >= clip.y && y + h - 6 <= clip.bottom() && m.fast(g) > 0.0 {
+            crate::listfx::remember(ui, slot, id, R::new(clip.x + ind, y, clip.w - ind, h - 6));
+        }
+        return adv + below(ui, y + adv);
     }
     ui.anim = true;
     let was = ui.cv.opacity;
@@ -370,7 +375,7 @@ fn fx_row(ui: &mut Ui, st: &State, m: &neri_px::motion::Motion, clip: R, y: i32,
     ui.cv.pop_clip();
     ui.cv.opacity = was;
     ui.zones.truncate(z0);
-    shown + spare(id)
+    shown + below(ui, y + shown)
 }
 
 /// одна карточка уведомления в истории; возвращает занятую высоту с зазором

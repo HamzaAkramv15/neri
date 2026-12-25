@@ -1124,8 +1124,25 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
     neri_px::time::set_hour12(saved_h12);
     ui.t = saved_t;
 
-    // режим расстановки: рамка, весь виджет — ручка; ПКМ — настройки
-    if st.editing {
+    // режим расстановки: рамка, весь виджет — ручка; ПКМ — настройки. In the Orbit look the frame and the handles fade in over the panel
+    // token when arranging starts and out when it ends (the shared follower), the handles growing from half their size
+    let edit_k = if crate::orbitkit::on(st) {
+        let m = crate::orbitkit::motion(st, "widgets", neri_px::motion::Group::Panel);
+        crate::listfx::glide(
+            (crate::listfx::ns::EDIT, id as i32),
+            if st.editing { 1.0 } else { 0.0 },
+            &m,
+            neri_px::motion::Group::Panel,
+            &mut ui.anim,
+        )
+    } else if st.editing {
+        1.0
+    } else {
+        0.0
+    };
+    if st.editing || edit_k > 0.0 {
+        let (was_op, z_edit) = (ui.cv.opacity, ui.zones.len());
+        ui.cv.opacity = was_op * edit_k.clamp(0.0, 1.0);
         ui.cv.fill(r, t.red.fade(0.08));
         ui.cv.outline(r, t.red, 2);
         // имя и размер карточки: «часы · 300 × 150»
@@ -1139,7 +1156,7 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
         ui.button(R::new(r.right() - 28, r.y + 4, 24, 22), "", "gear", Tone::Primary, false, true, Act::WMenu(id));
         // восемь ручек размера — тонированные квадраты по углам и серединам сторон: тянешь любую, карточка становится любым прямоугольником
         // (сетка 8 px, Shift — свободно); левая и верхняя ручки двигают и сам виджет
-        let hs = 12;
+        let hs = (12.0 * (0.5 + 0.5 * edit_k.clamp(0.0, 1.0))).round() as i32;
         let (cx, cy) = (r.x + r.w / 2 - hs / 2, r.y + r.h / 2 - hs / 2);
         let handles = [
             (R::new(r.x, r.y, hs, hs), 5u8),
@@ -1155,6 +1172,11 @@ fn draw_widget(ui: &mut Ui, st: &State, w: &Widget, sw: i32, sh: i32) {
             ui.cv.fill(g, t.red.alpha(0.92));
             ui.cv.outline(g, t.on_accent, 1);
             ui.zone(g, Act::WResize(id, mask), Cur::Grab);
+        }
+        ui.cv.opacity = was_op;
+        if !st.editing {
+            // fading out: nothing of it takes a click any more
+            ui.zones.truncate(z_edit);
         }
     }
     ui.cv.ox -= MARGIN;

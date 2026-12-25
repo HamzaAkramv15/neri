@@ -1141,9 +1141,22 @@ fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let fxm = ok::motion(st, "windows", ge);
     if l.cur >= scroll && l.cur <= scroll + rows {
         let r = R::new(list.x, list.y + (l.cur - scroll) as i32 * rowh, list.w, rowh);
+        crate::listfx::begin(crate::listfx::SLOT_LAUNCH);
+        let was_op = ui.cv.opacity;
+        let it = &l.items[l.cur];
+        ui.cv.opacity = was_op
+            * crate::listfx::fade_peek(
+                crate::listfx::SLOT_LAUNCH,
+                crate::listfx::key_of(&format!("{}\u{1f}{}", it.name, it.sub)),
+                l.cur - scroll,
+                &fxm,
+                ge,
+            );
         pk::chosen_glide(ui, st, 1, Some(R::new(r.x, r.y + 1, r.w, r.h - 2)), false);
+        ui.cv.opacity = was_op;
+    } else {
+        crate::listfx::begin(crate::listfx::SLOT_LAUNCH);
     }
-    crate::listfx::begin(crate::listfx::SLOT_LAUNCH);
     for (vi, it) in l.items.iter().enumerate().skip(scroll).take(rows + 1) {
         let r = R::new(list.x, list.y + (vi - scroll) as i32 * rowh, list.w, rowh);
         let sel = R::new(r.x, r.y + 1, r.w, r.h - 2);

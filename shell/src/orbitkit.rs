@@ -77,6 +77,8 @@ pub enum Rv {
     Fade,
     /// a tooltip: a quick fade, shorter than a window's
     Tip,
+    /// a desktop widget: the pop of a drop-down, in the widgets group
+    Widget,
 }
 
 /// the frame of an Orbit reveal, `el` ms after it began (closing: the fade-out); the second value is true when it is over. The live renderer
@@ -90,6 +92,7 @@ pub fn reveal_frame(st: &State, rv: Rv, closing: bool, el: f32) -> (neri_px::mot
         Rv::Pop => ("windows", Group::Popup, Reveal::Pop),
         Rv::Fade => ("windows", Group::Window, Reveal::Fade),
         Rv::Tip => ("popups", Group::Popup, Reveal::Fade),
+        Rv::Widget => ("widgets", Group::Panel, Reveal::Pop),
     };
     let m = motion(st, anim, group);
     // the dock at the top or bottom edge: as the video shows it, the opaque finished plate slides in from behind the edge of the screen, and the
@@ -105,6 +108,10 @@ pub fn reveal_frame(st: &State, rv: Rv, closing: bool, el: f32) -> (neri_px::mot
     }
     let dur = if closing { m.close(group) } else if kind == Reveal::Window { m.reveal_ms(Reveal::Window, true, group) } else { m.normal(group) };
     let mut f = m.reveal(kind, el, dur, !closing, 0.0);
+    if rv == Rv::Widget {
+        // a widget lifts into its place from below (the pop of a drop-down falls from above: a card on the desktop is set down, not dropped)
+        f.dy = -f.dy;
+    }
     if rv == Rv::Dock {
         // the dock comes out of the edge it sits on: from below for a bottom dock, from above for a top one, in place at the sides
         f.dy = match st.set.dock_side.as_str() {

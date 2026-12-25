@@ -209,13 +209,57 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, _h: i32) {
     let side = edge.side();
     let gs = groups(st, out, if side { plate.h } else { plate.w });
     let cs = if side { cells_side(plate.h, gs.len() as i32) } else { cells(plate.w, gs.len() as i32) };
+    // entries come, go and swap places: each glides to its cell, a new one fades up, and the fills of the active and the hovered entry follow
+    // their state over the shared tokens (listfx; one language with the dock)
+    let fxm = orbitkit::motion(st, "windows", neri_px::motion::Group::Panel);
+    let gp = neri_px::motion::Group::Panel;
+    if orbit {
+        crate::listfx::begin(crate::listfx::SLOT_TASKS);
+    }
     for (grp, c) in gs.iter().zip(cs) {
         let win = &grp[0];
-        let c = R::new(c.x + plate.x, c.y + plate.y, c.w, c.h);
+        let mut c = R::new(c.x + plate.x, c.y + plate.y, c.w, c.h);
+        let key = crate::listfx::key_of(&win.app_id);
+        let was_op = ui.cv.opacity;
+        if orbit {
+            let f = crate::listfx::row(crate::listfx::SLOT_TASKS, key, c.w, &fxm, gp);
+            let pos = crate::listfx::glide(
+                (crate::listfx::ns::TASKS + (key % 4000) as i32, 0),
+                if side { c.y } else { c.x } as f32,
+                &fxm,
+                gp,
+                &mut ui.anim,
+            )
+            .round() as i32;
+            if side {
+                c.y = pos;
+            } else {
+                c.x = pos;
+            }
+            ui.cv.opacity = was_op * f.alpha;
+            ui.anim |= f.alpha < 1.0;
+        }
         let min = grp.iter().all(|g| st.niri.is_min(g));
         let active = grp.iter().any(|g| g.focused && !st.niri.is_min(g));
         let hot = ui.hover(c);
-        if active {
+        if orbit {
+            let (ak, ar) = neri_px::motion::follow_hover(
+                (crate::listfx::ns::TASKS + 5000 + (key % 4000) as i32, 1),
+                if active { 1.0 } else { 0.0 },
+            );
+            let (hk, hr) = neri_px::motion::follow_hover(
+                (crate::listfx::ns::TASKS + 5000 + (key % 4000) as i32, 2),
+                if hot && !active { 1.0 } else { 0.0 },
+            );
+            ui.anim |= ar || hr;
+            if hk > 0.0 {
+                round_fill(ui, c, tk.radii.sm, tk.surface_hover.alpha(0.9 * hk));
+            }
+            if ak > 0.0 {
+                round_fill(ui, c, tk.radii.sm, accent.alpha(0.14 * ak));
+                round_ring(ui, c, tk.radii.sm, 1, accent.alpha(0.32 * ak));
+            }
+        } else if active {
             round_fill(ui, c, tk.radii.sm, accent.alpha(0.14));
             round_ring(ui, c, tk.radii.sm, 1, accent.alpha(0.32));
         } else if hot {
@@ -256,6 +300,10 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, _h: i32) {
         let label = if win.title.is_empty() { &win.app_id } else { &win.title };
         ui.note(neri_px::a11y::Role::Button, label, "", c, false, active, true, 0.0);
         ui.zone(c, Act::TbWin(win.id), Cur::Pointer);
+        ui.cv.opacity = was_op;
+    }
+    if orbit {
+        crate::listfx::end(crate::listfx::SLOT_TASKS, &fxm, gp, &mut ui.anim);
     }
 }
 
