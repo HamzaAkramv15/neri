@@ -82,9 +82,9 @@ impl App {
                 }
             }
             Some("type") => {
-                let text = c.trim_start().strip_prefix("type").unwrap_or("").strip_prefix(' ').unwrap_or("").replace("\\n", "\n");
+                let text = c.trim_start().strip_prefix("type").unwrap_or("").strip_prefix(' ').unwrap_or("").replace("\\n", "\n").replace("\\x1b", "\u{1b}");
                 for ch in text.chars() {
-                    let (sym, utf8) = if ch == '\n' { (smithay_client_toolkit::seat::keyboard::Keysym::Return, None) } else { (smithay_client_toolkit::seat::keyboard::Keysym::from(ch as u32), Some(ch.to_string())) };
+                    let (sym, utf8) = if ch == '\u{1b}' { (smithay_client_toolkit::seat::keyboard::Keysym::Escape, None) } else if ch == '\n' { (smithay_client_toolkit::seat::keyboard::Keysym::Return, None) } else { (smithay_client_toolkit::seat::keyboard::Keysym::from(ch as u32), Some(ch.to_string())) };
                     let e = smithay_client_toolkit::seat::keyboard::KeyEvent { time: 0, raw_code: 0, keysym: sym, utf8 };
                     self.on_key(&e);
                 }
@@ -101,6 +101,20 @@ impl App {
                 let n = &self.st.notifs;
                 let titles: Vec<String> = n.popups.iter().filter_map(|i| n.get(*i)).map(|x| x.summary.clone()).collect();
                 let _ = std::fs::write(out, format!("popups {} history {} snoozed {} titles {}\n", n.popups.len(), n.history.len(), n.snoozed.len(), titles.join("|"))); // ignore-ok: answer file of the test driver
+            }
+            Some("replyinfo") => {
+                // replyinfo — the inline reply field: which card, whether the keyboard is on it, the text, the surfaces and how they ask for the keyboard
+                let n = &self.st.notifs;
+                let kb = self.find(&SKind::Notifs).len();
+                let _ = std::fs::write(out, format!("replying {} focus {} text {} surfs {} kb {:?}\n", n.replying.unwrap_or(0), n.reply_focus as u8, self.st.reply.field.text, kb, crate::reply::kb_mode(n.replying.is_some()))); // ignore-ok: answer file of the test driver
+            }
+            Some("replykey") => {
+                // replykey TEXT — keys straight to the toast's reply field (a nested session has no real keyboard focus to give it): not the compositor's focus path
+                let text = c.trim_start().strip_prefix("replykey").unwrap_or("").strip_prefix(' ').unwrap_or("").replace("\\n", "\n");
+                for ch in text.chars() {
+                    let (sym, utf8) = if ch == '\n' { (smithay_client_toolkit::seat::keyboard::Keysym::Return, None) } else { (smithay_client_toolkit::seat::keyboard::Keysym::from(ch as u32), Some(ch.to_string())) };
+                    self.notif_key(&smithay_client_toolkit::seat::keyboard::KeyEvent { time: 0, raw_code: 0, keysym: sym, utf8 });
+                }
             }
             Some("lockinfo") => {
                 let _ = std::fs::write(out, format!("locked {} surfs {} len {} fails {} wait {}\n", self.lock.is_some() as u8, self.lock_surfs.len(), self.st.lock_field.text.chars().count(), self.st.lock_fails, self.st.lock_wait.map_or(0, |t| { let d = t.saturating_duration_since(std::time::Instant::now()); if d.is_zero() { 0 } else { d.as_secs() + 1 } }))); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
