@@ -307,7 +307,7 @@ mod tests {
     }
     fn neri_px_tmp(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&d); // ignore-ok: test cleanup
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -330,7 +330,7 @@ mod tests {
         assert_eq!((e.last, e.mins), (Some(1749418900), Some(83)));
         assert!(e.cover.as_ref().unwrap().ends_with("library_600x900.jpg"), "the poster wins over the header");
         assert_eq!(e.launch, ["steam", "steam://rungameid/480"]);
-        let _ = std::fs::remove_dir_all(&h);
+        let _ = std::fs::remove_dir_all(&h); // ignore-ok: test cleanup
     }
 
     #[test]
@@ -343,7 +343,7 @@ mod tests {
         assert_eq!((v[0].last, v[0].mins, v[0].cover.clone()), (None, None, None));
         let j = serde_json::to_string(&v[0]).unwrap();
         assert!(!j.contains("mins") && !j.contains("last"), "{j}");
-        let _ = std::fs::remove_dir_all(&h);
+        let _ = std::fs::remove_dir_all(&h); // ignore-ok: test cleanup
     }
 
     #[test]
@@ -376,6 +376,6 @@ mod tests {
         let names: Vec<&str> = v.iter().filter(|e| e.name == "Spacewar" || e.name == "Hand Made").map(|e| e.name.as_str()).collect();
         assert_eq!(names, ["Hand Made", "Spacewar"]);
         assert_eq!(v.iter().find(|e| e.name == "Hand Made").unwrap().launch, ["neri-game", "run", "hand-made"]);
-        let _ = std::fs::remove_dir_all(&h);
+        let _ = std::fs::remove_dir_all(&h); // ignore-ok: test cleanup
     }
 }
