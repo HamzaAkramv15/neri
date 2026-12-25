@@ -186,32 +186,11 @@ fn cover(d: f32) -> f32 {
     (0.5 - d).clamp(0.0, 1.0)
 }
 
-/// строки скруглённой заливки: на каждой строке закрашенный отрезок и сглаженные крайние пиксели
+/// скруглённая заливка: углы считаются по пикселю (покрытие от расстояния до центра дуги, в обе стороны), а не по строкам: строка с
+/// покрытием только по горизонтали даёт ступеньки там, где дуга почти горизонтальна (верх и низ круга, точки и таблетки)
 pub(crate) fn round_fill(ui: &mut Ui, r: R, rad: i32, c: C) {
     let rad = rad.min(r.w / 2).min(r.h / 2).max(0);
-    let rf = rad as f32;
-    for y in 0..r.h {
-        let dyc = y.min(r.h - 1 - y);
-        if dyc >= rad {
-            // середина: целые строки одним махом, ниже
-            let mid = (r.h - 2 * rad).max(0);
-            if y == rad && mid > 0 {
-                ui.cv.fill(R::new(r.x, r.y + rad, r.w, mid), c);
-            }
-            continue;
-        }
-        let d = rf - dyc as f32 - 0.5;
-        let ins = rf - (rf * rf - d * d).max(0.0).sqrt();
-        let fl = ins.floor();
-        let frac = ins - fl;
-        let start = fl as i32 + if frac > 0.0 { 1 } else { 0 };
-        ui.cv.fill(R::new(r.x + start, r.y + y, r.w - 2 * start, 1), c);
-        if frac > 0.0 {
-            let aa = c.alpha(c.a() as f32 / 255.0 * (1.0 - frac));
-            ui.cv.fill(R::new(r.x + fl as i32, r.y + y, 1, 1), aa);
-            ui.cv.fill(R::new(r.right() - fl as i32 - 1, r.y + y, 1, 1), aa);
-        }
-    }
+    ui.cv.rounded(r, rad, c);
 }
 
 /// рамка скруглённой формы: прямые стороны заливками, углы — по пикселям с покрытием «наружный круг минус внутренний»

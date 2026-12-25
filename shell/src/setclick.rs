@@ -203,6 +203,7 @@ impl App {
                     "tray_pixel" => s.tray_pixel = !s.tray_pixel,
                     "bat_hide_full" => s.bat_hide_full = !s.bat_hide_full,
                     "bar_bat_sign" => s.bar_bat_sign = !s.bar_bat_sign,
+                    "bar_vol_pct" => s.bar_vol_pct = !s.bar_vol_pct,
                     "bar_bat_pct_color" => s.bar_bat_pct_color = !s.bar_bat_pct_color,
                     "bar_ring" => s.bar_ring = !s.bar_ring,
                     "privacy_mic" => s.privacy_mic = !s.privacy_mic,
@@ -872,6 +873,9 @@ impl App {
                     self.dirty(&SKind::Modal);
                 }
                 k if k.starts_with("bar_icon") && crate::baricons::click(s, k) => {
+                    self.settings_changed();
+                }
+                k if k.starts_with("icon_frames:") && crate::iconsets::frame_click(s, &k["icon_frames:".len()..]) => {
                     self.settings_changed();
                 }
                 "icon_style" => {

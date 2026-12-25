@@ -412,6 +412,14 @@ pub struct Settings {
     pub icon_pixel: bool,
     /// пиксельные значки — в 4 тонах палитры, а не в своих цветах
     pub icon_tint: bool,
+    /// рамки значков (плитка со скруглением вокруг значка): auto (как задумано у места), on, off; для всех значков
+    pub icon_frames: String,
+    /// то же для одной программы или места шелла (neri_px::frames::APPS): files, view, play, shot, calc, monitor, bar, settings, games, notif, clipboard
+    #[serde(default)]
+    pub icon_frame_apps: std::collections::BTreeMap<String, String>,
+    /// то же для вида состояния или тревоги (neri_px::frames::KINDS): empty, error, warn, unavailable, success, hint, loading, danger, info, critical
+    #[serde(default)]
+    pub icon_frame_kinds: std::collections::BTreeMap<String, String>,
     /// свои обои (путь); пусто — пиксельные обои из палитры
     pub wallpaper: String,
     /// папка выбора обоев (walls.rs); пусто — ~/Pictures/Wallpapers, папка текущих обоев или ~/Pictures
@@ -475,6 +483,8 @@ pub struct Settings {
     pub bar_bat_pct: String,
     /// the % sign after the number
     pub bar_bat_sign: bool,
+    /// the volume number beside the speaker in the bar
+    pub bar_vol_pct: bool,
     /// the number is drawn in the state colour (green charging, red low) instead of the plain text colour
     pub bar_bat_pct_color: bool,
     /// модуль privacy (privacy.rs): что из трёх он показывает
@@ -1055,7 +1065,7 @@ const LOOK_CUSTOM_KEYS: [&str; 24] = [
 pub fn page_keys(tab: &str) -> &'static [&'static str] {
     match tab {
         "color" => &["palette", "accent", "tint", "light", "glass", "readabilityGuard", "windowAlpha", "lift", "inner", "dim", "wallAccent", "wallScheme", "wallSkwd", "wallSkwdColors", "themeGtk4", "themeApps", "templatesOff"],
-        "look" => &["look", "settingsLook", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "crtStrength", "crtPitch", "crtGrille", "crtVignette", "crtVertical", "crtBar", "crtPanels", "crtAuto", "iconPixel", "iconTint", "iconStyle", "iconTheme", "cursor", "cursorSize"],
+        "look" => &["look", "settingsLook", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "crtStrength", "crtPitch", "crtGrille", "crtVignette", "crtVertical", "crtBar", "crtPanels", "crtAuto", "iconPixel", "iconTint", "iconStyle", "iconTheme", "iconFrames", "iconFrameApps", "iconFrameKinds", "cursor", "cursorSize"],
         "fonts" => &["fontShell", "fontFiles", "fontView", "fontUi", "fontPt", "fontSize", "fontMono", "browserMenus", "browserFont", "terminalFish", "fetchFull"],
         "access" => &["highContrast", "reduceMotion"],
         "power" => &["lockAfter", "screenOffAfter", "lockSleep", "profileBattery", "profileAc", "kbdLight", "kbdIdleSecs", "caffeineMinutes", "caffeineAuto"],
@@ -1338,6 +1348,9 @@ impl Default for Settings {
             icon_theme: if DEFAULT_LOOK == "orbit" { "Neri".into() } else { String::new() },
             icon_pixel: true,
             icon_tint: false,
+            icon_frames: "auto".into(),
+            icon_frame_apps: Default::default(),
+            icon_frame_kinds: Default::default(),
             wallpaper: crate::wall::DEFAULT_WALL.into(),
             wall_dir: String::new(),
             wall_favs: vec![],
@@ -1371,6 +1384,7 @@ impl Default for Settings {
             bat_hide_full: false,
             bar_bat_pct: "always".into(),
             bar_bat_sign: true,
+            bar_vol_pct: true,
             bar_bat_pct_color: false,
             privacy_mic: true,
             privacy_cam: true,
@@ -2388,8 +2402,8 @@ impl Settings {
     /// то, что шелл отдаёт всем модулям (~/.config/neri/style.json); те же ключи читает neri_px::look.
     /// Необязательное выкладывается, только когда задано: иначе решает пресет
     pub fn style_value(&self) -> serde_json::Value {
-        const KEYS: [&str; 26] = [
-            "preset", "look", "palette", "accent", "tint", "glass", "lift", "inner", "light", "lang", "reveal", "revealGrain", "animations", "animSpeed", "lite", "iconTheme", "blurShell", "iconPixel", "iconTint",
+        const KEYS: [&str; 29] = [
+            "preset", "look", "palette", "accent", "tint", "glass", "lift", "inner", "light", "lang", "reveal", "revealGrain", "animations", "animSpeed", "lite", "iconTheme", "blurShell", "iconPixel", "iconTint", "iconFrames", "iconFrameApps", "iconFrameKinds",
             "fontShell", "fontFiles", "fontView", "highContrast", "reduceMotion", "readabilityGuard", "motionSpring",
         ];
         let all = serde_json::to_value(self).unwrap_or_default();

@@ -48,6 +48,7 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "look", label: "стиль всех модулей", kw: "" },
     Entry { tab: "look", label: "пиксельность и нагрузка", kw: "" },
     Entry { tab: "look", label: "значки программ", kw: "" },
+    Entry { tab: "look", label: "рамки значков", kw: "icon frame frames tile box border circle ring bare glyph folder files empty error loading alert" },
     Entry { tab: "look", label: "курсор", kw: "cursor mouse pointer theme size" },
     Entry { tab: "look", label: "вид настроек", kw: "settings window design orbit classic old pages sidebar" },
     Entry { tab: "look", label: "стиль", kw: "look orbit hybrid pixel plain neutral glass new default theme old" },

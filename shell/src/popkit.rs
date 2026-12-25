@@ -213,8 +213,12 @@ pub fn tile(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str, l
     fill(ui, r, rad, if lit { t.tile_on_fill.lerp(c.accent.alpha(0.24), hv.0 * 0.5) } else { card_fill(&t, t.glass.card, hv) });
     ring(ui, r, rad, edge.unwrap_or(if lit { t.tile_on_border } else { t.border.soft.lerp(t.border.glass_hover, hv.0) }));
     let holder = R::new(r.x + 12, r.y + vicon::centre(r.h, 30), 30, 30);
-    fill(ui, holder, 10, if lit { c.accent } else { c.surface.alpha(0.70) });
-    icon_in(ui, icon, holder, tokens::size::ICON, if lit { t.on_accent } else { c.text });
+    // the icon-frames setting of the bar: without the holder the glyph takes the colours the holder would have been
+    let framed = neri_px::frames::app_icons("bar");
+    if framed {
+        fill(ui, holder, 10, if lit { c.accent } else { c.surface.alpha(0.70) });
+    }
+    icon_in(ui, icon, holder, tokens::size::ICON, if lit && framed { t.on_accent } else if lit { c.accent } else { c.text });
     let tx = holder.right() + 10;
     let tw = (r.right() - tx - 10).max(0);
     let (hi, lo) = (PX, font::px(14));
@@ -254,8 +258,11 @@ pub fn row(ui: &mut Ui, st: &State, r: R, icon: &str, name: &str, note: &str, on
     let hd = (r.h - 8).min(26);
     let holder = R::new(r.x + 4, r.y + vicon::centre(r.h, hd), hd, hd);
     if !icon.is_empty() {
-        fill(ui, holder, 8, if on_ { c.accent } else { c.surface.alpha(0.70) });
-        icon_in(ui, icon, holder, tokens::size::GLYPH, if on_ { t.on_accent } else { c.text_sub });
+        let framed = neri_px::frames::app_icons("bar");
+        if framed {
+            fill(ui, holder, 8, if on_ { c.accent } else { c.surface.alpha(0.70) });
+        }
+        icon_in(ui, icon, holder, tokens::size::GLYPH, if on_ && framed { t.on_accent } else if on_ { c.accent } else { c.text_sub });
     }
     let nx = holder.right() + 8;
     let nw = ui.w(PX, note);
@@ -307,7 +314,7 @@ pub fn keycap(ui: &mut Ui, st: &State, r: R, text: &str) {
     ring(ui, r, t.radii.sm.min(r.h / 2), t.border.glass);
     let face = crate::orbitkit::small();
     let tw = ui.w(face, text);
-    ui.text_in(face, crate::orbitkit::centre(r, tw, r.h), text, t.roles.text);
+    ui.text_in(face, crate::orbitkit::centre(r, tw, r.h), text, ui.t.text_hi);
 }
 
 /// the filter chips of a list: "All 99", "Text 81": a pill each, equal gaps, the chosen one in the accent tile colours. `act(i)` is the click
@@ -371,7 +378,9 @@ pub fn chosen_glide(ui: &mut Ui, st: &State, list: i32, target: Option<R>, bar: 
 /// the tile of a kind (text, image, link): a rounded holder with the glyph centred
 pub fn kind_tile(ui: &mut Ui, st: &State, r: R, icon: &str, ink: C) {
     let t = tokens(ui, &st.set);
-    fill(ui, r, t.radii.sm.min(r.h / 2), t.glass.card);
+    if neri_px::frames::app_icons("clipboard") {
+        fill(ui, r, t.radii.sm.min(r.h / 2), t.glass.card);
+    }
     icon_in(ui, icon, r, 16, ink);
 }
 

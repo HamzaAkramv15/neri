@@ -8,6 +8,7 @@ pub mod a11y_bridge;
 pub mod alert;
 pub mod brand;
 pub mod face;
+pub mod frames;
 pub mod font;
 pub mod rtl;
 mod rtl_table;
