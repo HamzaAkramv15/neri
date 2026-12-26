@@ -21,6 +21,9 @@ const GLYPH_GAP: i32 = 8;
 /// клетка значков состояния: поля по краям
 const STATUS_PAD: i32 = 10;
 const CELL: i32 = 36;
+/// плашка со счётчиком на колокольчике: высота и кегль числа
+const BADGE: i32 = 16;
+const BADGE_FONT: u16 = 11;
 
 /// какие значки состояния есть: сеть, звук, батарея (батареи у настольного компьютера нет)
 pub fn status_glyphs(st: &State) -> Vec<&'static str> {
@@ -46,46 +49,112 @@ pub fn has_tray(st: &State) -> bool {
     crate::popups::tray_items(st).next().is_some()
 }
 
+/// что есть на правом краю: стрелка трея, значки состояния (их ширина, 0 — нет), часы, колокольчик уведомлений, буфер обмена
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Parts {
+    pub tray: bool,
+    pub status: i32,
+    pub clock: bool,
+    pub notif: bool,
+    pub clip: bool,
+}
+
+/// клетки правого края: каждая может отсутствовать; полоса «показать стол» есть всегда
+#[derive(Clone, Copy, Debug)]
+pub struct Cells {
+    pub chev: Option<R>,
+    pub clip: Option<R>,
+    pub notif: Option<R>,
+    pub status: Option<R>,
+    pub clock: Option<R>,
+    pub sliver: R,
+}
+
+impl Cells {
+    #[cfg(test)]
+    pub fn all(&self) -> Vec<R> {
+        let mut v = vec![self.sliver];
+        v.extend([self.chev, self.clip, self.notif, self.status, self.clock].into_iter().flatten());
+        v
+    }
+}
+
+/// что показывать по настройкам: часы и значки состояния — если их место панель задач (desk/place.rs), остальное — если включено
+pub fn parts(st: &State) -> Parts {
+    let set = &st.set;
+    let glyphs = if super::place::control_in_tray(set) { status_w(&status_glyphs(st)) } else { 0 };
+    Parts { tray: has_tray(st), status: glyphs, clock: super::place::cal_in_tray(set), notif: super::place::notif_in_tray(set), clip: super::place::clip_in_tray(set) }
+}
+
 /// сколько места правый край берёт у записей: вдоль края панели (ширина у нижнего и верхнего, высота у бокового)
 pub fn reserve(st: &State, edge: Edge) -> i32 {
     if !st.set.desk_tray {
         return 0;
     }
-    reserve_of(has_tray(st), status_w(&status_glyphs(st)), edge)
+    reserve_of(parts(st), edge)
 }
 
-fn reserve_of(tray: bool, status: i32, edge: Edge) -> i32 {
-    if edge.side() {
-        // вертикально: полоса, часы (два ряда цифр), одна клетка состояния, стрелка трея при необходимости
-        return 6 + SLIVER + GAP + CLOCK_H + GAP + CELL + if tray { GAP + CHEV } else { 0 };
+fn reserve_of(p: Parts, edge: Edge) -> i32 {
+    let side = edge.side();
+    let mut n = 6 + SLIVER;
+    if p.clock {
+        // вертикально: часы в два ряда цифр
+        n += GAP + if side { CLOCK_H } else { CLOCK_W };
     }
-    6 + SLIVER + GAP + CLOCK_W + GAP + status + if tray { GAP + CHEV } else { 0 }
+    if p.status > 0 {
+        n += GAP + if side { CELL } else { p.status };
+    }
+    for on in [p.notif, p.clip] {
+        if on {
+            n += GAP + CELL;
+        }
+    }
+    if p.tray {
+        n += GAP + CHEV;
+    }
+    n
 }
 
-/// клетки правого края внутри плашки `plate` (координаты поверхности): (стрелка трея, состояние, часы, полоса). Стрелки может не быть
-pub fn cells(st: &State, plate: R, edge: Edge) -> (Option<R>, R, R, R) {
-    cells_of(has_tray(st), status_w(&status_glyphs(st)), plate, edge)
+/// клетки правого края внутри плашки `plate` (координаты поверхности)
+pub fn cells(st: &State, plate: R, edge: Edge) -> Cells {
+    cells_of(parts(st), plate, edge)
 }
 
-fn cells_of(tray: bool, sw: i32, plate: R, edge: Edge) -> (Option<R>, R, R, R) {
+fn cells_of(p: Parts, plate: R, edge: Edge) -> Cells {
     if edge.side() {
+        // снизу вверх: полоса, часы, состояние, колокольчик, буфер, стрелка
         let x = plate.x + (PLATE_H - CELL) / 2;
         let mut y = plate.bottom() - 6 - SLIVER;
         let sliver = R::new(plate.x + 6, y, PLATE_H - 12, SLIVER);
-        y -= GAP + CLOCK_H;
-        let clock = R::new(plate.x + 2, y, PLATE_H - 4, CLOCK_H);
-        y -= GAP + CELL;
-        let status = R::new(x, y, CELL, CELL);
-        let chev = tray.then(|| R::new(x, y - GAP - CHEV, CELL, CHEV));
-        return (chev, status, clock, sliver);
+        let mut put = |on: bool, h: i32, x: i32, w: i32| {
+            on.then(|| {
+                y -= GAP + h;
+                R::new(x, y, w, h)
+            })
+        };
+        let clock = put(p.clock, CLOCK_H, plate.x + 2, PLATE_H - 4);
+        let status = put(p.status > 0, CELL, x, CELL);
+        let notif = put(p.notif, CELL, x, CELL);
+        let clip = put(p.clip, CELL, x, CELL);
+        let chev = put(p.tray, CHEV, x, CELL);
+        return Cells { chev, clip, notif, status, clock, sliver };
     }
     let h = CELL;
     let y = plate.y + (PLATE_H - h) / 2;
     let sliver = R::new(plate.right() - 6 - SLIVER, plate.y + 6, SLIVER, PLATE_H - 12);
-    let clock = R::new(sliver.x - GAP - CLOCK_W, y, CLOCK_W, h);
-    let status = R::new(clock.x - GAP - sw, y, sw, h);
-    let chev = tray.then(|| R::new(status.x - GAP - CHEV, y, CHEV, h));
-    (chev, status, clock, sliver)
+    let mut x = sliver.x;
+    let mut put = |on: bool, w: i32| {
+        on.then(|| {
+            x -= GAP + w;
+            R::new(x, y, w, h)
+        })
+    };
+    let clock = put(p.clock, CLOCK_W);
+    let status = put(p.status > 0, p.status);
+    let notif = put(p.notif, CELL);
+    let clip = put(p.clip, CELL);
+    let chev = put(p.tray, CHEV);
+    Cells { chev, clip, notif, status, clock, sliver }
 }
 
 /// всплывашка встаёт у панели задач: с той стороны, где панель, на 6 px от неё; вдоль края — у кнопки `at`. Возвращает (x, верх с подъёмом 12)
@@ -112,7 +181,7 @@ pub fn draw(ui: &mut Ui, st: &State, plate: R, edge: Edge) {
     let tk = orbitkit::tok(ui, st);
     let roles = tk.roles;
     let side = edge.side();
-    let (chev, status, clock, sliver) = cells(st, plate, edge);
+    let Cells { chev, clip, notif, status, clock, sliver } = cells(st, plate, edge);
     let open = |k: &str| st.popup_is(k);
     let rad = tk.radii.sm;
     // полоса «показать стол»: тонкая метка у края, при наведении ярче; если свернули окна, залита акцентом
@@ -124,55 +193,92 @@ pub fn draw(ui: &mut Ui, st: &State, plate: R, edge: Edge) {
     ui.note(neri_px::a11y::Role::Button, "показать стол", "", sliver, false, back, true, 0.0);
     ui.zone(sliver, Act::TbShow, Cur::Pointer);
     // часы: время и дата; клик — календарь
-    let hc = ui.hover(clock) || open("cal");
-    if hc {
-        round_fill(ui, clock, rad, tk.surface_hover.alpha(0.9));
-    }
-    let tm = crate::clock::local_now();
-    let time = crate::clock::clock_text(&tm, false);
-    if side {
-        let (a, b) = (crate::clock::hour_text(&tm), format!("{:02}", tm.min));
-        ui.text_center(neri_px::font::px(14), R::new(clock.x, clock.y + 4, clock.w, 18), &a, roles.text);
-        ui.text_center(neri_px::font::px(14), R::new(clock.x, clock.y + 22, clock.w, 18), &b, roles.text_sub);
-    } else {
-        let date = crate::bar::bar_date(&tm, &st.set.date_style, crate::i18n::tr(crate::clock::RU_DAY[tm.wday as usize]));
-        ui.text_center(neri_px::font::px(14), R::new(clock.x, clock.y + 2, clock.w, 17), &time, roles.text);
-        ui.text_center(orbitkit::micro(), R::new(clock.x, clock.y + 19, clock.w, 14), &date, roles.text_sub);
-    }
-    ui.note(neri_px::a11y::Role::Button, "часы и календарь", &time, clock, false, open("cal"), true, 0.0);
-    ui.zone(clock, Act::TbPop("cal"), Cur::Pointer);
-    // состояние: сеть, звук, батарея одним нажатием в панель управления
-    let hs = ui.hover(status) || open("control");
-    if hs {
-        round_fill(ui, status, rad, tk.surface_hover.alpha(0.9));
-    }
-    if open("control") {
-        ring(ui, status, rad, roles.accent.alpha(0.4));
-    }
-    let gl = status_glyphs(st);
-    if side {
-        orbitkit::glyph(ui, gl[0], status, GLYPH, if hs { roles.text } else { roles.text_sub });
-    } else {
-        let mut x = status.x + STATUS_PAD;
-        for g in gl.iter() {
-            let w = glyph_w(g);
-            let cell = R::new(x, status.y, w, status.h);
-            let dim = (*g == "mute") || (*g == "lan" && !st.sys.online);
-            let ink = if dim { roles.text_sub.alpha(0.55) } else if hs { roles.text } else { roles.text_sub };
-            if *g == "battery" {
-                if let Some(b) = st.sys.bat {
-                    let low = b.pct <= 15 && !b.charging && !b.plugged;
-                    let fill = if low { roles.error } else if b.charging || b.plugged { roles.success } else { roles.accent };
-                    ui.cv.battery(cell.x, status.y + (status.h - 14) / 2, 2, b.pct as f32 / 100.0, crate::gfx::BatteryColors { body: ink, fill, empty: roles.text_sub.alpha(0.18) });
-                }
-            } else {
-                orbitkit::glyph(ui, g, cell, GLYPH, ink);
-            }
-            x += w + GLYPH_GAP;
+    if let Some(clock) = clock {
+        let hc = ui.hover(clock) || open("cal");
+        if hc {
+            round_fill(ui, clock, rad, tk.surface_hover.alpha(0.9));
         }
+        let tm = crate::clock::local_now();
+        let time = crate::clock::clock_text(&tm, false);
+        if side {
+            let (a, b) = (crate::clock::hour_text(&tm), format!("{:02}", tm.min));
+            ui.text_center(neri_px::font::px(14), R::new(clock.x, clock.y + 4, clock.w, 18), &a, roles.text);
+            ui.text_center(neri_px::font::px(14), R::new(clock.x, clock.y + 22, clock.w, 18), &b, roles.text_sub);
+        } else {
+            let date = crate::bar::bar_date(&tm, &st.set.date_style, crate::i18n::tr(crate::clock::RU_DAY[tm.wday as usize]));
+            ui.text_center(neri_px::font::px(14), R::new(clock.x, clock.y + 2, clock.w, 17), &time, roles.text);
+            ui.text_center(orbitkit::micro(), R::new(clock.x, clock.y + 19, clock.w, 14), &date, roles.text_sub);
+        }
+        ui.note(neri_px::a11y::Role::Button, "часы и календарь", &time, clock, false, open("cal"), true, 0.0);
+        ui.zone(clock, Act::TbPop("cal"), Cur::Pointer);
     }
-    ui.note(neri_px::a11y::Role::Button, "сеть, звук, питание", "", status, false, open("control"), true, 0.0);
-    ui.zone(status, Act::TbPop("control"), Cur::Pointer);
+    // состояние: сеть, звук, батарея одним нажатием в панель управления
+    if let Some(status) = status {
+        let hs = ui.hover(status) || open("control");
+        if hs {
+            round_fill(ui, status, rad, tk.surface_hover.alpha(0.9));
+        }
+        if open("control") {
+            ring(ui, status, rad, roles.accent.alpha(0.4));
+        }
+        let gl = status_glyphs(st);
+        if side {
+            orbitkit::glyph(ui, gl[0], status, GLYPH, if hs { roles.text } else { roles.text_sub });
+        } else {
+            let mut x = status.x + STATUS_PAD;
+            for g in gl.iter() {
+                let w = glyph_w(g);
+                let cell = R::new(x, status.y, w, status.h);
+                let dim = (*g == "mute") || (*g == "lan" && !st.sys.online);
+                let ink = if dim { roles.text_sub.alpha(0.55) } else if hs { roles.text } else { roles.text_sub };
+                if *g == "battery" {
+                    if let Some(b) = st.sys.bat {
+                        let low = b.pct <= 15 && !b.charging && !b.plugged;
+                        let fill = if low { roles.error } else if b.charging || b.plugged { roles.success } else { roles.accent };
+                        ui.cv.battery(cell.x, status.y + (status.h - 14) / 2, 2, b.pct as f32 / 100.0, crate::gfx::BatteryColors { body: ink, fill, empty: roles.text_sub.alpha(0.18) });
+                    }
+                } else {
+                    orbitkit::glyph(ui, g, cell, GLYPH, ink);
+                }
+                x += w + GLYPH_GAP;
+            }
+        }
+        ui.note(neri_px::a11y::Role::Button, "сеть, звук, питание", "", status, false, open("control"), true, 0.0);
+        ui.zone(status, Act::TbPop("control"), Cur::Pointer);
+    }
+    // колокольчик: число непрочитанных; клик — центр уведомлений у панели
+    if let Some(c) = notif {
+        let hc = ui.hover(c) || open("notifs");
+        if hc {
+            round_fill(ui, c, rad, tk.surface_hover.alpha(0.9));
+        }
+        let n = st.notifs.unread;
+        let dnd = crate::notif::dnd_on(&st.set);
+        let ink = if hc || n > 0 { roles.text } else { roles.text_sub };
+        orbitkit::glyph(ui, if dnd { "bell-off" } else { "bell" }, c, GLYPH, ink);
+        if n > 0 && !dnd {
+            let label = if n > 9 { "9+".to_string() } else { n.to_string() };
+            let bw = BADGE.max(ui.w(neri_px::font::px(BADGE_FONT), &label) + 8);
+            let b = R::new(c.right() - bw - 1, c.y + 1, bw, BADGE);
+            round_fill(ui, R::new(b.x - 1, b.y - 1, b.w + 2, b.h + 2), BADGE / 2 + 1, roles.surface);
+            round_fill(ui, b, BADGE / 2, roles.accent);
+            ui.text_center(neri_px::font::px(BADGE_FONT), b, &label, tk.on_accent);
+        }
+        let name = if n > 0 { crate::tf!("уведомления: {} новых", "notifications: {} new", "notificações: {} novas", n) } else { crate::i18n::tr("уведомления").to_string() };
+        ui.note(neri_px::a11y::Role::Button, &name, "", c, false, open("notifs"), true, 0.0);
+        ui.zone(c, Act::TbPop("notifs"), Cur::Pointer);
+    }
+    // буфер обмена: история, окно встаёт у панели
+    if let Some(c) = clip {
+        let open_clip = st.modal == Some(crate::app::Modal::Clipboard);
+        let hc = ui.hover(c) || open_clip;
+        if hc {
+            round_fill(ui, c, rad, tk.surface_hover.alpha(0.9));
+        }
+        orbitkit::glyph(ui, "clipboard", c, GLYPH, if hc { roles.text } else { roles.text_sub });
+        ui.note(neri_px::a11y::Role::Button, "буфер обмена", "", c, false, open_clip, true, 0.0);
+        ui.zone(c, Act::TbPop("clip"), Cur::Pointer);
+    }
     // стрелка трея
     if let Some(c) = chev {
         let hc = ui.hover(c) || open("tray");
@@ -188,7 +294,28 @@ pub fn draw(ui: &mut Ui, st: &State, plate: R, edge: Edge) {
 impl App {
     /// кнопка правого края открыла всплывашку `kind` (или закрыла, если она уже открыта)
     pub fn tb_pop(&mut self, kind: &'static str, out: &str, ax: i32, ay: i32) {
+        if kind == "clip" {
+            self.tb_clip(out, ax, ay);
+            return;
+        }
         self.open_popup_from(kind, out, (ax, ay), true);
+    }
+
+    /// кнопка буфера обмена: окно истории встаёт у панели задач (второе нажатие закрывает), а не у курсора
+    fn tb_clip(&mut self, out: &str, ax: i32, ay: i32) {
+        use crate::app::Modal;
+        if self.st.modal == Some(Modal::Clipboard) {
+            self.toggle_modal(Modal::Clipboard, false);
+            return;
+        }
+        self.close_popup();
+        self.close_menu();
+        let screen = self.output_size(out);
+        let (w, h) = crate::clipui::size(&self.st.set);
+        let (x, top) = place(screen, self.bar_reserve(out), Edge::parse(&self.st.set.desk_taskbar_edge), (ax, ay), (w, h));
+        self.tb_clip_at = Some((out.to_string(), (x, top)));
+        self.toggle_modal(Modal::Clipboard, false);
+        self.tb_clip_at = None;
     }
 
     /// «показать стол»: окна текущего стола монитора сворачиваются; второе нажатие возвращает те же окна
@@ -236,26 +363,36 @@ mod tests {
 
     #[test]
     fn the_cells_sit_inside_the_plate_without_overlap() {
-        for (tray, glyphs) in [(false, status_w(&["wifi", "speaker"])), (true, status_w(&["wifi", "speaker", "battery"]))] {
-        for edge in [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right] {
-            let plate = if edge.side() { R::new(8, 8, PLATE_H, 700) } else { R::new(8, 0, 1200, PLATE_H) };
-            let (chev, status, clock, sliver) = cells_of(tray, glyphs, plate, edge);
-            let mut all = vec![status, clock, sliver];
-            all.extend(chev);
-            for c in &all {
-                assert!(c.x >= plate.x && c.right() <= plate.right() && c.y >= plate.y && c.bottom() <= plate.bottom(), "{edge:?}: {c:?} inside {plate:?}");
-            }
-            for (i, a) in all.iter().enumerate() {
-                for b in all.iter().skip(i + 1) {
-                    assert!(a.right() <= b.x || b.right() <= a.x || a.bottom() <= b.y || b.bottom() <= a.y, "{edge:?}: {a:?} and {b:?} overlap");
+        let wifi = status_w(&["wifi", "speaker"]);
+        let bat = status_w(&["wifi", "speaker", "battery"]);
+        let mut cases = vec![];
+        for tray in [false, true] {
+            for status in [0, wifi, bat] {
+                for (clock, notif, clip) in [(true, false, false), (false, false, false), (true, true, true), (false, true, false)] {
+                    cases.push(Parts { tray, status, clock, notif, clip });
                 }
             }
-            // the entries get what is left: the reserve covers the cells exactly
-            if !edge.side() {
-                let first = [status.x, clock.x].into_iter().chain(chev.map(|c| c.x)).min().unwrap();
-                assert!(plate.right() - first <= reserve_of(tray, glyphs, edge), "{edge:?}: the reserve covers the cells");
+        }
+        for p in cases {
+            for edge in [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right] {
+                let plate = if edge.side() { R::new(8, 8, PLATE_H, 700) } else { R::new(8, 0, 1200, PLATE_H) };
+                let c = cells_of(p, plate, edge);
+                let all = c.all();
+                assert_eq!(all.len(), 1 + p.tray as usize + p.clock as usize + p.notif as usize + p.clip as usize + (p.status > 0) as usize, "{p:?}: a cell for what is on and none for what is off");
+                for r in &all {
+                    assert!(r.x >= plate.x && r.right() <= plate.right() && r.y >= plate.y && r.bottom() <= plate.bottom(), "{edge:?} {p:?}: {r:?} inside {plate:?}");
+                }
+                for (i, a) in all.iter().enumerate() {
+                    for b in all.iter().skip(i + 1) {
+                        assert!(a.right() <= b.x || b.right() <= a.x || a.bottom() <= b.y || b.bottom() <= a.y, "{edge:?} {p:?}: {a:?} and {b:?} overlap");
+                    }
+                }
+                // the entries get what is left: the reserve covers the cells exactly
+                if !edge.side() {
+                    let first = all.iter().map(|r| r.x).min().unwrap();
+                    assert!(plate.right() - first <= reserve_of(p, edge), "{edge:?} {p:?}: the reserve covers the cells");
+                }
             }
         }
-    }
     }
 }

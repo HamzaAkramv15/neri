@@ -1806,8 +1806,73 @@ def case_desk5(e):
     e.check(not dico_state(e)[0], "desk mode off again: the surface is gone")
 
 
+def case_desk6(e):
+    print("desk mode 6: where things live (a set from the settings page, bar / dock / widgets follow only desk workspaces, bell and clipboard at the taskbar)")
+    known_bar(e, island=False)
+    e.send("t:close", 0.5)
+    path = os.path.join(e.HOME, ".config/neri/shell.json")
+    e.check(bool(e.zones("bar").strip()), "the bar is there to begin with")
+    e.send("stacking", 2.5)
+    e.check(bool(e.zones("bar").strip()) and bool(e.zones("taskbar").strip()), "desk mode on with the factory set: the bar and the taskbar both stand")
+    # the Classic set from the page: no bar, no dock, taskbar bottom
+    open_settings(e, "windows")
+    e.send("t:sscroll 900", 0.8)
+    e.click("modal", 'SCycle("desk_preset:0")')
+    e.settle(2.0)
+    j = e.cfg()
+    pl = j.get("deskPlace", {})
+    e.check(j.get("deskStyle") == "windows" and pl.get("bar") == "hidden" and pl.get("dock") == "off", f"the Classic button writes its set ({j.get('deskStyle')}, {pl})")
+    e.send("t:close", 0.6)
+    e.check(not e.zones("bar").strip(), "bar hidden on a desk workspace: the bar surface is gone")
+    e.check(not e.zones("dock").strip(), "dock off on a desk workspace: the dock surface is gone")
+    e.check("TbStart" in e.zones("taskbar"), "the taskbar is up")
+    e.shot("desk6-classic")
+    # leaving desk mode brings the bar back: the set only holds on a desk workspace
+    e.send("stacking", 2.5)
+    e.check(bool(e.zones("bar").strip()), "desk mode off: the bar is back")
+    e.send("stacking", 2.5)
+    e.check(not e.zones("bar").strip(), "desk mode on again: the bar goes again")
+    # one module on its own: the bar comes back, the set is custom now
+    open_settings(e, "windows")
+    e.send("t:sscroll 900", 0.8)
+    e.click("modal", 'SCycle("desk_pl:bar")')
+    e.settle(1.5)
+    j = e.cfg()
+    e.check(j.get("deskStyle", "") == "" and "bar" not in j.get("deskPlace", {}), f"one module changed alone: the bar is shown again and the set is custom ({j.get('deskStyle')!r}, {j.get('deskPlace')})")
+    e.send("t:close", 0.6)
+    e.check(bool(e.zones("bar").strip()), "the bar is back on the desk workspace")
+    # the bell and the clipboard button at the taskbar
+    j = e.cfg()
+    j["deskPlace"] = {"notifications": "tray", "clipboard": "tray"}
+    json.dump(j, open(path, "w"))
+    e.send("reload", 2.0)
+    tb = e.zones("taskbar")
+    e.check('TbPop("notifs")' in tb and 'TbPop("clip")' in tb, "bell and clipboard buttons stand in the taskbar tray")
+    e.click("taskbar", 'TbPop("notifs")')
+    e.settle(0.8)
+    e.check("Block" in e.zones("popup") or bool(e.zones("popup").strip()), "the bell opens the notification centre as a popup")
+    e.shot("desk6-notifs")
+    e.send("t:close", 0.6)
+    e.click("taskbar", 'TbPop("clip")')
+    e.settle(1.0)
+    e.check(bool(e.zones("modal").strip()), "the clipboard button opens the history window")
+    e.shot("desk6-clip")
+    e.send("t:close", 0.6)
+    # a calendar left on the bar: the clock cell leaves the taskbar
+    j = e.cfg()
+    j["deskPlace"] = {"calendar": "bar", "control": "bar"}
+    json.dump(j, open(path, "w"))
+    e.send("reload", 2.0)
+    tb = e.zones("taskbar")
+    e.check('TbPop("cal")' not in tb and 'TbPop("control")' not in tb and "TbShow" in tb, "calendar and control on the bar: their taskbar cells are gone, show desktop stays")
+    j["deskPlace"] = {}
+    json.dump(j, open(path, "w"))
+    e.send("reload", 2.0)
+    e.send("stacking", 2.0)
+
+
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifopen": case_notifopen, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckkeys": case_deckkeys, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk, "desk3": case_desk3, "games": case_games, "desk4": case_desk4, "desk5": case_desk5}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifopen": case_notifopen, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckkeys": case_deckkeys, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk, "desk3": case_desk3, "games": case_games, "desk4": case_desk4, "desk5": case_desk5, "desk6": case_desk6}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which

@@ -1091,30 +1091,42 @@ pub(crate) fn tab_windows(ui: &mut Ui, st: &State, b: R) {
     crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_snap", None);
     crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "title_left", None);
     y += 52;
-    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_taskbar", None);
-    crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "desk_title_compact", None);
-    y += 52;
     // режим этого рабочего стола: хранится по имени стола (безымянный получает имя при первом переключении)
     let here = st.niri.ws.iter().find(|w| w.focused).map(|w| w.id);
-    crate::settings::opt_btn(ui, R::new(b.x + half + 20, y + 6, half, 26), "панель задач у края", crate::widgets::name_of(crate::desk::taskbar::EDGES, &s.desk_taskbar_edge), Act::SCycle("desk_taskbar_edge"));
-    crate::settings::opt_btn(ui, R::new(b.x, y + 6, half, 26), "окна одной программы вместе", crate::widgets::name_of(crate::desk::taskbar::GROUPS, &s.desk_group), Act::SCycle("desk_group"));
-    y += 52;
-    let style = crate::desk::style::names().into_iter().find(|x| x.0 == s.desk_style).map(|x| x.1).unwrap_or_else(|| "свой".to_string());
-    crate::settings::opt_btn(ui, R::new(b.x + half + 20, y + 6, half, 26), "стиль «стола»", &style, Act::SCycle("desk_style"));
     ui.toggle(R::new(b.x, y, half, 40), "этот рабочий стол — «стол»", "помнится по имени стола; Super+Shift+D", st.niri.desk_on_ws(here), Act::SBool("desk_ws"));
+    crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "desk_title_compact", None);
     y += 52;
-    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_switcher", None);
+    crate::settings::opt_btn(ui, R::new(b.x, y + 6, half, 26), "окна одной программы вместе", crate::widgets::name_of(crate::desk::taskbar::GROUPS, &s.desk_group), Act::SCycle("desk_group"));
     crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "desk_taskbar_list", None);
     y += 52;
-    crate::settings::opt_btn(ui, R::new(b.x, y + 6, half, 26), "Alt+Tab показывает", crate::widgets::name_of(crate::desk::switcher::MODES, &s.desk_switcher_mode), Act::SCycle("desk_switcher_mode"));
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_task_labels", None);
     y += 52;
-    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_start", None);
-    crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "desk_tray", None);
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_switcher", None);
+    crate::settings::opt_btn(ui, R::new(b.x + half + 20, y + 6, half, 26), "Alt+Tab показывает", crate::widgets::name_of(crate::desk::switcher::MODES, &s.desk_switcher_mode), Act::SCycle("desk_switcher_mode"));
     y += 52;
-    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_icons", None);
-    crate::settings::opt_btn(ui, R::new(b.x + half + 20, y + 6, half, 26), "размер значков стола", crate::widgets::name_of(crate::desk::icons::SIZES, &s.desk_icon_size), Act::SCycle("desk_icon_size"));
-    y += 52;
-    crate::settings::opt_btn(ui, R::new(b.x, y + 6, half, 26), "порядок значков стола", crate::widgets::name_of(crate::desk::icons::SORTS, &s.desk_icon_sort), Act::SCycle("desk_icon_sort"));
+    // где что живёт: набор целиком одной кнопкой, потом каждый модуль отдельно (desk/place.rs)
+    y = title(ui, b.x, y, b.w, "«стол»: где что живёт");
+    let styles = crate::desk::style::names();
+    let n = styles.len().max(1) as i32;
+    let bw = (b.w - (n - 1) * 8) / n;
+    for (i, (id, name)) in styles.iter().enumerate() {
+        let on = crate::desk::style::find(id).is_some_and(|x| x.matches(s));
+        ui.button(R::new(b.x + i as i32 * (bw + 8), y, bw, 30), name, "", if on { Tone::Primary } else { Tone::Plain }, on, true, Act::SCycle(crate::desk::style::ACTS[i.min(crate::desk::style::ACTS.len() - 1)]));
+    }
+    y += 38;
+    let hint = if !styles.iter().any(|(id, _)| crate::desk::style::find(id).is_some_and(|x| x.matches(s))) { "свой набор: ниже каждый модуль отдельно" } else { "набор записал значения ниже; каждое можно поменять" };
+    ui.text_in(PX, R::new(b.x, y, b.w, 20), hint, ui.t.text_faint);
+    y += 26;
+    for (i, (id, name, _)) in crate::desk::place::MODULES.iter().enumerate() {
+        let (col, row) = (i as i32 % 2, i as i32 / 2);
+        let x = b.x + col * (half + 20);
+        crate::settings::opt_btn(ui, R::new(x, y + row * 34 + 4, half, 26), name, crate::desk::place::label(id, &crate::desk::place::get(s, id)), Act::SCycle(crate::desk::place::ACTS[i]));
+    }
+    y += (crate::desk::place::MODULES.len() as i32 + 1) / 2 * 34 + 8;
+    crate::schema::toggle(ui, st, R::new(b.x + half + 20, y + 34, half, 40), "desk_icons_trash", None);
+    crate::settings::opt_btn(ui, R::new(b.x, y + 6 + 34, half, 26), "все программы в «пуске»", crate::widgets::name_of(crate::desk::start::ORDERS, &s.desk_start_order), Act::SCycle("desk_start_order"));
+    crate::settings::opt_btn(ui, R::new(b.x, y + 6, half, 26), "размер значков стола", crate::widgets::name_of(crate::desk::icons::SIZES, &s.desk_icon_size), Act::SCycle("desk_icon_size"));
+    crate::settings::opt_btn(ui, R::new(b.x + half + 20, y + 6, half, 26), "порядок значков стола", crate::widgets::name_of(crate::desk::icons::SORTS, &s.desk_icon_sort), Act::SCycle("desk_icon_sort"));
 }
 
 pub(crate) fn tab_shots(ui: &mut Ui, st: &State, b: R) {

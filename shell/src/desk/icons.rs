@@ -38,6 +38,8 @@ pub enum Kind {
     Dir,
     App,
     File,
+    /// корзина: не файл папки, а значок, который добавляет шелл (настройка deskIconsTrash); открывает trash:///
+    Trash,
 }
 
 #[derive(Clone, Debug)]
@@ -176,6 +178,19 @@ pub fn scan(dir: &Path) -> Vec<Entry> {
     v
 }
 
+/// имя значка корзины в таблице мест: точка в начале — в папке такого файла не бывает (скрытые не читаются)
+pub const TRASH_NAME: &str = ".trash";
+
+/// значок корзины (полная или пустая)
+pub fn trash_entry(full: bool) -> Entry {
+    Entry { name: TRASH_NAME.into(), label: crate::i18n::tr("Корзина").to_string(), path: PathBuf::new(), kind: Kind::Trash, icon: if full { "user-trash-full" } else { "user-trash" }.into(), mtime: 0, ext: String::new() }
+}
+
+/// есть ли что-то в корзине
+fn trash_full() -> bool {
+    std::fs::read_dir(crate::config::data_dir().join("Trash/files")).map(|mut r| r.next().is_some()).unwrap_or(false)
+}
+
 /// порядок показа: индексы `entries` по выбранному порядку (папки первыми, дальше по имени без учёта регистра)
 pub fn order(entries: &[Entry], sort: &str) -> Vec<usize> {
     let mut ix: Vec<usize> = (0..entries.len()).collect();
@@ -185,6 +200,8 @@ pub fn order(entries: &[Entry], sort: &str) -> Vec<usize> {
         "date" => ix.sort_by(|a, b| entries[*b].mtime.cmp(&entries[*a].mtime).then(key(a).cmp(&key(b)))),
         _ => ix.sort_by(|a, b| (entries[*a].kind != Kind::Dir).cmp(&(entries[*b].kind != Kind::Dir)).then(key(a).cmp(&key(b)))),
     }
+    // the trash icon is always the last one, whatever the order
+    ix.sort_by_key(|i| entries[*i].kind == Kind::Trash);
     ix
 }
 
@@ -313,6 +330,21 @@ pub fn place(entries: &[Entry], sort: &str, size: &str, pos: &BTreeMap<String, (
     ord.into_iter().zip(sl).filter_map(|(i, p)| p.map(|p| (i, p))).collect()
 }
 
+/// where the "nothing here" card stands: the first place of the grid (columns first, as the icons fill it) that no widget touches
+pub fn empty_card(size: &str, holes: &[R], w: i32, h: i32) -> R {
+    let (cols, rows) = grid(w, h, size);
+    for c in 0..cols {
+        for r in 0..rows {
+            let cell = cell_rect(size, c, r);
+            let card = R::new(cell.x, cell.y, 300, 120);
+            if card.right() <= w && card.bottom() <= h && !holes.iter().any(|x| !x.inter(&card).empty()) {
+                return card;
+            }
+        }
+    }
+    R::new(PAD, PAD, 300, 120)
+}
+
 pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let tk = orbitkit::tok(ui, st);
     let roles = tk.roles;
@@ -324,7 +356,8 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let lay = layout(st, out, w, h);
     let fxm = orbitkit::motion(st, "windows", neri_px::motion::Group::Panel);
     if is.entries.is_empty() {
-        let card = R::new(PAD, PAD, 300, 120);
+        let holes = is.holes.get(out).map(|v| v.as_slice()).unwrap_or(&[]);
+        let card = empty_card(size, holes, w, h);
         if is.missing {
             neri_px::states::empty_state(ui, card, "folder", "папки стола нет", "создать её в домашней папке?", Some(("создать папку", Act::DIcoMake)));
         } else {
@@ -435,6 +468,9 @@ impl App {
         self.st.icons.stamp = stamp;
         self.st.icons.missing = stamp.is_none();
         self.st.icons.entries = if stamp.is_some() { scan(&dir) } else { vec![] };
+        if self.st.set.desk_icons_trash {
+            self.st.icons.entries.push(trash_entry(trash_full()));
+        }
         if first {
             self.st.icons.pos = load_pos();
         }
@@ -537,6 +573,7 @@ impl App {
             Kind::Dir => App::open_dir(e.path.to_string_lossy().to_string()),
             Kind::App => App::spawn(&["gio".into(), "launch".into(), e.path.to_string_lossy().to_string()]),
             Kind::File => App::spawn(&["xdg-open".into(), e.path.to_string_lossy().to_string()]),
+            Kind::Trash => App::spawn(&["gio".into(), "open".into(), "trash:///".into()]),
         }
     }
 
@@ -545,7 +582,12 @@ impl App {
         let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
         let mut items = vec![];
         let title;
-        if let Some(e) = e {
+        if let Some(e) = e.filter(|e| e.kind == Kind::Trash) {
+            title = e.label.clone();
+            items.push(MItem::new("открыть", "right", MAct::Icon("open", e.name.clone())));
+            items.push(MItem::sep());
+            items.push(MItem::new("очистить корзину", "trash", MAct::Icon("emptytrash", e.name.clone())).danger());
+        } else if let Some(e) = e {
             title = e.label.clone();
             items.push(MItem::new("открыть", "right", MAct::Icon("open", e.name.clone())));
             items.push(MItem::new("переименовать", "edit", MAct::Icon("rename", e.name.clone())));
@@ -578,9 +620,14 @@ impl App {
                     self.dico_open(&e);
                 }
             }
+            "rename" if name == TRASH_NAME => {}
+            "emptytrash" => {
+                App::spawn(&["gio".into(), "trash".into(), "--empty".into()]);
+                self.dico_later();
+            }
             "rename" => self.dico_rename_start(name),
             "trash" => {
-                if let Some(e) = entry {
+                if let Some(e) = entry.filter(|e| e.kind != Kind::Trash) {
                     App::spawn(&["gio".into(), "trash".into(), e.path.to_string_lossy().to_string()]);
                     self.st.icons.sel = None;
                     self.dico_later();
@@ -636,6 +683,9 @@ impl App {
     }
 
     pub fn dico_rename_start(&mut self, name: &str) {
+        if name == TRASH_NAME {
+            return;
+        }
         let Some(e) = self.st.icons.entries.iter().find(|e| e.name == name) else { return };
         let mut f = Field::default();
         f.set(&e.name);
@@ -798,6 +848,25 @@ mod tests {
         assert_eq!(names(&order(&v, "name")), ["alpha", "Zeta", "a.png", "b.txt"], "folders first, then by name without case");
         assert_eq!(names(&order(&v, "type")), ["alpha", "Zeta", "a.png", "b.txt"], "folders first, then by extension");
         assert_eq!(names(&order(&v, "date")), ["a.png", "b.txt", "alpha", "Zeta"], "newest first");
+    }
+
+    #[test]
+    fn the_empty_card_keeps_clear_of_widgets() {
+        let holes = [R::new(72, 50, 380, 214), R::new(72, 346, 216, 136)];
+        let c = empty_card("medium", &holes, 1920, 1080);
+        assert!(holes.iter().all(|h| h.inter(&c).empty()), "{c:?}");
+        assert_eq!(empty_card("medium", &[], 1920, 1080), R::new(PAD, PAD, 300, 120), "no widget: the usual corner");
+    }
+
+    #[test]
+    fn the_trash_icon_is_last_in_every_order() {
+        let mut v = vec![e("a", Kind::File, "txt", 1), trash_entry(false), e("z", Kind::Dir, "", 2)];
+        for sort in ["name", "type", "date"] {
+            let o = order(&v, sort);
+            assert_eq!(v[*o.last().unwrap()].kind, Kind::Trash, "{sort}");
+        }
+        v.pop();
+        assert_eq!(order(&v, "name").len(), 2);
     }
 
     #[test]

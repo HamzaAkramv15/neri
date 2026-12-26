@@ -725,6 +725,10 @@ pub struct App {
     pub fly: Option<crate::desk::flyout::Fly>,
     /// список окон над записью панели задач (desk/tbhover.rs)
     pub tbh: Option<crate::desk::tbhover::Tbh>,
+    /// что бар, док и виджеты «стола» показывали в прошлый раз (desk/place.rs): пересоздаются, только когда это поменялось
+    pub desk_places_seen: String,
+    /// кнопка буфера на панели задач просит окно у себя: монитор и левый верхний угол (panels.rs toggle_modal берёт и забывает)
+    pub tb_clip_at: Option<(String, (i32, i32))>,
     /// размер окна до прилипания: Super+стрелка вниз возвращает его
     pub pre_snap: std::collections::HashMap<u64, (i32, i32)>,
     pub drag_base: Option<(u64, (f64, f64))>,
@@ -1081,6 +1085,8 @@ pub fn run() {
         snap: None,
         fly: None,
         tbh: None,
+        desk_places_seen: String::new(),
+        tb_clip_at: None,
         drag_base: None,
         pre_snap: Default::default(),
         look_pending: (false, false),

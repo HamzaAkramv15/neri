@@ -11,6 +11,9 @@ use crate::popkit::{fill as round_fill, ring};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
 
 pub const W: i32 = 470;
+/// порядок списка «все программы»: по алфавиту или по разделам (desk/cats.rs)
+pub const ORDERS: &[(&str, &str)] = &[("alpha", "по алфавиту"), ("category", "по разделам")];
+
 /// закреплённые: столбцов, строк не больше; клетка
 const COLS: usize = 6;
 const MAX_PIN_ROWS: usize = 3;
@@ -156,7 +159,11 @@ pub fn view(st: &State) -> View {
     }
     if st.start.all {
         let mut v: Vec<usize> = (0..apps.len()).filter(|i| !apps[*i].name.is_empty()).collect();
-        v.sort_by_cached_key(|i| apps[*i].name.to_lowercase());
+        if st.set.desk_start_order == "category" {
+            v.sort_by_cached_key(|i| (super::cats::rank(super::cats::of(&apps[*i].categories)), apps[*i].name.to_lowercase()));
+        } else {
+            v.sort_by_cached_key(|i| apps[*i].name.to_lowercase());
+        }
         return View { list: v, ..Default::default() };
     }
     let pinned: Vec<usize> = st.set.dock_pins.iter().filter_map(|id| apps.iter().position(|a| &a.id == id)).take(COLS * MAX_PIN_ROWS).collect();
@@ -205,9 +212,11 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     let show_cur = s.nav || v.searching;
     if v.searching || s.all {
         // список: заголовок, строки, прокрутка
-        let head = if v.searching { crate::tf!("найдено: {}", "found: {}", "encontrados: {}", v.list.len()) } else { crate::tf!("все программы: {}", "all apps: {}", "todos os programas: {}", v.list.len()) };
-        ui.text_in(neri_px::font::px(14), R::new(b.x + 2, y, b.w - 164, CAP_H), &head.to_uppercase(), c.text_sub);
+        let head = if v.searching { crate::tf!("найдено: {}", "found: {}", "encontrados: {}", v.list.len()) } else { crate::tf!("все программы: {}", "all apps: {}", "programas: {}", v.list.len()) };
+        let by_cat = st.set.desk_start_order == "category" && !v.searching;
+        ui.text_in(neri_px::font::px(14), R::new(b.x + 2, y, b.w - 164 - if v.searching { 0 } else { ORDER_W + 6 }, CAP_H), &head.to_uppercase(), c.text_sub);
         if !v.searching {
+            order_chip(ui, st, R::new(b.right() - 156 - 6 - ORDER_W, y - 2, ORDER_W, CAP_H + 2));
             back_button(ui, st, R::new(b.right() - 156, y - 2, 156, CAP_H + 2), "закреплённые", "left", Act::StartAll(false));
         }
         y += CAP_H;
@@ -224,9 +233,17 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
             row_bg(ui, st, r, sel);
             let ic = R::new(r.x + 10, r.y + (r.h - 24) / 2, 24, 24);
             let l = letter(&a.name);
+            // по разделам: над первой программой раздела тонкая черта, название раздела — справа в её строке
+            let cat = super::cats::of(&a.categories);
+            if by_cat && (row == 0 || super::cats::of(&st.apps[v.list[row - 1]].categories) != cat) {
+                if row > first {
+                    ui.cv.fill(R::new(r.x + 8, r.y - 1, r.w - 16, 1), c.text_sub.alpha(0.18));
+                }
+                ui.text_right(orbitkit::small(), R::new(r.x + r.w / 2, r.y, r.w / 2 - 14, r.h), crate::i18n::tr(super::cats::name(cat)), c.accent);
+            }
             // группа A-Я: буква в узкой колонке слева у первой программы группы
-            let gut = if v.searching { 0 } else { 22 };
-            if !v.searching && l != prev_letter {
+            let gut = if v.searching || by_cat { 0 } else { 22 };
+            if !v.searching && !by_cat && l != prev_letter {
                 if let Some(l) = l {
                     ui.text_center(orbitkit::small(), R::new(r.x + 6, r.y, 22, r.h), &l.to_string(), c.accent);
                 }
@@ -326,6 +343,24 @@ fn row_bg(ui: &mut Ui, st: &State, r: R, sel: bool) {
 }
 
 /// маленькая кнопка в углу раздела: «все программы ›» или «‹ закреплённые»
+/// ширина кнопки порядка списка в заголовке «всех программ»
+const ORDER_W: i32 = 124;
+
+/// кнопка порядка: показывает, как список упорядочен сейчас; щелчок меняет (по алфавиту ⇄ по разделам)
+fn order_chip(ui: &mut Ui, st: &State, r: R) {
+    let tk = crate::popkit::tokens(ui, &st.set);
+    let hot = ui.hover(r);
+    if hot {
+        round_fill(ui, r, tk.radii.sm, tk.surface_hover.alpha(0.9));
+    }
+    let col = if hot { tk.roles.text } else { tk.roles.text_sub };
+    let label = crate::i18n::tr(crate::widgets::name_of(ORDERS, &st.set.desk_start_order)).to_string();
+    ui.cv.icon_px("swap", r.x + 6, r.y + (r.h - 12) / 2, 12, col);
+    ui.text_in(orbitkit::small(), R::new(r.x + 24, r.y, r.w - 26, r.h), &label, col);
+    ui.note(neri_px::a11y::Role::Button, &label, "", r, false, false, true, 0.0);
+    ui.zone(r, Act::StartOrder, Cur::Pointer);
+}
+
 fn back_button(ui: &mut Ui, st: &State, r: R, label: &str, dir: &str, act: Act) {
     let tk = crate::popkit::tokens(ui, &st.set);
     let hot = ui.hover(r);
@@ -427,6 +462,15 @@ impl App {
         s.nav = false;
         s.field.clear();
         self.resize_popup();
+        self.dirty(&SKind::Popup);
+    }
+
+    /// порядок «всех программ» сменили (кнопкой в меню или в настройках): список с начала, меню перерисовать
+    pub fn start_order_changed(&mut self) {
+        let s = &mut self.st.start;
+        s.cur = 0;
+        s.scroll = 0;
+        s.nav = false;
         self.dirty(&SKind::Popup);
     }
 

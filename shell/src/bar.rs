@@ -3283,7 +3283,7 @@ impl App {
     }
 
     pub fn bar_on(&self, out: &str) -> bool {
-        shown_on(&self.st.set.bar_outputs, &self.output_names(), out)
+        shown_on(&self.st.set.bar_outputs, &self.output_names(), out) && !crate::desk::place::bar_hidden(&self.st, out)
     }
 
     /// бары по barOutputs: лишние убрать, недостающие создать

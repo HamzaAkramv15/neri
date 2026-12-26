@@ -279,6 +279,7 @@ const TARGETS: &[&str] = &[
     "popup:bt-orbit",
     "popup:cal-orbit",
     "popup:cal-groups-orbit",
+    "popup:notifs-orbit",
     "popup:profile-orbit",
     "popup:tray-orbit",
     "popup:privacy-orbit",
@@ -462,6 +463,7 @@ const TARGETS: &[&str] = &[
     "settings:shots",
     "settings:shots-scroll",
     "settings:windows-desk",
+    "settings:windows-desk-place",
     "settings:windows",
     "settings:dock",
     "settings:launcher",
@@ -583,6 +585,10 @@ const TARGETS: &[&str] = &[
     "desk:orbit-snap",
     "desk:orbit-taskbar",
     "desk:orbit-taskbar-many",
+    "desk:orbit-taskbar-tray",
+    "desk:orbit-taskbar-pins",
+    "desk:orbit-taskbar-left-pins",
+    "desk:orbit-taskbar-bare",
     "desk:orbit-flyout",
     "desk:orbit-taskbar-group",
     "desk:orbit-tbhover",
@@ -596,6 +602,7 @@ const TARGETS: &[&str] = &[
     "desk:taskbar",
     "desk:orbit-icons",
     "desk:orbit-icons-sel",
+    "desk:orbit-icons-trash",
     "desk:orbit-icons-widgets",
     "desk:orbit-icons-widgets-drag",
     "desk:orbit-icons-drag",
@@ -606,6 +613,7 @@ const TARGETS: &[&str] = &[
     "desk:orbit-icons-missing",
     "desk:orbit-start",
     "desk:orbit-start-all",
+    "desk:orbit-start-all-cats",
     "desk:orbit-start-search",
     "desk:orbit-start-empty",
     "desk:orbit-start-nav",
@@ -1451,7 +1459,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         "settings" => {
             st.modal = Some(Modal::Settings);
             *st.cpick.borrow_mut() = None;
-            st.stab = crate::settings::find(if arg.starts_with("access") { "access" } else if arg == "windows-desk" { "windows" } else if arg.starts_with("network") { "network" } else { arg }).map(|t| t.id).unwrap_or("color");
+            st.stab = crate::settings::find(if arg.starts_with("access") { "access" } else if arg.starts_with("windows-desk") { "windows" } else if arg.starts_with("network") { "network" } else { arg }).map(|t| t.id).unwrap_or("color");
             // страница выбора шрифта (список всех семейств системы) — как её видно из вкладки «шрифты»
             if arg.starts_with("fonts-pick") {
                 st.stab = "fonts";
@@ -1502,8 +1510,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 }
             }
             // the desk-mode block at the end of the windows page
-            if arg == "windows-desk" {
-                st.sscroll = (330, "windows");
+            if arg.starts_with("windows-desk") {
+                st.sscroll = (if arg.ends_with("place") { 900 } else { 330 }, "windows");
                 st.sscroll_h.set(1000);
             }
             if arg.starts_with("games-eco") || arg == "games-open" {
@@ -2126,7 +2134,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.set.bar_alpha = 0.7;
             }
             // история по программам: у Mail три уведомления (группа раскрыта), у Chat два (свёрнута), у Steam одно
-            if arg == "cal-groups" {
+            if arg == "cal-groups" || arg.starts_with("notifs") {
                 st.notifs.history.clear();
                 for (i, (app, sum)) in [("Mail", "Weekly report"), ("Chat", "Anna: see you at 7"), ("Mail", "Invoice 1042"), ("Steam", "Download complete"), ("Chat", "Omar: ok"), ("Mail", "Meeting moved")].into_iter().enumerate() {
                     let mut n = mock_note();
@@ -2199,7 +2207,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.lyrics = crate::lyrics::Lyrics { key: crate::lyrics::key(&st.media), lines, synced, done: true, shown: None };
             }
             let arg = if arg.starts_with("media") { "media" } else if arg.starts_with("control") { "control" } else { arg };
-            let k = crate::popups::KINDS.iter().copied().find(|k| *k == arg).unwrap_or(if arg == "wifi" || arg == "net-bar" || arg == "wifi-orbits" { "net" } else if arg == "bt-orbits" { "bt" } else { "cal" });
+            let k = crate::popups::KINDS.iter().copied().find(|k| *k == arg).unwrap_or(if arg.starts_with("notifs") { "notifs" } else if arg == "wifi" || arg == "net-bar" || arg == "wifi-orbits" { "net" } else if arg == "bt-orbits" { "bt" } else { "cal" });
             st.popup = Some(Popup { kind: k, at: (String::new(), 0, 0), tb: false });
             crate::popups::size(k, st)
         }

@@ -416,6 +416,7 @@ impl crate::app::App {
         if self.st.notifs.unread != 0 {
             self.st.notifs.unread = 0;
             self.dirty(&crate::app::SKind::Bar);
+            self.dirty(&crate::app::SKind::Taskbar);
         }
     }
 }

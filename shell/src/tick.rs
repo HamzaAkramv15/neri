@@ -176,7 +176,7 @@ impl App {
         }
         self.pill_tick();
         self.notif_save_tick();
-        if self.st.popup.as_ref().is_some_and(|p| p.kind == "cal") {
+        if self.st.popup.as_ref().is_some_and(|p| matches!(p.kind, "cal" | "notifs")) {
             self.notif_mark_read();
         }
         self.dock_tick();

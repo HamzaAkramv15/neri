@@ -57,6 +57,7 @@ const TRAY_STEP: i32 = neri_px::tokens::size::ROW_H + 4;
 pub fn size(kind: &str, st: &State) -> (i32, i32) {
     match kind {
         "cal" => (660, 372),
+        "notifs" => (370, 372),
         "sound" => {
             let apps = st.audio.streams.len().min(6) as i32;
             let step = if crate::popkit::on(st) { neri_px::tokens::size::CHOICE_H + 2 } else { 26 };
@@ -132,6 +133,7 @@ fn draw_popup(ui: &mut Ui, st: &State, w: i32, h: i32) {
     let body = R::new(16, 12, fr.w - 32, fr.h - 24);
     match p.kind {
         "cal" => cal(ui, st, body),
+        "notifs" => notif_centre(ui, st, body),
         "sound" => sound(ui, st, body),
         "media" => media(ui, st, body),
         "net" => net(ui, st, body),
@@ -239,7 +241,13 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
     // уведомления
     let nx = b.x + 310;
     ui.cv.fill(R::new(nx - 10, b.y, 1, b.h), t.border);
-    let nr = R::new(nx, b.y, b.right() - nx, b.h);
+    notif_centre(ui, st, R::new(nx, b.y, b.right() - nx, b.h));
+}
+
+/// центр уведомлений: шапка с числом, «не беспокоить», «очистить», поиск и карточки по программам. Одна и та же половина у календаря
+/// на баре и у отдельной всплывашки «notifs» (колокольчик на панели задач «стола»)
+fn notif_centre(ui: &mut Ui, st: &State, nr: R) {
+    let t = ui.t;
     let n = st.notifs.history.len();
     let sub = if n == 0 { String::new() } else { format!("{n}") };
     ui.cv.icon(if crate::notif::dnd_on(&st.set) { "bellx" } else { "bell" }, nr.x, nr.y + 3, 2, t.red);
@@ -1037,7 +1045,7 @@ impl App {
             self.dirty(&SKind::Popup);
             return;
         }
-        if self.st.popup.as_ref().is_some_and(|p| p.kind == "cal") && self.st.field_focus.is_none() && self.notif_centre_key(e) {
+        if self.st.popup.as_ref().is_some_and(|p| matches!(p.kind, "cal" | "notifs")) && self.st.field_focus.is_none() && self.notif_centre_key(e) {
             return;
         }
         if self.st.field_focus == Some("notifq") {

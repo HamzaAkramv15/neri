@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "windows",
-  "name": "Windows",
+  "name": "Классика (как Windows)",
   "chrome": {
     "buttons_left": false,
     "compact": false
@@ -9,5 +9,16 @@
   "shelf": {
     "edge": "bottom",
     "grouping": "when-full"
+  },
+  "place": {
+    "taskbar": "bottom",
+    "start": "on",
+    "tray": "on",
+    "icons": "on",
+    "bar": "hidden",
+    "dock": "off",
+    "widgets": "shown",
+    "calendar": "tray",
+    "control": "tray"
   }
 }

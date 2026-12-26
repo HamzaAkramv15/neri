@@ -167,6 +167,8 @@ pub const INDEX: &[Entry] = &[
     Entry { tab: "windows", label: "стиль «стола»", kw: "desk style preset windows macos gnome look" },
     Entry { tab: "windows", label: "меню «пуск»", kw: "start menu taskbar button pinned recent all apps search windows" },
     Entry { tab: "windows", label: "значки на столе", kw: "desktop icons files folders grid rename sort drag trash new folder" },
+    Entry { tab: "windows", label: "все программы в «пуске»", kw: "start menu all apps order alphabet category section group utilities internet office media games development system" },
+    Entry { tab: "windows", label: "«стол»: где что живёт", kw: "desk placement preset classic windows mac gnome orbit bar dock taskbar start tray widgets clipboard notifications calendar control panel module" },
     Entry { tab: "windows", label: "размер значков стола", kw: "desktop icons size small medium large" },
     Entry { tab: "windows", label: "порядок значков стола", kw: "desktop icons sort order name type date manual own places" },
     Entry { tab: "windows", label: "трей и часы на панели", kw: "taskbar tray clock calendar network volume battery show desktop sliver" },

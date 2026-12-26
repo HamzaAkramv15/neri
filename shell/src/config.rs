@@ -403,20 +403,29 @@ pub struct Settings {
     pub desk_switcher: bool,
     /// режим «стол»: курсор на записи панели задач — рядом список названий окон записи
     pub desk_taskbar_list: bool,
+    /// режим «стол»: у записей панели задач есть названия окон (выкл. — одни значки)
+    pub desk_task_labels: bool,
     /// режим «стол»: кнопка «пуск» открывает меню (закреплённые, недавние, все программы); выключено — список программ лаунчера
     pub desk_start: bool,
     /// режим «стол»: правый край панели задач — трей, сеть и звук, часы, «показать стол»
     pub desk_tray: bool,
     /// режим «стол»: значки папки Desktop на столе (desk/icons.rs)
     pub desk_icons: bool,
+    /// режим «стол»: значок корзины среди значков стола (открывает корзину; меню: очистить)
+    pub desk_icons_trash: bool,
     /// размер значков стола: small, medium, large
     pub desk_icon_size: String,
     /// порядок значков стола: name, type, date, manual (свои места из перетаскивания)
     pub desk_icon_sort: String,
+    /// режим «стол»: список «все программы» меню «пуск» — по алфавиту ("alpha") или по разделам ("category", desk/cats.rs)
+    pub desk_start_order: String,
     /// что показывает Alt+Tab с шелла: windows (окна) или apps (программы, окна одной программы вместе)
     pub desk_switcher_mode: String,
     /// режим «стол»: с какого стиля начали (windows, macos, gnome или пусто): подсказка для кнопки, сами значения в соседних настройках
     pub desk_style: String,
+    /// режим «стол»: где живёт модуль (module id -> значение, desk/place.rs); нет записи — как по умолчанию; панель задач, «пуск», трей и значки
+    /// стола хранятся своими настройками выше, здесь остальные
+    pub desk_place: std::collections::BTreeMap<String, String>,
     pub icon_theme: String,
     /// значки программ пиксельными: чистая сетка 16–30 клеток (neri-px pixelate)
     pub icon_pixel: bool,
@@ -1084,7 +1093,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "bar" => &["bar*", "taskWidth", "cpuStyle", "tempStyle", "trayMode", "trayPixel", "batHideFull", "privacyMic", "privacyCam", "privacyScreen", "mediaViz", "mediaView", "controlTiles"],
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
         "dock" => &["dock*"],
-        "windows" => &["stacking", "titlebars", "deskSnap", "titleLeft", "deskTaskbar", "deskTitleCompact", "deskTaskbarEdge", "deskGroup", "deskStyle", "deskTaskbarList", "deskStart", "deskTray", "deskIcons", "deskIconSize", "deskIconSort", "deskSwitcher", "deskSwitcherMode", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
+        "windows" => &["stacking", "titlebars", "deskSnap", "titleLeft", "deskTaskbar", "deskTitleCompact", "deskTaskbarEdge", "deskGroup", "deskStyle", "deskPlace", "deskTaskbarList", "deskTaskLabels", "deskStart", "deskTray", "deskIcons", "deskIconsTrash", "deskIconSize", "deskIconSort", "deskStartOrder", "deskSwitcher", "deskSwitcherMode", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
         "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge", "islandMedia", "islandCalm", "notifStyle", "notifDropOn", "notifQuiet", "notifAlwaysDrop", "islandHover", "islandStyle", "islandAlpha", "islandRadius", "islandShadow", "islandBlur", "islandSpeed", "islandOsd", "overrideMode"],
         "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
@@ -1352,13 +1361,17 @@ impl Default for Settings {
             desk_group: "never".into(),
             desk_switcher: false,
             desk_taskbar_list: true,
+            desk_task_labels: true,
             desk_start: true,
             desk_tray: true,
             desk_icons: true,
+            desk_icons_trash: false,
             desk_icon_size: "medium".into(),
             desk_icon_sort: "name".into(),
+            desk_start_order: "alpha".into(),
             desk_switcher_mode: "windows".into(),
             desk_style: String::new(),
+            desk_place: std::collections::BTreeMap::new(),
             // the Orbit look draws its apps and files with the Neri icon theme (config/icons/Neri); the others follow the system
             icon_theme: if DEFAULT_LOOK == "orbit" { "Neri".into() } else { String::new() },
             icon_pixel: true,
@@ -1882,8 +1895,12 @@ impl Settings {
         if !crate::desk::switcher::MODES.iter().any(|(k, _)| *k == self.desk_switcher_mode) {
             self.desk_switcher_mode = "windows".into();
         }
+        self.desk_place.retain(|k, v| crate::desk::place::valid(k, v));
         if !crate::desk::icons::SIZES.iter().any(|(k, _)| *k == self.desk_icon_size) {
             self.desk_icon_size = "medium".into();
+        }
+        if !crate::desk::start::ORDERS.iter().any(|(k, _)| *k == self.desk_start_order) {
+            self.desk_start_order = "alpha".into();
         }
         if !crate::desk::icons::SORTS.iter().any(|(k, _)| *k == self.desk_icon_sort) {
             self.desk_icon_sort = "name".into();

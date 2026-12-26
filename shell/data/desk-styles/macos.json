@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "macos",
-  "name": "macOS",
+  "name": "Как на Mac",
   "chrome": {
     "buttons_left": true,
     "compact": false
@@ -9,5 +9,16 @@
   "shelf": {
     "edge": "bottom",
     "grouping": "always"
+  },
+  "place": {
+    "taskbar": "off",
+    "start": "off",
+    "tray": "off",
+    "icons": "on",
+    "bar": "shown",
+    "dock": "float",
+    "widgets": "shown",
+    "calendar": "bar",
+    "control": "bar"
   }
 }

@@ -730,11 +730,12 @@ impl App {
         let show = ((!quiet && !muted) || critical) && !self.st.locked && !calm;
         let (cap, max) = (self.st.set.notif_history.clamp(10, 500) as usize, self.st.set.notif_max.clamp(1, 8) as usize);
         self.st.notifs.add(note, cap, show, max);
-        if self.st.popup.as_ref().is_none_or(|p| p.kind != "cal") {
+        if self.st.popup.as_ref().is_none_or(|p| !matches!(p.kind, "cal" | "notifs")) {
             self.st.notifs.unread = self.st.notifs.unread.saturating_add(1);
         }
         self.sync_notifs();
         self.dirty(&SKind::Bar);
+        self.dirty(&SKind::Taskbar);
         self.dirty(&SKind::Popup);
     }
 

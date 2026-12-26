@@ -175,6 +175,7 @@ fn piece(id: u64, out: &str, r: R, above: &[R]) -> Option<Want> {
 
 impl App {
     pub fn sync_titles(&mut self) {
+        self.sync_desk_places();
         self.sync_taskbar();
         self.sync_dicons();
         // a window took the focus: the icons let go of the keyboard and the selection
