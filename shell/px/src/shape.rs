@@ -413,6 +413,17 @@ mod tests {
     }
 
     #[test]
+    fn a_one_pixel_thin_plate_with_a_border_does_not_panic() {
+        for (w, h) in [(1, 1), (1, 20), (20, 1), (2, 1), (1, 2), (3, 3)] {
+            let mut b = buf(w, h);
+            let mut cv = Canvas::new(&mut b, w, h);
+            cv.plate(R::new(0, 0, w, h), 6, &Coat::fill(C(0xff336699)).with_border(C(0xffffffff), 1));
+            cv.round_outline(R::new(0, 0, w, h), 4, C(0xffffffff));
+            cv.glass(R::new(0, 0, w, h), 4, C(0x80000000), C(0xffffffff), C(0x40ffffff), 0);
+        }
+    }
+
+    #[test]
     fn a_mirrored_canvas_draws_the_flipped_picture() {
         let (w, h) = (50, 30);
         let (mut a, mut b) = (buf(w, h), buf(w, h));
