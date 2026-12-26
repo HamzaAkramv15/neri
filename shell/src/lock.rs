@@ -199,7 +199,7 @@ fn orbit_lock_field(ui: &mut Ui, st: &State, fx: i32, fy: i32, fw: i32, user: &s
     let av = R::new(row.x + 2, row.y + 2, 32, 32);
     orbit::pill(ui, av, accent.alpha(0.20), accent.alpha(0.55));
     let initial: String = user.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".into());
-    ui.text_center(neri_px::font::px(15), av, &initial, accent);
+    ui.text_center(neri_px::font::px(15), av, &initial, orbit::tok_of(&t, 0).accent_ink);
     let chip = if st.niri.kb_names.len() > 1 { Some(st.niri.kb_short()) } else { None };
     let cw = chip.as_ref().map_or(0, |c| ui.w(neri_px::font::px(11), c) + 18);
     ui.text_in(neri_px::font::px(15), R::new(av.right() + 10, row.y, fw - 60 - cw, row.h), user, t.text_hi);

@@ -511,6 +511,64 @@ def case_wallpapers(e):
     e.shot("wallpapers")
 
 
+def case_deckkeys(e):
+    print("deck keyboard: arrows turn the cards, Home/End jump, / searches by name, Enter sets the front card, Esc steps back and then closes")
+    import re
+    from PIL import Image
+    pics = os.path.join(e.HOME, "Pictures")
+    os.makedirs(pics, exist_ok=True)
+    for n, col in (("kb-red.png", (200, 40, 40)), ("kb-blue.png", (40, 60, 200)), ("kb-green.png", (40, 160, 70))):
+        Image.new("RGB", (640, 360), col).save(os.path.join(pics, n))
+    def front():
+        m = re.findall(r"WallPick\((\d+)\)", e.zones("modal"))
+        return int(m[0]) if m else -1
+    def cards():
+        return sorted({int(i) for i in re.findall(r"Wall(?:Front|Pick)\((\d+)\)", e.zones("modal"))})
+    open_walls(e)
+    e.settle(1.0)
+    e.send("t:key Home", 0.6)
+    e.check(front() == 0, f"Home brings the first card to the front ({front()})")
+    e.send("t:key Right", 0.6)
+    e.check(front() == 1, f"Right turns one card ({front()})")
+    e.send("t:key Right", 0.6)
+    e.send("t:key Left", 0.6)
+    e.check(front() == 1, f"Right, Right, Left lands on the first picture ({front()})")
+    e.send("t:key End", 0.6)
+    last = front()
+    e.check(last >= 3, f"End goes to the last card ({last})")
+    e.send("t:key Right", 0.6)
+    e.check(front() == 0, f"Right after the last card wraps to the first ({front()})")
+    e.shot("deckkeys-turn")
+    # / opens the search, the typed name narrows the deck to the pattern card and the match; Enter hands the keys back
+    e.send("t:key Home", 0.4)
+    e.send("t:type /", 0.4)
+    e.send("t:type kb-bl", 0.8)
+    wait_zones(e, lambda t: "WallFront(2)" not in t and "WallPick(2)" not in t and "WallFront(3)" not in t)
+    e.check(cards() == [0, 1], f"the search 'kb-bl' leaves the pattern card and one picture ({cards()})")
+    e.shot("deckkeys-search")
+    e.send("t:key Enter", 0.4)
+    e.send("t:key Right", 0.6)
+    e.check(front() == 1, f"after Enter the arrows work again and reach the match ({front()})")
+    # Esc clears the search first (the deck must not close), a second Esc is the way out
+    e.send("t:key Esc", 0.8)
+    e.check(wait_zones(e, lambda t: "target_login" in t), "the first Esc only clears the search, the deck stays")
+    e.check(len(cards()) > 2, f"the whole folder is back ({cards()})")
+    # Enter on the front card sets it: go to the blue picture again through the search, then choose it
+    e.send("t:type /", 0.4)
+    e.send("t:type kb-bl", 0.8)
+    e.send("t:key Enter", 0.4)
+    e.send("t:key Right", 0.6)
+    e.send("t:key Enter", 0.8)
+    e.settle(1.5)
+    c = e.cfg()
+    e.check(str(c.get("wallpaper", "")).endswith("kb-blue.png"), f"Enter on the front card set it as the wallpaper ({c.get('wallpaper')})")
+    gone = wait_zones(e, lambda t: not t.strip(), tries=50, step=0.2)
+    if not gone:
+        e.send("t:key Esc", 0.8)
+        gone = wait_zones(e, lambda t: not t.strip(), tries=30, step=0.2)
+    e.check(gone, "and the deck closes")
+
+
 def case_wallperf(e):
     print("wallperf: the deck with big pictures: turn through the cards; draw times come from NERI_PROFILE=<file> (run: NERI_PROFILE=/tmp/p.txt tools/e2e.sh wallperf)")
     from PIL import Image
@@ -1746,7 +1804,7 @@ def case_desk5(e):
 
 
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifopen": case_notifopen, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk, "desk3": case_desk3, "desk4": case_desk4, "desk5": case_desk5, "games": case_games}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifopen": case_notifopen, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "deckkeys": case_deckkeys, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk, "desk3": case_desk3, "games": case_games, "desk4": case_desk4, "desk5": case_desk5}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which

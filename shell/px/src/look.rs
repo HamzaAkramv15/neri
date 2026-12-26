@@ -180,9 +180,19 @@ impl Look {
             _ => Style::PIXEL,
         };
         let style = Style {
-            corners: Corners::from_id(&s("corners")).unwrap_or(base.corners),
+            // the smooth looks (Orbit, plain) are round: a stored `corners: notch` or `shadow: hard` is a pixel-look choice that stays in the file
+            // (it applies again under Hybrid) but must not chamfer an Orbit pill or drop a hard black stair under it
+            corners: match Corners::from_id(&s("corners")) {
+                Some(Corners::Notch) if plain => base.corners,
+                Some(c) => c,
+                None => base.corners,
+            },
             radius: v.get("radius").and_then(|x| x.as_i64()).map(|x| x.clamp(0, 64) as u8).unwrap_or(base.radius),
-            shadow: Shadow::from_id(&s("shadow")).unwrap_or(base.shadow),
+            shadow: match Shadow::from_id(&s("shadow")) {
+                Some(Shadow::Hard) if plain => base.shadow,
+                Some(sh) => sh,
+                None => base.shadow,
+            },
             bevel: b("bevel", base.bevel),
             cells: b("cells", base.cells),
             smooth: b("smooth", base.smooth),

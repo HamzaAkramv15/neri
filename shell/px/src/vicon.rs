@@ -105,6 +105,28 @@ pub fn centre(outer: i32, inner: i32) -> i32 {
     (outer - inner).div_euclid(2)
 }
 
+/// glyphs whose visual mass is not where their ink box is: the offset (in 16-grid units) of the ink box centre that reads as centred.
+/// A play triangle, a folded document and a speech bubble look centred by their weight, not by their box; the icon audit
+/// (examples/icon_audit.rs) accepts exactly this offset for them and flags every other glyph that is more than half a pixel off
+pub fn optical(name: &str) -> Option<(f32, f32)> {
+    OPTICAL.iter().find(|(n, _, _)| *n == name).map(|(_, x, y)| (*x, *y))
+}
+
+const OPTICAL: &[(&str, f32, f32)] = &[
+    // a play triangle sits on its base: its weight is a third of the way from the flat side, so the box leans right
+    ("play", 1.1, 0.0),
+    // the window-shade control is a bar at the top of its box on purpose
+    ("shade", 0.0, -3.5),
+    // a memory stick: the body is centred, the pins hang below it
+    ("ram", 0.0, 1.0),
+    // a speaker with fewer waves is lighter on the right: it keeps the speaker where the full one has it
+    ("volume-low", -1.1, 0.0),
+    ("volume-mid", -1.0, 0.0),
+    // a pointer arrow leans to its tip
+    ("cursor", -0.9, 0.3),
+    ("mouse-pointer", -0.9, 0.3),
+];
+
 /// the state of a glyph: `level` 0..1 is how many waves, bars or how much battery shows, `swing` turns it about its top (a ringing bell)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct St {
@@ -261,10 +283,10 @@ pub fn coverage_design(name: &str, size: i32, st: St, d: Design) -> Option<Vec<u
                         ring.max(gv)
                     } else {
                         let body = if d == Design::Tile {
-                            let sd = rrect(i as f32 + 0.5, j as f32 + 0.5, 0.5, 0.5, size as f32 - 1.0, size as f32 - 1.0, size as f32 * 0.26);
+                            let sd = rrect(i as f32 + 0.5, j as f32 + 0.5, 0.0, 0.0, size as f32, size as f32, size as f32 * 0.26);
                             (0.5 - sd).clamp(0.0, 1.0)
                         } else {
-                            (0.5 - (dist - (c - 0.5))).clamp(0.0, 1.0)
+                            (0.5 - (dist - c)).clamp(0.0, 1.0)
                         };
                         body * (1.0 - gv)
                     };
@@ -336,6 +358,57 @@ fn inside(v: &[(f32, f32)], x: f32, y: f32) -> bool {
     c
 }
 
+/// the ink box of a glyph in grid units: every shape's extent, strokes `w` wide
+fn extent(shapes: &[P], w: f32) -> (f32, f32, f32, f32) {
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    let mut add = |x: f32, y: f32, grow: f32| {
+        x0 = x0.min(x - grow);
+        y0 = y0.min(y - grow);
+        x1 = x1.max(x + grow);
+        y1 = y1.max(y + grow);
+    };
+    for p in shapes {
+        match p {
+            P::Line(v) | P::Poly(v) => v.iter().for_each(|&(x, y)| add(x, y, w / 2.0)),
+            P::Ring(x, y, r) => {
+                add(x - r, y - r, w / 2.0);
+                add(x + r, y + r, w / 2.0);
+            }
+            P::Dot(x, y, r) => add(*x, *y, *r),
+            P::Arc(x, y, r, a0, a1) => {
+                let span = (a1 - a0).rem_euclid(360.0);
+                let n = (span / 5.0).ceil().max(1.0) as i32;
+                for i in 0..=n {
+                    let a = (a0 + span * i as f32 / n as f32).to_radians();
+                    add(x + r * a.cos(), y + r * a.sin(), w / 2.0);
+                }
+            }
+            P::Rect(x, y, rw, rh, _) => {
+                add(*x, *y, w / 2.0);
+                add(x + rw, y + rh, w / 2.0);
+            }
+            P::Fill(x, y, fw, fh, _) => {
+                add(*x, *y, 0.0);
+                add(x + fw, y + fh, 0.0);
+            }
+        }
+    }
+    if x1 < x0 { (8.0, 8.0, 8.0, 8.0) } else { (x0, y0, x1, y1) }
+}
+
+fn moved(p: P, dx: f32, dy: f32) -> P {
+    let mv = |v: Vec<(f32, f32)>| v.into_iter().map(|(x, y)| (x + dx, y + dy)).collect();
+    match p {
+        P::Line(v) => P::Line(mv(v)),
+        P::Poly(v) => P::Poly(mv(v)),
+        P::Ring(x, y, r) => P::Ring(x + dx, y + dy, r),
+        P::Dot(x, y, r) => P::Dot(x + dx, y + dy, r),
+        P::Arc(x, y, r, a, b) => P::Arc(x + dx, y + dy, r, a, b),
+        P::Rect(x, y, w, h, r) => P::Rect(x + dx, y + dy, w, h, r),
+        P::Fill(x, y, w, h, r) => P::Fill(x + dx, y + dy, w, h, r),
+    }
+}
+
 fn glyph(name: &str, size: i32, st: St, sty: Sty) -> Option<Vec<u8>> {
     let shapes = shapes(name)?;
     let k = size as f32 / 16.0;
@@ -382,6 +455,21 @@ fn glyph(name: &str, size: i32, st: St, sty: Sty) -> Option<Vec<u8>> {
             }
         })
         .collect();
+    // bring the glyph's ink to the middle of its box: strokes are snapped glyph by glyph and size by size, and at 18 or 20 px that moves a whole
+    // glyph a pixel off (the audit saw the menu, the arrows and the clock 0.9 units low or right). Only a whole-pixel move, so the strokes keep
+    // their snapped alignment, and only for more than half a pixel, since an odd ink width in an even box is that far off at best
+    let shapes = if turning {
+        shapes
+    } else {
+        let (ox, oy) = optical(name).unwrap_or((0.0, 0.0));
+        let (x0, y0, x1, y1) = extent(&shapes, w);
+        let pick = |c: f32, o: f32| {
+            let d = (8.0 + o - c) * k;
+            if d.abs() > 0.55 { d.round() / k } else { 0.0 }
+        };
+        let (dx, dy) = (pick((x0 + x1) / 2.0, ox), pick((y0 + y1) / 2.0, oy));
+        if dx == 0.0 && dy == 0.0 { shapes } else { shapes.into_iter().map(|p| moved(p, dx, dy)).collect() }
+    };
     // a polyline that ends where it starts is a closed shape too
     let closed_line = |v: &[(f32, f32)]| v.len() > 3 && (v[0].0 - v[v.len() - 1].0).abs() < 1e-3 && (v[0].1 - v[v.len() - 1].1).abs() < 1e-3;
     let fillable = sty.fill > 0.0 && !battery;

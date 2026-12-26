@@ -325,6 +325,8 @@ pub struct State {
     /// the sidebar selection glide: from y, to y, start (setchrome.rs)
     pub side_fx: std::cell::Cell<(i32, i32, Option<std::time::Instant>)>,
     pub page_fx: std::cell::Cell<Option<(&'static str, std::time::Instant)>>,
+    /// the side the open Settings page came from (+1: a page further down the sidebar), kept while it settles
+    pub page_dir: std::cell::Cell<i32>,
     pub stab_h: std::cell::Cell<i32>,
     pub hex: Field,
     pub field_focus: Option<&'static str>,
@@ -500,6 +502,8 @@ pub struct State {
     pub wall_preview: Option<Option<std::path::PathBuf>>,
     /// следующая смена обоев — сразу, без таяния (колода: и примерка, и выбор — мгновенно, как просил человек)
     pub wall_instant: bool,
+    /// a wallpaper picture is being made on its thread (the deck's button says so)
+    pub wall_busy: bool,
     /// акцент примеряемых обоев (колода, «цвета по обоям»): тема стола уже в нём, но в настройки он ещё не записан
     pub accent_preview: Option<crate::wallpal::Colours>,
     /// когда сменились обои (начало перехода)
@@ -749,6 +753,7 @@ impl State {
             stab_scroll: 0,
             side_fx: std::cell::Cell::new((0, 0, None)),
             page_fx: std::cell::Cell::new(None),
+            page_dir: std::cell::Cell::new(0),
             stab_h: Default::default(),
             hex: Field::default(),
             field_focus: None,
@@ -857,6 +862,7 @@ impl State {
             wall_prev: None,
             wall_preview: None,
             wall_instant: false,
+            wall_busy: false,
             accent_preview: None,
             wall_changed: std::time::Instant::now(),
             wall_parked: false,

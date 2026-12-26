@@ -11,19 +11,68 @@ use crate::ui::{Act, Cur, Tone, Ui};
 use crate::welcome::Welcome;
 use neri_px::style::Style;
 
+/// is the wizard drawn in the Orbit look (set by `welcome::draw` at the top of every frame: the pages below only have the painter, and the global
+/// look flag of the px crate says which look was applied last, not which one this window uses)
+static ORBIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn set_orbit(on: bool) {
+    ORBIT.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+fn orb() -> bool {
+    ORBIT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// the Orbit card of the wizard: a round glass plate, the chosen one tinted with the accent and ringed twice as thick (the display-mode
+/// window's anatomy); the hover lifts the plate. Returns the tokens for the caller's inks
+fn orb_plate(ui: &mut Ui, r: R, on: bool, rad: i32) -> neri_px::tokens::Tokens {
+    use crate::widgetpanel::{round_fill, round_ring};
+    let k = neri_px::orbit::tok(ui);
+    let hov = ui.hover(r);
+    let fill = if on { k.tile_on_fill } else if hov { k.glass.card_hover } else { k.glass.card };
+    round_fill(ui, r, rad, fill);
+    round_ring(ui, r, rad, if on { 2 } else { 1 }, if on { k.border.focus } else if hov { k.border.glass } else { k.border.soft });
+    k
+}
+
+/// the round mark before a name: an empty ring, or the accent dot inside its ring when chosen
+fn orb_mark(ui: &mut Ui, k: &neri_px::tokens::Tokens, x: i32, y: i32, on: bool) {
+    use crate::widgetpanel::{round_fill, round_ring};
+    let r = R::new(x, y, 14, 14);
+    if on {
+        round_fill(ui, r, 7, k.tile_on_fill);
+        round_ring(ui, r, 7, 1, k.roles.accent);
+        round_fill(ui, R::new(x + 4, y + 4, 6, 6), 3, k.roles.accent);
+    } else {
+        round_ring(ui, r, 7, 1, k.border.glass);
+    }
+}
+
 /// карточка выбора: сверху миниатюра, снизу имя и пояснение; выбранная — в рамке акцента
 fn pick(ui: &mut Ui, r: R, name: &str, desc: &str, on: bool, act: Act, art: impl FnOnce(&mut Ui, R)) {
     let t = ui.t;
+    let orb = orb();
     let hov = ui.hover(r);
-    ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.ember } else { t.border }).shadow(2));
+    let k = if orb {
+        Some(orb_plate(ui, r, on, 16))
+    } else {
+        ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.ember } else { t.border }).shadow(2));
+        None
+    };
     let text_h = if desc.is_empty() { 26 } else { 46 };
     let pv = R::new(r.x + 10, r.y + 10, r.w - 20, r.h - 18 - text_h);
     art(ui, pv);
     let ty = pv.bottom() + 6;
-    ui.cv.fill(R::new(r.x + 12, ty + 6, 8, 8), if on { t.red } else { t.border });
-    ui.text_in(PX, R::new(r.x + 28, ty, r.w - 38, 20), name, if on { t.text_hi } else { t.text });
-    if !desc.is_empty() {
-        ui.text_in(PX, R::new(r.x + 12, ty + 20, r.w - 24, 20), desc, t.text_faint);
+    if let Some(k) = &k {
+        orb_mark(ui, k, r.x + 12, ty + 3, on);
+        ui.text_in(PX, R::new(r.x + 34, ty, r.w - 44, 20), name, k.roles.text);
+        if !desc.is_empty() {
+            ui.text_in(PX, R::new(r.x + 12, ty + 22, r.w - 24, 20), desc, k.roles.text_sub);
+        }
+    } else {
+        ui.cv.fill(R::new(r.x + 12, ty + 6, 8, 8), if on { t.red } else { t.border });
+        ui.text_in(PX, R::new(r.x + 28, ty, r.w - 38, 20), name, if on { t.text_hi } else { t.text });
+        if !desc.is_empty() {
+            ui.text_in(PX, R::new(r.x + 12, ty + 20, r.w - 24, 20), desc, t.text_faint);
+        }
     }
     ui.zone(r, act, Cur::Pointer);
 }
@@ -31,6 +80,14 @@ fn pick(ui: &mut Ui, r: R, name: &str, desc: &str, on: bool, act: Act, art: impl
 /// карточка без миниатюры: значок, имя, пояснение
 fn card(ui: &mut Ui, r: R, icon: &str, name: &str, desc: &str, on: bool, act: Act) {
     let t = ui.t;
+    if orb() {
+        let k = orb_plate(ui, r, on, 16);
+        neri_px::orbit::file_tile(&mut ui.cv, &k, icon, R::new(r.x + 16, r.y + (r.h - 32) / 2, 32, 32), if on { k.roles.accent } else { k.roles.text_sub }, on);
+        ui.text_in(PX, R::new(r.x + 62, r.y + (r.h - 42) / 2, r.w - 76, 20), name, k.roles.text);
+        ui.text_in(PX, R::new(r.x + 62, r.y + (r.h - 42) / 2 + 22, r.w - 76, 20), desc, k.roles.text_sub);
+        ui.zone(r, act, Cur::Pointer);
+        return;
+    }
     let hov = ui.hover(r);
     ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.ember } else { t.border }).shadow(2));
     ui.cv.icon(icon, r.x + 14, r.y + (r.h - 21) / 2, 3, if on { t.red } else { t.text_dim });
@@ -209,8 +266,13 @@ pub fn hello(ui: &mut Ui, st: &State, b: R) {
         let (col, row) = (i as i32 % 4, i as i32 / 4);
         let r = R::new(b.x + col * (bw + 10), y + row * 38, bw, 30);
         let (on, hov) = (cur == code, ui.hover(r));
-        ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.ember } else { t.border }).shadow(2));
-        ui.cv.text_in(ui.f, PX, R::new(r.x + 14, r.y, r.w - 24, r.h), name, if on { t.text_hi } else { t.text });
+        if orb() {
+            let k = orb_plate(ui, r, on, r.h / 2);
+            ui.cv.text_in(ui.f, PX, R::new(r.x + 16, r.y, r.w - 26, r.h), name, k.roles.text);
+        } else {
+            ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.ember } else { t.border }).shadow(2));
+            ui.cv.text_in(ui.f, PX, R::new(r.x + 14, r.y, r.w - 24, r.h), name, if on { t.text_hi } else { t.text });
+        }
         ui.zone(r, Act::WLang(code), Cur::Pointer);
     }
     y += 38 * ((neri_px::i18n::LANGS.len() as i32 + 3) / 4) + 6;
@@ -219,6 +281,13 @@ pub fn hello(ui: &mut Ui, st: &State, b: R) {
     let rows = [("drop", "вид", "стиль, цвет, обои"), ("window", "рабочий стол", "бар, док, окна"), ("keys", "управление", "клавиши, niri"), ("gear", "система", "программы, службы")];
     for (i, (icon, name, what)) in rows.into_iter().enumerate() {
         let r = R::new(b.x + i as i32 * (q + 10), y, q, 74);
+        if orb() {
+            let k = orb_plate(ui, r, false, 16);
+            neri_px::orbit::file_tile(&mut ui.cv, &k, icon, R::new(r.x + 8, r.y + 10, 20, 20), k.roles.accent, false);
+            ui.text_in(PX, R::new(r.x + 34, r.y + 10, r.w - 36, 22), name, k.roles.text);
+            ui.wrap(PX, R::new(r.x + 12, r.y + 38, r.w - 22, 34), what, k.roles.text_sub, 2);
+            continue;
+        }
         ui.cv.pxbox(r, &BoxStyle::new(t.surface, t.border));
         ui.cv.icon(icon, r.x + 12, r.y + 12, 2, t.red);
         ui.text_in(PX, R::new(r.x + 32, r.y + 6, r.w - 38, 20), name, t.text_hi);
@@ -245,10 +314,17 @@ pub fn color(ui: &mut Ui, st: &State, b: R) {
     for (i, p) in PRESETS.iter().enumerate() {
         let r = R::new(b.x + i as i32 * (cw + 8), b.y, cw, 150);
         let (on, hov) = (s.accent.is_empty() && s.palette == p.id, ui.hover(r));
-        ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.ember } else { t.border }).shadow(2));
         let c = crate::gfx::C(0xff000000 | p.accent);
-        ui.cv.pxbox(R::new(r.x + 8, r.y + 8, r.w - 16, 104), &BoxStyle::new(c, c.lerp(crate::theme::WHITE, 0.3)).bevel(true));
-        ui.text_center(PX, R::new(r.x, r.y + 118, r.w, 24), p.name, if on { t.text_hi } else { t.text_dim });
+        if orb() {
+            let k = orb_plate(ui, r, on, 16);
+            crate::widgetpanel::round_fill(ui, R::new(r.x + 8, r.y + 8, r.w - 16, 104), 11, c);
+            crate::widgetpanel::round_ring(ui, R::new(r.x + 8, r.y + 8, r.w - 16, 104), 11, 1, c.lerp(crate::theme::WHITE, 0.3).alpha(0.5));
+            ui.text_center(PX, R::new(r.x, r.y + 118, r.w, 24), p.name, if on { k.roles.text } else { k.roles.text_sub });
+        } else {
+            ui.cv.pxbox(r, &BoxStyle::new(if on { t.surface_hi } else { t.surface }, if on { t.red } else if hov { t.ember } else { t.border }).shadow(2));
+            ui.cv.pxbox(R::new(r.x + 8, r.y + 8, r.w - 16, 104), &BoxStyle::new(c, c.lerp(crate::theme::WHITE, 0.3)).bevel(true));
+            ui.text_center(PX, R::new(r.x, r.y + 118, r.w, 24), p.name, if on { t.text_hi } else { t.text_dim });
+        }
         ui.zone(r, Act::SPreset(i), Cur::Pointer);
     }
     let mut y = b.y + 168;
@@ -259,13 +335,19 @@ pub fn color(ui: &mut Ui, st: &State, b: R) {
     let tones = [t.bg, t.panel, t.surface, t.surface_hi, t.border, t.ember, t.red, t.text_faint, t.text_dim, t.text, t.text_hi];
     let tw = (b.w - (tones.len() as i32 - 1) * 4) / tones.len() as i32;
     for (i, c) in tones.into_iter().enumerate() {
-        ui.cv.pxbox(R::new(b.x + i as i32 * (tw + 4), y, tw, 86), &BoxStyle::new(c, t.border));
+        let cell = R::new(b.x + i as i32 * (tw + 4), y, tw, 86);
+        if orb() {
+            crate::widgetpanel::round_fill(ui, cell, 10, c);
+            crate::widgetpanel::round_ring(ui, cell, 10, 1, neri_px::orbit::tok(ui).border.glass);
+        } else {
+            ui.cv.pxbox(cell, &BoxStyle::new(c, t.border));
+        }
     }
 }
 
 pub fn wall(ui: &mut Ui, st: &State, b: R) {
     let s = &st.set;
-    let pv = R::new(b.x, b.y, 424, 300);
+    let pv = R::new(b.x, b.y, 376, 300);
     crate::wall::preview(ui, st, pv);
     let (rx, rw) = (pv.right() + 16, b.right() - pv.right() - 16);
     let mut y = b.y + 2;
@@ -818,7 +900,11 @@ fn summary(ui: &mut Ui, st: &State, b: R, y: i32) -> i32 {
             y += 32;
         }
         let r = R::new(x, y, w, 26);
-        ui.cv.pxbox(r, &BoxStyle::new(t.surface, t.border));
+        if orb() {
+            orb_plate(ui, r, false, 13);
+        } else {
+            ui.cv.pxbox(r, &BoxStyle::new(t.surface, t.border));
+        }
         ui.cv.icon(icon, r.x + 8, r.y + 6, 2, t.red);
         let lw = ui.text_in(PX, R::new(r.x + 26, r.y, r.w - 30, r.h), what, t.text_faint);
         ui.cv.text_in(ui.f, PX, R::new(r.x + 34 + lw, r.y, r.w - 38 - lw, r.h), &val, t.text_hi);

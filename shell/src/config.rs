@@ -297,6 +297,9 @@ pub struct Settings {
     pub look: String,
     /// the version of the look migration: 1 = the file was checked once (`migrate_look`); an old file without it is checked on its next start
     pub look_v: u32,
+    /// the design of the Settings window: "orbit" (the default: sidebar sections, cards, Orbit controls, whatever the look is), "auto" (flat only when the
+    /// look itself is flat) or "classic" (the old pages)
+    pub settings_look: String,
     /// the motion module's spring (stiffness 150, damping 18) in place of the out-cubic ease for movement
     pub motion_spring: bool,
     /// notch | round | square; пусто — как у пресета
@@ -1054,10 +1057,10 @@ pub struct Settings {
     pub override_shadow: String,
 }
 
-/// the look a NEW settings file starts with, and the one an old file moves to when its owner never customised the look. It stays "hybrid"
-/// until the surface jobs of the Orbit look (bar, popups, widgets, settings, notifications, launcher) have landed; then this one word is
-/// changed to "orbit" and the golden pictures are updated (docs/DESIGN-TOKENS.md, "Switching the default")
-pub const DEFAULT_LOOK: &str = "hybrid";
+/// the look a NEW settings file starts with, and the one an old file moves to when its owner never customised the look. It is "orbit" since the surface
+/// jobs of the Orbit look (bar, popups, widgets, settings, notifications, launcher) have landed (switched on 2026-12-26; docs/DESIGN-TOKENS.md, "Switching the default");
+/// "hybrid" stays selectable and a person who customised the look keeps it
+pub const DEFAULT_LOOK: &str = "orbit";
 
 /// the keys that mean "this person made the look their own": a file with none of them has only ever seen the default look
 const LOOK_CUSTOM_KEYS: [&str; 24] = [
@@ -1072,7 +1075,7 @@ const LOOK_CUSTOM_KEYS: [&str; 24] = [
 pub fn page_keys(tab: &str) -> &'static [&'static str] {
     match tab {
         "color" => &["palette", "accent", "tint", "light", "glass", "readabilityGuard", "windowAlpha", "lift", "inner", "dim", "wallAccent", "wallScheme", "wallSkwd", "wallSkwdColors", "themeGtk4", "themeApps", "templatesOff"],
-        "look" => &["look", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "crtStrength", "crtPitch", "crtGrille", "crtVignette", "crtVertical", "crtBar", "crtPanels", "crtAuto", "iconPixel", "iconTint", "iconStyle", "iconTheme", "iconFrames", "iconFrameApps", "iconFrameKinds", "cursor", "cursorSize"],
+        "look" => &["look", "settingsLook", "preset", "corners", "radius", "shadow", "blurShell", "blurTerm", "blurStrength", "blurXray", "lite", "scanlines", "crtStrength", "crtPitch", "crtGrille", "crtVignette", "crtVertical", "crtBar", "crtPanels", "crtAuto", "iconPixel", "iconTint", "iconStyle", "iconTheme", "iconFrames", "iconFrameApps", "iconFrameKinds", "cursor", "cursorSize"],
         "fonts" => &["fontShell", "fontFiles", "fontView", "fontUi", "fontPt", "fontSize", "fontMono", "browserMenus", "browserFont", "terminalFish", "fetchFull"],
         "access" => &["highContrast", "reduceMotion"],
         "power" => &["lockAfter", "screenOffAfter", "lockSleep", "profileBattery", "profileAc", "kbdLight", "kbdIdleSecs", "caffeineMinutes", "caffeineAuto"],
@@ -1309,6 +1312,7 @@ impl Default for Settings {
             preset: if DEFAULT_LOOK == "orbit" { "plain" } else { "neri" }.into(),
             look: DEFAULT_LOOK.into(),
             look_v: 1,
+            settings_look: "orbit".into(),
             motion_spring: false,
             corners: String::new(),
             radius: -1,
@@ -2038,6 +2042,9 @@ impl Settings {
         if self.widget_alpha != 0.0 {
             self.widget_alpha = self.widget_alpha.clamp(0.2, 1.0);
         }
+        if !matches!(self.settings_look.as_str(), "orbit" | "auto" | "classic") {
+            self.settings_look = "orbit".into();
+        }
         if !crate::widgetpanel::valid_look(&self.widget_look) {
             self.widget_look = "plain".into();
         }
@@ -2285,9 +2292,17 @@ impl Settings {
             return;
         }
         let custom = LOOK_CUSTOM_KEYS.iter().any(|k| o.contains_key(*k));
-        let keep = if self.preset == "plain" { "plain" } else { "hybrid" };
+        // the old file's own preset decides: a file without the key had the old default "neri", not today's
+        let keep = if o.get("preset").and_then(|p| p.as_str()) == Some("plain") { "plain" } else { "hybrid" };
         if custom {
             self.look = keep.into();
+            if !o.contains_key("preset") {
+                self.preset = if keep == "plain" { "plain" } else { "neri" }.into();
+            }
+            // Neri's icon theme belongs to the Orbit default: a file that never chose one keeps the system's
+            if !o.contains_key("iconTheme") && self.icon_theme == "Neri" {
+                self.icon_theme.clear();
+            }
             // the old default drew smooth vector icons (`iconStyle` "normal"): a file that never chose keeps seeing line icons
             if !o.contains_key("iconStyle") {
                 self.icon_style = "line".into();

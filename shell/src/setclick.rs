@@ -588,6 +588,10 @@ impl App {
                     s.set_look(next);
                     self.settings_changed();
                 }
+                "settings_look" => {
+                    s.settings_look = cycle(&[("orbit", ""), ("auto", ""), ("classic", "")], &s.settings_look).into();
+                    self.settings_changed();
+                }
                 "look_orbit" | "look_hybrid" | "look_plain" => {
                     s.set_look(&k["look_".len()..]);
                     self.settings_changed();

@@ -763,7 +763,10 @@ pub fn draw(ui: &mut Ui, st: &State, id: u32, sw: i32, sh: i32) {
     }
     // на стеклянной подложке подписи и слабый текст светлее (над картинкой обоев тёмная тема даёт им мало контраста)
     if w.frame {
-        ui.t.text_dim = readable(ui.t.text_dim.lerp(ui.t.text, 0.25), ui.t.bg, 4.5);
+        // the plate lets a fifth of the wallpaper through: the main text keeps its ratio against that, not against the bare theme background
+        let leak = ui.t.bg.lerp(crate::bar::worst_backdrop(&ui.t), 1.0 - crate::theme::SCRIM_FLOOR);
+        ui.t.text = readable(ui.t.text, leak, 11.0);
+        ui.t.text_dim = readable(ui.t.text_dim.lerp(ui.t.text, 0.25), ui.t.bg, 6.5);
         ui.t.text_faint = readable(ui.t.text_faint.lerp(ui.t.text_dim, 0.6), ui.t.bg, 3.2);
     }
     draw_widget(ui, st, w, sw, sh);
@@ -1314,7 +1317,9 @@ pub fn calendar(ui: &mut Ui, st: &State, r: R, month_shift: i32, c: C, nav: bool
         let tc = if month_shift == 0 { t.text } else { c };
         // the Hijri month beside the title when the setting is on (it was only in the old popup: the bar's calendar page never showed it)
         if st.set.hijri && !HIJRI_SHOWN.with(|h| h.get()) {
-            let hj = crate::hijri::month_year(days_from_civil(y, m as u32 + 1, 15), crate::i18n::code() == "ar");
+            // this month: today's date with the day ("14 Rajab 1448 AH"); another month: its month and year
+            let ar = crate::i18n::code() == "ar";
+            let hj = if month_shift == 0 { crate::hijri::text(days_from_civil(now.year, now.mon as u32, now.day as u32), ar) } else { crate::hijri::month_year(days_from_civil(y, m as u32 + 1, 15), ar) };
             let tw = ui.w(PX, &title);
             let hw = (head.w - 48 - tw - 18).max(0);
             let hs = ui.f.elide(font::px(12), &hj, hw);
