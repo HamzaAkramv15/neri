@@ -3,9 +3,9 @@
 */icons-line*.png 100 980 800 1000 thin diagonal wifi arcs of the line icon, stroke under 2 px: every step is a one-pixel antialiased line, not a stair-stepped edge (looked 2026-12-26)
 */icons-line*.png 100 1060 800 1078 same wifi glyph, second row of the sheet (looked 2026-12-26)
 */icons-scales*.png 200 70 400 90 same wifi glyph at the scale strip (looked 2026-12-26)
-alpha/dock-orbit-hover.png 0 0 400 200 the hover bubble with its tail is joined to the dock: not a box, no mirror (looked 2026-12-26)
-alpha/notif-orbit-exit.png 0 0 400 400 a card with a tail while it leaves: the tail breaks the mirror (looked 2026-12-26)
-alpha/notif-orbit-stack.png 0 0 400 400 stacked cards touch each other: one joined silhouette (looked 2026-12-26)
+alpha*/dock-orbit-hover.png 0 0 400 200 the hover bubble with its tail is joined to the dock: not a box, no mirror (looked 2026-12-26)
+alpha*/notif-orbit-exit.png 0 0 400 400 a card with a tail while it leaves: the tail breaks the mirror (looked 2026-12-26)
+alpha*/notif-orbit-stack.png 0 0 400 400 stacked cards touch each other: one joined silhouette (looked 2026-12-26)
 # the bar's wifi glyph: pixel art (2 px cells) arcs inside the status ring; the arc steps are the glyph's drawing, the ring beside it is antialiased
 */bar-orbit-hang-hug.png 590 10 612 22 wifi glyph in the bar status ring (looked 2026-12-26)
 */barsheet-icons.png 735 342 758 353 wifi glyph on the bar icon sheet (looked 2026-12-26)
@@ -15,12 +15,175 @@ plain/bar-notch-open1.png 1040 10 1062 22 wifi glyph (looked 2026-12-26)
 plain/bar-island-media.png 1760 16 1772 28 wifi glyph (looked 2026-12-26)
 plain/bar-pill.png 1358 16 1382 28 wifi glyph (looked 2026-12-26)
 plain/bar.png 1105 16 1129 28 wifi glyph (looked 2026-12-26)
-orbit/bar-d-vertical-rail.png 13 964 37 976 the bar's pixel wifi glyph (the Neri pixel icon set is drawn in 2 px cells by design) (looked 2026-12-26)
-orbit/bar-left-float.png 15 741 39 753 the bar's pixel wifi glyph (the Neri pixel icon set is drawn in 2 px cells by design) (looked 2026-12-26)
-orbit/bar-left.png 9 871 33 883 the bar's pixel wifi glyph (the Neri pixel icon set is drawn in 2 px cells by design) (looked 2026-12-26)
-orbit/bar-right-full.png 16 979 40 991 the bar's pixel wifi glyph (the Neri pixel icon set is drawn in 2 px cells by design) (looked 2026-12-26)
-orbit/bar-right.png 16 871 40 883 the bar's pixel wifi glyph (the Neri pixel icon set is drawn in 2 px cells by design) (looked 2026-12-26)
-orbit/bar-styled.png 1671 16 1695 28 the bar's pixel wifi glyph (the Neri pixel icon set is drawn in 2 px cells by design) (looked 2026-12-26)
-alpha-orbit/dock-orbit-hover.png 0 0 400 200 the hover bubble with its tail is joined to the dock (looked 2026-12-26)
-alpha-orbit/notif-orbit-exit.png 0 0 400 400 a card with a tail while it leaves (looked 2026-12-26)
-alpha-orbit/notif-orbit-stack.png 0 0 400 400 stacked cards touch: one joined silhouette (looked 2026-12-26)
+default/bar-d-vertical-rail.png 13 964 37 976 the bar's pixel wifi glyph (the Neri pixel icon set is drawn in 2 px cells by design) (looked 2026-12-26)
+default/bar-left-float.png 15 741 39 753 the bar's pixel wifi glyph (the Neri pixel icon set is drawn in 2 px cells by design) (looked 2026-12-26)
+default/bar-left.png 9 871 33 883 the bar's pixel wifi glyph (the Neri pixel icon set is drawn in 2 px cells by design) (looked 2026-12-26)
+default/bar-right-full.png 16 979 40 991 the bar's pixel wifi glyph (the Neri pixel icon set is drawn in 2 px cells by design) (looked 2026-12-26)
+default/bar-right.png 16 871 40 883 the bar's pixel wifi glyph (the Neri pixel icon set is drawn in 2 px cells by design) (looked 2026-12-26)
+default/bar-styled.png 1671 16 1695 28 the bar's pixel wifi glyph (the Neri pixel icon set is drawn in 2 px cells by design) (looked 2026-12-26)
+alpha*/dock-orbit-hover.png 0 0 400 200 the hover bubble with its tail is joined to the dock (looked 2026-12-26)
+alpha*/notif-orbit-exit.png 0 0 400 400 a card with a tail while it leaves (looked 2026-12-26)
+alpha*/notif-orbit-stack.png 0 0 400 400 stacked cards touch: one joined silhouette (looked 2026-12-26)
+# the wifi glyph of the status ring (pixel icon, 2 px cells; found per picture, looked 2026-12-26)
+default/bar-compact.png 1419 20 1423 24 wifi glyph in the status ring
+default/bar-compact.png 1431 20 1435 24 wifi glyph in the status ring
+default/bar-emb-float-clk-music.png 1593 20 1597 24 wifi glyph in the status ring
+default/bar-emb-float-clk-music.png 1605 20 1609 24 wifi glyph in the status ring
+default/bar-emb-float-clk-open0.png 1593 20 1597 24 wifi glyph in the status ring
+default/bar-emb-float-clk-open0.png 1605 20 1609 24 wifi glyph in the status ring
+default/bar-emb-float-clk-open1.png 1593 20 1597 24 wifi glyph in the status ring
+default/bar-emb-float-clk-open1.png 1605 20 1609 24 wifi glyph in the status ring
+default/bar-emb-float-clk-open2.png 1593 20 1597 24 wifi glyph in the status ring
+default/bar-emb-float-clk-open2.png 1605 20 1609 24 wifi glyph in the status ring
+default/bar-emb-float-clk-open3.png 1593 20 1597 24 wifi glyph in the status ring
+default/bar-emb-float-clk-open3.png 1605 20 1609 24 wifi glyph in the status ring
+default/bar-emb-float-clk-open4.png 1593 20 1597 24 wifi glyph in the status ring
+default/bar-emb-float-clk-open4.png 1605 20 1609 24 wifi glyph in the status ring
+default/bar-emb-float-clk.png 1593 20 1597 24 wifi glyph in the status ring
+default/bar-emb-float-clk.png 1605 20 1609 24 wifi glyph in the status ring
+default/bar-emb-float-open0.png 1734 20 1738 24 wifi glyph in the status ring
+default/bar-emb-float-open0.png 1746 20 1750 24 wifi glyph in the status ring
+default/bar-emb-float-open1.png 1734 20 1738 24 wifi glyph in the status ring
+default/bar-emb-float-open1.png 1746 20 1750 24 wifi glyph in the status ring
+default/bar-emb-float-open2.png 1734 20 1738 24 wifi glyph in the status ring
+default/bar-emb-float-open2.png 1746 20 1750 24 wifi glyph in the status ring
+default/bar-emb-float-open3.png 1734 20 1738 24 wifi glyph in the status ring
+default/bar-emb-float-open3.png 1746 20 1750 24 wifi glyph in the status ring
+default/bar-emb-float-open4.png 1734 20 1738 24 wifi glyph in the status ring
+default/bar-emb-float-open4.png 1746 20 1750 24 wifi glyph in the status ring
+default/bar-emb-pills-dark-open1.png 1734 20 1738 24 wifi glyph in the status ring
+default/bar-emb-pills-dark-open1.png 1746 20 1750 24 wifi glyph in the status ring
+default/bar-island-bright.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-island-count.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-island-crowd.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-island-hover.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-island-media.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-island-note-notch.png 1766 20 1770 24 wifi glyph in the status ring
+default/bar-island-note-notch.png 1778 20 1782 24 wifi glyph in the status ring
+default/bar-island-note.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-island-progress.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-island-style-capsule.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-island-style-notch.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-island-vol.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-orbit-hang-float.png 590 20 594 24 wifi glyph in the status ring
+default/bar-orbit-hang-float.png 602 20 606 24 wifi glyph in the status ring
+default/bar-orbit-hang-pills.png 590 20 594 24 wifi glyph in the status ring
+default/bar-orbit-hang-pills.png 602 20 606 24 wifi glyph in the status ring
+default/bar-orbit-hang-split.png 590 20 594 24 wifi glyph in the status ring
+default/bar-orbit-hang-split.png 602 20 606 24 wifi glyph in the status ring
+default/bar-orbit-hang-strip.png 604 14 608 18 wifi glyph in the status ring
+default/bar-orbit-hang-strip.png 616 14 620 18 wifi glyph in the status ring
+default/bar-orbit-island-note.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-orbit-island-note.png 1774 20 1778 24 wifi glyph in the status ring
+default/bar-orbit-island-vol.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-orbit-island-vol.png 1774 20 1778 24 wifi glyph in the status ring
+default/bar-privacy.png 1603 20 1607 24 wifi glyph in the status ring
+default/bar-privacy.png 1615 20 1619 24 wifi glyph in the status ring
+default/bar-styled.png 1673 20 1677 24 wifi glyph in the status ring
+default/bar-styled.png 1685 20 1689 24 wifi glyph in the status ring
+default/bar-tasks-crowd.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-tasks-left.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-tasks-mid.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-tasks-right.png 1762 20 1766 24 wifi glyph in the status ring
+default/bar-updates.png 1603 20 1607 24 wifi glyph in the status ring
+default/bar-updates.png 1615 20 1619 24 wifi glyph in the status ring
+default/barsheet-icons.png 738 24 742 28 wifi glyph in the status ring
+default/barsheet-icons.png 737 345 741 349 wifi glyph in the status ring
+default/barsheet-icons.png 750 24 754 28 wifi glyph in the status ring
+default/barsheet-icons.png 750 345 754 349 wifi glyph in the status ring
+default/barsheet-modules.png 738 24 742 28 wifi glyph in the status ring
+default/barsheet-modules.png 714 152 718 156 wifi glyph in the status ring
+default/barsheet-modules.png 738 344 742 348 wifi glyph in the status ring
+default/barsheet-modules.png 738 408 742 412 wifi glyph in the status ring
+default/barsheet-modules.png 714 472 718 476 wifi glyph in the status ring
+default/barsheet-modules.png 750 24 754 28 wifi glyph in the status ring
+default/barsheet-modules.png 726 152 730 156 wifi glyph in the status ring
+default/barsheet-modules.png 750 344 754 348 wifi glyph in the status ring
+default/barsheet-modules.png 750 408 754 412 wifi glyph in the status ring
+default/barsheet-modules.png 726 472 730 476 wifi glyph in the status ring
+default/barsheet-shapes.png 732 24 736 28 wifi glyph in the status ring
+default/barsheet-shapes.png 732 152 736 156 wifi glyph in the status ring
+default/barsheet-shapes.png 744 24 748 28 wifi glyph in the status ring
+default/barsheet-shapes.png 744 152 748 156 wifi glyph in the status ring
+default/icons-line-light.png 255 986 259 990 wifi glyph in the status ring
+default/icons-line-light.png 116 1066 120 1070 wifi glyph in the status ring
+default/icons-line-light.png 590 1066 594 1070 wifi glyph in the status ring
+default/icons-line-light.png 748 1066 752 1070 wifi glyph in the status ring
+default/icons-line-light.png 267 986 271 990 wifi glyph in the status ring
+default/icons-line-light.png 128 1066 132 1070 wifi glyph in the status ring
+default/icons-line-light.png 602 1066 606 1070 wifi glyph in the status ring
+default/icons-line-light.png 760 1066 764 1070 wifi glyph in the status ring
+default/icons-line.png 255 986 259 990 wifi glyph in the status ring
+default/icons-line.png 116 1066 120 1070 wifi glyph in the status ring
+default/icons-line.png 748 1066 752 1070 wifi glyph in the status ring
+default/icons-line.png 267 986 271 990 wifi glyph in the status ring
+default/icons-line.png 128 1066 132 1070 wifi glyph in the status ring
+default/icons-line.png 760 1066 764 1070 wifi glyph in the status ring
+default/icons-scales-light.png 375 76 379 80 wifi glyph in the status ring
+default/icons-scales-light.png 212 77 216 81 wifi glyph in the status ring
+default/icons-scales-light.png 387 76 391 80 wifi glyph in the status ring
+default/icons-scales-light.png 226 77 230 81 wifi glyph in the status ring
+default/icons-scales.png 375 76 379 80 wifi glyph in the status ring
+default/icons-scales.png 212 77 216 81 wifi glyph in the status ring
+default/icons-scales.png 387 76 391 80 wifi glyph in the status ring
+default/icons-scales.png 226 77 230 81 wifi glyph in the status ring
+default/settings-bar-clock.png 614 197 618 201 wifi glyph in the status ring
+default/settings-bar-clock.png 626 197 630 201 wifi glyph in the status ring
+default/settings-bar-designs-s1.png 613 161 617 165 wifi glyph in the status ring
+default/settings-bar-designs-s1.png 625 161 629 165 wifi glyph in the status ring
+default/settings-bar-designs-s2.png 613 161 617 165 wifi glyph in the status ring
+default/settings-bar-designs-s2.png 625 161 629 165 wifi glyph in the status ring
+default/settings-bar-designs-s3.png 613 161 617 165 wifi glyph in the status ring
+default/settings-bar-designs-s3.png 625 161 629 165 wifi glyph in the status ring
+default/settings-bar-designs-s4.png 613 161 617 165 wifi glyph in the status ring
+default/settings-bar-designs-s4.png 625 161 629 165 wifi glyph in the status ring
+default/settings-bar-designs-s5.png 613 161 617 165 wifi glyph in the status ring
+default/settings-bar-designs-s5.png 625 161 629 165 wifi glyph in the status ring
+default/settings-bar-designs.png 598 197 602 201 wifi glyph in the status ring
+default/settings-bar-designs.png 610 197 614 201 wifi glyph in the status ring
+default/settings-bar-drag.png 606 197 610 201 wifi glyph in the status ring
+default/settings-bar-drag.png 618 197 622 201 wifi glyph in the status ring
+default/settings-bar-look.png 603 197 607 201 wifi glyph in the status ring
+default/settings-bar-look.png 615 197 619 201 wifi glyph in the status ring
+default/settings-bar-mods.png 603 161 607 165 wifi glyph in the status ring
+default/settings-bar-mods.png 615 161 619 165 wifi glyph in the status ring
+default/settings-bar-notch.png 613 161 617 165 wifi glyph in the status ring
+default/settings-bar-notch.png 625 161 629 165 wifi glyph in the status ring
+default/settings-bar.png 603 197 607 201 wifi glyph in the status ring
+default/settings-bar.png 615 197 619 201 wifi glyph in the status ring
+hybrid/bar-orbit-hang-float.png 590 20 594 24 wifi glyph in the status ring
+hybrid/bar-orbit-hang-float.png 602 20 606 24 wifi glyph in the status ring
+hybrid/bar-orbit-hang-pills.png 590 20 594 24 wifi glyph in the status ring
+hybrid/bar-orbit-hang-pills.png 602 20 606 24 wifi glyph in the status ring
+hybrid/bar-orbit-hang-split.png 590 20 594 24 wifi glyph in the status ring
+hybrid/bar-orbit-hang-split.png 602 20 606 24 wifi glyph in the status ring
+hybrid/bar-orbit-hang-strip.png 604 14 608 18 wifi glyph in the status ring
+hybrid/bar-orbit-hang-strip.png 616 14 620 18 wifi glyph in the status ring
+hybrid/bar-orbit-island-note.png 1762 20 1766 24 wifi glyph in the status ring
+hybrid/bar-orbit-island-note.png 1774 20 1778 24 wifi glyph in the status ring
+hybrid/bar-orbit-island-vol.png 1762 20 1766 24 wifi glyph in the status ring
+hybrid/bar-orbit-island-vol.png 1774 20 1778 24 wifi glyph in the status ring
+hybrid/barsheet-icons.png 737 345 741 349 wifi glyph in the status ring
+hybrid/barsheet-icons.png 750 345 754 349 wifi glyph in the status ring
+hybrid/icons-line-light.png 255 986 259 990 wifi glyph in the status ring
+hybrid/icons-line-light.png 116 1066 120 1070 wifi glyph in the status ring
+hybrid/icons-line-light.png 590 1066 594 1070 wifi glyph in the status ring
+hybrid/icons-line-light.png 748 1066 752 1070 wifi glyph in the status ring
+hybrid/icons-line-light.png 267 986 271 990 wifi glyph in the status ring
+hybrid/icons-line-light.png 128 1066 132 1070 wifi glyph in the status ring
+hybrid/icons-line-light.png 602 1066 606 1070 wifi glyph in the status ring
+hybrid/icons-line-light.png 760 1066 764 1070 wifi glyph in the status ring
+hybrid/icons-line.png 255 986 259 990 wifi glyph in the status ring
+hybrid/icons-line.png 116 1066 120 1070 wifi glyph in the status ring
+hybrid/icons-line.png 748 1066 752 1070 wifi glyph in the status ring
+hybrid/icons-line.png 267 986 271 990 wifi glyph in the status ring
+hybrid/icons-line.png 128 1066 132 1070 wifi glyph in the status ring
+hybrid/icons-line.png 760 1066 764 1070 wifi glyph in the status ring
+hybrid/icons-scales-light.png 375 76 379 80 wifi glyph in the status ring
+hybrid/icons-scales-light.png 212 77 216 81 wifi glyph in the status ring
+hybrid/icons-scales-light.png 387 76 391 80 wifi glyph in the status ring
+hybrid/icons-scales-light.png 226 77 230 81 wifi glyph in the status ring
+hybrid/icons-scales.png 375 76 379 80 wifi glyph in the status ring
+hybrid/icons-scales.png 212 77 216 81 wifi glyph in the status ring
+hybrid/icons-scales.png 387 76 391 80 wifi glyph in the status ring
+hybrid/icons-scales.png 226 77 230 81 wifi glyph in the status ring
