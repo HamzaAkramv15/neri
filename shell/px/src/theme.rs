@@ -193,6 +193,15 @@ impl Theme {
         self
     }
 
+    /// the main text of the Orbit look keeps 11:1 against the worst wallpaper that can show through its glass (a fifth of it, `SCRIM_FLOOR`),
+    /// so a tip or a card on a bright picture reads as well as on a dark one; only ever lifted
+    fn text_on_glass(mut self) -> Theme {
+        let worst = if self.light { C::hex(0x000000) } else { WHITE };
+        let ground = self.bg.alpha(1.0).lerp(worst, 1.0 - SCRIM_FLOOR);
+        self.text = crate::tokens::ensure_contrast(self.text, &[ground], 11.0, self.light);
+        self
+    }
+
     fn build(accent: u32, tint: f32, glass: f32, lift: f32, inner: f32, light: bool) -> Theme {
         if light {
             return Theme::light(accent, tint, glass, lift, inner);
@@ -268,6 +277,7 @@ impl Theme {
             light: r.light,
         }
         .readable()
+        .text_on_glass()
     }
 
     /// светлая тема: бумага вместо графита. Акцент темнеет, пока не станет читаться на светлом

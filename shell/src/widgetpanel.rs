@@ -167,7 +167,7 @@ fn base_recipe(ui: &Ui, st: &State, style: &str, alpha: f32) -> Recipe {
             Recipe { shape: Shape::Round(8), fill: t.bg.alpha(a(0.88)), border: ac.alpha(0.85), bw: 1, shade: Shade::Glow(ac.alpha(0.5), 9), sheen: false, scan: None }
         }
         // glass
-        _ => Recipe { shape: Shape::Round(10), fill: t.bg.alpha(a(0.72)), border: hi.alpha(0.16), bw: 1, shade: Shade::Soft(amp(0.34), 12, 3), sheen: false, scan: None },
+        _ => Recipe { shape: Shape::Round(10), fill: t.bg.alpha(a(0.77)), border: hi.alpha(0.16), bw: 1, shade: Shade::Soft(amp(0.34), 12, 3), sheen: false, scan: None },
     }
 }
 

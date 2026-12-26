@@ -10,7 +10,7 @@ Orbit — вид, на который Neri переходит как на вид
 
 Изменённое умолчание само до существующего файла настроек не доходит. При первом запуске этой версии файл без `look` проверяется один раз (`Settings::migrate_look`): если в нём нет ни одного ключа вида (`preset`, `palette`, `accent`, `colors`, `tint`, `glass`, `lift`, `inner`, `light`, `corners`, `radius`, `shadow`, `iconPixel`, `iconTint`, `iconStyle`, `fontShell`, `fontFiles`, `fontView`, `font`, `blurShell`, `reveal`, `revealGrain`, `highContrast`, `wallAccent`), человек вид не выбирал и переходит на вид по умолчанию; иначе у него остаётся то, что он видит (`hybrid`, а при `preset` равном `plain` — `plain`). Версия сохраняется как `lookV`. Настройки → вид → «вернуть прежний вид» в любой момент возвращает `hybrid`.
 
-Вид по умолчанию — одна константа, `DEFAULT_LOOK` в `config.rs`. Она остаётся `hybrid`, пока бар, всплывающие окна, виджеты, настройки и остальные поверхности не переделаны; потом её меняют на `orbit` и обновляют эталонные картинки (раздел «Переключение умолчания»).
+Вид по умолчанию — одна константа, `DEFAULT_LOOK` в `config.rs`. С 2026-12-26 это `orbit`: бар, всплывающие окна, виджеты, настройки и остальные поверхности переделаны; `hybrid` остаётся доступным (раздел «Переключение умолчания»).
 
 ## Роли цвета
 
@@ -62,4 +62,4 @@ let f = m.reveal(neri_px::motion::Reveal::Pop, elapsed_ms, dur, true, 0.0);
 
 ## Переключение умолчания
 
-Когда поверхности готовы: заменить `DEFAULT_LOOK` на `"orbit"` в `shell/src/config.rs` и `look` в `shell/data/defaults.json`, запустить `tools/golden.sh`, посмотреть каждую изменённую картинку, затем `--update`.
+Сделано 2026-12-26 (шаги для следующего переключения): заменить `DEFAULT_LOOK` на `"orbit"` в `shell/src/config.rs` и `look` в `shell/data/defaults.json`, запустить `tools/golden.sh`, посмотреть каждую изменённую картинку, затем `--update`.
