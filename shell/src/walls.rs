@@ -362,22 +362,6 @@ fn plate(cv: &mut crate::gfx::Canvas, r: R, th: &neri_px::theme::Theme) {
     cv.outline(r, th.border, 1);
 }
 
-/// clear the corners of a card outside a quarter circle of `r` px (premultiplied, so clear is 0)
-fn round_corners(px: &mut [u32], w: i32, h: i32, r: i32) {
-    let r = r.min(w / 2).min(h / 2);
-    for j in 0..r {
-        for i in 0..r {
-            // distance of the pixel centre from the corner circle's centre
-            let (dx, dy) = ((r - i) as f32 - 0.5, (r - j) as f32 - 0.5);
-            if dx * dx + dy * dy > (r * r) as f32 {
-                for (x, y) in [(i, j), (w - 1 - i, j), (i, h - 1 - j), (w - 1 - i, h - 1 - j)] {
-                    px[(y * w + x) as usize] = 0;
-                }
-            }
-        }
-    }
-}
-
 /// Orbit card: picture, name, five colour dots (no table of codes: the colours are read from the dots and the desktop behind the deck)
 const O_PIC_H: i32 = 124;
 const O_DOT: i32 = 10;
@@ -598,7 +582,7 @@ fn card_bmp(wl: &Walls, i: usize, f: &mut crate::font::Fonts, tr: fn(&str) -> &s
         let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_uppercase()).unwrap_or_default();
         cv.text_in(f, face, R::new(pic.x, y + 20, pic.w, 18), &ext, th.text_dim);
     }
-    round_corners(&mut px, CARD_W, CARD_H, radius);
+    round_mask(&mut px, CARD_W, R::new(0, 0, CARD_W, CARD_H), radius);
     let sh = if shadow { px.iter().map(|p| if p >> 24 == 0 { 0 } else { crate::gfx::scale_premul(th.shade.alpha(1.0).premul(), (p >> 24) as f32 / 255.0) }).collect() } else { vec![] };
     let b = Rc::new(Bmp { w: CARD_W, h: CARD_H, px, sh });
     wl.cards.borrow_mut().insert(i, (sig, b.clone()));

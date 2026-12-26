@@ -448,7 +448,7 @@ pub fn cover_in(ui: &mut Ui, img: &Img, r: R) {
     ui.cv.pop_clip();
 }
 
-pub fn cover(ui: &mut Ui, img: &Img, w: i32, h: i32) {
+pub fn cover(ui: &mut Ui, img: &Img, w: i32, h: i32) { // shape-ok: image cover-fit, not a shape
     neri_px::face::cover(ui, img, w, h);
 }
 

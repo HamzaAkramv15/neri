@@ -117,7 +117,7 @@ fn ring(ui: &mut Ui, (cx, cy): (i32, i32), ro: i32, th: i32, frac: f32, on: C, o
         if hi <= lo {
             continue;
         }
-        ui.cv.shape(r, col, move |x, y| {
+        ui.cv.shape(r, col, move |x, y| { // shape-ok: a progress arc (angle cut of a ring), not a box
             let (fx, fy) = (x - k, y - k);
             let mut a = fx.atan2(-fy);
             if a < 0.0 {
@@ -137,12 +137,8 @@ fn boxed(ui: &mut Ui, r: R, label: &str, pad: i32, c: C) {
     let lw = ui.w(PX, label);
     let (x0, x1) = (pad + GAP_INNER - 4, pad + GAP_INNER + lw + 4);
     let top = r.y + ui.f.line(PX) / 2;
-    let line = c.alpha(0.55);
-    ui.cv.fill(R::new(r.x, top, x0 - r.x, 1), line);
-    ui.cv.fill(R::new(x1, top, r.right() - x1, 1), line);
-    ui.cv.fill(R::new(r.x, top, 1, r.h - (top - r.y)), line);
-    ui.cv.fill(R::new(r.right() - 1, top, 1, r.h - (top - r.y)), line);
-    ui.cv.fill(R::new(r.x, r.bottom() - 1, r.w, 1), line);
+    // the rounded frame of the hud design (square corners poked out of a rounded card), the top edge left open for the caption
+    rframe(ui, R::new(r.x, top, r.w, r.h - (top - r.y)), 10, c.alpha(0.55), Some((x0 - r.x, x1 - r.x)));
     ui.text(PX, pad + GAP_INNER, r.y, label, c);
 }
 
@@ -192,19 +188,9 @@ fn fit(ui: &mut Ui, s: &str, max_w: i32, max_h: i32, sizes: &[u16]) -> font::Fac
 }
 
 /// paints `dist(x, y)` (signed distance in px from the glyph centre, negative inside) over the square of side `size` centred on (cx, cy); sharp at any scale
-fn sdf(ui: &mut Ui, (cx, cy): (i32, i32), size: i32, c: C, dist: impl Fn(f32, f32) -> f32) {
+fn sdf(ui: &mut Ui, (cx, cy): (i32, i32), size: i32, c: C, dist: impl Fn(f32, f32) -> f32) { // shape-ok: the glyph field painter itself
     let h = size / 2 + 1;
-    ui.cv.shape(R::new(cx - h, cy - h, 2 * h + 1, 2 * h + 1), c, |x, y| dist(x - h as f32 - 0.5, y - h as f32 - 0.5));
-}
-
-fn circle(x: f32, y: f32, cx: f32, cy: f32, r: f32) -> f32 {
-    ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r
-}
-
-fn capsule(x: f32, y: f32, a: (f32, f32), b: (f32, f32), r: f32) -> f32 {
-    let (px, py, dx, dy) = (x - a.0, y - a.1, b.0 - a.0, b.1 - a.1);
-    let k = ((px * dx + py * dy) / (dx * dx + dy * dy).max(1e-6)).clamp(0.0, 1.0);
-    ((px - dx * k).powi(2) + (py - dy * k).powi(2)).sqrt() - r
+    ui.cv.shape(R::new(cx - h, cy - h, 2 * h + 1, 2 * h + 1), c, |x, y| dist(x - h as f32 - 0.5, y - h as f32 - 0.5)); // shape-ok: glyph distance fields (sun, cloud, rain) over the shared sd_ functions
 }
 
 /// a sun: a full disc with eight short round rays, centred on (cx, cy), `size` px wide
@@ -212,10 +198,10 @@ pub(crate) fn sun_glyph(ui: &mut Ui, at: (i32, i32), size: i32, c: C) {
     let s = size as f32;
     let (core, r0, r1, rr) = (s * 0.26, s * 0.37, s * 0.46, (s * 0.04).max(1.0));
     sdf(ui, at, size, c, move |x, y| {
-        let mut d = circle(x, y, 0.0, 0.0, core);
+        let mut d = neri_px::shape::sd_circle((x, y), (0.0, 0.0), core);
         for i in 0..8 {
             let a = i as f32 * std::f32::consts::FRAC_PI_4;
-            d = d.min(capsule(x, y, (a.cos() * r0, a.sin() * r0), (a.cos() * r1, a.sin() * r1), rr));
+            d = d.min(neri_px::shape::sd_capsule((x, y), (a.cos() * r0, a.sin() * r0), (a.cos() * r1, a.sin() * r1), rr));
         }
         d
     });
@@ -224,14 +210,14 @@ pub(crate) fn sun_glyph(ui: &mut Ui, at: (i32, i32), size: i32, c: C) {
 /// a crescent moon: a disc with a bite taken out of the upper right
 pub(crate) fn moon_glyph(ui: &mut Ui, at: (i32, i32), size: i32, c: C) {
     let s = size as f32;
-    sdf(ui, at, size, c, move |x, y| circle(x, y, 0.0, 0.0, s * 0.4).max(-circle(x, y, s * 0.2, -s * 0.16, s * 0.33)));
+    sdf(ui, at, size, c, move |x, y| neri_px::shape::sd_circle((x, y), (0.0, 0.0), s * 0.4).max(-neri_px::shape::sd_circle((x, y), (s * 0.2, -s * 0.16), s * 0.33)));
 }
 
 /// a cloud (three discs on a flat base), optionally with rain streaks, snow dots or a bolt under it
 fn cloud_distance(x: f32, y: f32, s: f32, dy: f32) -> f32 {
     let y = y - dy;
-    let base = capsule(x, y, (-s * 0.22, s * 0.1), (s * 0.22, s * 0.1), s * 0.17);
-    base.min(circle(x, y, -s * 0.12, -s * 0.02, s * 0.18)).min(circle(x, y, s * 0.1, -s * 0.1, s * 0.22))
+    let base = neri_px::shape::sd_capsule((x, y), (-s * 0.22, s * 0.1), (s * 0.22, s * 0.1), s * 0.17);
+    base.min(neri_px::shape::sd_circle((x, y), (-s * 0.12, -s * 0.02), s * 0.18)).min(neri_px::shape::sd_circle((x, y), (s * 0.1, -s * 0.1), s * 0.22))
 }
 
 pub(crate) fn cloud_glyph(ui: &mut Ui, at: (i32, i32), size: i32, c: C, under: &str) {
@@ -245,16 +231,16 @@ pub(crate) fn cloud_glyph(ui: &mut Ui, at: (i32, i32), size: i32, c: C, under: &
             "rain" | "storm" => {
                 for i in -1..=1 {
                     let x0 = i as f32 * s * 0.2;
-                    d = d.min(capsule(x, y, (x0 + s * 0.05, s * 0.28), (x0 - s * 0.03, s * 0.42), w));
+                    d = d.min(neri_px::shape::sd_capsule((x, y), (x0 + s * 0.05, s * 0.28), (x0 - s * 0.03, s * 0.42), w));
                 }
             }
             "snow" => {
                 for i in -1..=1 {
-                    d = d.min(circle(x, y, i as f32 * s * 0.2, s * 0.35 + (i & 1) as f32 * s * 0.05, w * 1.3));
+                    d = d.min(neri_px::shape::sd_circle((x, y), (i as f32 * s * 0.2, s * 0.35 + (i & 1) as f32 * s * 0.05), w * 1.3));
                 }
             }
             "fog" => {
-                d = d.min(capsule(x, y, (-s * 0.3, s * 0.3), (s * 0.3, s * 0.3), w)).min(capsule(x, y, (-s * 0.2, s * 0.42), (s * 0.3, s * 0.42), w));
+                d = d.min(neri_px::shape::sd_capsule((x, y), (-s * 0.3, s * 0.3), (s * 0.3, s * 0.3), w)).min(neri_px::shape::sd_capsule((x, y), (-s * 0.2, s * 0.42), (s * 0.3, s * 0.42), w));
             }
             _ => {}
         }
@@ -280,12 +266,12 @@ pub(crate) fn weather_glyph(ui: &mut Ui, name: &str, at: (i32, i32), size: i32, 
 }
 
 /// a filled disc of radius `r` centred on (cx, cy), antialiased
-pub(crate) fn disc(ui: &mut Ui, at: (i32, i32), r: i32, c: C) {
-    sdf(ui, at, 2 * r, c, move |x, y| circle(x, y, 0.0, 0.0, r as f32 - 0.5));
+pub(crate) fn disc(ui: &mut Ui, at: (i32, i32), r: i32, c: C) { // shape-ok: a name; it is cv.rounded
+    ui.cv.rounded(R::new(at.0 - r + 1, at.1 - r + 1, 2 * r - 1, 2 * r - 1), r, c);
 }
 
 /// a filled rounded rectangle, radius `rad` (shape.rs)
-pub(crate) fn rrect(ui: &mut Ui, r: R, rad: i32, c: C) {
+pub(crate) fn rrect(ui: &mut Ui, r: R, rad: i32, c: C) { // shape-ok: a name; it is cv.rounded
     ui.cv.rounded(r, rad, c);
 }
 
