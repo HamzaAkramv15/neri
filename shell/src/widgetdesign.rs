@@ -137,12 +137,8 @@ fn boxed(ui: &mut Ui, r: R, label: &str, pad: i32, c: C) {
     let lw = ui.w(PX, label);
     let (x0, x1) = (pad + GAP_INNER - 4, pad + GAP_INNER + lw + 4);
     let top = r.y + ui.f.line(PX) / 2;
-    let line = c.alpha(0.55);
-    ui.cv.fill(R::new(r.x, top, x0 - r.x, 1), line);
-    ui.cv.fill(R::new(x1, top, r.right() - x1, 1), line);
-    ui.cv.fill(R::new(r.x, top, 1, r.h - (top - r.y)), line);
-    ui.cv.fill(R::new(r.right() - 1, top, 1, r.h - (top - r.y)), line);
-    ui.cv.fill(R::new(r.x, r.bottom() - 1, r.w, 1), line);
+    // the rounded frame of the hud design (square corners poked out of a rounded card), the top edge left open for the caption
+    rframe(ui, R::new(r.x, top, r.w, r.h - (top - r.y)), 10, c.alpha(0.55), Some((x0 - r.x, x1 - r.x)));
     ui.text(PX, pad + GAP_INNER, r.y, label, c);
 }
 
