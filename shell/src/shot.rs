@@ -607,6 +607,33 @@ const TARGETS: &[&str] = &[
     "walls-accent:orbit",
     "walls-roles",
     "walls-roles:orbit",
+    "walls:orbit-loading",
+    "walls:orbit-reading",
+    "walls:orbit-unreadable",
+    "walls:orbit-empty",
+    "walls:orbit-search",
+    "walls:orbit-favs",
+    "wall-transition:orbit",
+    "cheat:orbit",
+    "displays:orbit",
+    "displays:orbit-single",
+    "displays:orbit-ready",
+    "reply:orbit",
+    "welcome:orbit-hello",
+    "welcome:orbit-wall",
+    "welcome:orbit-done",
+    "welcome:orbit-hello-leave",
+    "welcome:orbit-style",
+    "welcome:orbit-color",
+    "welcome:orbit-look",
+    "welcome:orbit-bar",
+    "welcome:orbit-dock",
+    "welcome:orbit-widgets",
+    "welcome:orbit-niri",
+    "welcome:orbit-modules",
+    "welcome:orbit-keys",
+    "welcome:orbit-services",
+    "cheat:orbit-none",
     "notif:orbit-actions",
     "notif:orbit-progress",
     "notif:orbit-island-mix",
@@ -752,7 +779,7 @@ pub fn run(args: &[String]) -> i32 {
         let orbit_pic = t.starts_with("popup:") || t.starts_with("tip:") || t.starts_with("menu:");
         let orbit_pic = orbit_pic && t.ends_with("-orbit");
         // the games window draws in the Orbit look with its icons and style: whatever it set is put back for the next picture
-        let orbit_pic = orbit_pic || t.starts_with("games:") || t.starts_with("states:") || t.starts_with("colour:orbit") || t.starts_with("settings:orbit") || t.starts_with("walls-accent:orbit") || t.starts_with("walls-roles:orbit");
+        let orbit_pic = orbit_pic || ["games:", "cheat:orbit", "displays:orbit", "reply:orbit", "welcome:orbit", "states:", "colour:orbit", "settings:orbit", "walls-accent:orbit", "walls-roles:orbit"].iter().any(|p| t.starts_with(p));
         let (style_before, theme_before) = (neri_px::style::current(), st.t);
         let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel, st.set.icon_theme.clone());
         // NERI_SHOT_REPEAT=N draws the target N times and reports the time of each frame (how heavy a page is when it is redrawn)
@@ -772,7 +799,7 @@ pub fn run(args: &[String]) -> i32 {
             st.t = theme_before;
         }
         st.set.wall_accent = accent_before;
-        if t == "wall-transition" {
+        if t.starts_with("wall-transition") {
             st.wall = wall_before;
             st.wall_prev = None;
             st.set.wall_kanji = kanji_before;
@@ -906,7 +933,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             let saved = (st.set.clone(), st.t);
             st.set.set_look("orbit");
             st.t = neri_px::look::Look::from_json(&st.set.style_value(), Some(st.set.light)).theme;
-            if k == "games" || k == "colour" || k == "settings" || k.starts_with("walls-") {
+            if matches!(k, "games" | "cheat" | "displays" | "reply" | "welcome" | "colour" | "settings") || k.starts_with("walls-") {
                 neri_px::gfx::set_vector_icons(true);
                 neri_px::style::set(neri_px::style::Style::ORBIT);
             }
@@ -1964,7 +1991,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.modal = Some(Modal::Reply);
             st.reply = crate::reply::Reply { id: 1, app: "Telegram".into(), summary: "Ann: are we still on for tonight?".into(), field: Default::default() };
             st.reply.field.set("yes, at 8");
-            crate::reply::SIZE
+            crate::reply::size(&st.set)
         }
         "power" | "power-armed" => {
             // DH13: «выключить» нажато один раз — кнопка просит нажать ещё раз
@@ -1975,7 +2002,16 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         "displays" => {
             st.modal = Some(Modal::Displays);
             st.dm = crate::displaymode::mock();
-            crate::displaymode::SIZE
+            // one screen only: the second-screen state; mirror ready: the plain key hint
+            if arg == "single" {
+                st.dm.outs.truncate(1);
+                st.dm.now = Some(crate::displays::DMode::Pc);
+                st.dm.cur = 0;
+            }
+            if arg == "ready" {
+                st.dm.mirror_ok = true;
+            }
+            crate::displaymode::size(&st.set)
         }
         "gallery-window" => {
             st.modal = Some(Modal::Gallery);
@@ -2002,8 +2038,10 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             // nothing matches: the shared empty state
             if arg == "none" {
                 st.cheat.field.set("zzzzqq");
+            } else {
+                st.cheat.field.clear();
             }
-            crate::cheat::SIZE
+            crate::cheat::size(&st.set)
         }
         "wall-transition" => {
             // DH2: на середине перехода — клетки прежних обоев (тёмные полосы) ещё не растаяли поверх новых (полосы акцента)
@@ -2012,7 +2050,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             let t = st.t;
             st.wall = Some(std::rc::Rc::new(img(t.red.0 & 0xffffff, t.ember.0 & 0xffffff)));
             st.wall_prev = Some(std::rc::Rc::new(img(t.bg.0 & 0xffffff, t.panel.0 & 0xffffff)));
-            st.wall_changed = Instant::now() - std::time::Duration::from_millis(350);
+            st.wall_changed = Instant::now() - std::time::Duration::from_millis(if crate::orbitkit::on(st) { 140 } else { 350 });
             st.set.wall_kanji = false;
             (w, h)
         }
@@ -2024,6 +2062,28 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             crate::walls::mock(st);
             if kind == "walls-roles" {
                 crate::wallroles::mock(st);
+            }
+            // the pictures of the cards after the third are still being made: the Orbit skeletons
+            if arg == "loading" {
+                st.walls.thumbs.retain(|i, _| *i <= 3);
+            }
+            // the card of a picture the shell cannot read, in front
+            if arg == "unreadable" {
+                st.walls.cur = 7;
+                st.walls.top = 4;
+            }
+            // the deck states of the kit: the folder is being read, nothing in it, no match for the search, no favourites yet
+            if matches!(arg, "reading" | "empty" | "search" | "favs") {
+                let first: Vec<std::path::PathBuf> = if arg == "reading" { vec![] } else { st.walls.tiles.iter().take(1).cloned().collect() };
+                st.walls.tiles = first.into();
+                st.walls.thumbs.retain(|i, _| *i == 0);
+                st.walls.pals.retain(|i, _| *i == 0);
+                st.walls.cur = 0;
+                st.walls.top = 0;
+                if arg == "search" {
+                    st.walls.query = "zzzqq".into();
+                }
+                st.walls.favs_only = arg == "favs";
             }
             // K-11: a folder of 620 pictures with 7 in formats the shell does not read: the header says what is not in the deck and why
             if kind == "walls-skipped" {

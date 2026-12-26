@@ -13,6 +13,14 @@ use smithay_client_toolkit::shell::WaylandSurface;
 
 pub const SIZE: (i32, i32) = (460, 150);
 
+/// the Orbit window is taller: the round field and the buttons need their own rows
+const ORBIT_H: i32 = 172;
+
+/// the size of the window for the look in use
+pub fn size(set: &crate::config::Settings) -> (i32, i32) {
+    crate::orbitkit::win_size(set, if set.look_id() == neri_px::look::LookId::Orbit { (SIZE.0, ORBIT_H) } else { SIZE })
+}
+
 /// кому отвечаем: уведомление, программа и заголовок (над полем)
 #[derive(Default)]
 pub struct Reply {
@@ -22,7 +30,26 @@ pub struct Reply {
     pub field: Field,
 }
 
+/// the Orbit window: glass plate, header with the app, the notification's title, the round field and two buttons
+fn draw_orbit(ui: &mut Ui, st: &State, w: i32, h: i32) {
+    use crate::orbitkit as ok;
+    let tk = ok::tok(ui, st);
+    let r = &st.reply;
+    let fr = ok::window(ui, st, w, h);
+    let pad = 16;
+    let y = ok::window_head(ui, st, fr, "send", &crate::tf!("ответ · {}", "reply · {}", "responder · {}", r.app), "", true);
+    ui.text_in(ok::small(), R::new(fr.x + pad, y, fr.w - 2 * pad, 18), &r.summary, tk.roles.text_sub);
+    crate::popkit::search(ui, st, R::new(fr.x + pad, y + 24, fr.w - 2 * pad, 34), &r.field, "напиши ответ… Enter — отправить", "", Act::Block);
+    let bw = 112;
+    let by = fr.bottom() - pad - 28;
+    ui.button(R::new(fr.right() - pad - bw, by, bw, 28), "отправить", "send", Tone::Primary, false, !r.field.text.trim().is_empty(), Act::ReplySend);
+    ui.button(R::new(fr.right() - pad - 2 * bw - 8, by, bw, 28), "отмена", "close", Tone::Plain, false, true, Act::CloseModal);
+}
+
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
+    if crate::orbitkit::on(st) {
+        return draw_orbit(ui, st, w, h);
+    }
     let t = ui.t;
     let r = &st.reply;
     let fr = R::new(0, 0, w - 8, h - 8);

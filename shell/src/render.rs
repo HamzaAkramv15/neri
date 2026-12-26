@@ -202,7 +202,7 @@ impl App {
                 }
             match &s.kind {
                 SKind::Wall => {
-                    s.wall_step = if st.wall_prev.is_some() { crate::wall::step(st.wall_changed.elapsed()) } else { crate::wall::STEPS };
+                    s.wall_step = if st.wall_prev.is_some() { crate::wall::phase(st).0 } else { crate::wall::STEPS };
                     crate::wall::draw(&mut ui, st, w, h)
                 }
                 SKind::Bar => crate::bar::draw(&mut ui, st, &s.output, w, h),
