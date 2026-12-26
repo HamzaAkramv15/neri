@@ -33,6 +33,7 @@ fn kind_of(k: &str) -> Option<SKind> {
         "taskbar" => SKind::Taskbar,
         "switcher" => SKind::Switcher,
         "tbhover" => SKind::TbHover,
+        "icons" => SKind::DeskIcons,
         w if w.starts_with("title:") => SKind::Title(w.strip_prefix("title:")?.parse().ok()?),
         w => SKind::Widget(w.strip_prefix("widget:")?.parse().ok()?),
     })
@@ -104,6 +105,88 @@ impl App {
                     None => "closed\n".into(),
                 };
                 let _ = std::fs::write(out, s); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
+            // меню «пуск»: `startstate` — «open ВЫБОР ВКЛАДКА ЧИСЛО_КЛЕТОК ЗАПРОС» или «closed»; `startkey NAME` — клавиша меню; `starttype TEXT` — набор
+            Some("startstate") => {
+                let s = if self.st.popup_is("start") {
+                    let v = crate::desk::start::view(&self.st);
+                    let s = &self.st.start;
+                    format!("open {} {} {} {}\n", s.cur, s.all as u8, v.total(), s.field.text)
+                } else {
+                    "closed\n".into()
+                };
+                let _ = std::fs::write(out, s); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
+            Some("startkey") => {
+                use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
+                let sym = match it.next() {
+                    Some("Tab") => Keysym::Tab,
+                    Some("Enter") => Keysym::Return,
+                    Some("Esc") => Keysym::Escape,
+                    Some("Up") => Keysym::Up,
+                    Some("Down") => Keysym::Down,
+                    Some("Left") => Keysym::Left,
+                    Some("Right") => Keysym::Right,
+                    Some("End") => Keysym::End,
+                    _ => return,
+                };
+                self.popup_key(&KeyEvent { time: 0, raw_code: 0, keysym: sym, utf8: None });
+            }
+            Some("starttype") => {
+                use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
+                let text = c.trim_start().strip_prefix("starttype").unwrap_or("").strip_prefix(' ').unwrap_or("").to_string();
+                for ch in text.chars() {
+                    self.popup_key(&KeyEvent { time: 0, raw_code: 0, keysym: Keysym::from(ch as u32), utf8: Some(ch.to_string()) });
+                }
+            }
+            // значки стола: `dicostate` — «open ВЫБОР|- РЕНЕЙМ|- имя@столбец,строка …» или «closed»; `dicokey NAME` — клавиша; `dicotype TEXT` — набор в поле
+            // переименования; `dicodrag ИМЯ СТОЛБЕЦ СТРОКА` — перетащить значок в клетку и отпустить; `dicorescan` — прочитать папку сейчас
+            Some("dicostate") => {
+                let s = match self.find(&SKind::DeskIcons).first().and_then(|id| self.surfs.get(id)) {
+                    Some(sf) => {
+                        let lay = crate::desk::icons::layout(&self.st, &sf.output, sf.w, sf.h);
+                        let is = &self.st.icons;
+                        format!("open {} {} {} {}\n", is.sel.as_deref().unwrap_or("-").replace(' ', "_"), is.rename.as_ref().map_or("-", |r| r.1.text.as_str()).replace(' ', "_"), self.st.set.desk_icon_sort, lay.iter().map(|(i, p)| format!("{}@{},{}", is.entries[*i].name.replace(' ', "_"), p.0, p.1)).collect::<Vec<_>>().join(" "))
+                    }
+                    None => "closed\n".into(),
+                };
+                let _ = std::fs::write(out, s); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
+            Some("dicorescan") => self.dico_rescan(true),
+            Some("dicokey") => {
+                use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
+                let sym = match it.next() {
+                    Some("Enter") => Keysym::Return,
+                    Some("Esc") => Keysym::Escape,
+                    Some("F2") => Keysym::F2,
+                    Some("Delete") => Keysym::Delete,
+                    Some("Up") => Keysym::Up,
+                    Some("Down") => Keysym::Down,
+                    Some("Left") => Keysym::Left,
+                    Some("Right") => Keysym::Right,
+                    _ => return,
+                };
+                self.dico_key(&KeyEvent { time: 0, raw_code: 0, keysym: sym, utf8: None });
+            }
+            Some("dicotype") => {
+                use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
+                let text = c.trim_start().strip_prefix("dicotype").unwrap_or("").strip_prefix(' ').unwrap_or("").replace("\\b", "\u{8}");
+                for ch in text.chars() {
+                    let sym = if ch == '\u{8}' { Keysym::BackSpace } else { Keysym::from(ch as u32) };
+                    self.dico_key(&KeyEvent { time: 0, raw_code: 0, keysym: sym, utf8: (ch != '\u{8}').then(|| ch.to_string()) });
+                }
+            }
+            Some("dicodrag") => {
+                let name = it.next().unwrap_or("").to_string();
+                let (col, row): (i32, i32) = (it.next().and_then(|v| v.parse().ok()).unwrap_or(0), it.next().and_then(|v| v.parse().ok()).unwrap_or(0));
+                let Some(sf) = self.find(&SKind::DeskIcons).first().and_then(|id| self.surfs.get(id)).map(|s| (s.w, s.h, s.output.clone())) else { return };
+                let lay = crate::desk::icons::layout(&self.st, &sf.2, sf.0, sf.1);
+                let size = self.st.set.desk_icon_size.clone();
+                if let Some((i, (_, p))) = lay.iter().enumerate().find(|(_, (ei, _))| self.st.icons.entries[*ei].name == name) {
+                    let (from, to) = (crate::desk::icons::cell_rect(&size, p.0, p.1), crate::desk::icons::cell_rect(&size, col, row));
+                    self.dico_drag(i, (from.x + 10, from.y + 10), (to.x + 10, to.y + 10));
+                    self.dico_drop();
+                }
             }
             Some("swalt") => self.switcher_commit(None),
             Some("swnav") => {

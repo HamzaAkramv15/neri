@@ -93,6 +93,7 @@ pub fn size(kind: &str, st: &State) -> (i32, i32) {
         "bt" if crate::popkit::on(st) && st.pop_orbits && st.bt.present && st.bt.powered => (440, 44 + 40 + if st.bt.msg.is_empty() { 0 } else { 24 } + ORBIT_H + 50),
         "bt" => (380, 44 + 40 + if st.bt.msg.is_empty() { 0 } else { 24 } + if st.bt.powered { st.bt.devices.len().clamp(1, 8) as i32 * if crate::popkit::on(st) { BT_STEP } else { 34 } } else { 30 } + 50),
         "sys" => (440, 44 + 4 * 74 + 40 + 50),
+        "start" => crate::desk::start::size(st),
         "tray" => (300, 66 + tray_items(st).count().clamp(1, 12) as i32 * if crate::popkit::on(st) { TRAY_STEP } else { 32 }),
         // погода: шапка, сейчас, пять дней, строка о свежести; без города — подсказка
         "weather" => match crate::weather::ready(st) {
@@ -140,6 +141,7 @@ fn draw_popup(ui: &mut Ui, st: &State, w: i32, h: i32) {
         "sys" => sys(ui, st, body),
         "profile" => profile(ui, st, body),
         "tray" => tray(ui, st, body),
+        "start" => crate::desk::start::draw(ui, st, body),
         "weather" => weather(ui, st, body),
         _ => {}
     }
@@ -999,6 +1001,9 @@ fn sys(ui: &mut Ui, st: &State, b: R) {
 
 impl App {
     pub fn popup_key(&mut self, e: &KeyEvent) {
+        if self.st.popup_is("start") && self.start_key(e) {
+            return;
+        }
         if self.st.field_focus == Some("wifi") {
             match e.keysym {
                 Keysym::Escape => {

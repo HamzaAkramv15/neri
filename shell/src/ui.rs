@@ -276,6 +276,18 @@ pub enum Act {
     TbWin(u64),
     /// кнопка запуска на панели задач: левая — список всех программ, правая — поиск (desk/taskbar.rs)
     TbStart,
+    /// меню «пуск»: программа (id .desktop; правая кнопка закрепляет в доке), вкладка «все программы», кнопка питания, прокрутка списка (desk/start.rs)
+    StartApp(String),
+    StartAll(bool),
+    StartPow(&'static str),
+    StartScroll,
+    /// область у правого края панели задач: всплывашка (tray, control, cal), «показать стол» (desk/tray.rs)
+    TbPop(&'static str),
+    TbShow,
+    /// значок рабочего стола (индекс в порядке показа), пустое место стола, «создать папку стола» (desk/icons.rs)
+    DIco(usize),
+    DIcoBg,
+    DIcoMake,
     /// карточка Alt+Tab шелла и вкладка вида (desk/switcher.rs)
     SwPick(usize),
     SwMode(bool),
@@ -340,7 +352,7 @@ impl Act {
     }
 
     pub fn is_drag(&self) -> bool {
-        matches!(self, Act::SSlider(..) | Act::VolSlider | Act::CtlVol | Act::CtlBright | Act::CtlBrightH | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::TDrag(_) | Act::TSize(_) | Act::MDrag | Act::WDrag(_) | Act::BarFree(_) | Act::WResize(..) | Act::DispDrag(_) | Act::DockItem(_) | Act::SModDrag(..) | Act::SModNew(_))
+        matches!(self, Act::SSlider(..) | Act::VolSlider | Act::CtlVol | Act::CtlBright | Act::CtlBrightH | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::TDrag(_) | Act::TSize(_) | Act::MDrag | Act::WDrag(_) | Act::BarFree(_) | Act::WResize(..) | Act::DispDrag(_) | Act::DockItem(_) | Act::DIco(_) | Act::SModDrag(..) | Act::SModNew(_))
     }
 }
 

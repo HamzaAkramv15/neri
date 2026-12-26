@@ -191,6 +191,19 @@ impl crate::app::App {
             }
             // режим «стол» на рабочем столе в фокусе: стол ↔ лента (безымянный получает имя «Desk N»)
             "deskmode" => self.desk_mode_toggle(),
+            // меню «пуск» панели задач (там, где она есть); без панели — список программ лаунчера
+            "start" => {
+                let out = self.focus_out();
+                if self.find_on(&SKind::Taskbar, &out).is_some() {
+                    if self.st.popup_is("start") {
+                        self.close_popup();
+                    } else {
+                        self.start_toggle(&out);
+                    }
+                } else {
+                    self.toggle_list(false);
+                }
+            }
             "tbwalk next" => self.taskbar_walk(1),
             "tbwalk prev" => self.taskbar_walk(-1),
             c if c.starts_with("snap ") => self.snap_key(c["snap ".len()..].trim()),
@@ -208,6 +221,7 @@ impl crate::app::App {
                 self.st.set = Settings::load();
                 self.st.apps = crate::icons::load_apps();
                 self.settings_changed();
+                self.sync_dicons();
             }
             "quit" => self.quit = true,
             // «жив ли шелл» для install.sh и deploy.sh: ответ сокета, ничего не делает

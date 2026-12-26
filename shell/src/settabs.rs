@@ -1106,6 +1106,14 @@ pub(crate) fn tab_windows(ui: &mut Ui, st: &State, b: R) {
     crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "desk_taskbar_list", None);
     y += 52;
     crate::settings::opt_btn(ui, R::new(b.x, y + 6, half, 26), "Alt+Tab показывает", crate::widgets::name_of(crate::desk::switcher::MODES, &s.desk_switcher_mode), Act::SCycle("desk_switcher_mode"));
+    y += 52;
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_start", None);
+    crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "desk_tray", None);
+    y += 52;
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_icons", None);
+    crate::settings::opt_btn(ui, R::new(b.x + half + 20, y + 6, half, 26), "размер значков стола", crate::widgets::name_of(crate::desk::icons::SIZES, &s.desk_icon_size), Act::SCycle("desk_icon_size"));
+    y += 52;
+    crate::settings::opt_btn(ui, R::new(b.x, y + 6, half, 26), "порядок значков стола", crate::widgets::name_of(crate::desk::icons::SORTS, &s.desk_icon_sort), Act::SCycle("desk_icon_sort"));
 }
 
 pub(crate) fn tab_shots(ui: &mut Ui, st: &State, b: R) {

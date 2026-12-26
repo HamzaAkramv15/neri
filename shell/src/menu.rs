@@ -15,6 +15,8 @@ pub enum MAct {
     Widget(u32, &'static str, String),
     WidgetDel(u32),
     Dock(&'static str, &'static str),
+    /// пункт меню значка рабочего стола: действие и имя файла (desk/icons.rs)
+    Icon(&'static str, String),
     /// открыть вкладку настроек («настроить это»: правый щелчок по доку)
     Tab(&'static str),
     /// режим правки стола
@@ -300,6 +302,7 @@ impl App {
                 self.widgets_changed();
             }
             MAct::Dock(id, op) => self.dock_op(id, op),
+            MAct::Icon(op, name) => self.dico_op(op, &name),
             MAct::Tab(t) => self.open_settings_tab(t),
             MAct::Snooze(id, secs) => self.notif_snooze(id, secs),
             MAct::Edit => {

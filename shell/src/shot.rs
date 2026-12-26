@@ -581,6 +581,21 @@ const TARGETS: &[&str] = &[
     "desk:orbit-taskbar-right",
     "desk:orbit-taskbar-top",
     "desk:taskbar",
+    "desk:orbit-icons",
+    "desk:orbit-icons-sel",
+    "desk:orbit-icons-widgets",
+    "desk:orbit-icons-widgets-drag",
+    "desk:orbit-icons-drag",
+    "desk:orbit-icons-rename",
+    "desk:orbit-icons-large",
+    "desk:orbit-icons-small",
+    "desk:orbit-icons-empty",
+    "desk:orbit-icons-missing",
+    "desk:orbit-start",
+    "desk:orbit-start-all",
+    "desk:orbit-start-search",
+    "desk:orbit-start-empty",
+    "desk:orbit-start-nav",
     "launcher:orbit",
     "launcher:orbit-list",
     "launcher:orbit-list-search",
@@ -2078,7 +2093,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             }
             let arg = if arg.starts_with("media") { "media" } else if arg.starts_with("control") { "control" } else { arg };
             let k = crate::popups::KINDS.iter().copied().find(|k| *k == arg).unwrap_or(if arg == "wifi" || arg == "net-bar" || arg == "wifi-orbits" { "net" } else if arg == "bt-orbits" { "bt" } else { "cal" });
-            st.popup = Some(Popup { kind: k, at: (String::new(), 0, 0) });
+            st.popup = Some(Popup { kind: k, at: (String::new(), 0, 0), tb: false });
             crate::popups::size(k, st)
         }
         "tip" => {
@@ -2534,7 +2549,14 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             } else if arg.contains("hover") {
                 dock_ptr = Some(crate::desk::preview::close_centre(arg));
             }
-            crate::desk::preview::size(arg)
+            if arg.starts_with("icons") {
+                crate::desk::preview::icons_setup(st, arg);
+                crate::desk::preview::size(arg)
+            } else if arg.starts_with("start") {
+                crate::desk::preview::start_setup(st, arg)
+            } else {
+                crate::desk::preview::size(arg)
+            }
         }
         "dock" => {
             st.set.dock_pins = vec!["org.kde.dolphin".into(), "kitty".into(), "firefox".into(), "steam".into()];

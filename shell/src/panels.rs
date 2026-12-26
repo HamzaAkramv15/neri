@@ -265,6 +265,11 @@ impl App {
     /// всплывашка бара; at — точка на мониторе у модуля, который её открыл (x — середина у
     /// верхнего и нижнего бара, y — у бокового)
     pub fn open_popup(&mut self, kind: &'static str, out: &str, at: (i32, i32)) {
+        self.open_popup_from(kind, out, at, false);
+    }
+
+    /// то же, но `tb`: открыта кнопкой панели задач «стола», и встаёт у её края (меню «пуск», трей, часы)
+    pub fn open_popup_from(&mut self, kind: &'static str, out: &str, at: (i32, i32), tb: bool) {
         let same = self.st.popup_is(kind);
         self.close_popup();
         self.close_menu();
@@ -272,7 +277,7 @@ impl App {
             return;
         }
         self.close_modal();
-        self.st.popup = Some(Popup { kind, at: (out.to_string(), at.0, at.1) });
+        self.st.popup = Some(Popup { kind, at: (out.to_string(), at.0, at.1), tb });
         self.lyrics_want();
         // модули бара рисуют, открыта ли их всплывашка (стрелка трея, календарь)
         self.dirty(&SKind::Bar);
@@ -281,12 +286,13 @@ impl App {
             "bt" => net::refresh_bt(self.tx.clone()),
             "profile" => crate::profile::refresh(None, self.tx.clone()),
             "cal" => self.st.cal_month = 0,
+            "start" => self.start_open(),
             _ => {}
         }
         self.viz_sync();
         let (w, h) = popups::size(kind, &self.st);
         self.mk_catcher(out);
-        let (x, top) = self.popup_place(out, at, w, h);
+        let (x, top) = self.popup_place(out, at, w, h, tb);
         let id = self.mk(SKind::Popup, out, Layer::Top, "neri-popup", Anchor::TOP | Anchor::LEFT, (w, h + 12), (top, 0, 0, x), -1, KeyboardInteractivity::OnDemand);
         if let Some(s) = self.surfs.get_mut(&id) {
             s.margin = (x, top);
@@ -298,9 +304,12 @@ impl App {
     /// был); содержимое внутри поверхности опущено на высоту подъёма (12), поэтому сама поверхность
     /// выше на неё. Прибита к левому верхнему углу: от него меню трея ищет свою строку, а выросшая
     /// всплывашка (список сетей) встаёт заново, не уходя под нижний бар
-    fn popup_place(&self, out: &str, at: (i32, i32), w: i32, h: i32) -> (i32, i32) {
+    fn popup_place(&self, out: &str, at: (i32, i32), w: i32, h: i32, tb: bool) -> (i32, i32) {
         let (ow, oh) = self.output_size(out);
         let (bt, br, bb, bl) = self.bar_reserve(out);
+        if tb && self.find_on(&SKind::Taskbar, out).is_some() {
+            return crate::desk::tray::place((ow, oh), (bt, br, bb, bl), crate::desk::taskbar::Edge::parse(&self.st.set.desk_taskbar_edge), at, (w, h));
+        }
         let (x, y) = if bl > 0 || br > 0 {
             // боковой бар: рядом с ним, по высоте — напротив модуля
             let x = if bl > 0 { bl + 6 } else { ow - br - 6 - w };
@@ -333,7 +342,8 @@ impl App {
         let Some(p) = &self.st.popup else { return };
         let (w, h) = popups::size(p.kind, &self.st);
         let (out, ax, ay) = p.at.clone();
-        let (x, top) = self.popup_place(&out, (ax, ay), w, h);
+        let tb = p.tb;
+        let (x, top) = self.popup_place(&out, (ax, ay), w, h, tb);
         for s in self.surfs.values_mut() {
             if s.kind == SKind::Popup && !s.closing && (s.w != w || s.h != h + 12 || s.margin != (x, top)) {
                 s.layer.set_size(w as u32, (h + 12) as u32);

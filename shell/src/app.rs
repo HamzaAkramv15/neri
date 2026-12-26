@@ -89,6 +89,8 @@ pub enum SKind {
     Snap,
     /// панель задач режима «стол» (desk/taskbar.rs)
     Taskbar,
+    /// значки рабочего стола режима «стол»: нижний слой между обоями и окнами (desk/icons.rs)
+    DeskIcons,
     /// выбор раскладки при наведении на «развернуть» (desk/flyout.rs)
     Flyout,
     /// Alt+Tab шелла: карточки окон, пока Alt зажат (desk/switcher.rs)
@@ -293,6 +295,8 @@ pub struct Popup {
     pub kind: &'static str,
     /// откуда открыта: монитор и точка у модуля бара (panels.rs `popup_place`)
     pub at: (String, i32, i32),
+    /// открыта с панели задач режима «стол»: встаёт у её края, а не у бара (panels.rs `popup_place`)
+    pub tb: bool,
 }
 
 pub struct State {
@@ -365,6 +369,10 @@ pub struct State {
     pub flyout: Option<(u64, bool)>,
     /// Alt+Tab шелла, пока открыт (рисует desk/switcher.rs)
     pub switcher: Option<crate::desk::switcher::Sw>,
+    /// меню «пуск» панели задач: поле поиска, вкладка, выбор (desk/start.rs)
+    pub start: crate::desk::start::StartState,
+    /// значки папки Desktop на столе режима «стол»: список, выбор, места, перетаскивание, переименование (desk/icons.rs)
+    pub icons: crate::desk::icons::IconsState,
     /// окна записи панели задач, над которой стоит список (рисует desk/tbhover.rs)
     pub tbhover: Option<Vec<u64>>,
     /// характер (personality.rs): лимиты реплик, последнее известное «от сети», «полная» уже сказана
@@ -768,6 +776,8 @@ impl State {
             tip: None,
             flyout: None,
             switcher: None,
+            start: Default::default(),
+            icons: Default::default(),
             tbhover: None,
             quip: Default::default(),
             sys_upd: Default::default(),

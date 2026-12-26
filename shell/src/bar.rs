@@ -3142,7 +3142,7 @@ fn tasks_width(st: &State, out: &str, max: i32) -> i32 {
 }
 
 /// дата в баре: к трём старым видам («дд.мм», «мм/дд», ISO) добавлены читаемые — «ср 9 дек» (месяц словом) и «12月9日(水)» по-японски
-fn bar_date(tm: &neri_px::time::Tm, style: &str, wday: &str) -> String {
+pub(crate) fn bar_date(tm: &neri_px::time::Tm, style: &str, wday: &str) -> String {
     match style {
         "name" => {
             // месяц: у латиницы три первые буквы, у остальных письменностей — целиком (обрезать арабский или кириллицу посередине нельзя)

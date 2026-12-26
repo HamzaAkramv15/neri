@@ -180,7 +180,7 @@ pub fn msg_ok(cmd: &str) -> bool {
     let one = |w: &mut std::str::SplitWhitespace| w.next().is_none();
     match head {
         // лаунчер с набранным текстом: любые слова
-        "launcher" => true,
+        "launcher" | "start" => true,
         "clipboard" | "cheat" | "games" | "gallery" | "power" | "lock" | "bar" | "stacking" | "minimize" | "restore" | "edit" | "reload" | "quit" | "ping" | "restart" | "profile" | "walls" | "cast-hide" | "displays" | "kbd-repaint" => one(&mut w),
         "deskmode" => one(&mut w),
         "tbwalk" => matches!(w.next(), Some("next" | "prev")) && one(&mut w),

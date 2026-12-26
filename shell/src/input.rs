@@ -291,6 +291,18 @@ impl App {
                 }
                 return;
             }
+            Act::DIco(i) => {
+                // значок на столе: короткое движение — всё ещё щелчок, а длинное левой кнопкой переставляет значок
+                let far = (x - p.x).abs() + (y - p.y).abs() > 8.0;
+                if p.button != 0x110 || !(far || self.st.icons.drag.is_some()) {
+                    p.moved = false;
+                    return;
+                }
+                p.moved = true;
+                let from = (p.x as i32, p.y as i32);
+                self.dico_drag(i, from, (x as i32, y as i32));
+                return;
+            }
             Act::BarFree(id) => {
                 if p.moved {
                     let base = p.size0;
@@ -432,6 +444,9 @@ impl App {
         if let Act::DispDrag(_) = p.act {
             self.disp_drag_end();
         }
+        if let Act::DIco(_) = p.act {
+            self.dico_drop();
+        }
         if matches!(p.act, Act::SModDrag(..) | Act::SModNew(_)) {
             self.bar_drop();
         }
@@ -514,6 +529,7 @@ impl App {
             },
             Some(SKind::Notifs) if self.st.notifs.replying.is_some() => self.notif_key(e),
             Some(SKind::Switcher) => self.switcher_key(e),
+            Some(SKind::DeskIcons) => self.dico_key(e),
             Some(SKind::Popup) => self.popup_key(e),
             Some(SKind::Menu) => self.menu_key(e),
             Some(SKind::Widget(_)) => self.widget_key(e),

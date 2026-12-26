@@ -9,7 +9,12 @@ use crate::widgetpanel::{round_fill, round_ring};
 
 /// размер картинки
 pub fn size(arg: &str) -> (i32, i32) {
-    if arg.starts_with("tbhover") {
+    if arg.starts_with("icons") {
+        (760, 430)
+    } else if arg.starts_with("start") {
+        // размер зависит от наполнения: считает `start_size` после `start_setup`
+        (super::start::W + 2 * SW_MARGIN, 600)
+    } else if arg.starts_with("tbhover") {
         let (w, h) = super::tbhover::size(3);
         (w + 2 * SW_MARGIN, h + 2 * SW_MARGIN)
     } else if arg.starts_with("switcher") {
@@ -22,10 +27,104 @@ pub fn size(arg: &str) -> (i32, i32) {
     } else if arg.starts_with("taskbar-left") || arg.starts_with("taskbar-right") {
         (super::taskbar::TB_H, 360)
     } else if arg.starts_with("taskbar") {
-        (900, super::taskbar::TB_H)
+        (1180, super::taskbar::TB_H)
     } else {
         (740, 284)
     }
+}
+
+/// прямоугольники двух виджетов-макетов на картинке `icons-widgets`
+const ICON_WIDGETS: [(i32, i32, i32, i32); 2] = [(10, 10, 280, 150), (480, 220, 270, 200)];
+
+/// значки для картинок `icons`, `icons-sel`, `icons-drag`, `icons-rename`, `icons-large`, `icons-small`, `icons-empty`, `icons-missing`
+pub fn icons_setup(st: &mut State, arg: &str) {
+    use super::icons::{Entry, Kind};
+    let e = |name: &str, label: &str, kind: Kind, ext: &str, icon: &str, mtime: u64| Entry { name: name.into(), label: label.into(), path: std::path::PathBuf::from(name), kind, icon: icon.into(), mtime, ext: ext.into() };
+    st.icons = super::icons::IconsState::default();
+    if arg.contains("missing") {
+        st.icons.missing = true;
+    } else if !arg.contains("empty") {
+        st.icons.entries = vec![
+            e("Projects", "Projects", Kind::Dir, "", "folder", 9),
+            e("Documents", "Documents", Kind::Dir, "", "folder", 8),
+            e("report.pdf", "report.pdf", Kind::File, "pdf", "application-pdf", 7),
+            e("photo.png", "photo.png", Kind::File, "png", "image-x-generic", 6),
+            e("notes.txt", "A long file name that wraps to two lines.txt", Kind::File, "txt", "text-x-generic", 5),
+            e("trailer.mkv", "trailer.mkv", Kind::File, "mkv", "video-x-generic", 4),
+            e("backup.zip", "backup.zip", Kind::File, "zip", "package-x-generic", 3),
+            e("firefox.desktop", "Firefox", Kind::App, "desktop", "firefox", 2),
+        ];
+    }
+    st.set.desk_icon_size = if arg.contains("large") { "large" } else if arg.contains("small") { "small" } else { "medium" }.into();
+    st.set.desk_icon_sort = "name".into();
+    if arg.contains("sel") {
+        st.icons.sel = Some("photo.png".into());
+    }
+    if arg.contains("rename") {
+        st.icons.sel = Some("report.pdf".into());
+        let mut f = crate::ui::Field::default();
+        f.set("report-2026.pdf");
+        st.icons.rename = Some(("report.pdf".into(), f));
+    }
+    if arg.contains("widgets") {
+        // два виджета на столе: значки обтекают их (в picture рисуются карточками ниже)
+        st.icons.holes.insert(String::new(), ICON_WIDGETS.iter().map(|r| R::new(r.0, r.1, r.2, r.3)).collect());
+    }
+    if arg.contains("drag") {
+        // «report.pdf» несут к пустому месту справа
+        st.icons.sel = Some("report.pdf".into());
+        st.icons.drag = Some(("report.pdf".into(), (60, 60), (420, 150)));
+        st.set.desk_icon_sort = "manual".into();
+    }
+}
+
+/// программы для картинки меню «пуск»: название, значок, id; закреплены первые восемь, недавними идут шесть
+const START_APPS: &[(&str, &str)] = &[
+    ("Files", "neri-files"),
+    ("Terminal", "kitty"),
+    ("Firefox", "firefox"),
+    ("Telegram", "telegram"),
+    ("Steam", "steam"),
+    ("Image viewer", "neri-view"),
+    ("Chromium", "chromium"),
+    ("Calculator", "neri-calc"),
+    ("Settings", "neri-settings"),
+    ("System monitor", "neri-monitor"),
+    ("Music", "neri-play"),
+    ("Screenshot", "neri-shot"),
+    ("Archive manager", "file-roller"),
+    ("Blender", "blender"),
+    ("Discord", "discord"),
+    ("GIMP", "gimp"),
+    ("Inkscape", "inkscape"),
+    ("LibreOffice Writer", "libreoffice-writer"),
+    ("Obsidian", "obsidian"),
+    ("OBS Studio", "com.obsproject.Studio"),
+    ("Visual Studio Code", "code"),
+    ("VLC", "vlc"),
+];
+
+/// данные для картинок `start`, `start-all`, `start-search`, `start-empty`, `start-nav`: программы, закреплённые, недавние, вкладка, запрос; возвращает размер
+pub fn start_setup(st: &mut State, arg: &str) -> (i32, i32) {
+    st.apps = START_APPS.iter().map(|(n, id)| neri_px::icons::App { id: (*id).into(), name: (*n).into(), icon: (*id).into(), ..Default::default() }).collect();
+    let empty = arg.contains("empty");
+    st.set.dock_pins = if empty { vec![] } else { START_APPS.iter().take(8).map(|a| a.1.to_string()).collect() };
+    st.start = super::start::StartState::default();
+    if !empty {
+        st.start.recent = [8, 12, 3, 17, 20, 10].iter().map(|i| START_APPS[*i].1.to_string()).collect();
+    }
+    st.start.all = arg.contains("all");
+    if arg.contains("search") {
+        st.start.field.set("ob");
+        st.start.nav = true;
+    }
+    if arg.contains("nav") {
+        st.start.nav = true;
+        st.start.cur = 9;
+    }
+    st.popup = Some(crate::app::Popup { kind: "start", at: (String::new(), 0, 0), tb: true });
+    let (w, h) = super::start::size(st);
+    (w + 2 * SW_MARGIN, h + 12 + 2 * SW_MARGIN)
 }
 
 /// окна для картинки панели задач: пять окон, активное, свёрнутое и зовущее; `many` — двадцать
@@ -33,6 +132,11 @@ pub fn taskbar_setup(st: &mut State, arg: &str) {
     use crate::niri::Win;
     let apps = [("kitty", "~/projects/neri"), ("firefox", "niri wiki — Firefox"), ("org.kde.dolphin", "Documents"), ("mpv", "trailer.mkv"), ("telegram", "Telegram")];
     let n = if arg.contains("many") { 20 } else if arg.contains("group") { 9 } else { apps.len() };
+    // правый край панели: сеть по Wi-Fi, батарея и пара значков в трее
+    st.sys.online = true;
+    st.sys.wifi = true;
+    st.sys.bat = Some(crate::sys::Bat { pct: 64, ..Default::default() });
+    st.tray = ["nm-applet", "steam"].iter().map(|id| crate::dbus::TrayItem { service: (*id).into(), bus: String::new(), path: String::new(), id: (*id).into(), title: (*id).into(), status: "Active".into(), icon: (*id).into(), file: None, pixmap: None, menu: String::new(), is_menu: false }).collect();
     st.niri.wins.clear();
     for i in 0..n {
         let (app, title) = apps[i % apps.len()];
@@ -125,6 +229,26 @@ pub fn draw(ui: &mut Ui, st: &State, arg: &str, w: i32, h: i32) {
     for y in 0..h {
         let k = y as f32 / h as f32;
         ui.cv.fill(R::new(0, y, w, 1), tk.bg_crust.lerp(tk.bg_base, 0.2 + 0.8 * k));
+    }
+    if arg.starts_with("icons") {
+        if arg.contains("widgets") {
+            let tk = crate::orbitkit::tok(ui, st);
+            for r in ICON_WIDGETS {
+                let rc = R::new(r.0, r.1, r.2, r.3);
+                crate::popkit::fill(ui, rc, tk.radii.lg, tk.roles.surface.alpha(0.9));
+                crate::popkit::ring(ui, rc, tk.radii.lg, tk.roles.border);
+            }
+        }
+        super::icons::draw(ui, st, "", w, h);
+        return;
+    }
+    if arg.starts_with("start") {
+        ui.cv.ox += SW_MARGIN;
+        ui.cv.oy += SW_MARGIN;
+        crate::popups::draw(ui, st, w - 2 * SW_MARGIN, h - 2 * SW_MARGIN);
+        ui.cv.ox -= SW_MARGIN;
+        ui.cv.oy -= SW_MARGIN;
+        return;
     }
     if arg.starts_with("tbhover") {
         ui.cv.ox += SW_MARGIN;

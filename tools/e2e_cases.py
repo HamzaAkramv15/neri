@@ -1500,8 +1500,241 @@ def case_barfree(e):
     e.check("EditDone" not in e.zones("editbar") and not e.zones("editbar").strip(), "and the «done» panel is gone")
 
 
+def start_state(e):
+    """the start menu: (open?, selected cell, all-apps view?, cells shown, typed query)"""
+    e.send("t:startstate", 0.3)
+    p = e.out().strip().split(" ", 4)
+    if not p or p[0] != "open":
+        return (False, 0, False, 0, "")
+    return (True, int(p[1]), p[2] == "1", int(p[3]), p[4] if len(p) > 4 else "")
+
+
+def case_desk4(e):
+    print("desk mode 4: the start menu (button, keys, search, pins), the taskbar's right end (clock, status, tray, show desktop)")
+    known_bar(e, island=False)
+    e.send("t:close", 0.5)
+    env = {**os.environ, "WAYLAND_DISPLAY": os.path.join(e.RUN, e.WL), "XDG_RUNTIME_DIR": e.RUN, "HOME": e.HOME, "DBUS_SESSION_BUS_ADDRESS": e.BUS}
+    path = os.path.join(e.HOME, ".config/neri/shell.json")
+    e.check(start_state(e)[0] is False, "the start menu is closed to begin with")
+    e.send("stacking", 2.0)
+    tb = e.zones("taskbar")
+    for z in ("TbStart", "TbShow", 'TbPop("cal")', 'TbPop("control")'):
+        e.check(z in tb, f"desk mode on: the taskbar has {z}")
+    # the start button opens the menu at the taskbar; its cells and buttons are clickable
+    e.click("taskbar", "TbStart")
+    e.settle(0.8)
+    up, cur, allv, n, q = start_state(e)
+    e.check(up and not allv and n > 0, f"the start button opens the menu with pinned and recent apps ({up}, {n} cells)")
+    z = e.zones("popup")
+    e.check("StartApp(" in z and "StartAll(true)" in z and 'StartPow("poweroff")' in z and 'StartPow("lock")' in z, "the menu has app cells, the all-apps tab and the power buttons")
+    e.shot("desk4-start")
+    # keys: arrows walk, Tab shows all apps, typing searches, Esc steps back
+    e.send("t:startkey Right", 0.3)
+    st1 = start_state(e)
+    e.check(st1[0] and st1[1] >= 1, f"Right moves the selection ({st1[1]})")
+    e.send("t:startkey Tab", 0.5)
+    up, cur, allv, n_all, q = start_state(e)
+    e.check(up and allv and n_all >= n, f"Tab opens all apps ({n_all} apps)")
+    e.shot("desk4-start-all")
+    e.send("t:startkey Tab", 0.4)
+    e.check(not start_state(e)[2], "Tab again returns to the pinned view")
+    e.send("t:starttype a", 0.5)
+    up, cur, allv, n_hit, q = start_state(e)
+    e.check(up and q == "a" and cur == 0, f"typing searches at once ({q!r}, {n_hit} hits)")
+    e.shot("desk4-start-search")
+    e.send("t:startkey Esc", 0.4)
+    e.check(start_state(e)[0] and start_state(e)[4] == "", "Esc clears the search first")
+    e.send("t:startkey Esc", 0.5)
+    e.check(not start_state(e)[0] and not e.zones("popup").strip(), "Esc again closes the menu and its surface")
+    # the keyboard command opens and closes it (a bind: Super+Alt+Space)
+    e.send("start", 0.8)
+    e.check(start_state(e)[0], "msg start opens the menu")
+    e.send("start", 0.8)
+    e.check(not start_state(e)[0], "msg start again closes it")
+    # a click on an app row of the all-apps list launches nothing here (no real app); a right click pins or unpins through the dock's pin list
+    e.click("taskbar", "TbStart")
+    e.settle(0.6)
+    e.click("popup", "StartAll(true)")
+    e.settle(0.6)
+    pins0 = list(e.cfg().get("dockPins", []))
+    zs = [l for l in e.zones("popup").splitlines() if "StartApp(" in l]
+    pick = None
+    for l in zs:
+        app = l.split("StartApp(\"")[1].split("\"")[0]
+        if app not in pins0:
+            pick = app
+            break
+    if pick:
+        e.click("popup", f'StartApp("{pick}")', right=True)
+        e.settle(1.2)
+        e.check(pick in e.cfg().get("dockPins", []), f"a right click pins {pick} to the dock")
+    e.send("t:close", 0.5)
+    # the start menu is off by setting: the button opens the launcher's list as before
+    j = json.load(open(path))
+    j["deskStart"] = False
+    json.dump(j, open(path, "w"))
+    e.send("reload", 2.5)
+    e.click("taskbar", "TbStart")
+    e.settle(0.8)
+    e.send("t:lmode", 0.3)
+    e.check(e.out().strip() == "list" and not start_state(e)[0], f"deskStart off: the launcher's list opens ({e.out().strip()})")
+    e.send("t:close", 0.5)
+    j["deskStart"] = True
+    json.dump(j, open(path, "w"))
+    e.send("reload", 2.5)
+    # the right end: the clock opens the calendar, the status cell the control panel, both beside the taskbar
+    e.click("taskbar", 'TbPop("cal")')
+    e.settle(0.8)
+    e.check("CalMonth" in e.zones("popup"), "the taskbar clock opens the calendar")
+    e.shot("desk4-cal")
+    e.click("taskbar", 'TbPop("cal")')
+    e.settle(0.6)
+    e.check(not e.zones("popup").strip(), "a second click on the clock closes it")
+    e.click("taskbar", 'TbPop("control")')
+    e.settle(0.8)
+    e.check("Ctl" in e.zones("popup") or "Tile" in e.zones("popup"), "the status cell opens the control panel")
+    e.send("t:close", 0.5)
+    # show desktop: two windows go to the park, the same two come back
+    procs = [subprocess.Popen([os.path.expanduser("~/.local/bin/neri-files")], env=env, stdout=subprocess.DEVNULL, stderr=open(os.path.join(e.OUT, f"desk4-files-{n}.log"), "w")) for n in range(2)]
+    try:
+        for _ in range(140):
+            ws = desk_wins(e)
+            if len(ws) >= 2:
+                break
+            time.sleep(0.5)
+        e.check(len(ws) >= 2, f"two windows opened ({len(ws)})")
+        e.settle(1.0)
+        e.click("taskbar", "TbShow")
+        e.settle(2.0)
+        ws = desk_wins(e)
+        e.check(ws and all(w["minimized"] for w in ws.values()), "show desktop: every window of this workspace is minimized")
+        e.click("taskbar", "TbShow")
+        e.settle(2.0)
+        ws = desk_wins(e)
+        e.check(ws and not any(w["minimized"] for w in ws.values()), "show desktop again: the same windows are back")
+        e.shot("desk4-taskbar")
+    finally:
+        for p in procs:
+            p.terminate()
+        e.send("stacking", 2.0)
+        e.send("t:close", 0.3)
+
+
+def dico_state(e):
+    """the desktop icons: (open?, selected name, rename text, sort, {name: (col, row)} in display order)"""
+    e.send("t:dicostate", 0.3)
+    p = e.out().split()
+    if not p or p[0] != "open":
+        return (False, "-", "-", "", {})
+    cells = {}
+    for t in p[4:]:
+        n, c = t.rsplit("@", 1)
+        cells[n] = tuple(int(x) for x in c.split(","))
+    return (True, p[1], p[2], p[3], cells)
+
+
+def case_desk5(e):
+    print("desk mode 5: desktop icons (the Desktop folder, select, open, rename, drag, order, new folder, trash, the setting)")
+    known_bar(e, island=False)
+    e.send("t:close", 0.5)
+    desk = os.path.join(e.HOME, "Desktop")
+    os.makedirs(os.path.join(desk, "Docs"), exist_ok=True)
+    for n in ("alpha.txt", "beta.txt", ".hidden"):
+        open(os.path.join(desk, n), "w").write("x")
+    os.symlink("/etc", os.path.join(desk, "etclink")) if not os.path.lexists(os.path.join(desk, "etclink")) else None
+    e.check(not dico_state(e)[0], "desk mode off: there is no icon surface")
+    e.send("stacking", 2.5)
+    up, sel, ren, sort, cells = dico_state(e)
+    names = list(cells)
+    e.check(up and names[:1] == ["Docs"] and "alpha.txt" in cells and "beta.txt" in cells and "etclink" in cells, f"desk mode on: the Desktop folder shows as icons, folders first ({names})")
+    e.check(".hidden" not in cells, "a dot file stays hidden")
+    e.check("Docs" in cells and len(set(cells.values())) == len(cells), f"every icon has a cell of its own, flowing around the two widgets ({cells})")
+    z = e.zones("icons")
+    e.check("DIco(0)" in z and "DIcoBg" in z, "every icon and the empty desktop are clickable zones")
+    e.shot("desk5-icons")
+    # select by a click, rename with F2: refused names keep the field open, a good one renames on disk
+    e.click("icons", "DIco(1)")
+    e.settle(0.4)
+    first = names[1]
+    e.check(dico_state(e)[1] == first, f"a click selects ({first})")
+    e.send("t:dicokey F2", 0.3)
+    e.check(dico_state(e)[2] == first, "F2 opens the rename field with the name")
+    e.shot("desk5-rename")
+    e.send("t:dicotype \\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\ba/b", 0.4)
+    e.send("t:dicokey Enter", 0.6)
+    e.check(dico_state(e)[2] != "-" and os.path.exists(os.path.join(desk, first)), "a name with / is refused: the field stays, the file is untouched")
+    e.send("t:dicotype \\b\\b\\b", 0.3)
+    e.send("t:dicokey Esc", 0.4)
+    e.check(dico_state(e)[2] == "-", "Esc closes the field")
+    e.send("t:dicokey F2", 0.3)
+    e.send("t:dicotype \\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\b\\bbeta.txt", 0.4)
+    e.send("t:dicokey Enter", 0.6)
+    e.check(dico_state(e)[2] != "-" and os.path.exists(os.path.join(desk, "alpha.txt")), "a name that is taken is refused, nothing is overwritten")
+    e.send("t:dicokey Esc", 0.3)
+    e.send("t:dicokey F2", 0.3)
+    e.send("t:dicotype \\b\\b\\b\\b\\b\\b\\b\\b\\b\\bgamma.txt", 0.4)
+    e.send("t:dicokey Enter", 1.5)
+    st = dico_state(e)
+    e.check(os.path.exists(os.path.join(desk, "gamma.txt")) and not os.path.exists(os.path.join(desk, "alpha.txt")) and st[2] == "-", "a good name renames the file on disk")
+    e.check("gamma.txt" in st[4] and "alpha.txt" not in st[4], "the icon shows the new name")
+    # dragging an icon to another cell keeps it there (order turns manual) and remembers it in the state file
+    e.send("t:dicodrag beta.txt 7 2", 0.8)
+    st = dico_state(e)
+    e.check(st[3] == "manual" and st[4].get("beta.txt") == (7, 2), f"a dropped icon stays in its cell, the order is manual ({st[3]}, {st[4].get('beta.txt')})")
+    sp = os.path.join(e.HOME, ".local/state/neri/desk-icons.json")
+    e.check(os.path.exists(sp) and json.load(open(sp)).get("pos", {}).get("beta.txt") == [7, 2], "the place is saved in the state file")
+    e.send("t:dicodrag gamma.txt 7 2", 0.8)
+    e.check(dico_state(e)[4].get("gamma.txt") != (7, 2), "dropping onto a taken cell goes to the nearest free one")
+    e.shot("desk5-dragged")
+    # the menu of the empty desktop: new folder starts renaming, order and size are choices
+    e.click("icons", "DIcoBg", right=True)
+    e.settle(0.5)
+    mz = e.zones("menu")
+    e.check("Menu(0)" in mz and "Menu(1)" in mz and "Menu(2)" in mz, "the desktop menu has new folder, order and size")
+    e.click("menu", "Menu(0)")
+    e.settle(1.5)
+    e.check(os.path.isdir(os.path.join(desk, "New folder")) and dico_state(e)[2] != "-", "new folder creates it and opens its name for editing")
+    e.send("t:dicokey Esc", 0.3)
+    e.click("icons", "DIcoBg", right=True)
+    e.settle(0.5)
+    e.click("menu", "Menu(1)")
+    e.settle(0.5)
+    e.click("menu", "Menu(2)")
+    e.settle(1.0)
+    e.check(e.cfg().get("deskIconSort") in ("type", "date"), f"an order picked in the submenu is saved (not the manual one) ({e.cfg().get('deskIconSort')})")
+    # Delete moves the selected file to the trash
+    e.click("icons", "DIco(1)")
+    e.settle(0.3)
+    gone = dico_state(e)[1]
+    e.send("t:dicokey Delete", 2.5)
+    e.send("t:dicorescan", 0.8)
+    e.check(not os.path.exists(os.path.join(desk, gone)), f"Delete moves {gone} out of the Desktop folder")
+    # widgets present (the e2e settings hold two at the top left): no icon cell may touch them, a drop onto one lands in a free cell
+    e.send("t:dicostate", 0.3)
+    wz = e.zones("icons")
+    st = dico_state(e)
+    cs = st[4]
+    e.check(len(cs) >= 2, f"icons are laid out with widgets present ({len(cs)})")
+    e.send("t:dicodrag gamma.txt 0 0", 0.8)
+    st = dico_state(e)
+    e.check(st[4].get("gamma.txt") not in (None, (0, 0)), f"an icon dropped onto a widget lands in a free cell, not under it ({st[4].get('gamma.txt')})")
+    e.shot("desk5-widgets")
+    # the setting: off, the surface goes
+    j = json.load(open(os.path.join(e.HOME, ".config/neri/shell.json")))
+    j["deskIcons"] = False
+    json.dump(j, open(os.path.join(e.HOME, ".config/neri/shell.json"), "w"))
+    e.send("reload", 2.5)
+    e.check(not dico_state(e)[0], "deskIcons off: the icon surface is gone")
+    j["deskIcons"] = True
+    j["deskIconSort"] = "name"
+    json.dump(j, open(os.path.join(e.HOME, ".config/neri/shell.json"), "w"))
+    e.send("reload", 2.0)
+    e.send("stacking", 2.0)
+    e.check(not dico_state(e)[0], "desk mode off again: the surface is gone")
+
+
 def run(e, which):
-    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifopen": case_notifopen, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk, "desk3": case_desk3, "games": case_games}
+    cases = {"panels": case_panels, "tiles": case_tiles, "layouts": case_layouts, "gallery": case_gallery, "bar": case_bar, "island": case_island, "islandbtn": case_islandbtn, "snooze": case_snooze, "notifclick": case_notifclick, "notifopen": case_notifopen, "notifreply": case_notifreply, "music": case_music, "notiffocus": case_notiffocus, "keyapp": case_keyapp, "wallpapers": case_wallpapers, "reset": case_reset, "undo": case_undo, "keyboard": case_keyboard, "barmods": case_barmods, "rtl": case_rtl, "groups": case_groups, "dnd": case_dnd, "actions": case_actions, "record": case_record, "lock": case_lock, "wallfail": case_wallfail, "heal": case_heal, "hotbroken": case_hotbroken, "dispcrash": case_dispcrash, "savefail": case_savefail, "lockfail": case_lockfail, "walltrans": case_walltrans, "wallperf": case_wallperf, "deckfull": case_deckfull, "deckperf": case_deckperf, "displays": case_displays, "why": case_why, "deckleave": case_deckleave, "customize": case_customize, "colorpick": case_colorpick, "designs": case_designs, "barfree": case_barfree, "idlemotion": case_idlemotion, "desk": case_desk, "desk3": case_desk3, "desk4": case_desk4, "desk5": case_desk5, "games": case_games}
     e.HOME = e.HOME
     # «lock» оставляет экран запертым (пароль во вложенной сессии не набрать): только по имени, не в «all»
     names = [n for n in cases if n not in ("lock", "lockfail")] if which == ["all"] else which
@@ -1734,7 +1967,7 @@ def case_desk3(e):
         e.click("taskbar", "TbStart")
         e.settle(0.8)
         e.send("t:lmode", 0.3)
-        e.check(e.out().strip() == "list", f"start button, left click: the list of all apps ({e.out().strip()})")
+        e.check(e.out().strip() == "closed" and start_state(e)[0], f"start button, left click: the start menu, not the launcher ({e.out().strip()})")
         e.send("t:close", 0.5)
         e.click("taskbar", "TbStart", right=True)
         e.settle(0.8)
