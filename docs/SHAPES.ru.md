@@ -7,6 +7,7 @@
 - Заливка, рамка и верхний блик плашки: `cv.plate(r, rad, &Coat::fill(c).with_border(b, 1).with_highlight(h))`. Заливка и рамка смешиваются один раз.
 - Только заливка: `cv.rounded(r, rad, c)`; только кольцо: `cv.round_ring(r, rad, bw, c)`; помощники шелла `widgetpanel::round_fill`, `round_ring`, `round_plate`.
 - Блик на плашке, нарисованной в другом месте: `cv.highlight(r, rad, bw, c)`.
+- Картинка (баннер с обоями, миниатюра, макет) на круглой плашке: `cv.round_photo(r, rad, |cv| ...)` или `cv.keep_corners(r, rad)` до и `cv.restore_corners(keep)` после рисования, если замыкание неудобно. Углы подмешиваются обратно той же функцией расстояния, что и у любой плашки, на любом масштабе холста: картинка кончается дугой плашки, а не квадратным углом.
 - Тени: `shape::soft_shadow`, `shape::hard_shadow`. Размытие под фигурой: `cv.blur_round(r, rad)` (маска из той же функции расстояния).
 - Диски и точки: `cv.rounded(R::new(x, y, d, d), d / 2, c)`.
 - Значки: `cv.icon_st(name, cell, size, c, St::FULL)` центрирует значок по его чернилам при любом размере; значки, центрируемые по весу, перечислены в `vicon::OPTICAL`. Прямые штрихи на x.5, радиус точек 0,9 или 1,2. Проверка: `cargo run -p neri-px --example icon_audit`.

@@ -405,7 +405,25 @@ pub fn gap_of(s: &Settings, pad_in: i32) -> i32 {
     let d = crate::modchip::density_gap(s);
     let g = if d == 0 { g } else { (g + d).max(2) };
     let g = if crate::modchip::reaches_out(s) { g.max(crate::modchip::plate_gap(crate::bar::bar_h())) } else { g };
+    // an icon container (circle, ring, square...) reaches past the 14 px module on both sides: two neighbours need what it overhangs plus a clear 2 px,
+    // else Wi-Fi and the sound circle ran into each other
+    let g = g.max(container_gap(s));
     if each(s) { g.max(2 * pad_in + s.bar_split_gap) } else { g }
+}
+
+/// the gap two neighbouring icon modules need so that their containers (the bar's icon shape) do not touch; 0 without a container
+pub fn container_gap(s: &Settings) -> i32 {
+    if !crate::baricons::framed() {
+        return 0;
+    }
+    let shapes = std::iter::once(crate::baricons::shape_of(s, "")).chain(s.bar_icon_shapes.values().map(String::as_str));
+    let px = crate::baricons::px_for_bar(crate::bar::bar_h());
+    shapes
+        .filter_map(|id| crate::baricons::SHAPES.iter().position(|i| *i == id))
+        .filter(|&i| i > 0)
+        .map(|i| neri_px::vicon::container_box(i, px).0 - 14 + 2)
+        .max()
+        .unwrap_or(0)
 }
 
 /// pointer feedback behind a module drawn at `r` (before the module itself)
@@ -640,6 +658,22 @@ mod tests {
         // the hover step of 2 px is split evenly: the centre does not move
         let (x, grow) = (10, 2);
         assert_eq!((x - grow / 2) * 2 + RING + grow, x * 2 + RING);
+    }
+
+    #[test]
+    fn icon_containers_keep_a_clear_gap_between_neighbours() {
+        let mut s = Settings::default();
+        s.bar_icon_shape = "none".into();
+        assert_eq!(container_gap(&s), 0, "no container, nothing to clear");
+        for shape in ["circle", "ring", "squircle", "square"] {
+            s.bar_icon_shape = shape.into();
+            let i = crate::baricons::SHAPES.iter().position(|x| *x == shape).unwrap();
+            let overhang = neri_px::vicon::container_box(i, crate::baricons::px_for_bar(crate::bar::bar_h())).0 - 14;
+            if crate::baricons::framed() {
+                assert!(container_gap(&s) >= overhang + 2, "{shape}: the gap clears both overhangs and 2 px");
+                assert!(gap_of(&s, 8) >= container_gap(&s), "{shape}: the bar gap honours it");
+            }
+        }
     }
 
     #[test]

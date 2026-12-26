@@ -260,6 +260,47 @@ mod tests {
     }
 
     #[test]
+    fn a_photo_on_a_round_plate_keeps_the_arc_and_is_mirror_symmetric() {
+        for (w, h, rad) in [(40, 30, 8), (41, 31, 8), (33, 33, 16), (28, 28, 8)] {
+            let mut b = buf(w, h);
+            let mut cv = Canvas::new(&mut b, w, h);
+            cv.rounded(R::new(0, 0, w, h), rad, C(0xff203040));
+            // a square picture over the whole plate
+            cv.round_photo(R::new(0, 0, w, h), rad, |cv| cv.fill(R::new(0, 0, w, h), C(0xffffffff)));
+            // the corner pixel is the outside of the plate (still empty), the middle is the picture
+            assert_eq!(px(&b, w, 0, 0) >> 24, 0, "{w}x{h} corner stays empty");
+            assert_eq!(px(&b, w, w / 2, h / 2), 0xffffffff, "{w}x{h} the picture inside");
+            for y in 0..h {
+                for x in 0..w {
+                    let p = px(&b, w, x, y);
+                    assert_eq!(p, px(&b, w, w - 1 - x, y), "{w}x{h} r{rad} horizontal at {x},{y}");
+                    assert_eq!(p, px(&b, w, x, h - 1 - y), "{w}x{h} r{rad} vertical at {x},{y}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_photo_on_a_round_plate_is_right_on_a_scaled_canvas_too() {
+        let (w, h, rad) = (40, 30, 8);
+        let (pw, ph) = (80, 60);
+        let mut b = buf(pw, ph);
+        let mut cv = Canvas::scaled(&mut b, w, h, 2.0);
+        cv.rounded(R::new(0, 0, w, h), rad, C(0xff203040));
+        cv.round_photo(R::new(0, 0, w, h), rad, |cv| cv.fill(R::new(0, 0, w, h), C(0xffffffff)));
+        assert_eq!(px(&b, pw, 0, 0) >> 24, 0, "device corner stays empty");
+        assert_eq!(px(&b, pw, pw / 2, ph / 2), 0xffffffff, "the picture inside");
+        // the arc is as big as on the plate (16 device px), not half of it
+        assert!(px(&b, pw, 3, 3) >> 24 < 128, "the corner is cut deeper than a 8 px arc would at the device scale");
+        for y in 0..ph {
+            for x in 0..pw {
+                assert_eq!(px(&b, pw, x, y), px(&b, pw, pw - 1 - x, y), "horizontal at {x},{y}");
+                assert_eq!(px(&b, pw, x, y), px(&b, pw, x, ph - 1 - y), "vertical at {x},{y}");
+            }
+        }
+    }
+
+    #[test]
     fn a_disc_of_any_diameter_is_a_symmetric_round_shape() {
         for d in 5..=40 {
             let mut b = buf(d, d);

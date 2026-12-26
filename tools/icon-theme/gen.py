@@ -156,6 +156,47 @@ def glyph(name, cx, cy, s=1.0, ink=INK, sw=1.0):
     return (f'<path transform="translate({cx:g} {cy:g}) scale({s:g})" d="{d}" fill="{f}" stroke="{ink}" '
             f'stroke-width="{sw:g}" stroke-linecap="round" stroke-linejoin="round"/>\n')
 
+OPTICAL = {"play"}  # leans on purpose: its mass sits left of its box, the box is placed right of centre
+
+def ink_centre(d):
+    """the centre of a glyph's drawn extent (end points and the peak of each quadratic), in glyph units"""
+    tok = re.compile(r"([MLHVZQ])|(-?\d*\.?\d+)")
+    xs, ys, x, y, cmd, nums, segs = [], [], 0.0, 0.0, None, [], []
+    for m in tok.finditer(d):
+        if m.group(1):
+            if cmd:
+                segs.append((cmd, nums))
+            cmd, nums = m.group(1), []
+        else:
+            nums.append(float(m.group(2)))
+    segs.append((cmd, nums))
+    for c, n in segs:
+        step = {"M": 2, "L": 2, "H": 1, "V": 1, "Q": 4, "Z": 0}[c]
+        for i in range(0, len(n), step or 1):
+            a = n[i:i + step]
+            if c in "ML":
+                x, y = a
+            elif c == "H":
+                x = a[0]
+            elif c == "V":
+                y = a[0]
+            elif c == "Q":
+                (qx, qy), (ex, ey) = (a[0], a[1]), (a[2], a[3])
+                xs.append((x + 2 * qx + ex) / 4)
+                ys.append((y + 2 * qy + ey) / 4)
+                x, y = ex, ey
+            if c != "Z":
+                xs.append(x)
+                ys.append(y)
+    return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+
+def glyph_centred(name, cx, cy, s, **kw):
+    """a glyph with the centre of its ink on (cx, cy): at 2 px per unit a half unit is a whole pixel, so the hinted lines stay on pixels"""
+    if name in OPTICAL or name not in G:
+        return glyph(name, cx, cy, s, **kw)
+    ox, oy = ink_centre(G[name])
+    return glyph(name, cx - round(ox * 2) / 2 * s, cy - round(oy * 2) / 2 * s, s, **kw)
+
 # ---------------------------------------------------------------- shapes (z = 16 or 24: the drawing's own pixel grid)
 def doc(z, body, defs="", px=None):
     px = px or (64 if z == 16 else z)
@@ -225,7 +266,9 @@ def tile(h, g, s=1.3, sat=0.58, z=16, scalable=False):
     out = (f'{T["r"]} fill="url(#g)"/>\n'
            f'{T["r"]} fill="none" stroke="{hexc(rim_of(c))}" stroke-width="2" clip-path="url(#c)" opacity=".7"/>\n')
     gs = (s if scalable else T["s"])
-    out += glyph(g, T["g"][0], T["g"][1], gs, sw=(1.15 if scalable else 1.0))
+    # the 24 px tile draws at 2 px per unit: a glyph whose box is off by a half unit sat a whole pixel off; centre its ink (16 px keeps its lattice)
+    put = glyph_centred if (z == 24 and not scalable) else glyph
+    out += put(g, T["g"][0], T["g"][1], gs, sw=(1.15 if scalable else 1.0))
     return out, defs
 
 # ---------------------------------------------------------------- the lists

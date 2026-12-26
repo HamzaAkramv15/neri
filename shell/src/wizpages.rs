@@ -102,6 +102,7 @@ fn art_style(ui: &mut Ui, r: R, style: Style) {
     let was = ui.cv.style;
     ui.cv.style = style;
     mini_bg(ui, r);
+    let keep = orb().then(|| ui.cv.keep_corners(r, 12));
     ui.cv.fill(R::new(r.x, r.y, r.w, 9), t.panel);
     ui.cv.fill(R::new(r.x + 4, r.y + 3, 14, 3), t.red);
     let w = R::new(r.x + r.w / 6, r.y + 20, r.w * 2 / 3, r.h - 30);
@@ -110,6 +111,9 @@ fn art_style(ui: &mut Ui, r: R, style: Style) {
     for i in 0..3 {
         ui.cv.fill(R::new(w.x + 10, w.y + 21 + i * 10, (w.w - 20 - i * 16).max(8), 3), t.text_faint);
     }
+    if let Some(k) = keep {
+        ui.cv.restore_corners(k);
+    }
     ui.cv.style = was;
 }
 
@@ -117,6 +121,8 @@ fn art_style(ui: &mut Ui, r: R, style: Style) {
 fn art_bar(ui: &mut Ui, r: R, shape: u8, edge: &str) {
     let t = ui.t;
     mini_bg(ui, r);
+    // in Orbit the strip and the window end in the arc of the round ground (their square corners stuck out of it)
+    let keep = orb().then(|| ui.cv.keep_corners(r, 12));
     let vert = matches!(edge, "left" | "right");
     // вдоль края: от, длина; поперёк: отступ от края
     let len = if vert { r.h } else { r.w };
@@ -151,12 +157,19 @@ fn art_bar(ui: &mut Ui, r: R, shape: u8, edge: &str) {
         _ => r.x + r.w / 2,
     };
     ui.cv.fill(R::new(cx - 22, top, 44, bot - top), t.surface);
+    if let Some(k) = keep {
+        ui.cv.restore_corners(k);
+    }
 }
 
 /// сколько всего на баре: фишки разной ширины
 fn art_mods(ui: &mut Ui, r: R, n: i32) {
     let t = ui.t;
-    ui.cv.fill(r, t.surface_hi);
+    if orb() {
+        crate::widgetpanel::round_fill(ui, r, 12, t.surface_hi);
+    } else {
+        ui.cv.fill(r, t.surface_hi);
+    }
     let w = ((r.w - 8) / 14).max(4);
     for i in 0..n {
         let x = if i < n / 2 { r.x + 4 + i * (w + 3) } else { r.right() - 4 - (n - i) * (w + 3) };

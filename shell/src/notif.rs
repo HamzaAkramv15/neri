@@ -462,8 +462,18 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
             // под курсором время стоит, и перерисовывать нечего
             let ticking = !st.notifs.hover && !st.notifs.pill_hover;
             let left = n.left - if ticking { st.notifs.last.map(|l| l.elapsed().as_secs_f32()).unwrap_or(0.0) } else { 0.0 };
-            let lw = (((r.w - if island { 28 } else { 9 }) as f32 * (left / n.life).clamp(0.0, 1.0)) / 2.0).round() as i32 * 2;
-            ui.cv.fill(R::new(r.x + if island { 14 } else { 5 }, r.bottom() - 4, lw.min(r.w - if island { 28 } else { 9 }), 2), t.red.fade(0.6));
+            // round corners: the bar starts where the arc of the card has come down to the straight edge and ends in round caps (it used to
+            // start inside the arc and stick its square end out over the border)
+            let round = ui.cv.style.corners == neri_px::style::Corners::Round;
+            let inset = if island || round { 14 } else { 5 };
+            let span = r.w - 2 * inset;
+            let lw = ((span as f32 * (left / n.life).clamp(0.0, 1.0)) / 2.0).round() as i32 * 2;
+            let bar = R::new(r.x + inset, r.bottom() - 4, lw.min(span), 2);
+            if round {
+                ui.cv.rounded(bar, 1, t.red.fade(0.6));
+            } else {
+                ui.cv.fill(bar, t.red.fade(0.6));
+            }
             if ticking {
                 ui.anim = true;
             }

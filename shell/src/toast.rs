@@ -431,7 +431,7 @@ fn stack_chip(ui: &mut Ui, st: &State, w: i32, bottom: i32, hidden: usize, total
     ok::text_button(ui, st, R::new(x, y, cw, CHIP_H), &label, Act::NotifMore, tk.accent_ink);
 }
 
-/// what is left of the toast's time: a 2 px rounded line along the bottom edge, inside the corners; it stands still under the pointer
+/// what is left of the toast's time: a 2 px rounded line along the bottom edge, inside the corners and one clear row above the plate border (it sat on the border and read as part of it); it stands still under the pointer
 fn time_line(ui: &mut Ui, st: &State, n: &Note, r: R, rad: i32) {
     let ticking = !st.notifs.hover;
     let left = n.left - if ticking { st.notifs.last_tick().map(|l| l.elapsed().as_secs_f32()).unwrap_or(0.0) } else { 0.0 };
@@ -439,7 +439,7 @@ fn time_line(ui: &mut Ui, st: &State, n: &Note, r: R, rad: i32) {
     // whole pixels, in steps of 2 like the old bar: one repaint per step
     let lw = ((full as f32 * (left / n.life).clamp(0.0, 1.0)) / 2.0).round() as i32 * 2;
     if lw > 0 {
-        crate::widgetpanel::round_fill(ui, R::new(r.x + rad, r.bottom() - 3, lw, 2), 1, ui.t.red.alpha(0.55));
+        crate::widgetpanel::round_fill(ui, R::new(r.x + rad, r.bottom() - 5, lw, 2), 1, ui.t.red.alpha(0.55));
     }
     if ticking {
         ui.anim = true;

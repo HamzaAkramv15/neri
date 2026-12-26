@@ -179,7 +179,7 @@ fn weather(ui: &mut Ui, st: &State, b: R) {
         return;
     };
     // место — как его назвал Open-Meteo, справа в шапке
-    ui.cv.text_right(ui.f, PX, R::new(b.x, b.y, b.w, 20), &w.place, if crate::popkit::on(st) { crate::popkit::tokens(ui, &st.set).roles.text_sub } else { t.text_faint });
+    ui.cv.text_right(ui.f, PX, R::new(b.x, b.y, b.w, if crate::popkit::on(st) { crate::popkit::TILE } else { 20 }), &w.place, if crate::popkit::on(st) { crate::popkit::tokens(ui, &st.set).roles.text_sub } else { t.text_faint });
     ui.cv.icon(crate::weather::icon(w.code, w.day), b.x, y + 4, 6, t.red);
     let face = crate::font::px(48);
     let tw = ui.cv.text(ui.f, face, b.x + 56, y, &crate::weather::deg(w.temp), t.text_hi);
@@ -638,18 +638,21 @@ fn media(ui: &mut Ui, st: &State, b: R) {
     let mut y = head(ui, st, b, "music", "музыка", "");
     let tw = ui.w(PX, "музыка");
     let lead = if crate::popkit::on(st) { crate::popkit::TILE + 16 } else { 30 };
-    let nr = R::new(b.x + lead + tw, b.y, b.w - bw - 40 - tw, 20);
+    // в новой шапке плитка выше строки: подписи справа центруются по плитке, а не липнут к верху
+    let hh = if crate::popkit::on(st) { crate::popkit::TILE } else { 20 };
+    let by = b.y + (hh - 22) / 2;
+    let nr = R::new(b.x + lead + tw, b.y, b.w - bw - 40 - tw, hh);
     let n = st.players.len();
     if n > 1 {
         // плееров несколько: имя — переключатель (ЛКМ — следующий, ПКМ — прошлый), «2/3» — который (#24)
         let k = st.players.iter().position(|p| p.inst == m.inst).map_or(1, |i| i + 1);
         let label = format!("{} {k}/{n}", m.player);
         let lw = (ui.w(PX, &label) + 16).min(nr.w);
-        ui.button(R::new(nr.x - 8, b.y - 2, lw, 22), &label, "", Tone::Ghost, false, true, Act::MediaPlayer);
+        ui.button(R::new(nr.x - 8, by, lw, 22), &label, "", Tone::Ghost, false, true, Act::MediaPlayer);
     } else {
         ui.cv.text_in(ui.f, PX, nr, &m.player, t.text_faint);
     }
-    ui.button(R::new(b.right() - bw, b.y - 2, bw, 22), name, "", Tone::Ghost, false, true, Act::MediaView);
+    ui.button(R::new(b.right() - bw, by, bw, 22), name, "", Tone::Ghost, false, true, Act::MediaView);
     // обложка с эквалайзером; без эквалайзера и в остальных видах — строка плеера высотой в обложку
     let viz = if view == "cover" { st.set.media_viz.as_str() } else { "off" };
     let art = matches!(view, "cover" | "both");
@@ -759,7 +762,11 @@ fn tray(ui: &mut Ui, st: &State, b: R) {
         let hov = ui.hover(r);
         ui.cv.text_in(ui.f, PX, R::new(r.x + 30, r.y, r.w - 46, r.h), name, if hov { t.text_hi } else { t.text });
         if it.status == "NeedsAttention" {
-            ui.cv.fill(R::new(r.right() - 12, r.cy() - 2, 4, 4), t.ember);
+            if crate::popkit::on(st) {
+                crate::popkit::fill(ui, R::new(r.right() - 14, r.cy() - 3, 6, 6), 3, t.ember);
+            } else {
+                ui.cv.fill(R::new(r.right() - 12, r.cy() - 2, 4, 4), t.ember);
+            }
         }
         y += if crate::popkit::on(st) { TRAY_STEP } else { 32 };
     }

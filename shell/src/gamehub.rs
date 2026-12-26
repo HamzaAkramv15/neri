@@ -673,13 +673,23 @@ fn hint_line(ui: &mut Ui, st: &State, r: R) {
     keybar(ui, st, PAD + 4, r.y + vicon::centre(r.h, 24), r.right() - PAD, &items);
 }
 
+const KEY_ARROW: i32 = 14;
+
+/// the line icons for a key written with arrow characters ("←↑↓→"); empty when the key is anything else
+fn key_arrows(k: &str) -> Vec<&'static str> {
+    let v: Vec<&'static str> = k.chars().map_while(|c| match c { '←' => Some("arrow-left"), '→' => Some("arrow-right"), '↑' => Some("arrow-up"), '↓' => Some("arrow-down"), _ => None }).collect();
+    if v.len() == k.chars().count() { v } else { Vec::new() }
+}
+
 /// a row of key caps with what each does, from `x`; whatever would run past `x_max` is left out
 fn keybar(ui: &mut Ui, st: &State, x: i32, y: i32, x_max: i32, keys: &[(&str, &str)]) {
     let t = tk(ui, st);
     let c = t.roles;
     let mut x = x;
     for (k, l) in keys {
-        let kw = (ui.w(small(), k) + 16).max(26);
+        // arrows are line icons of the set, not the arrow glyphs of whatever font has them (those came out as lumpy pixel arrows)
+        let arrows = key_arrows(k);
+        let kw = if arrows.is_empty() { (ui.w(small(), k) + 16).max(26) } else { arrows.len() as i32 * (KEY_ARROW + 2) + 14 };
         let lw = ui.w(small(), l);
         if x + kw + 8 + lw > x_max {
             break;
@@ -687,7 +697,15 @@ fn keybar(ui: &mut Ui, st: &State, x: i32, y: i32, x_max: i32, keys: &[(&str, &s
         let cap = R::new(x, y, kw, 24);
         popkit::fill(ui, cap, 7, t.glass.card_active);
         popkit::ring(ui, cap, 7, t.border.glass);
-        ui.text_center(small(), cap, k, c.text);
+        if arrows.is_empty() {
+            ui.text_center(small(), cap, k, c.text);
+        } else {
+            let mut ax = cap.x + (kw - (arrows.len() as i32 * (KEY_ARROW + 2) - 2)) / 2;
+            for a in &arrows {
+                popkit::icon_in(ui, a, R::new(ax, cap.y, KEY_ARROW, cap.h), KEY_ARROW, c.text);
+                ax += KEY_ARROW + 2;
+            }
+        }
         ui.text_in(small(), R::new(x + kw + 8, y, lw + 2, 24), l, c.text_sub);
         x += kw + 8 + lw + 22;
     }
@@ -1426,17 +1444,27 @@ fn couch(ui: &mut Ui, st: &State, fr: R) {
     ];
     let mut widths = vec![];
     for (k, l) in &keys {
-        widths.push(ui.w(small(), k) + 18 + 8 + ui.w(small(), l));
+        let kw = if key_arrows(k).is_empty() { ui.w(small(), k) + 18 } else { key_arrows(k).len() as i32 * (KEY_ARROW + 2) + 14 };
+        widths.push(kw + 8 + ui.w(small(), l));
     }
     let total: i32 = widths.iter().sum::<i32>() + 28 * (keys.len() as i32 - 1);
     let mut x = fr.w / 2 - total / 2;
     let y = fr.h - 52;
     for ((k, l), w) in keys.iter().zip(&widths) {
-        let kw = ui.w(small(), k) + 18;
+        let arrows = key_arrows(k);
+        let kw = if arrows.is_empty() { ui.w(small(), k) + 18 } else { arrows.len() as i32 * (KEY_ARROW + 2) + 14 };
         let cap = R::new(x, y, kw, 26);
         popkit::fill(ui, cap, 8, t.glass.card_active);
         popkit::ring(ui, cap, 8, t.border.glass);
-        ui.text_center(small(), cap, k, c.text);
+        if arrows.is_empty() {
+            ui.text_center(small(), cap, k, c.text);
+        } else {
+            let mut ax = cap.x + (kw - (arrows.len() as i32 * (KEY_ARROW + 2) - 2)) / 2;
+            for a in &arrows {
+                popkit::icon_in(ui, a, R::new(ax, cap.y, KEY_ARROW, cap.h), KEY_ARROW, c.text);
+                ax += KEY_ARROW + 2;
+            }
+        }
         ui.text_in(small(), R::new(x + kw + 8, y, w - kw - 8 + 2, 26), l, c.text_sub);
         x += w + 28;
     }
@@ -2241,6 +2269,13 @@ mod fps_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arrow_keys_become_icons_and_other_keys_stay_text() {
+        assert_eq!(key_arrows("←↑↓→"), ["arrow-left", "arrow-up", "arrow-down", "arrow-right"]);
+        assert_eq!(key_arrows("↑↓").len(), 2);
+        assert!(key_arrows("Enter").is_empty() && key_arrows("→x").is_empty() && key_arrows("").is_empty());
+    }
 
     fn hub() -> Hub {
         let mut h = Hub::default();

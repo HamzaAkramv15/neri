@@ -88,6 +88,17 @@ class Theme(unittest.TestCase):
             for n in gen.APPS:
                 self.assertTrue(os.path.exists(os.path.join(THEME, d, "apps", n + ".svg")), (d, n))
 
+    def test_a_24_px_tile_glyph_has_its_ink_centred(self):
+        """at 2 px per unit a glyph box that is off by half a unit sat a whole pixel off its tile; only the play triangle leans on purpose"""
+        m = re.compile(r"translate\(([-\d.]+) ([-\d.]+)\)")
+        for name in gen.G:
+            if name in gen.OPTICAL:
+                continue
+            tx, ty = map(float, m.search(gen.glyph_centred(name, 12, 12, 2.0)).groups())
+            ox, oy = gen.ink_centre(gen.G[name])
+            self.assertLessEqual(abs(tx + ox * 2 - 12), 0.5, name)
+            self.assertLessEqual(abs(ty + oy * 2 - 12), 0.5, name)
+
     def test_glyph_lines_sit_on_pixel_centres(self):
         """at 16 px a 1 px horizontal or vertical stroke must lie on a .5 coordinate of the glyph lattice (else it smears over two rows)"""
         tok = re.compile(r"([MLHVZmlhvzQqa])|(-?\d*\.?\d+)")

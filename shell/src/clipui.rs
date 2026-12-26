@@ -645,8 +645,13 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, _h: i32) {
             let tile = R::new(x, cy - TILE / 2, TILE, TILE);
             match (e.kind, c.thumbs.get(&e.key)) {
                 (ClipKind::Image, Some(Some(img))) => {
-                    ui.cv.fill(R::new(tile.x - 1, tile.y - 1, TILE + 2, TILE + 2), if orb { tk.border.soft } else { t.border });
-                    ui.cv.blit(img, tile.x, tile.y);
+                    if orb {
+                        crate::popkit::fill(ui, R::new(tile.x - 1, tile.y - 1, TILE + 2, TILE + 2), tk.radii.sm.min(TILE / 2) + 1, tk.border.soft);
+                        ui.cv.round_photo(tile, tk.radii.sm.min(TILE / 2), |cv| cv.blit(img, tile.x, tile.y));
+                    } else {
+                        ui.cv.fill(R::new(tile.x - 1, tile.y - 1, TILE + 2, TILE + 2), t.border);
+                        ui.cv.blit(img, tile.x, tile.y);
+                    }
                 }
                 (ClipKind::Colour, _) if hex_colour(&e.text).is_some() => {
                     if orb {
@@ -930,7 +935,8 @@ fn orbit_page(ui: &mut Ui, st: &State, lay: &Layout, now: i64, wiping: bool) {
             match (e.kind, c.thumbs.get(&e.key)) {
                 (ClipKind::Image, Some(Some(img))) => {
                     crate::popkit::fill(ui, R::new(tile.x - 1, tile.y - 1, TILE + 2, TILE + 2), trad, t.border.soft);
-                    ui.cv.blit(img, tile.x, tile.y);
+                    // the picture ends in the same arc as the colour tile next to it (it was a square on a round tile)
+                    ui.cv.round_photo(tile, trad, |cv| cv.blit(img, tile.x, tile.y));
                 }
                 (ClipKind::Colour, _) if hex_colour(&e.text).is_some() => {
                     crate::popkit::fill(ui, tile, trad, hex_colour(&e.text).unwrap_or(t.glass.card));

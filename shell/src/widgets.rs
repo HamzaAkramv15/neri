@@ -1380,7 +1380,19 @@ pub fn calendar(ui: &mut Ui, st: &State, r: R, month_shift: i32, c: C, nav: bool
         let rr = R::new(cx + 1, cy, cw - 2, ch - 2);
         let today = month_shift == 0 && d == now.day as i32;
         if today {
-            ui.cv.pxbox(rr, &BoxStyle::new(c, t.ember).bevel(true));
+            if ui.flat() {
+                // a true circle (the cell is wider than tall: a stretched pill is an oval, not a today mark), centred on the cell
+                let mut d = rr.w.min(rr.h);
+                if (rr.w - d) % 2 != 0 && (rr.h - d) % 2 == 0 && d > 2 {
+                    d -= 1;
+                } else if (rr.h - d) % 2 != 0 && (rr.w - d) % 2 == 0 && d > 2 {
+                    d -= 1;
+                }
+                let disc = R::new(rr.x + (rr.w - d) / 2, rr.y + (rr.h - d) / 2, d, d);
+                ui.cv.plate(disc, d / 2, &neri_px::shape::Coat::fill(c).with_border(t.ember, 1));
+            } else {
+                ui.cv.pxbox(rr, &BoxStyle::new(c, t.ember).bevel(true));
+            }
         }
         let col = if today { t.on_accent } else if is_weekend((first_col + cell % 7) % 7, &st.set.weekend) { ar.lerp(t.text, 0.4) } else { t.text };
         ui.text_center(PX, rr, &d.to_string(), col);
