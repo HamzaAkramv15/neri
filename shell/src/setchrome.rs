@@ -96,7 +96,7 @@ pub fn cap(s: &str) -> String {
 pub fn icon_tile(ui: &mut Ui, r: R, icon: &str, fill: crate::gfx::C, ink: crate::gfx::C) {
     // the icon-frames setting of the settings window: off is the bare glyph
     if neri_px::frames::app_icons("settings") {
-        ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(fill, crate::theme::CLEAR) });
+        skin(ui, r, 1, 1, fill, crate::theme::CLEAR, 0);
     }
     let cell = if r.w >= 32 { 3 } else { 2 };
     ui.cv.icon_in(icon, r, cell, ink);
@@ -128,7 +128,7 @@ pub fn side(ui: &mut Ui, st: &State, h: i32, foot: &str) {
     let t = ui.t;
     neri_px::motion::set_enabled(neri_px::motion::Motion::new(st.set.anim(), st.set.anim_speed, false).fast(neri_px::motion::Group::Hover) > 0.0);
     let card = R::new(FRAME_PAD, FRAME_PAD, SIDE_W, h - 6 - 2 * FRAME_PAD);
-    ui.cv.pxbox(card, &BoxStyle::new(t.surface.alpha(0.6 * t.glass.max(0.5)), t.border.alpha(0.55)));
+    skin(ui, card, 0, 1, t.surface.alpha(0.6 * t.glass.max(0.5)), t.border.alpha(0.55), 0);
     // logo row
     ui.cv.icon_in("gear", R::new(card.x + 14, card.y + 12, 24, 24), 3, t.red);
     ui.cv.text_in(ui.f, bold(18), R::new(card.x + 46, card.y + 12, card.w - 56, 24), &cap((ui.tr)("настройки")), t.text_hi);
@@ -148,8 +148,8 @@ pub fn side(ui: &mut Ui, st: &State, h: i32, foot: &str) {
     let gy = glide(ui, st, y_open);
     if SECTIONS[open].tabs.iter().filter_map(|id| find(id)).any(|tb| listed(st, tb, &query)) {
         let r = R::new(card.x + 8, gy, card.w - 16, ITEM_H);
-        ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(t.red.alpha(0.16), crate::theme::CLEAR) });
-        ui.cv.pxbox(R::new(r.x, r.y + 7, 3, r.h - 14), &BoxStyle { notch: 32, ..BoxStyle::new(t.red, crate::theme::CLEAR) });
+        skin(ui, r, 1, 1, t.red.alpha(0.16), crate::theme::CLEAR, 0);
+        skin(ui, R::new(r.x, r.y + 7, 3, r.h - 14), 32, 1, t.red, crate::theme::CLEAR, 0);
     }
     let mut y = top;
     for (i, s) in SECTIONS.iter().enumerate() {
@@ -158,7 +158,7 @@ pub fn side(ui: &mut Ui, st: &State, h: i32, foot: &str) {
         let on = i == open;
         let hov = ui.hover(r);
         if !on && hov {
-            ui.cv.pxbox(r, &BoxStyle { notch: 1, ..BoxStyle::new(t.surface_hi.alpha(0.5), crate::theme::CLEAR) });
+            skin(ui, r, 1, 1, t.surface_hi.alpha(0.5), crate::theme::CLEAR, 0);
         }
         let tile = R::new(r.x + 8, r.y + (r.h - TILE) / 2, TILE, TILE);
         icon_tile(ui, tile, s.icon, if on { t.red.alpha(0.18) } else { t.surface_hi.alpha(if hov { 0.7 } else { 0.4 }) }, if on { t.red } else { t.text_dim });
@@ -184,12 +184,36 @@ pub fn head(ui: &mut Ui, title: &str, sub: &str, w: i32) -> i32 {
     BODY_X + tw
 }
 
+/// a box of the Settings window: in the flat pages (Orbit design) one round plate of the shared shape (`notch` says what it is: 32 a pill or a dot, 1 a small
+/// tile, anything else a card; a fill with no border and a clear `line` is drawn as a plain fill), in the other looks the pixel box with that
+/// notch. `shadow` is the pixel look's shadow size; Orbit gets the soft one
+pub fn skin(ui: &mut Ui, r: R, notch: i32, stroke: i32, fill: crate::gfx::C, line: crate::gfx::C, shadow: i32) {
+    if !flat_page() {
+        ui.cv.pxbox(r, &BoxStyle { notch, stroke, ..BoxStyle::new(fill, line) }.shadow(shadow));
+        return;
+    }
+    let rd = neri_px::orbit::tok_of(&ui.t, if ui.cv.style.radius > 0 { ui.cv.style.radius as i32 } else { neri_px::tokens::ORBIT_RADIUS }).radii;
+    let rad = match notch {
+        32 => r.h.min(r.w) / 2,
+        1 => rd.sm,
+        _ => rd.lg,
+    };
+    if shadow > 0 {
+        neri_px::shape::soft_shadow(&mut ui.cv, r, rad, crate::gfx::C(0xff000000), 0.22, 6, 2);
+    }
+    let mut coat = neri_px::shape::Coat::fill(fill);
+    if line.a() > 0 && stroke > 0 {
+        coat = coat.with_border(line, stroke);
+    }
+    ui.cv.plate(r, rad, &coat);
+}
+
 /// one pill (page strips, widget pages): tinted with accent text when open, a faint plate otherwise; the label is centred in it
 pub fn pill(ui: &mut Ui, r: R, label: &str, on: bool) {
     let t = ui.t;
     let hov = ui.hover(r);
     let (fill, line) = if on { (t.red.alpha(0.18), t.red.alpha(0.55)) } else { (t.surface.alpha(if hov { 0.8 } else { 0.5 }), t.border.alpha(if hov { 0.9 } else { 0.5 })) };
-    ui.cv.pxbox(r, &BoxStyle { notch: 32, ..BoxStyle::new(fill, line) });
+    skin(ui, r, 32, 1, fill, line, 0);
     let label = ui.f.elide(if on { PXB } else { PX }, label, r.w - 12);
     // Orbit: the accent as text is lifted to read on the glass over any wallpaper (the tint behind it stays the accent)
     let ink = if neri_px::orbit::on() { neri_px::orbit::tok_of(&t, 0).accent_ink } else { t.red };
@@ -315,7 +339,7 @@ pub fn section(ui: &mut Ui, x: i32, y: i32, w: i32, caption: &str) -> i32 {
         Some(R::new(s.span.0 - 12, s.origin + top, s.span.1 + 24, (end - top).max(40)))
     });
     if let Some(r) = plate {
-        ui.cv.pxbox(r, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface.alpha(0.72), t.border.alpha(0.45)).shadow(1) });
+        skin(ui, r, 2, 1, t.surface.alpha(0.72), t.border.alpha(0.45), 1);
         // a hairline of light along the top edge: the glass catches it
         ui.cv.fill(R::new(r.x + 18, r.y + 1, r.w - 36, 1), t.text_hi.alpha(0.07));
     }
@@ -323,7 +347,7 @@ pub fn section(ui: &mut Ui, x: i32, y: i32, w: i32, caption: &str) -> i32 {
     let top = y + if first { 0 } else { CARD_GAP };
     // section title: 16 px bold in the strong colour with a short accent tick (hierarchy over the 14 px rows below it)
     let cap_s = cap((ui.tr)(caption).to_lowercase().as_str());
-    ui.cv.pxbox(R::new(x, top + 17, 3, 14), &BoxStyle { notch: 32, ..BoxStyle::new(t.red, crate::theme::CLEAR) });
+    skin(ui, R::new(x, top + 17, 3, 14), 32, 1, t.red, crate::theme::CLEAR, 0);
     ui.cv.text_in(ui.f, PXB, R::new(x + 11, top + 14, w - 11, 22), &cap_s, t.text_hi);
     top + 50
 }
