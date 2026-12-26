@@ -888,6 +888,13 @@ impl<'a> Canvas<'a> {
     /// `draw` runs, and each corner pixel is mixed back by the same distance as every plate (shape.rs), so the picture ends in an
     /// antialiased arc instead of a square corner sticking out of the card
     pub fn round_photo(&mut self, r: R, rad: i32, draw: impl FnOnce(&mut Self)) {
+        let keep = self.keep_corners(r, rad);
+        draw(self);
+        self.restore_corners(keep);
+    }
+
+    /// the first half of `round_photo` for code that cannot put its drawing in a closure: save the corners, draw, then `restore_corners`
+    pub fn keep_corners(&self, r: R, rad: i32) -> CornerKeep {
         let p = self.phys(r);
         let rad = rad.min(p.w / 2).min(p.h / 2).max(0);
         let (bw, bh) = (self.pw, self.ph);
@@ -902,10 +909,17 @@ impl<'a> Canvas<'a> {
                 }
             }
         }
-        draw(self);
+        CornerKeep { p, rad, saved }
+    }
+
+    /// mix the saved corners back by the arc of the plate (see `keep_corners`)
+    pub fn restore_corners(&mut self, keep: CornerKeep) {
+        let CornerKeep { p, rad, saved } = keep;
         if rad == 0 {
             return;
         }
+        let (bw, bh) = (self.pw, self.ph);
+        let corners = [(p.x, p.y), (p.right() - rad, p.y), (p.x, p.bottom() - rad), (p.right() - rad, p.bottom() - rad)];
         let shape = crate::shape::RRect::new(p.x as f32, p.y as f32, p.w as f32, p.h as f32, rad as f32);
         let mix = |o: u32, n: u32, k: f32| {
             let ch = |s: u32| {
@@ -2372,6 +2386,13 @@ fn smooth_glyph(rows: &[&str; 7], cell: i32) -> Vec<u8> {
         }
     }
     out
+}
+
+/// the corner pixels saved by `Canvas::keep_corners`
+pub struct CornerKeep {
+    p: R,
+    rad: i32,
+    saved: Vec<u32>,
 }
 
 #[derive(Clone, Copy)]
