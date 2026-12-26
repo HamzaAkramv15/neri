@@ -87,14 +87,9 @@ pub fn clock<A: Action>(ui: &mut Ui<A>, w: i32, h: i32) -> i32 {
     dy + 30
 }
 
-/// знак рабочего стола (рыбка Neri) в правом нижнем углу; название функции осталось с тех пор,
-/// как здесь был иероглиф, — его зовёт и neri-greet
+/// the desktop's mark (the geometric Neri wordmark) in the bottom right corner; the function keeps its old name from when a kanji stood
+/// here, neri-greet calls it too
 pub fn kanji<A: Action>(ui: &mut Ui<A>, w: i32, h: i32) {
-    kanji_frame(ui, w, h, None);
-}
-
-/// то же, в кадре движения знака (shell: lock.rs); None — неподвижный
-pub fn kanji_frame<A: Action>(ui: &mut Ui<A>, w: i32, h: i32, frame: Option<u8>) {
-    let (fw, fh) = crate::brand::mark_size(4);
-    crate::brand::mark_frame(ui, w - fw - 28, h - fh - 28, 4, 0.7, frame);
+    let (mw, mh) = crate::brand::wordmark_size(30);
+    crate::brand::wordmark(ui, w - mw - 32, h - mh - 32, mh, 0.78);
 }

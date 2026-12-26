@@ -7,6 +7,7 @@ pub mod a11y;
 pub mod a11y_bridge;
 pub mod alert;
 pub mod brand;
+mod wordmark_data;
 pub mod face;
 pub mod frames;
 pub mod font;
