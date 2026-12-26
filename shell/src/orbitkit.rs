@@ -8,7 +8,7 @@ use crate::app::State;
 use crate::font::{self, Face};
 use crate::gfx::{C, R};
 use crate::ui::{Act, Cur, Ui};
-use crate::widgetpanel::{round_fill, round_ring, soft_shadow};
+use crate::widgetpanel::{round_fill, soft_shadow};
 use neri_px::motion::{Group, Motion};
 use neri_px::tokens::{self, size, ty, Plate, Tokens};
 use neri_px::vicon;
@@ -182,15 +182,46 @@ pub fn plate(ui: &mut Ui, st: &State, r: R, kind: Plate, own: &Own) -> i32 {
     if own.blur && fill.a() < 255 {
         ui.cv.blur_round(r, radius);
     }
-    round_fill(ui, r, radius, fill);
     let bw = if own.border >= 0 { own.border } else { 1 };
-    if bw > 0 && r.w > 2 * radius + 2 {
-        ui.cv.fill(R::new(r.x + radius, r.y + 1, r.w - 2 * radius, 1), tk.border.highlight);
-    }
-    if bw > 0 {
-        round_ring(ui, r, radius, bw, p.border);
-    }
+    let hi = if bw > 0 && r.w > 2 * radius + 2 { tk.border.highlight } else { C(0) };
+    ui.cv.plate(r, radius, &neri_px::shape::Coat::fill(fill).with_border(p.border, bw).with_highlight(hi));
     radius
+}
+
+// ---------------------------------------------------------------- windows
+
+/// the room a window leaves around its plate for the shadow
+pub const WIN_ROOM: i32 = 12;
+
+/// the size of a modal window: in the Orbit look its plate plus the shadow room, else the plain size
+pub fn win_size(set: &crate::config::Settings, plain: (i32, i32)) -> (i32, i32) {
+    if set.look_id() == neri_px::look::LookId::Orbit {
+        (plain.0 + 2 * WIN_ROOM, plain.1 + 2 * WIN_ROOM)
+    } else {
+        plain
+    }
+}
+
+/// the glass plate of a modal window (the plate of the power menu): draws it, takes the clicks that miss a control, returns the plate's rectangle
+pub fn window(ui: &mut Ui, st: &State, w: i32, h: i32) -> R {
+    let fr = R::new(WIN_ROOM, WIN_ROOM, w - 2 * WIN_ROOM, h - 2 * WIN_ROOM);
+    let own = Own { radius: -1, alpha: st.set.window_alpha, border: -1, shadow: -1, blur: st.set.blur_shell && !st.set.lite, room: WIN_ROOM };
+    plate(ui, st, fr, Plate::Window, &own);
+    ui.zone(fr, Act::Block, Cur::Default);
+    fr
+}
+
+/// the header of a modal window: the icon tile, the title, the muted sub text and (with `close`) the ghost close button at the right end.
+/// Returns the y below the header
+pub fn window_head(ui: &mut Ui, st: &State, fr: R, icon: &str, title: &str, sub: &str, close: bool) -> i32 {
+    let pad = tokens::SPACE[7];
+    let head = R::new(fr.x + pad, fr.y + pad, fr.w - 2 * pad, crate::popkit::TILE);
+    let y = crate::popkit::head(ui, st, head, icon, title, sub);
+    if close {
+        let c = R::new(head.right() - 28, head.y, 28, 28);
+        icon_button(ui, st, c, "close", Act::CloseModal, tok(ui, st).roles.text_sub, tok(ui, st).roles.text);
+    }
+    y + tokens::SPACE[3]
 }
 
 // ---------------------------------------------------------------- small parts

@@ -1317,7 +1317,9 @@ pub fn calendar(ui: &mut Ui, st: &State, r: R, month_shift: i32, c: C, nav: bool
         let tc = if month_shift == 0 { t.text } else { c };
         // the Hijri month beside the title when the setting is on (it was only in the old popup: the bar's calendar page never showed it)
         if st.set.hijri && !HIJRI_SHOWN.with(|h| h.get()) {
-            let hj = crate::hijri::month_year(days_from_civil(y, m as u32 + 1, 15), crate::i18n::code() == "ar");
+            // this month: today's date with the day ("14 Rajab 1448 AH"); another month: its month and year
+            let ar = crate::i18n::code() == "ar";
+            let hj = if month_shift == 0 { crate::hijri::text(days_from_civil(now.year, now.mon as u32, now.day as u32), ar) } else { crate::hijri::month_year(days_from_civil(y, m as u32 + 1, 15), ar) };
             let tw = ui.w(PX, &title);
             let hw = (head.w - 48 - tw - 18).max(0);
             let hs = ui.f.elide(font::px(12), &hj, hw);

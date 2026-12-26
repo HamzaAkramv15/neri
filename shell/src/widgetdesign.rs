@@ -284,13 +284,9 @@ pub(crate) fn disc(ui: &mut Ui, at: (i32, i32), r: i32, c: C) {
     sdf(ui, at, 2 * r, c, move |x, y| circle(x, y, 0.0, 0.0, r as f32 - 0.5));
 }
 
-/// a filled rounded rectangle, radius `rad`, antialiased on whole pixels
+/// a filled rounded rectangle, radius `rad` (shape.rs)
 pub(crate) fn rrect(ui: &mut Ui, r: R, rad: i32, c: C) {
-    let (hw, hh, rad) = (r.w as f32 / 2.0, r.h as f32 / 2.0, rad as f32);
-    ui.cv.shape(r, c, move |x, y| {
-        let (qx, qy) = ((x - hw).abs() - (hw - rad), (y - hh).abs() - (hh - rad));
-        (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - rad
-    });
+    ui.cv.rounded(r, rad, c);
 }
 
 /// the one pixel outline of a rounded rectangle
@@ -300,15 +296,16 @@ pub(crate) fn rframe_plain(ui: &mut Ui, r: R, rad: i32, c: C) {
 
 /// the rounded frame of a boxed card (radius `rad`, one pixel line) with the span [gap.0, gap.1) of its top edge left open for a caption
 fn rframe(ui: &mut Ui, r: R, rad: i32, c: C, gap: Option<(i32, i32)>) {
-    let (hw, hh, rad) = (r.w as f32 / 2.0, r.h as f32 / 2.0, rad as f32);
-    ui.cv.shape(r, c, move |x, y| {
-        if y < 2.0 && gap.is_some_and(|(a, b)| x >= a as f32 && x < b as f32) {
-            return 10.0;
+    // the same ring as every other border (inside the box, full strength); a caption gap is the top rows with that span clipped away
+    let Some((g0, g1)) = gap else { return ui.cv.round_ring(r, rad, 1, c) };
+    let (g0, g1) = (r.x + g0, r.x + g1);
+    for clip in [R::new(r.x, r.y + 2, r.w, r.h - 2), R::new(r.x, r.y, g0 - r.x, 2), R::new(g1, r.y, r.right() - g1, 2)] {
+        if clip.w > 0 && clip.h > 0 {
+            ui.cv.push_clip(clip);
+            ui.cv.round_ring(r, rad, 1, c);
+            ui.cv.pop_clip();
         }
-        let (qx, qy) = ((x - hw).abs() - (hw - rad), (y - hh).abs() - (hh - rad));
-        let d = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - rad;
-        d.abs() - 0.5
-    });
+    }
 }
 
 /// «большая дата»: огромное число дня, вертикально день недели, справа тонкий месяц, время и черта (Neri Condensed / Neri Thin)

@@ -3,6 +3,7 @@
 // Буфер — ARGB8888 с предумноженной альфой (как ждёт wl_shm), цвет C — обычный 0xAARRGGBB.
 
 use crate::font::{Fonts, Face};
+pub use crate::shape::Coat;
 use crate::style::{Corners, Shadow, Style};
 use crate::theme::Theme;
 use crate::vicon::St;
@@ -852,14 +853,8 @@ impl<'a> Canvas<'a> {
             return;
         }
         if self.style.corners == Corners::Round && rad > 0 {
-            // скругление лесенкой: размытие не вылезает за углы
-            self.blur.push(R::new(r.x, r.y + rad, r.w, r.h - 2 * rad));
-            for j in 0..rad {
-                let d = rad as f32 - 0.5 - j as f32;
-                let cut = rad - ((rad * rad) as f32 - d * d).max(0.0).sqrt().round() as i32;
-                self.blur.push(R::new(r.x + cut, r.y + j, r.w - 2 * cut, 1));
-                self.blur.push(R::new(r.x + cut, r.bottom() - 1 - j, r.w - 2 * cut, 1));
-            }
+            // the mask of the plate: the pixels whose centres are inside its shape (shape.rs), not a staircase of its own
+            self.blur.extend(crate::shape::mask_runs(r, rad));
         } else if n > 0 {
             self.blur.push(R::new(r.x, r.y + n, r.w, r.h - 2 * n));
             self.blur.push(R::new(r.x + n, r.y, r.w - 2 * n, r.h));
@@ -870,7 +865,6 @@ impl<'a> Canvas<'a> {
 
     /// размытие под скруглением в пикселях (rad — настоящий радиус формы, а не число фасок, как у blur_rect): размытие не выходит за углы формы
     pub fn blur_round(&mut self, r: R, rad: i32) {
-        let rad = rad.min(r.w / 2).min(r.h / 2).max(0);
         let r = self.phys(r);
         if self.blur.iter().any(|b| b.x <= r.x && b.y <= r.y && b.right() >= r.right() && b.bottom() >= r.bottom()) {
             return;
@@ -879,13 +873,7 @@ impl<'a> Canvas<'a> {
             self.blur.push(r);
             return;
         }
-        self.blur.push(R::new(r.x, r.y + rad, r.w, r.h - 2 * rad));
-        for j in 0..rad {
-            let d = rad as f32 - 0.5 - j as f32;
-            let cut = rad - ((rad * rad) as f32 - d * d).max(0.0).sqrt().round() as i32;
-            self.blur.push(R::new(r.x + cut, r.y + j, r.w - 2 * cut, 1));
-            self.blur.push(R::new(r.x + cut, r.bottom() - 1 - j, r.w - 2 * cut, 1));
-        }
+        self.blur.extend(crate::shape::mask_runs(r, rad));
     }
 
     /// радиус скругления для фаски n: мелкие элементы круглятся меньше панелей
@@ -896,79 +884,134 @@ impl<'a> Canvas<'a> {
         (self.style.radius as i32 * n / 2).min(r.w / 2).min(r.h / 2).max(0)
     }
 
-    /// скруглённый прямоугольник со сглаженными углами
+    /// a rounded rectangle, antialiased (shape.rs: the one distance every fill, border and shadow shares)
     pub fn rounded(&mut self, r: R, rad: i32, c: C) {
-        if rad <= 0 {
-            return self.fill(r, c);
-        }
-        self.fill(R::new(r.x, r.y + rad, r.w, r.h - 2 * rad), c);
-        self.fill(R::new(r.x + rad, r.y, r.w - 2 * rad, rad), c);
-        self.fill(R::new(r.x + rad, r.bottom() - rad, r.w - 2 * rad, rad), c);
-        self.round_corners(r, rad, 0, c);
-    }
-
-    /// четыре угла: кольцо между радиусами rad и inner (0 — сплошной угол)
-    fn round_corners(&mut self, r: R, rad: i32, inner: i32, c: C) {
-        let src = self.eff(c);
-        for j in 0..rad {
-            for i in 0..rad {
-                let (dx, dy) = (rad as f32 - i as f32 - 0.5, rad as f32 - j as f32 - 0.5);
-                let d = (dx * dx + dy * dy).sqrt();
-                let mut cov = (rad as f32 - d + 0.5).clamp(0.0, 1.0);
-                if inner > 0 {
-                    cov -= (inner as f32 - d + 0.5).clamp(0.0, 1.0);
-                }
-                if cov <= 0.0 {
-                    continue;
-                }
-                let p = if cov >= 1.0 { src } else { scale_premul(src, cov) };
-                self.put(r.x + i, r.y + j, p);
-                self.put(r.right() - 1 - i, r.y + j, p);
-                self.put(r.x + i, r.bottom() - 1 - j, p);
-                self.put(r.right() - 1 - i, r.bottom() - 1 - j, p);
-            }
-        }
-    }
-
-    /// размытая тень: кольца наружу от панели, под самой панелью её нет (стекло не темнеет)
-    fn soft_shadow(&mut self, r: R, rad: i32, spread: i32) {
-        let c = self.shade;
-        for i in 1..=spread {
-            let k = (spread - i + 1) as f32 / spread as f32;
-            let ring = c.fade(0.55 * k * k);
-            let o = R::new(r.x - i, r.y - i, r.w + 2 * i, r.h + 2 * i);
-            self.round_ring(o, rad + i, 1, ring);
-        }
+        self.plate(r, rad, &Coat::fill(c));
     }
 
     /// a 1 px ring with round corners (the border of a tile or a pill drawn without the glass plate)
     pub fn round_outline(&mut self, r: R, rad: i32, c: C) {
-        let rad = rad.min(r.w / 2).min(r.h / 2).max(1);
-        self.round_ring(r, rad, 1, c);
+        self.plate(r, rad.max(1), &Coat::ring(c, 1));
     }
 
-    /// контур толщиной s со скруглёнными углами
-    fn round_ring(&mut self, r: R, rad: i32, s: i32, c: C) {
-        self.fill(R::new(r.x + rad, r.y, r.w - 2 * rad, s), c);
-        self.fill(R::new(r.x + rad, r.bottom() - s, r.w - 2 * rad, s), c);
-        self.fill(R::new(r.x, r.y + rad, s, r.h - 2 * rad), c);
-        self.fill(R::new(r.right() - s, r.y + rad, s, r.h - 2 * rad), c);
-        self.round_corners(r, rad, rad - s, c);
+    /// a ring of thickness `s` with round corners
+    pub fn round_ring(&mut self, r: R, rad: i32, s: i32, c: C) {
+        self.plate(r, rad, &Coat::ring(c, s));
+    }
+
+    /// the plate: fill, border and highlight of one rounded rectangle, drawn together from one distance in device pixels (sharp at every scale,
+    /// the same at the four corners, the border and the fill composited once per pixel). Straight runs are plain fills; only the corner squares
+    /// and the highlight row evaluate the distance
+    pub fn plate(&mut self, r: R, rad: i32, p: &Coat) {
+        let d = self.dev(self.phys(r));
+        if d.empty() || (p.fill.a() == 0 && (p.border.a() == 0 || p.bw <= 0)) {
+            return;
+        }
+        let s = self.s;
+        let (w, h) = (d.w, d.h);
+        let rf = (crate::shape::effective_radius(rad, r.w as f32, r.h as f32) * s).min(w.min(h) as f32 / 2.0);
+        let bw = if p.bw > 0 && p.border.a() > 0 { ((p.bw as f32 * s).round() as i32).clamp(1, w.min(h) / 2) } else { 0 };
+        let (f, b) = (self.eff(p.fill), if bw > 0 { self.eff(p.border) } else { 0 });
+        let bf = over(f, b);
+        let cl = self.dclip();
+        let k = rf.ceil() as i32;
+        let rr = crate::shape::RRect::new(0.0, 0.0, w as f32, h as f32, rf);
+        let span = |cv: &mut Canvas, x0: i32, x1: i32, y: i32, px: u32| {
+            let (x0, x1) = ((d.x + x0).max(cl.x), (d.x + x1).min(cl.right()));
+            let y = d.y + y;
+            if px >> 24 == 0 || x0 >= x1 || y < cl.y || y >= cl.bottom() {
+                return;
+            }
+            let row = y as usize * cv.pw as usize;
+            over_row(&mut cv.buf[row + x0 as usize..row + x1 as usize], px);
+        };
+        let (kx, mid) = (k.min((w + 1) / 2), k.min((h + 1) / 2));
+        for j in 0..h {
+            let edge = j < bw || j >= h - bw;
+            if j >= mid && j < h - mid {
+                if edge {
+                    span(self, 0, w, j, bf);
+                    continue;
+                }
+                // a straight row: border, fill, border
+                if bw > 0 {
+                    span(self, 0, bw, j, bf);
+                    span(self, w - bw, w, j, bf);
+                }
+                span(self, bw, w - bw, j, f);
+                continue;
+            }
+            // a row of the top or bottom band: the straight middle, then the two corner runs from the distance
+            if w > 2 * kx {
+                span(self, kx, w - kx, j, if edge { bf } else { f });
+            }
+            let jt = j.min(h - 1 - j);
+            if j != jt {
+                continue;
+            }
+            for i in 0..kx {
+                let dd = rr.dist(i as f32 + 0.5, jt as f32 + 0.5);
+                let co = crate::shape::cover(dd);
+                if co <= 0.0 {
+                    continue;
+                }
+                let ci = if bw > 0 { crate::shape::cover(dd + bw as f32) } else { co };
+                let px = crate::shape::mix(f, b, co, ci);
+                // the four mirror images, once each (a box of odd size has one middle row and column)
+                let (xr, yb) = (w - 1 - i, h - 1 - jt);
+                span(self, i, i + 1, jt, px);
+                if xr != i {
+                    span(self, xr, xr + 1, jt, px);
+                }
+                if yb != jt {
+                    span(self, i, i + 1, yb, px);
+                    if xr != i {
+                        span(self, xr, xr + 1, yb, px);
+                    }
+                }
+            }
+        }
+        if p.hi.a() > 0 {
+            self.highlight(r, rad, bw as f32 / s, p.hi);
+        }
+    }
+
+    /// the 1 px light line just inside the top edge of a round shape, ending in the arcs the way the shape does (antialiased from the same
+    /// distance as the plate; it used to stop at a hard end where the arc starts, which read as a flat step in the corner)
+    pub fn highlight(&mut self, r: R, rad: i32, bw: f32, hi: C) {
+        let d = self.dev(self.phys(r));
+        let s = self.s;
+        let bw = (bw * s).round().max(0.0) as i32;
+        if d.empty() || hi.a() == 0 || d.h <= 2 * bw + 2 {
+            return;
+        }
+        let rf = (crate::shape::effective_radius(rad, r.w as f32, r.h as f32) * s).min(d.w.min(d.h) as f32 / 2.0);
+        let rr = crate::shape::RRect::new(0.0, 0.0, d.w as f32, d.h as f32, rf);
+        let hi = self.eff(hi);
+        let (cl, y) = (self.dclip(), d.y + bw);
+        if y < cl.y || y >= cl.bottom() {
+            return;
+        }
+        for x in 0..d.w {
+            let ci = crate::shape::cover(rr.dist(x as f32 + 0.5, bw as f32 + 0.5) + bw as f32);
+            let px = d.x + x;
+            if ci > 0.0 && px >= cl.x && px < cl.right() {
+                let i = y as usize * self.pw as usize + px as usize;
+                self.blend_at(i, if ci >= 1.0 { hi } else { scale_premul(hi, ci) });
+            }
+        }
     }
 
     /// the glass plate of the Orbit look for programs that have no widget panel code (the auth dialog): blur under the shape, soft shadow of
     /// `spread` px, the fill, a 1 px border, the 1 px highlight along the top
     pub fn glass(&mut self, r: R, rad: i32, fill: C, border: C, highlight: C, spread: i32) {
-        let rad = rad.min(r.w / 2).min(r.h / 2).max(0);
         if spread > 0 {
-            self.soft_shadow(r, rad, spread);
+            crate::shape::soft_shadow(self, r, rad, self.shade.alpha(1.0), 0.55, spread, 0);
         }
         if fill.a() < 255 {
             self.blur_round(r, rad);
         }
-        self.rounded(r, rad, fill);
-        self.fill(R::new(r.x + rad, r.y + 1, r.w - 2 * rad, 1), highlight);
-        self.round_ring(r, rad, 1, border);
+        self.plate(r, rad, &Coat::fill(fill).with_border(border, 1).with_highlight(highlight));
     }
 
     pub fn pxbox(&mut self, r: R, st: &BoxStyle) {
@@ -1018,8 +1061,9 @@ impl<'a> Canvas<'a> {
         }
         if st.shadow > 0 && !st.pressed {
             match self.style.shadow {
+                Shadow::Hard if rad > 0 => crate::shape::hard_shadow(self, r, rad, st.shadow, self.shade),
                 Shadow::Hard => self.notched_minus(R::new(r.x + st.shadow, r.y + st.shadow, r.w, r.h), r, n, self.shade),
-                Shadow::Soft => self.soft_shadow(r, rad, st.shadow * 3),
+                Shadow::Soft => crate::shape::soft_shadow(self, r, rad, self.shade.alpha(1.0), 0.55, st.shadow * 3, 0),
                 Shadow::Off => {}
             }
         }

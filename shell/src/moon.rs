@@ -44,19 +44,29 @@ pub fn name_jp(age: f64) -> &'static str {
     }
 }
 
-/// диск: тёмная основа и освещённая часть по строкам (рост — справа, убывание — слева)
+/// the disc: a dark base and the lit part, both from the distance to their edges (shape.rs coverage), so the rim, the terminator and the disc
+/// itself are antialiased and the disc is a true circle (it was filled row by row with rounded span ends: a white staircase). The lit part is the
+/// disc cut by the terminator, an ellipse of half-width `k * rad` (waxing: lit on the right, waning: on the left)
 fn disc(ui: &mut Ui, cx: i32, cy: i32, rad: i32, p: f64, lit: C, dark: C) {
-    let k = (std::f64::consts::TAU * p).cos();
-    for dy in -rad..=rad {
-        let hw = (((rad * rad - dy * dy).max(0)) as f64).sqrt();
-        let (l, r) = ((cx as f64 - hw).round() as i32, (cx as f64 + hw).round() as i32);
-        ui.cv.fill(R::new(l, cy + dy, (r - l).max(0), 1), dark);
-        let (a, b) = if p < 0.5 { (hw * k, hw) } else { (-hw, -hw * k) };
-        let (la, lb) = ((cx as f64 + a).round() as i32, (cx as f64 + b).round() as i32);
-        if lb > la {
-            ui.cv.fill(R::new(la, cy + dy, lb - la, 1), lit);
-        }
-    }
+    let k = (std::f64::consts::TAU * p).cos() as f32;
+    let rf = rad as f32 + 0.5;
+    let right = p < 0.5;
+    let (c0, c1) = (cx as f32 + 0.5, cy as f32 + 0.5);
+    let r = R::new(cx - rad - 1, cy - rad - 1, 2 * rad + 3, 2 * rad + 3);
+    let at = (c0 - r.x as f32, c1 - r.y as f32);
+    // distance of a point to the terminator (positive on the lit side), and to the disc: the two halves are complementary, so the rim is
+    // covered once and no dark fringe shows round the lit part
+    let t_of = move |x: f32, y: f32| {
+        let (dx, dy) = (x - at.0, y - at.1);
+        let hw = (rf * rf - dy * dy).max(0.0).sqrt();
+        let edge = if right { hw * k } else { -hw * k };
+        // the terminator leans by k * dy / hw per row: dividing by the slope turns the horizontal gap into a true distance
+        let slope = if hw > 0.5 { (k * dy / hw).hypot(1.0) } else { 1.0 };
+        (if right { dx - edge } else { edge - dx }) / slope
+    };
+    let disc_of = move |x: f32, y: f32| (x - at.0).hypot(y - at.1) - rf;
+    ui.cv.shape(r, dark, move |x, y| disc_of(x, y).max(t_of(x, y)));
+    ui.cv.shape(r, lit, move |x, y| disc_of(x, y).max(-t_of(x, y)));
 }
 
 /// образец для картинок (`shot`): возраст луны задан, чтобы эталон не зависел от даты

@@ -3,7 +3,7 @@
 // accent bar, card anatomy, tile icons) with the same tokens (`tokens`), so the programs read as one system with the desktop. `on()` is false
 // for hybrid, pixel and plain: modules keep their old branches for those.
 
-use crate::gfx::{BoxStyle, Canvas, C, R};
+use crate::gfx::{BoxStyle, Canvas, Coat, C, R};
 use crate::motion::{Frame, Group, Reveal};
 use crate::theme::Theme;
 use crate::tokens::{self, Plate, Tokens};
@@ -66,10 +66,7 @@ pub fn island<A: Action>(ui: &mut Ui<'_, '_, A>, r: R) {
 pub fn pill<A: Action>(ui: &mut Ui<'_, '_, A>, r: R, fill: C, line: C) {
     // drawn round whatever the person's corner setting is (a notched box of this size would be a 64 px square cut)
     let rad = tokens::pill(r.h).min(r.w / 2).max(0);
-    ui.cv.rounded(r, rad, fill);
-    if line.a() > 0 {
-        ui.cv.round_outline(r, rad, line);
-    }
+    ui.cv.plate(r, rad, &Coat::fill(fill).with_border(line, 1));
 }
 
 /// the selection pill of the Settings sidebar: accent tint, 3 px accent bar on the left edge, centred on the row
@@ -142,8 +139,7 @@ pub fn file_tile(cv: &mut Canvas, k: &Tokens, name: &str, at: R, c: C, strong: b
     let side = if box_px < 24 { box_px + 6 } else { box_px };
     let r = R::new(x + (box_px - side).div_euclid(2), y + (box_px - side).div_euclid(2), side, side);
     let rad = (side / 3).clamp(k.radii.sm.min(side / 2), k.radii.lg);
-    cv.rounded(r, rad, c.alpha(if strong { 0.28 } else { 0.15 }));
-    cv.round_outline(r, rad, c.alpha(0.5));
+    cv.plate(r, rad, &Coat::fill(c.alpha(if strong { 0.28 } else { 0.15 })).with_border(c.alpha(0.5), 1));
     glyph_on(cv, k, name, r, glyph_size(side), c);
     r
 }
@@ -235,12 +231,7 @@ pub fn button_i<A: Action>(ui: &mut Ui<'_, '_, A>, r: R, text: &str, icon: &str,
         Kind::Plain => (if hov { k.glass.card_hover } else { k.glass.card }, if hov { k.border.glass_hover } else { k.border.soft }, k.roles.text),
     };
     let (fill, fg) = if enabled { (fill, fg) } else { (fill.alpha(0.5), k.text_muted) };
-    if fill.a() > 0 {
-        ui.cv.rounded(pr, rad, fill);
-    }
-    if line.a() > 0 {
-        ui.cv.round_outline(pr, rad, line);
-    }
+    ui.cv.plate(pr, rad, &Coat::fill(fill).with_border(line, 1));
     let mut face = face;
     let shown = (ui.tr)(text);
     while face.px > 11 && ui.f.width(face, shown) > pr.w - 8 {

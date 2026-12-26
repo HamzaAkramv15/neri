@@ -133,15 +133,11 @@ pub fn draw(ui: &mut Ui, st: &State, id: &str, r: R, hov: bool, down: bool, twee
     match id {
         "pill" => crate::widgetpanel::round_fill(ui, r, rad, ink.alpha((0.13 + 0.08 * k).min(0.32))),
         "outline" => {
-            if k > 0.02 {
-                crate::widgetpanel::round_fill(ui, r, 6, ink.alpha((0.05 * k).min(0.12)));
-            }
-            crate::widgetpanel::round_ring(ui, r, 6, 1, ink.alpha((0.30 + 0.30 * k).min(0.8)));
+            crate::widgetpanel::round_plate(ui, r, 6, if k > 0.02 { ink.alpha((0.05 * k).min(0.12)) } else { C(0) }, ink.alpha((0.30 + 0.30 * k).min(0.8)), 1);
         }
         "square" => ui.cv.fill(r, ink.alpha((0.20 + 0.10 * k).min(0.42))),
         "accent" => {
-            crate::widgetpanel::round_fill(ui, r, 7, acc.alpha((0.30 + 0.16 * k).min(0.6)));
-            crate::widgetpanel::round_ring(ui, r, 7, 2, acc.alpha((0.75 + 0.25 * k).min(1.0)));
+            crate::widgetpanel::round_plate(ui, r, 7, acc.alpha((0.30 + 0.16 * k).min(0.6)), acc.alpha((0.75 + 0.25 * k).min(1.0)), 2);
         }
         "underline" => {
             // 2 px on the plate's bottom edge, the same line for every module; the rest colour reads at 3:1 on the bar
