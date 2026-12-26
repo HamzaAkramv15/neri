@@ -101,7 +101,7 @@ fn art_style(ui: &mut Ui, r: R, style: Style) {
     let t = ui.t;
     let was = ui.cv.style;
     ui.cv.style = style;
-    ui.cv.fill(r, t.bg);
+    mini_bg(ui, r);
     ui.cv.fill(R::new(r.x, r.y, r.w, 9), t.panel);
     ui.cv.fill(R::new(r.x + 4, r.y + 3, 14, 3), t.red);
     let w = R::new(r.x + r.w / 6, r.y + 20, r.w * 2 / 3, r.h - 30);
@@ -116,7 +116,7 @@ fn art_style(ui: &mut Ui, r: R, style: Style) {
 /// бар формы shape у края edge (bar_pos): полоса, плашка, плавающий; окно — в оставшемся месте
 fn art_bar(ui: &mut Ui, r: R, shape: u8, edge: &str) {
     let t = ui.t;
-    ui.cv.fill(r, t.bg);
+    mini_bg(ui, r);
     let vert = matches!(edge, "left" | "right");
     // вдоль края: от, длина; поперёк: отступ от края
     let len = if vert { r.h } else { r.w };
@@ -166,7 +166,7 @@ fn art_mods(ui: &mut Ui, r: R, n: i32) {
 
 fn art_dock(ui: &mut Ui, r: R, side: u8) {
     let t = ui.t;
-    ui.cv.fill(r, t.bg);
+    mini_bg(ui, r);
     let n = 4;
     let (cell, gap) = (8, 3);
     let len = n * cell + (n - 1) * gap + 8;
@@ -183,34 +183,58 @@ fn art_dock(ui: &mut Ui, r: R, side: u8) {
     }
 }
 
+/// the ground of a miniature: round in Orbit (the corners follow the card), the plain box in the other looks
+fn mini_bg(ui: &mut Ui, r: R) {
+    if orb() {
+        crate::widgetpanel::round_fill(ui, r, 12, ui.t.bg);
+    } else {
+        ui.cv.fill(r, ui.t.bg);
+    }
+}
+
+/// a small window of a miniature: an Orbit round plate with a ring (the accent ring for the one in front), or the pixel box of the other looks
+fn mini_win(ui: &mut Ui, r: R, top: bool, shadow: i32) {
+    let t = ui.t;
+    if orb() {
+        use crate::widgetpanel::{round_fill, round_ring};
+        let k = neri_px::orbit::tok(ui);
+        let rad = (r.h / 5).clamp(4, 10);
+        if shadow > 0 {
+            neri_px::shape::soft_shadow(&mut ui.cv, r, rad, if ui.t.light { ui.t.text } else { ui.t.bg }, 0.28, 6, 2);
+        }
+        round_fill(ui, r, rad, if top { k.tile_on_fill } else { k.glass.card });
+        round_ring(ui, r, rad, 1, if top { k.border.focus } else { k.border.glass });
+    } else {
+        ui.cv.pxbox(r, &BoxStyle::new(if top { t.surface_hi } else { t.surface }, if top { t.red } else { t.border }).shadow(shadow));
+    }
+}
+
 /// окна лентой: колонки встык, последняя уходит за край
 fn art_tiling(ui: &mut Ui, r: R) {
-    let t = ui.t;
-    ui.cv.fill(r, t.bg);
+    mini_bg(ui, r);
     ui.cv.push_clip(r);
     let w = r.w * 3 / 8;
     for i in 0..3 {
         let c = R::new(r.x + 6 + i * (w + 5), r.y + 8, w, r.h - 16);
-        ui.cv.pxbox(c, &BoxStyle::new(if i == 0 { t.surface_hi } else { t.surface }, if i == 0 { t.red } else { t.border }));
+        mini_win(ui, c, i == 0, 0);
     }
     ui.cv.pop_clip();
 }
 
 /// окна, как на обычном столе: внахлёст
 fn art_float(ui: &mut Ui, r: R) {
-    let t = ui.t;
-    ui.cv.fill(r, t.bg);
+    mini_bg(ui, r);
     let (w, h) = (r.w * 7 / 16, r.h * 5 / 8);
     for (i, (dx, dy)) in [(r.w / 3, 6), (r.w / 8, r.h / 3), (r.w / 12, 8)].into_iter().enumerate() {
         let top = i == 1;
-        ui.cv.pxbox(R::new(r.x + dx, r.y + dy, w, h), &BoxStyle::new(if top { t.surface_hi } else { t.surface }, if top { t.red } else { t.border }).shadow(2));
+        mini_win(ui, R::new(r.x + dx, r.y + dy, w, h), top, 2);
     }
 }
 
 /// лесенка из клеток: чем крупнее клетка, тем пиксельнее
 fn art_level(ui: &mut Ui, r: R, lvl: i32) {
     let t = ui.t;
-    ui.cv.fill(r, t.bg);
+    mini_bg(ui, r);
     let cell = lvl + 1;
     let (mut x, mut y) = (r.x + 8, r.bottom() - 8 - cell);
     while x < r.right() - 8 && y > r.y + 4 {
@@ -222,7 +246,7 @@ fn art_level(ui: &mut Ui, r: R, lvl: i32) {
 
 fn art_widget(ui: &mut Ui, r: R, kind: &str) {
     let t = ui.t;
-    ui.cv.fill(r, t.bg);
+    mini_bg(ui, r);
     let (cx, cy) = (r.x + r.w / 2, r.y + r.h / 2);
     match kind {
         "clock" => {
@@ -489,7 +513,13 @@ fn keys_grid(ui: &mut Ui, st: &State, b: R, mut y: i32, ids: &[&str]) -> i32 {
         let x = if i % 2 == 0 { b.x } else { b.x + half + 20 };
         let key = crate::keys::shown(&crate::keys::key_of(&st.set, bd)).replace("Slash", "/");
         let kw = (ui.w(PX, &key) + 16).max(64);
-        ui.cv.pxbox(R::new(x, y, kw, 24), &BoxStyle::new(t.code_bg, t.border));
+        if orb() {
+            let k = neri_px::orbit::tok(ui);
+            crate::widgetpanel::round_fill(ui, R::new(x, y, kw, 24), 8, k.glass.card);
+            crate::widgetpanel::round_ring(ui, R::new(x, y, kw, 24), 8, 1, k.border.glass);
+        } else {
+            ui.cv.pxbox(R::new(x, y, kw, 24), &BoxStyle::new(t.code_bg, t.border));
+        }
         ui.cv.text_in(ui.f, PX, R::new(x + 8, y, kw - 12, 24), &key, t.text_hi);
         ui.cv.text_in(ui.f, PX, R::new(x + kw + 10, y, half - kw - 10, 24), crate::keys::title_of(bd), t.text);
         if i % 2 == 1 {

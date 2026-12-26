@@ -11,6 +11,7 @@ pub mod colour;
 pub mod colourpick;
 pub mod loupe;
 pub mod pickshape;
+mod wordmark_data;
 pub mod face;
 pub mod frames;
 pub mod font;

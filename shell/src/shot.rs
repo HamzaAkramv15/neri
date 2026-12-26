@@ -186,6 +186,9 @@ const TARGETS: &[&str] = &[
     "settings:network-vpn",
     "settings:network-hotspot",
     "settings:network-wired",
+    "settings:network-noadapter",
+    "settings:network-nosaved",
+    "settings:network-novpn",
     "settings:privacy",
     "settings:history",
     "settings:sound",
@@ -1007,10 +1010,8 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             }
         }
     }
-    // кадр движения знака Neri для проверки петли: NERI_SHOT_JELLY=0..15
     crate::bar::reset_event_widen();
     st.ask = None;
-    st.jelly = std::env::var("NERI_SHOT_JELLY").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let (kind, arg) = target.split_once(':').unwrap_or((target, ""));
     // `popup:NAME-orbit`: the same picture in the Orbit look (the default look is still hybrid); the loop restores the look afterwards
     let orbit_pic = (matches!(kind, "popup" | "tip" | "menu") && arg.ends_with("-orbit")) || kind == "states";
@@ -1542,10 +1543,17 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                     hotspot: (arg == "network-hotspot").then(|| crate::netx::Hotspot { ssid: "Neri-4821".into(), pass: "kd83hf0q".into() }),
                     ..Default::default()
                 };
+                // the empty states: no Wi-Fi adapter, no saved networks, no VPN connections
+                match arg {
+                    "network-noadapter" => (st.net.wifi_present, st.net.wifi_on, st.net.nets, st.net.active) = (false, false, vec![], vec![]),
+                    "network-nosaved" => st.net.saved.clear(),
+                    "network-novpn" => st.net.vpns.clear(),
+                    _ => {}
+                }
                 st.net_page = match arg {
-                    "network-known" => 1,
+                    "network-known" | "network-nosaved" => 1,
                     "network-hotspot" => 2,
-                    "network-vpn" => 3,
+                    "network-vpn" | "network-novpn" => 3,
                     "network-wired" => 4,
                     _ => 0,
                 };

@@ -5,7 +5,7 @@
 
 use crate::app::{App, Msg, SKind, State};
 use crate::config::{self, Settings};
-use crate::font::{self, PX};
+use crate::font::PX;
 use crate::gfx::{BoxStyle, Img, C, R};
 use crate::settings::{opt_btn, title};
 use crate::theme::Theme;
@@ -496,15 +496,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         }
     }
     if st.set.wall_kanji {
-        // знак Neri в правом нижнем углу: рыбка и слово (раньше здесь был иероглиф 闇); ключ
-        // wallKanji остался как был, чтобы настройки не потерялись
-        let face = font::px(32);
-        let word = neri_px::brand::NAME.to_lowercase();
-        let (tw, th) = (ui.w(face, &word), ui.f.line(face));
-        let (fw, fh) = neri_px::brand::mark_size(4);
-        let (x, y) = (w - 40 - tw - 14 - fw, h - 32 - th.max(fh));
-        neri_px::brand::mark(ui, x, y + (th.max(fh) - fh) / 2, 4, 0.55);
-        ui.text(face, x + fw + 14, y + (th.max(fh) - th) / 2, &word, t.red.fade(0.45));
+        // the Neri mark in the bottom right corner (the wordmark; it was the jellyfish and the word, before that a kanji); the key
+        // wallKanji stays as it was so nobody's settings are lost
+        let (mw, mh) = neri_px::brand::wordmark_size(34);
+        neri_px::brand::wordmark(ui, w - 40 - mw, h - 32 - mh, mh, 0.6);
     }
 }
 

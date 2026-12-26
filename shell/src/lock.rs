@@ -74,7 +74,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32, main: bool) {
     ui.cv.opacity = clock_fx.0;
     ui.cv.oy = clock_fx.1;
     let dy = neri_px::face::clock(ui, w, h) - 30;
-    neri_px::face::kanji_frame(ui, w, h, st.set.anim().then_some(st.jelly));
+    neri_px::face::kanji(ui, w, h);
     if !main {
         return;
     }

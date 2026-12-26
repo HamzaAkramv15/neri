@@ -53,8 +53,8 @@ fn wifi_page(ui: &mut Ui, st: &State, b: R) {
     ui.toggle(R::new(b.x, y, b.w, 40), "режим «в самолёте»", "wi-fi и мобильная сеть выключены (bluetooth не затрагивает)", s.airplane, Act::Net(NetOp::Airplane(!s.airplane)));
     y += 46;
     if !s.wifi_present {
-        neri_px::states::show(ui, R::new(b.x, y, b.w, 150), neri_px::states::State::<Act>::unavailable("wifi", "адаптер wi-fi не найден", "в машине его нет или не запущен NetworkManager").fix("systemctl enable --now NetworkManager").size(neri_px::states::Size::Inline));
-        y += 160;
+        neri_px::states::show(ui, R::new(b.x, y, b.w, 96), neri_px::states::State::<Act>::unavailable("wifi-off", "адаптер wi-fi не найден", "в машине его нет или не запущен NetworkManager").fix("systemctl enable --now NetworkManager").size(neri_px::states::Size::Inline));
+        y += 108;
     } else {
         ui.toggle(R::new(b.x, y, half, 40), "wi-fi", if s.wifi_on { "включён" } else { "выключен" }, s.wifi_on, Act::Wifi(!s.wifi_on));
         if s.wifi_on {
@@ -128,7 +128,7 @@ fn known_page(ui: &mut Ui, st: &State, b: R) {
         return;
     }
     if s.saved.is_empty() {
-        neri_px::states::show(ui, R::new(b.x, y, b.w, 120), neri_px::states::State::<Act>::empty("wifi", "сохранённых сетей нет", "сеть сохраняется, когда ты к ней подключился").size(neri_px::states::Size::Inline));
+        neri_px::states::show(ui, R::new(b.x, y, b.w, 76), neri_px::states::State::<Act>::empty("wifi", "сохранённых сетей нет", "сеть сохраняется, когда ты к ней подключился").size(neri_px::states::Size::Inline));
         return;
     }
     for k in &s.saved {
@@ -153,7 +153,7 @@ fn hotspot_page(ui: &mut Ui, st: &State, b: R) {
         return;
     }
     if !s.wifi_present {
-        neri_px::states::show(ui, R::new(b.x, y, b.w, 150), neri_px::states::State::<Act>::unavailable("wifi", "адаптер wi-fi не найден", "в машине его нет или не запущен NetworkManager").fix("systemctl enable --now NetworkManager").size(neri_px::states::Size::Inline));
+        neri_px::states::show(ui, R::new(b.x, y, b.w, 96), neri_px::states::State::<Act>::unavailable("wifi-off", "адаптер wi-fi не найден", "в машине его нет или не запущен NetworkManager").fix("systemctl enable --now NetworkManager").size(neri_px::states::Size::Inline));
         return;
     }
     ui.wrap(PX, R::new(b.x, y, b.w, 40), "раздай интернет другим устройствам: имя и пароль придумаются сами. Адаптер на это время отключается от обычной сети wi-fi", t.text_dim, 2);
@@ -188,8 +188,8 @@ fn vpn_page(ui: &mut Ui, st: &State, b: R) {
         return;
     }
     if s.vpns.is_empty() {
-        neri_px::states::show(ui, R::new(b.x, y, b.w, 120), neri_px::states::State::<Act>::empty("lock", "vpn-подключений нет", "добавь одно в «все подключения»: OpenVPN, WireGuard и другие").size(neri_px::states::Size::Inline));
-        y += 130;
+        neri_px::states::show(ui, R::new(b.x, y, b.w, 76), neri_px::states::State::<Act>::empty("lock", "vpn-подключений нет", "добавь одно в «все подключения»: OpenVPN, WireGuard и другие").size(neri_px::states::Size::Inline));
+        y += 90;
     }
     for v in &s.vpns {
         let r = R::new(b.x, y, b.w, 34);

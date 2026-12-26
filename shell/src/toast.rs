@@ -475,8 +475,12 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
     let btn = ok::BTN;
     let head_w = if close { tw - 4 * (btn + 2) - 4 } else { tw };
     let app = if n.app.is_empty() { crate::i18n::tr("система").to_string() } else { n.app.clone() };
+    // the app name is accent text lifted to read on glass, which makes it nearly white: a dot in the accent itself in the gap before it keeps
+    // the colour of the desktop visible in the small text (it sits in the gap, so no text moves)
+    const DOT: i32 = 4;
     let hr = R::new(tx, y0, head_w.max(0), HEAD_H);
     let app = ui.f.elide(ok::caption(), &app, (head_w - 40).max(24));
+    crate::widgetpanel::round_fill(ui, R::new(tx - DOT - 3, y0 + (HEAD_H - DOT) / 2, DOT, DOT), DOT / 2, if n.critical { t.err } else { tk.roles.accent });
     let aw = ui.text_in(ok::caption(), hr, &app, if n.critical { t.err } else { tk.accent_ink });
     let mut hx = tx + aw + 8;
     let timew = ui.text_in(ok::micro(), R::new(hx, y0, (tx + head_w - hx).max(0), HEAD_H), &n.time, tk.roles.text_sub);
