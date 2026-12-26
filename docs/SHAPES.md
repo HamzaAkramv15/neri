@@ -7,6 +7,7 @@ One rounded shape serves the whole desktop: `neri_px::shape` (signed distance, o
 - Fill, border and top highlight of a plate: `cv.plate(r, rad, &Coat::fill(c).with_border(b, 1).with_highlight(h))`. Fill and border are blended once.
 - Only a fill: `cv.rounded(r, rad, c)`; only a ring: `cv.round_ring(r, rad, bw, c)`; shell helpers `widgetpanel::round_fill`, `round_ring`, `round_plate`.
 - A highlight on a plate drawn elsewhere: `cv.highlight(r, rad, bw, c)`.
+- A picture (wallpaper banner, thumbnail, miniature) on a round plate: `cv.round_photo(r, rad, |cv| ...)`, or `cv.keep_corners(r, rad)` before and `cv.restore_corners(keep)` after drawing when a closure does not fit. The corners are mixed back by the same distance as every plate, at any canvas scale, so the picture ends in the plate's arc instead of a square corner.
 - Shadows: `shape::soft_shadow`, `shape::hard_shadow`. Blur under the shape: `cv.blur_round(r, rad)` (the mask comes from the same distance).
 - Discs and dots: `cv.rounded(R::new(x, y, d, d), d / 2, c)`.
 - Icons: `cv.icon_st(name, cell, size, c, St::FULL)` centres the glyph by its ink at every size; glyphs that are centred by weight are listed in `vicon::OPTICAL`. Straight strokes on x.5, dots radius 0.9 or 1.2. Check with `cargo run -p neri-px --example icon_audit`.
