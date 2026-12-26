@@ -1383,9 +1383,7 @@ pub fn calendar(ui: &mut Ui, st: &State, r: R, month_shift: i32, c: C, nav: bool
             if ui.flat() {
                 // a true circle (the cell is wider than tall: a stretched pill is an oval, not a today mark), centred on the cell
                 let mut d = rr.w.min(rr.h);
-                if (rr.w - d) % 2 != 0 && (rr.h - d) % 2 == 0 && d > 2 {
-                    d -= 1;
-                } else if (rr.h - d) % 2 != 0 && (rr.w - d) % 2 == 0 && d > 2 {
+                if (((rr.w - d) % 2 != 0 && (rr.h - d) % 2 == 0) || ((rr.h - d) % 2 != 0 && (rr.w - d) % 2 == 0)) && d > 2 {
                     d -= 1;
                 }
                 let disc = R::new(rr.x + (rr.w - d) / 2, rr.y + (rr.h - d) / 2, d, d);

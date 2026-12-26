@@ -138,7 +138,7 @@ impl App {
                 let slow: Vec<(u32, i32)> = self.st.set.widgets.iter().filter(|w| w.refresh > 1).map(|w| (w.id, w.refresh)).collect();
                 self.dirty_where(|k| match k {
                     SKind::Widget(id) => new_min || slow.iter().find(|s| s.0 == *id).is_none_or(|s| lt.sec as i32 % s.1 == 0),
-                    _ => matches!(k, SKind::Bar | SKind::Popup),
+                    _ => matches!(k, SKind::Bar | SKind::Popup | SKind::Taskbar),
                 });
                 for l in self.lock_surfs.iter_mut() {
                     l.dirty = true;
@@ -162,6 +162,7 @@ impl App {
             if self.st.started.elapsed().as_secs().is_multiple_of(5) {
                 self.session_tick();
                 self.templates_tick();
+                self.dico_rescan(false);
             }
             // профиль могли сменить снаружи (powerprofilesctl, другой апплет)
             if self.st.started.elapsed().as_secs().is_multiple_of(15) && self.st.set.on_bar("profile") {

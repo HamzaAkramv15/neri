@@ -12,6 +12,9 @@ One rounded shape serves the whole desktop: `neri_px::shape` (signed distance, o
 - Discs and dots: `cv.rounded(R::new(x, y, d, d), d / 2, c)`.
 - Icons: `cv.icon_st(name, cell, size, c, St::FULL)` centres the glyph by its ink at every size; glyphs that are centred by weight are listed in `vicon::OPTICAL`. Straight strokes on x.5, dots radius 0.9 or 1.2. Check with `cargo run -p neri-px --example icon_audit`.
 
+- A picture clipped to a rounded card (photo, thumbnail, cover): `cv.image_rrect(&img, r, rad, 1.0)`; for a picture bigger than its window `cv.image_rrect_in(&img, picture_rect, window, rad, 1.0)`. Same edge as `cv.rounded`.
+- Symbols the sans lacks (arrows, √ ≤ ≥ ≠ ≈ ∞ ✓ ✕ ⌫) are drawn by `neri_px::symbols` from `sd_capsule` strokes in smooth looks; `SYMBOLS_PNG=out.png cargo test -p neri-px symbol_sheet` writes a sheet.
+
 Do not write a private distance function, row-by-row span fills or a second ring/shadow routine: `tools/shapes.sh` (in `tools/check.sh`) counts them and the count may only fall. The pixel panel style keeps its stair shapes on purpose (`widgetpanel::hard_*`).
 
 Fixing a finding of `tools/shapes-scan.sh` (it prints the picture, the coordinates and a 4x crop): find which routine drew that edge, replace it by `cv.plate` / `cv.rounded` / `cv.round_ring` / `cv.highlight`, run the script again; the total may only fall (`--update` records it).

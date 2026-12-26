@@ -253,6 +253,7 @@ desk/taskbar.rs LAUNCH_W allow width of the launcher button in the taskbar
 gamehub.rs EDGE allow a layout measure of the games hub, kept in step with its drawing
 gamehub.rs HEAD_H allow a layout measure of the games hub, kept in step with its drawing
 gamehub.rs HINT_H allow a layout measure of the games hub, kept in step with its drawing
+gamehub.rs KEY_ARROW allow a layout measure of the games hub (arrow key glyph width), kept in step with its drawing
 gamehub.rs RAIL_PERF allow the place of the Performance row in the games hub's rail (a row number, not a setting)
 gamehub.rs PAD allow a layout measure of the games hub, kept in step with its drawing
 gamehub.rs RAIL_W allow a layout measure of the games hub, kept in step with its drawing
@@ -307,6 +308,31 @@ listfx.rs SLOT_LAUNCH allow list id for the motion memory of the launcher result
 listfx.rs SLOT_CLIP allow list id for the motion memory of the clipboard rows (an internal key)
 listfx.rs CAP allow most remembered rows or pages before the memory is cleared (a safety bound, not a look value)
 statesheet.rs W allow the width of the picture sheet of the state kit (a picture, not a look)
+desk/tray.rs SLIVER allow width of the show-desktop strip at the end of the taskbar (the pixel rhythm)
+desk/tray.rs GAP allow gap between the cells at the right end of the taskbar (the pixel rhythm)
+desk/tray.rs CLOCK_W allow width of the clock cell on a bottom or top taskbar (time and date fit in it)
+desk/tray.rs CLOCK_H allow height of the clock cell on a side taskbar (hour over minutes)
+desk/tray.rs CHEV allow size of the tray arrow cell (the pixel rhythm)
+desk/tray.rs GLYPH allow size of the status glyphs (Wi-Fi, sound, battery): the shared glyph size of the bar
+desk/tray.rs GLYPH_GAP allow distance between status glyphs (the pixel rhythm)
+desk/tray.rs STATUS_PAD allow inner margin of the status cell (the pixel rhythm)
+desk/tray.rs CELL allow height of the cells at the right end of the taskbar: as high as an entry
+desk/start.rs W allow width of the start menu (six pinned columns of 72 px plus the plate margins)
+desk/start.rs COLS allow columns of the pinned grid (a limit, not a look)
+desk/start.rs MAX_PIN_ROWS allow most rows of pinned apps before the rest stay in the dock (a limit, not a look)
+desk/start.rs TILE_H allow height of a pinned tile (the pixel rhythm)
+desk/start.rs REC_COLS allow columns of the recent list (a limit, not a look)
+desk/start.rs REC_ROWS allow most rows of recent apps (a limit, not a look)
+desk/start.rs REC_H allow height of a recent row (the pixel rhythm)
+desk/start.rs ROW_H allow height of a row in the list of all apps (the pixel rhythm)
+desk/start.rs LIST_ROWS allow rows of the app list that show at once (a limit, not a look)
+desk/start.rs SEARCH_H allow height of the search field (the same as the launcher's field row)
+desk/start.rs FOOT_H allow height of the footer with the user and power buttons (the pixel rhythm)
+desk/start.rs CAP_H allow height of a section caption (the pixel rhythm)
+desk/start.rs GAP allow gap between the blocks of the menu (the pixel rhythm)
+desk/icons.rs PAD allow margin around the icon grid (the pixel rhythm)
+desk/icons.rs MAX_ENTRIES allow most icons read from the Desktop folder (a limit, not a look)
+desk/start.rs EMPTY_H allow height of an empty section (the pixel rhythm)
 wallroles.rs CHIP_H allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
 wallroles.rs DISC allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
 wallroles.rs STEP allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands

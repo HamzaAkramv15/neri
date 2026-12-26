@@ -1307,7 +1307,7 @@ fn orbit_dash(ui: &mut Ui, st: &State, body: R) {
     match st.art.get(&me.art).cloned().flatten() {
         Some(img) => {
             ui.cv.style.radius = (d / 2) as u8;
-            ui.cv.image_scaled(&img, cover, 1.0);
+            ui.cv.image_rrect(&img, cover, d / 2, 1.0);
         }
         None => {
             pk::fill(ui, cover, d / 2, t.glass.card_active);
@@ -3136,7 +3136,7 @@ fn tasks_width(st: &State, out: &str, max: i32) -> i32 {
 }
 
 /// дата в баре: к трём старым видам («дд.мм», «мм/дд», ISO) добавлены читаемые — «ср 9 дек» (месяц словом) и «12月9日(水)» по-японски
-fn bar_date(tm: &neri_px::time::Tm, style: &str, wday: &str) -> String {
+pub(crate) fn bar_date(tm: &neri_px::time::Tm, style: &str, wday: &str) -> String {
     match style {
         "name" => {
             // месяц: у латиницы три первые буквы, у остальных письменностей — целиком (обрезать арабский или кириллицу посередине нельзя)
