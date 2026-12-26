@@ -1,6 +1,7 @@
 // Brazilian Portuguese. Keys are the English reference labels.
 #[rustfmt::skip]
 const PT_BR: &[(&str, &str)] = &[
+    ("waiting for updates", "aguardando atualizações"),
     ("icon frames", "molduras dos ícones"),
     ("as designed", "como projetado"),
     ("framed", "com moldura"),
@@ -130,7 +131,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("saved networks", "redes salvas"),
     ("no saved networks: a network is saved once you connect to it", "nenhuma rede salva: uma rede é salva quando você se conecta a ela"),
     ("yes, forget", "sim, esquecer"),
-    ("connect automatically", "conectar automaticamente"),
+    ("connect automatically", "conexão automática"),
     ("forget", "esquecer"),
     ("network name", "nome da rede"),
     ("turn the hotspot off", "desligar o ponto de acesso"),

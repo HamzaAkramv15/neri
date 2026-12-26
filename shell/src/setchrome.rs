@@ -48,6 +48,11 @@ const PILL_H: i32 = 28;
 const HEAD_BOTTOM: i32 = 76;
 const STRIP_Y: i32 = 78;
 
+/// the Settings window draws its pages the Orbit way (the same test `settings.rs` makes)
+pub fn flat_page() -> bool {
+    crate::settings::flat()
+}
+
 pub fn section_of(tab: &str) -> usize {
     SECTIONS.iter().position(|s| s.tabs.contains(&tab)).unwrap_or(0)
 }

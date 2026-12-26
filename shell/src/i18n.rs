@@ -387,6 +387,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("пароль", "password"),
     ("enter — войти", "enter — unlock"),
     ("проверяю…", "checking…"),
+    ("ожидает обновления", "waiting for updates"),
     // ── меню окна ──
     ("свернуть", "minimize"),
     ("вернуть", "restore"),
