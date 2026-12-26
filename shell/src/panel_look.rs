@@ -661,6 +661,22 @@ mod tests {
     }
 
     #[test]
+    fn icon_containers_keep_a_clear_gap_between_neighbours() {
+        let mut s = Settings::default();
+        s.bar_icon_shape = "none".into();
+        assert_eq!(container_gap(&s), 0, "no container, nothing to clear");
+        for shape in ["circle", "ring", "squircle", "square"] {
+            s.bar_icon_shape = shape.into();
+            let i = crate::baricons::SHAPES.iter().position(|x| *x == shape).unwrap();
+            let overhang = neri_px::vicon::container_box(i, crate::baricons::px_for_bar(crate::bar::bar_h())).0 - 14;
+            if crate::baricons::framed() {
+                assert!(container_gap(&s) >= overhang + 2, "{shape}: the gap clears both overhangs and 2 px");
+                assert!(gap_of(&s, 8) >= container_gap(&s), "{shape}: the bar gap honours it");
+            }
+        }
+    }
+
+    #[test]
     fn the_default_shadow_room_follows_its_size() {
         assert_eq!(shade(&Settings::default()), 8);
     }

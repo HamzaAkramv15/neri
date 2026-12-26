@@ -895,8 +895,9 @@ impl<'a> Canvas<'a> {
 
     /// the first half of `round_photo` for code that cannot put its drawing in a closure: save the corners, draw, then `restore_corners`
     pub fn keep_corners(&self, r: R, rad: i32) -> CornerKeep {
-        let p = self.phys(r);
-        let rad = rad.min(p.w / 2).min(p.h / 2).max(0);
+        // device pixels: at a scale above 1 the buffer is bigger than the layout, and the radius grows with it
+        let p = self.dev(self.phys(r));
+        let rad = self.dx(rad).min(p.w / 2).min(p.h / 2).max(0);
         let (bw, bh) = (self.pw, self.ph);
         let corners = [(p.x, p.y), (p.right() - rad, p.y), (p.x, p.bottom() - rad), (p.right() - rad, p.bottom() - rad)];
         let mut saved: Vec<u32> = Vec::new();
