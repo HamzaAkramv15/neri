@@ -67,7 +67,7 @@ pub fn hot(ui: &mut Ui, st: &State, r: R, enabled: bool) -> (f32, bool) {
 
 /// the accent capsule behind the active cell of a segmented row or a tab row: it glides from the cell it was on to the one just chosen (the
 /// shared follower, the tab group of the person's settings). Returns how much of each cell it covers, 0..1, so the label ink can change with it
-pub fn capsule(ui: &mut Ui, st: &State, cells: &[R], active: usize) -> Vec<f32> {
+pub fn capsule(ui: &mut Ui, st: &State, cells: &[R], active: usize) -> Vec<f32> { // shape-ok: a name, it draws with fill()
     let Some(a) = cells.get(active).copied() else { return vec![0.0; cells.len()] };
     let t = tokens(ui, &st.set);
     let m = crate::orbitkit::motion(st, "popups", neri_px::motion::Group::Tab);

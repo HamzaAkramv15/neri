@@ -100,6 +100,7 @@ impl App {
             Modal::Walls => crate::walls::SIZE,
             Modal::Cheat => crate::cheat::size(&self.st.set),
             Modal::Gallery => crate::gallery::SIZE,
+            Modal::Colour => crate::colourwin::SIZE,
             Modal::Games => crate::gamehub::SIZE,
         };
         self.st.modal = Some(m);
@@ -122,6 +123,7 @@ impl App {
             Modal::Reply | Modal::Walls => {}
             Modal::Gallery => crate::gallery::scroll_cell().store(0, std::sync::atomic::Ordering::Relaxed),
             Modal::Cheat => self.cheat_open(),
+            Modal::Colour => self.colour_win_open(),
             Modal::Games => self.hub_open(),
             Modal::Settings => {
                 self.st.mods_here = crate::welcome::Here::probe();
@@ -158,6 +160,7 @@ impl App {
             Modal::Walls => "neri-walls",
             Modal::Cheat => "neri-cheat",
             Modal::Gallery => "neri-gallery",
+            Modal::Colour => "neri-colour",
             Modal::Games => "neri-games",
         }, anchor, size, margin, -1, KeyboardInteractivity::Exclusive);
         // the clipboard window opens where place_at_pointer says (None: the usual centred place)
@@ -235,6 +238,10 @@ impl App {
         self.st.launcher.pick = false;
         self.st.keys.pending = None;
         self.keys_capture(None);
+        // an open colour picker (Settings row or the window) goes with its window
+        if self.st.cpick.borrow().is_some() {
+            self.colour_close();
+        }
         if self.st.modal == Some(Modal::Walls) {
             self.walls_free();
         }

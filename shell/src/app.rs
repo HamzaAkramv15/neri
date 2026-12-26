@@ -63,6 +63,8 @@ pub enum Modal {
     Gallery,
     /// режимы экранов (displaymode.rs): Super+P
     Displays,
+    /// the colour picker window (colourwin.rs): `neri msg colour`
+    Colour,
     /// the clipboard history window (clipui.rs): its own surface, not a tab of the launcher
     Clipboard,
     /// the Games hub (gamehub.rs): library, profile drawer, performance page, couch layout
@@ -106,6 +108,8 @@ pub enum SKind {
     DockEdge,
     /// подсказка у значка бара (tips.rs)
     Tip,
+    /// the eyedropper: a transparent layer over the frozen screen with the loupe (eyedrop.rs)
+    Pick,
 }
 
 pub struct Surf {
@@ -262,6 +266,8 @@ pub enum Msg {
     SetAdded(Option<Result<Vec<String>, String>>),
     /// кадры шторки готовы: номер включения, картинки по мониторам
     Curtain(u64, HashMap<String, crate::gfx::Img>),
+    /// the eyedropper's picture of the screen: output, picture and device scale (None: it could not be read)
+    Eyedrop(String, Option<(crate::gfx::Img, f32)>),
     /// обои готовы (wall.rs): номер задания, картинка, акцент из неё
     Wall(u64, Option<crate::gfx::Img>, Option<crate::wallpal::Colours>),
     /// the chosen wallpaper file did not load: path, why (the desktop shows the palette wallpaper instead)
@@ -329,6 +335,10 @@ pub struct State {
     pub page_dir: std::cell::Cell<i32>,
     pub stab_h: std::cell::Cell<i32>,
     pub hex: Field,
+    /// the colour picker open under a Settings colour field (colourset.rs)
+    pub cpick: std::cell::RefCell<Option<crate::colourset::ColourEdit>>,
+    /// the eyedropper while it is picking (eyedrop.rs)
+    pub eye: Option<crate::eyedrop::Eye>,
     pub field_focus: Option<&'static str>,
     pub prof: crate::profile::Prof,
     pub disp: crate::displays::Disp,
@@ -506,6 +516,8 @@ pub struct State {
     pub wall_busy: bool,
     /// акцент примеряемых обоев (колода, «цвета по обоям»): тема стола уже в нём, но в настройки он ещё не записан
     pub accent_preview: Option<crate::wallpal::Colours>,
+    /// the wallpaper deck's colour roles: which role the swatches set, the filter by colour, the undo (wallroles.rs)
+    pub wallroles: crate::wallroles::Roles,
     /// когда сменились обои (начало перехода)
     pub wall_changed: std::time::Instant,
     /// в wall лежит уменьшенная копия (wall_park): полная уже у niri
@@ -756,6 +768,8 @@ impl State {
             page_dir: std::cell::Cell::new(0),
             stab_h: Default::default(),
             hex: Field::default(),
+            cpick: std::cell::RefCell::new(None),
+            eye: None,
             field_focus: None,
             prof: Default::default(),
             disp: Default::default(),
@@ -864,6 +878,7 @@ impl State {
             wall_instant: false,
             wall_busy: false,
             accent_preview: None,
+            wallroles: Default::default(),
             wall_changed: std::time::Instant::now(),
             wall_parked: false,
             wall_stamp: 0,

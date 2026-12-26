@@ -199,7 +199,7 @@ mod tests {
         assert_eq!(logo_name("LOGO=../../etc/passwd"), None, "a name, never a path");
     }
 
-    fn disc() -> RgbaImage {
+    fn disc() -> RgbaImage { // shape-ok: a test picture, not drawn on screen
         // синий круг с белым квадратом посередине, прозрачные углы
         let mut img = RgbaImage::new(64, 64);
         for y in 0..64i32 {

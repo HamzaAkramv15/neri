@@ -298,6 +298,7 @@ impl App {
             Msg::WallDir(got) => self.wall_dir_picked(got),
             Msg::SkwdLayers(drawn) => self.skwd_layers(drawn),
             Msg::Curtain(n, imgs) => self.curtain_ready(n, imgs),
+            Msg::Eyedrop(out, got) => self.eyedrop_ready(out, got),
             Msg::Theme => {
                 self.sync_wall();
                 self.res.icons.drop_cache();

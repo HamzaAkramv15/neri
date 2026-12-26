@@ -332,3 +332,6 @@ desk/start.rs GAP allow gap between the blocks of the menu (the pixel rhythm)
 desk/icons.rs PAD allow margin around the icon grid (the pixel rhythm)
 desk/icons.rs MAX_ENTRIES allow most icons read from the Desktop folder (a limit, not a look)
 desk/start.rs EMPTY_H allow height of an empty section (the pixel rhythm)
+wallroles.rs CHIP_H allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
+wallroles.rs DISC allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
+wallroles.rs STEP allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands

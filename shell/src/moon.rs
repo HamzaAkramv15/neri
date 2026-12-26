@@ -47,7 +47,7 @@ pub fn name_jp(age: f64) -> &'static str {
 /// the disc: a dark base and the lit part, both from the distance to their edges (shape.rs coverage), so the rim, the terminator and the disc
 /// itself are antialiased and the disc is a true circle (it was filled row by row with rounded span ends: a white staircase). The lit part is the
 /// disc cut by the terminator, an ellipse of half-width `k * rad` (waxing: lit on the right, waning: on the left)
-fn disc(ui: &mut Ui, cx: i32, cy: i32, rad: i32, p: f64, lit: C, dark: C) {
+fn disc(ui: &mut Ui, cx: i32, cy: i32, rad: i32, p: f64, lit: C, dark: C) { // shape-ok: the moon's phase painter
     let k = (std::f64::consts::TAU * p).cos() as f32;
     let rf = rad as f32 + 0.5;
     let right = p < 0.5;
@@ -65,8 +65,8 @@ fn disc(ui: &mut Ui, cx: i32, cy: i32, rad: i32, p: f64, lit: C, dark: C) {
         (if right { dx - edge } else { edge - dx }) / slope
     };
     let disc_of = move |x: f32, y: f32| (x - at.0).hypot(y - at.1) - rf;
-    ui.cv.shape(r, dark, move |x, y| disc_of(x, y).max(t_of(x, y)));
-    ui.cv.shape(r, lit, move |x, y| disc_of(x, y).max(-t_of(x, y)));
+    ui.cv.shape(r, dark, move |x, y| disc_of(x, y).max(t_of(x, y))); // shape-ok: the crescent is a disc cut by an ellipse, not a rounded box
+    ui.cv.shape(r, lit, move |x, y| disc_of(x, y).max(-t_of(x, y))); // shape-ok: same crescent
 }
 
 /// образец для картинок (`shot`): возраст луны задан, чтобы эталон не зависел от даты
