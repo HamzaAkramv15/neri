@@ -423,11 +423,13 @@ pub struct ShadowTok {
 
 /// the text on an accent fill: the dark ink or the light one, whichever has the better contrast (never below 4.5 for a role that passed `ACCENT_MIN`)
 pub fn on_accent(accent: C) -> C {
-    let (ink, paper) = (C::hex(0x11111b), C::hex(0xf5f7ff));
-    if contrast(ink, accent) >= contrast(paper, accent) {
-        ink
+    let best = |a: C, b: C| if contrast(a, accent) >= contrast(b, accent) { a } else { b };
+    let soft = best(C::hex(0x11111b), C::hex(0xf5f7ff));
+    // a mid-tone accent (violet, blue) is under 4.5:1 for both soft inks: pure black or white always reaches it (the worst case is 4.58:1)
+    if contrast(soft, accent) >= 4.5 {
+        soft
     } else {
-        paper
+        best(C::hex(0x000000), C::hex(0xffffff))
     }
 }
 

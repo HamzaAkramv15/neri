@@ -155,6 +155,15 @@ pub fn scrim_alpha(plate: f32, floor: f32) -> f32 {
     (1.0 - (1.0 - floor) / (1.0 - plate)).clamp(0.0, 1.0)
 }
 
+/// the text on a fill: `dark` or white, whichever reaches the higher WCAG contrast on `fill` (a lightness guess left amber at 2.6:1)
+pub fn ink_on(fill: C, dark: C) -> C {
+    if contrast(dark, fill) >= contrast(WHITE, fill) {
+        dark
+    } else {
+        WHITE
+    }
+}
+
 pub fn lightness(c: C) -> f32 {
     let (r, g, b) = c.rgbf();
     (r.max(g).max(b) + r.min(g).min(b)) / 2.0
@@ -229,7 +238,7 @@ impl Theme {
             text: mix(0xebe5e4, 0.05),
             text_dim: mix(0x8c8282, 0.12),
             text_faint: mix(0x5c5252, 0.1),
-            on_accent: if lightness(a) > 0.6 { C::hex(0x0b0909) } else { WHITE },
+            on_accent: ink_on(a, C::hex(0x0b0909)),
             text_hi: WHITE,
             shade: C(0xb4000000),
             ok: C::hex(0x78c878),
@@ -265,7 +274,7 @@ impl Theme {
             text: r.text,
             text_dim: r.text_sub,
             text_faint: if r.light { C::hex(0x6c6f85) } else { C::hex(0x6c7086) }.lerp(r.text_sub, 0.35),
-            on_accent: if lightness(a) > 0.5 { C::hex(0x11111b) } else { WHITE },
+            on_accent: ink_on(a, C::hex(0x11111b)),
             text_hi: if r.light { C::hex(0x000000) } else { WHITE },
             shade: if r.light { r.text.alpha(0.32) } else { C(0xb4000000) },
             ok: r.success,
@@ -315,7 +324,7 @@ impl Theme {
             text,
             text_dim: C::hex(0x5e5555).lerp(a, 0.1),
             text_faint: C::hex(0x958c89).lerp(a, 0.08),
-            on_accent: if lightness(a) > 0.6 { C::hex(0x0b0909) } else { WHITE },
+            on_accent: ink_on(a, C::hex(0x0b0909)),
             text_hi: C::hex(0x000000),
             shade: text.alpha(0.32),
             ok: C::hex(0x2e8b3a),
@@ -455,6 +464,24 @@ mod contrast_tests {
 
     fn worst(fg: C, t: &Theme) -> f32 {
         [t.bg, t.panel, t.surface, t.surface_hi, t.code_bg].iter().map(|b| contrast(fg.alpha(1.0), b.alpha(1.0))).fold(f32::MAX, f32::min)
+    }
+
+    // every look puts its text on the accent by real contrast: amber was 2.6:1 with white on it
+    #[test]
+    fn the_text_on_any_accent_reaches_the_floor_in_every_look() {
+        let accents = [("amber", 0xffbf00u32), ("yellow", 0xffeb3b), ("lime", 0xa4de02), ("cyan", 0x00e5ff), ("pink", 0xff69b4), ("red", 0xe5484d), ("blue", 0x3b82f6), ("violet", 0x8b5cf6)];
+        for (name, hex) in accents {
+            for light in [false, true] {
+                let t = Theme::new(hex, 1.0, 0.55, 0.0, 1.0, light);
+                let got = contrast(t.on_accent, t.red);
+                assert!(got >= 4.5, "{name} light={light}: text on the accent is {got:.2}:1");
+                // the Orbit look
+                let r = crate::tokens::Roles::from_seed(crate::tokens::Seed { hue: hsv(C::hex(hex)).0, sat: 0.85 }, None, light);
+                let o = Theme::from_roles(&r, 0.8, 1.0);
+                assert!(contrast(o.on_accent, o.red) >= 4.5, "{name} light={light}: Orbit {:.2}:1", contrast(o.on_accent, o.red));
+                assert!(contrast(crate::tokens::on_accent(C::hex(hex)), C::hex(hex)) >= 4.5, "{name}: tokens::on_accent");
+            }
+        }
     }
 
     #[test]

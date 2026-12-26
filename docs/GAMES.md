@@ -62,6 +62,9 @@ no keyring). Before it runs, the SHA-256 of the installer is shown and any check
 a changed or missing file stops it (`--force` to run anyway). When it ends well, the programs it left in the prefix are listed and the biggest is put
 on the game list with that prefix. A sandbox limits the harm a bad installer can do; it does not make a bad one good.
 
+## Stopping a game
+A stop signal to `neri-game` (SIGTERM, Ctrl-C, hangup) is passed to the game's own process group as SIGTERM; a game still alive after 3 seconds gets SIGKILL, the group only, nothing else on the machine. Unit-tested with a child that ignores SIGTERM; not tested with a real Unity game.
+
 ## Recording, saves, a desk for games
 - `neri-game record start [SECONDS]|save|pause|toggle|stop|status`: with gpu-screen-recorder an instant replay (the last seconds are kept in memory;
   `save` writes them to `~/Videos/neri-replays`; a replay buffer cannot be paused, per the program's manual), with only wf-recorder a plain recording.
