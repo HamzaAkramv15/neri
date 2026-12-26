@@ -274,6 +274,11 @@ pub fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
     Err(e)
 }
 
+/// читать ли папку стола заново: по требованию или когда её mtime сменился
+pub fn rescan_needed<T: PartialEq>(force: bool, now: T, last: T) -> bool {
+    force || now != last
+}
+
 /// первое свободное «New folder», «New folder 2»…
 pub fn free_name(base: &str, existing: &[&str]) -> String {
     if !existing.contains(&base) {
@@ -439,7 +444,8 @@ impl App {
                 self.mk(SKind::DeskIcons, &out, Layer::Bottom, "neri-desk-icons", Anchor::all(), (0, 0), (0, 0, 0, 0), 0, KeyboardInteractivity::None);
             }
         }
-        self.dico_rescan(true);
+        // not forced: this runs on every window event, and a folder whose mtime did not change is not read (nor the icons redrawn) again
+        self.dico_rescan(false);
     }
 
     /// читает папку, если её mtime поменялся (или `force`); значки только на первом мониторе с поверхностью читаются один раз
@@ -449,7 +455,7 @@ impl App {
         }
         let dir = desktop_dir(&home());
         let stamp = std::fs::metadata(&dir).ok().and_then(|m| m.modified().ok());
-        if !force && stamp == self.st.icons.stamp {
+        if !rescan_needed(force, stamp, self.st.icons.stamp) {
             return;
         }
         let first = self.st.icons.stamp.is_none() && self.st.icons.entries.is_empty();
@@ -911,6 +917,13 @@ mod tests {
         let n = nearest_free((1.0, 0.0), &[(1, 0)], 3, 2).unwrap();
         assert_ne!(n, (1, 0), "the taken cell is never chosen");
         assert_eq!(nearest_free((0.0, 0.0), &[(0, 0), (0, 1)], 1, 2), None, "a full grid has no free cell");
+    }
+
+    #[test]
+    fn an_unchanged_folder_is_not_read_again_unless_forced() {
+        assert!(!rescan_needed(false, Some(5), Some(5)));
+        assert!(rescan_needed(false, Some(6), Some(5)));
+        assert!(rescan_needed(true, Some(5), Some(5)));
     }
 
     #[test]

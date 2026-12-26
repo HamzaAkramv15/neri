@@ -23,6 +23,11 @@ pub struct Eye {
     pub seen: Option<(i32, i32)>,
 }
 
+/// a pick is really running only while its layer exists: when the output went away the surface is gone and a stale `eye` must not block the next pick
+fn pick_running(has_eye: bool, surfaces: usize) -> bool {
+    has_eye && surfaces > 0
+}
+
 /// the colour at the loupe: where the keys put it, else the pointer
 fn at(e: &Eye, ptr: Option<(f64, f64)>) -> (i32, i32) {
     e.keyed.or_else(|| ptr.map(|(x, y)| (x as i32, y as i32))).unwrap_or((0, 0))
@@ -72,9 +77,10 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
 impl App {
     /// the pipette was pressed: take the picture of the screen the person is working on, off the main thread
     pub fn eyedrop_start(&mut self) {
-        if self.st.eye.is_some() {
+        if pick_running(self.st.eye.is_some(), self.find(&SKind::Pick).len()) {
             return;
         }
+        self.st.eye = None;
         let out = self.focus_out();
         let logical = self.output_size(&out);
         let scale = self.surfs.values().find(|s| s.output == out).map(|s| s.scale).filter(|s| *s >= 1.0).unwrap_or(1.0);
@@ -90,6 +96,10 @@ impl App {
             self.toast_alert(&crate::tf!("экран не прочитался", "the screen could not be read", "a tela não pôde ser lida"), &crate::tf!("пипетке нужен wlr-screencopy или grim", "the eyedropper needs wlr-screencopy or grim", "o conta-gotas precisa de wlr-screencopy ou grim"));
             return;
         };
+        // a second press while the first capture was still running: one pick at a time (one exclusive keyboard grab)
+        if pick_running(self.st.eye.is_some(), self.find(&SKind::Pick).len()) {
+            return;
+        }
         self.st.eye = Some(Eye { img, scale, keyed: None, seen: None });
         self.mk(SKind::Pick, &out, Layer::Overlay, "neri-eyedrop", Anchor::all(), (0, 0), (0, 0, 0, 0), -1, KeyboardInteractivity::Exclusive);
     }
@@ -142,5 +152,17 @@ impl App {
                 e.keyed = None;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pick_without_its_layer_is_not_running() {
+        assert!(pick_running(true, 1));
+        assert!(!pick_running(true, 0), "the output went away: the next press must start a new pick");
+        assert!(!pick_running(false, 0));
     }
 }
