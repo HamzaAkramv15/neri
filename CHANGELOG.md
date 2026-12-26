@@ -8,6 +8,11 @@ offers (from CHANGELOG.ru.md when the interface is Russian); `tools/release.sh X
 has its Russian line in CHANGELOG.ru.md: `tools/check.sh` checks that.
 
 ## Unreleased
+- Brand: the geometric Neri wordmark (ivory letters, red, olive and blue dots) replaces the jellyfish on the lock screen, the first-run wizard, the wallpaper corner and fastfetch; it is drawn sharp at any size and follows light and dark themes. The mark's motion setting and timer are gone.
+- First-run wizard: the miniatures, their grounds and the key chips are round Orbit shapes.
+- Settings: section cards, the page pill, gallery cards, metric cards and radio rows are round plates of the shared shape in the Orbit pages (the classic pages keep their pixel boxes).
+- Network: the empty states (no Wi-Fi adapter, no saved networks, no VPN) have shot targets, a Wi-Fi-off icon, and the card is counted in the page height (the section plate used to cut it).
+- Accent text keeps its colour: the contrast lift keeps the hue and as much chroma as the gamut allows (Oklch instead of HSL), and the notification app name has an accent dot.
 - Orbit contrast: the accent and the quiet text colour used as small text (notification actions, clipboard chips, the page pills of Settings, the OSD, the lock avatar) are lifted until they read on the brightest wallpaper that can show through the glass; the main text keeps 11:1 there; widget glass is a little denser. The readability lab passes on every Orbit surface again.
 - Fit: names on the notch cards and control tiles step down in size before they are cut (Polish, Arabic), the clipboard count leaves room for «paused», the Hijri line of the calendar fits, the wallpaper page of the first-run wizard has a wider switch column.
 - Settings pages come in with the shared page motion (a 12 px slide from the side of the sidebar order, sections one after another). The Updates page is Orbit: a round state tile, one glass card for the groups, round count chips; the network pages show the states kit for «no adapter», «no saved networks» and «no VPN».

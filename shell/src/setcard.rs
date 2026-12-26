@@ -1,7 +1,7 @@
 // The card of the Orbit pages (SPEC.md C7): an icon tile, a bold name, a coloured category tag, a short description, a size line and a
 // full-width outlined button. One helper draws it for every gallery (widgets, themes, cursors, modules); callers give translated text.
 
-use crate::gfx::{BoxStyle, C, R};
+use crate::gfx::{C, R};
 use crate::setchrome::icon_tile;
 use crate::ui::{Act, Cur, Ui};
 use neri_px::font::{bold, PX};

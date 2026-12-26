@@ -211,7 +211,6 @@ fn mini_win(ui: &mut Ui, r: R, top: bool, shadow: i32) {
 
 /// окна лентой: колонки встык, последняя уходит за край
 fn art_tiling(ui: &mut Ui, r: R) {
-    let t = ui.t;
     mini_bg(ui, r);
     ui.cv.push_clip(r);
     let w = r.w * 3 / 8;
@@ -224,7 +223,6 @@ fn art_tiling(ui: &mut Ui, r: R) {
 
 /// окна, как на обычном столе: внахлёст
 fn art_float(ui: &mut Ui, r: R) {
-    let t = ui.t;
     mini_bg(ui, r);
     let (w, h) = (r.w * 7 / 16, r.h * 5 / 8);
     for (i, (dx, dy)) in [(r.w / 3, 6), (r.w / 8, r.h / 3), (r.w / 12, 8)].into_iter().enumerate() {
