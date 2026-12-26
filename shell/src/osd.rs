@@ -62,7 +62,7 @@ pub fn content(ui: &mut Ui, st: &State, r: R, m: &Model) {
     let t = ui.t;
     let tk = ok::tok(ui, st);
     let tile = R::new(r.x + INSET, r.y + INSET, r.h - 2 * INSET, r.h - 2 * INSET);
-    let ink = if m.warn { tk.roles.warning } else { tk.roles.accent };
+    let ink = if m.warn { tk.roles.warning } else { tk.accent_ink };
     crate::widgetpanel::round_fill(ui, tile, tile.h / 2, ink.alpha(0.16));
     match &m.short {
         Some(s) => {

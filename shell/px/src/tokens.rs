@@ -93,6 +93,10 @@ pub const ACCENT_MIN: f32 = 4.6;
 pub const STATUS_MIN: f32 = 4.5;
 /// the least an icon or a status colour may have (project rule: icons >= 3:1)
 pub const ICON_MIN: f32 = 3.0;
+/// the nominal ratio small text keeps on the worst backdrop that shows through glass (a thin stroke measures about 0.85 of it: above 4.5:1)
+pub const INK_NOMINAL_ACCENT: f32 = 6.3;
+/// the quiet text role (14 px captions, counts, ages) loses more to antialiasing than the accent: it needs 8:1 nominal to measure 4.5:1
+pub const INK_NOMINAL_SUB: f32 = 8.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Roles {
@@ -414,6 +418,9 @@ pub struct Tokens {
     pub surface_active: C,
     pub accent_hover: C,
     pub on_accent: C,
+    /// the accent as the colour of small TEXT (chip labels, action buttons, app names): lifted until it reads on the worst backdrop that can
+    /// show through the glass (fills and rings keep `roles.accent`)
+    pub accent_ink: C,
     pub text_muted: C,
     pub glass: Glass,
     pub border: Borders,
@@ -448,6 +455,7 @@ impl Tokens {
             surface_active: surf(0.20),
             accent_hover: mix(r.accent, white, 0.35),
             on_accent: on_accent(r.accent),
+            accent_ink: r.accent,
             text_muted: if r.light { C::hex(0x6c6f85) } else { C::hex(0x6c7086) },
             glass: Glass {
                 bar: a(deep(bg_mix(0.30)), 0.72),
@@ -475,7 +483,21 @@ impl Tokens {
 
     /// the tokens of a finished theme (any look): `glass` and `radius` are the person's settings
     pub fn of_theme(t: &Theme, radius: i32) -> Tokens {
-        Tokens::derive(Roles::of_theme(t), t.glass, radius)
+        let mut k = Tokens::derive(Roles::of_theme(t), t.glass, radius);
+        // text on see-through glass: the ground is the theme's background with the worst wallpaper (white behind a dark theme, black behind a
+        // light one) showing through as much as the guard allows; the accent and the quiet text are lifted to 6.3:1 (accent) and 8:1 (quiet text) there (small strokes lose
+        // about a third of the nominal ratio to antialiasing)
+        if t.plate_floor > 0.0 {
+            let worst = if t.light { C::hex(0x000000) } else { WHITE };
+            let ground = t.bg.alpha(1.0).lerp(worst, 1.0 - t.plate_floor);
+            // accent text mostly sits on an accent tint (a selected pill, a chip): that tint is part of the ground
+            let tinted = ground.lerp(k.roles.accent, 0.25);
+            k.accent_ink = ensure_contrast(k.roles.accent, &[ground, tinted], INK_NOMINAL_ACCENT, t.light);
+            k.roles.text_sub = ensure_contrast(k.roles.text_sub, &[ground], INK_NOMINAL_SUB, t.light);
+        } else {
+            k.accent_ink = k.roles.accent;
+        }
+        k
     }
 
     /// the default plate of a kind: the starting point that a per-surface setting then adjusts (shell/src/overrides.rs `effective`)

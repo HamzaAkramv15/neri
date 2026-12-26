@@ -48,6 +48,11 @@ const PILL_H: i32 = 28;
 const HEAD_BOTTOM: i32 = 76;
 const STRIP_Y: i32 = 78;
 
+/// the Settings window draws its pages the Orbit way (the same test `settings.rs` makes)
+pub fn flat_page() -> bool {
+    crate::settings::flat()
+}
+
 pub fn section_of(tab: &str) -> usize {
     SECTIONS.iter().position(|s| s.tabs.contains(&tab)).unwrap_or(0)
 }
@@ -186,7 +191,9 @@ pub fn pill(ui: &mut Ui, r: R, label: &str, on: bool) {
     let (fill, line) = if on { (t.red.alpha(0.18), t.red.alpha(0.55)) } else { (t.surface.alpha(if hov { 0.8 } else { 0.5 }), t.border.alpha(if hov { 0.9 } else { 0.5 })) };
     ui.cv.pxbox(r, &BoxStyle { notch: 32, ..BoxStyle::new(fill, line) });
     let label = ui.f.elide(if on { PXB } else { PX }, label, r.w - 12);
-    ui.cv.text_center(ui.f, if on { PXB } else { PX }, r, &label, if on { t.red } else { t.text_dim });
+    // Orbit: the accent as text is lifted to read on the glass over any wallpaper (the tint behind it stays the accent)
+    let ink = if neri_px::orbit::on() { neri_px::orbit::tok_of(&t, 0).accent_ink } else { t.red };
+    ui.cv.text_center(ui.f, if on { PXB } else { PX }, r, &label, if on { ink } else { t.text_dim });
 }
 
 /// the pages of the open section as pills; the open one is a tinted pill with accent text
@@ -268,10 +275,35 @@ pub fn sect_end(reach: i32) -> bool {
     })
 }
 
+thread_local! {
+    /// the page that has just opened: ms since it opened, the length of one section's fade, the wait between two sections (all 0: settled)
+    static SECT_OPACITY: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
+    static STAGGER: std::cell::Cell<(f32, f32, f32)> = const { std::cell::Cell::new((1.0e9, 0.0, 0.0)) };
+}
+
+/// the page being drawn opened `el` ms ago (the shared page motion): its sections come in one after another, `per` ms apart
+pub fn stagger_set(el: f32, dur: f32, per: f32) {
+    STAGGER.with(|s| s.set((el, dur, per)));
+}
+
 /// a section starts at `y`: draw its card (from the extents of the last draw) and the caption; returns the y of the first row
 pub fn section(ui: &mut Ui, x: i32, y: i32, w: i32, caption: &str) -> i32 {
     let t = ui.t;
     let mut first = false;
+    // the sections of a page that has just opened fade up one after another (the first six; the rest come with the sixth)
+    let n = SECT.with(|s| s.borrow().cur.len());
+    let (el, dur, per) = STAGGER.with(|s| s.get());
+    if dur > 0.0 && el < dur + per * neri_px::motion::STAGGER_ROWS as f32 {
+        let p = ((el - per * n.min(neri_px::motion::STAGGER_ROWS) as f32) / dur).clamp(0.0, 1.0);
+        let e = 1.0 - (1.0 - p).powi(3);
+        let base = SECT_OPACITY.with(|o| {
+            if n == 0 {
+                o.set(ui.cv.opacity);
+            }
+            o.get()
+        });
+        ui.cv.opacity = base * (neri_px::motion::PAGE_ALPHA_FROM + (1.0 - neri_px::motion::PAGE_ALPHA_FROM) * e);
+    }
     let plate = SECT.with(|s| {
         let mut s = s.borrow_mut();
         let i = s.cur.len();
