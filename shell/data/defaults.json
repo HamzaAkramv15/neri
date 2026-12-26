@@ -211,6 +211,7 @@
   "deskStart": true,
   "deskTray": true,
   "deskIcons": true,
+  "deskIconsTrash": false,
   "deskIconSize": "medium",
   "deskIconSort": "name",
   "deskStartOrder": "alpha",

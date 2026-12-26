@@ -599,6 +599,7 @@ const TARGETS: &[&str] = &[
     "desk:taskbar",
     "desk:orbit-icons",
     "desk:orbit-icons-sel",
+    "desk:orbit-icons-trash",
     "desk:orbit-icons-widgets",
     "desk:orbit-icons-widgets-drag",
     "desk:orbit-icons-drag",

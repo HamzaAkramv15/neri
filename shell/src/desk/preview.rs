@@ -55,6 +55,9 @@ pub fn icons_setup(st: &mut State, arg: &str) {
             e("firefox.desktop", "Firefox", Kind::App, "desktop", "firefox", 2),
         ];
     }
+    if arg.contains("trash") {
+        st.icons.entries.push(super::icons::trash_entry(false));
+    }
     st.set.desk_icon_size = if arg.contains("large") { "large" } else if arg.contains("small") { "small" } else { "medium" }.into();
     st.set.desk_icon_sort = "name".into();
     if arg.contains("sel") {

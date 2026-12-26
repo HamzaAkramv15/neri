@@ -155,6 +155,10 @@ impl App {
                         s.desk_taskbar = !s.desk_taskbar;
                         self.sync_taskbar();
                     }
+                    "desk_icons_trash" => {
+                        s.desk_icons_trash = !s.desk_icons_trash;
+                        self.dico_rescan(true);
+                    }
                     "desk_icons" => {
                         s.desk_icons = !s.desk_icons;
                         self.sync_dicons();
