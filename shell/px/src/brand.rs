@@ -67,7 +67,7 @@ fn letters(w: i32, h: i32) -> Vec<f32> {
                 }
             }
             xs.sort_by(|a, b| a.total_cmp(b));
-            for pair in xs.chunks_exact(2) {
+            for pair in xs.as_chunks::<2>().0 {
                 let (x0, x1) = (pair[0].clamp(0.0, w as f32), pair[1].clamp(0.0, w as f32));
                 let (i0, i1) = (x0.floor() as i32, (x1.ceil() as i32).min(w));
                 for i in i0..i1 {

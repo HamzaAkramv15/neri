@@ -199,7 +199,7 @@ pub fn skin(ui: &mut Ui, r: R, notch: i32, stroke: i32, fill: crate::gfx::C, lin
         _ => rd.lg,
     };
     if shadow > 0 {
-        neri_px::shape::soft_shadow(&mut ui.cv, r, rad, crate::gfx::C(0xff000000), 0.22, 6, 2);
+        neri_px::shape::soft_shadow(&mut ui.cv, r, rad, if ui.t.light { ui.t.text } else { ui.t.bg }, 0.22, 6, 2);
     }
     let mut coat = neri_px::shape::Coat::fill(fill);
     if line.a() > 0 && stroke > 0 {

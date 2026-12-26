@@ -200,7 +200,7 @@ fn mini_win(ui: &mut Ui, r: R, top: bool, shadow: i32) {
         let k = neri_px::orbit::tok(ui);
         let rad = (r.h / 5).clamp(4, 10);
         if shadow > 0 {
-            neri_px::shape::soft_shadow(&mut ui.cv, r, rad, neri_px::gfx::C(0xff000000), 0.28, 6, 2);
+            neri_px::shape::soft_shadow(&mut ui.cv, r, rad, if ui.t.light { ui.t.text } else { ui.t.bg }, 0.28, 6, 2);
         }
         round_fill(ui, r, rad, if top { k.tile_on_fill } else { k.glass.card });
         round_ring(ui, r, rad, 1, if top { k.border.focus } else { k.border.glass });
