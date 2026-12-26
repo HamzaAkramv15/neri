@@ -798,7 +798,7 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         ui.button(R::new((w - lw) / 2, pr.bottom() + 12, lw, 32), label, if done { "" } else { "check" }, Tone::Primary, done, !done, Act::WallPick(wl.cur));
         // the colour roles of this wallpaper, its palette to pick them from, the mode and the filter by colour (wallroles.rs)
         if !live && st.set.wall_accent {
-            crate::wallroles::strip(ui, st, w, pr.bottom() + 12 + 32 + 12);
+            crate::wallroles::strip(ui, st, w, h, pr.bottom() + 12 + 32 + 12);
         }
     }
     ui.cv.oy = 0;

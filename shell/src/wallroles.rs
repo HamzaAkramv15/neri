@@ -258,7 +258,7 @@ const STEP: i32 = 34;
 
 /// the strip under the "set wallpaper" button: the two roles with the swap, the palette to pick from, the mode, and the filter by colour.
 /// `y` is its top; returns the bottom
-pub fn strip(ui: &mut Ui, st: &State, w: i32, y: i32) -> i32 {
+pub fn strip(ui: &mut Ui, st: &State, w: i32, h: i32, y: i32) -> i32 {
     let t = ui.t;
     let wl = &st.walls;
     let orb = crate::orbitkit::on(st);
@@ -272,7 +272,9 @@ pub fn strip(ui: &mut Ui, st: &State, w: i32, y: i32) -> i32 {
     let engine = pal.accent.map(|a| (pack_rgb(a), pal.secondary.map(pack_rgb)));
     let now = entry.colours(engine);
     let sel = st.wallroles.sel;
-    let h_total = 14 + CHIP_H + 12 + STEP + 10 + 26 + 14;
+    // a small screen in a pixel look has no room for the last row (the hand of cards is under it): the mode button and the filter wait for Orbit or a taller screen
+    let last = orb || h >= 900;
+    let h_total = 14 + CHIP_H + 12 + STEP + if last { 10 + 26 } else { 0 } + 14;
     let plate = R::new(x0 - 14, y, sw + 28, h_total);
     // the plate: glass under the strip so it reads on any picture
     if orb {
@@ -319,7 +321,11 @@ pub fn strip(ui: &mut Ui, st: &State, w: i32, y: i32) -> i32 {
             let hot = can && ui.hover(b);
             round_fill(ui, b, sw_w / 2, if hot { tk.surface_hover } else { t.surface.alpha(0.6) });
             round_ring(ui, b, sw_w / 2, 1, if hot { t.border } else { t.border.alpha(0.5) });
-            crate::orbitkit::glyph(ui, "swap", b, 16, if can { ink } else { faint });
+            if ui.flat() {
+                crate::orbitkit::glyph(ui, "swap", b, 16, if can { ink } else { faint });
+            } else {
+                ui.cv.icon("swap", b.x + (b.w - 14) / 2, b.y + (b.h - 14) / 2, 2, if can { ink } else { faint });
+            }
             ui.note(neri_px::a11y::Role::Button, &crate::tf!("обменять цвета", "swap the colours", "trocar as cores"), "", b, false, false, can, 0.0);
             if can {
                 ui.zone(b, Act::WallRole(RoleAct::Swap), Cur::Pointer);
@@ -368,6 +374,9 @@ pub fn strip(ui: &mut Ui, st: &State, w: i32, y: i32) -> i32 {
         ui.button(R::new(bx, y + (STEP - 28) / 2, bw, 28), &l, "", crate::ui::Tone::Ghost, false, true, Act::WallRole(RoleAct::Reset));
     }
     y += STEP + 10;
+    if !last {
+        return plate.bottom();
+    }
     // ── the mode, and the colour that will lead
     let mode = crate::wall::SCHEMES.iter().find(|m| m.0 == st.set.wall_scheme).map(|m| m.1).unwrap_or("тональная");
     let label = crate::tf!("режим: {}", "mode: {}", "modo: {}", crate::i18n::tr(mode));
