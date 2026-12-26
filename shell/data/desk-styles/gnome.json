@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "gnome",
-  "name": "GNOME",
+  "name": "Как в GNOME",
   "chrome": {
     "buttons_left": false,
     "compact": true
@@ -9,5 +9,16 @@
   "shelf": {
     "edge": "left",
     "grouping": "always"
+  },
+  "place": {
+    "taskbar": "off",
+    "start": "off",
+    "tray": "off",
+    "icons": "off",
+    "bar": "shown",
+    "dock": "float",
+    "widgets": "shown",
+    "calendar": "bar",
+    "control": "bar"
   }
 }

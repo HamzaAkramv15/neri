@@ -6,6 +6,7 @@ pub mod flyout;
 pub mod hint;
 pub mod icons;
 pub mod modes;
+pub mod place;
 pub mod preview;
 pub mod snap;
 pub mod style;

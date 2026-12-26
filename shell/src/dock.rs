@@ -677,7 +677,7 @@ impl App {
         let out = self.focus_out();
         // под оверлеем скриншота док не убираем: оверлей его и так закрывает, а пересоздание после
         // снимка двигало окна (исключённая зона) и заново проявляло док
-        let on = self.st.set.dock && !self.st.locked && !out.is_empty();
+        let on = self.st.set.dock && !self.st.locked && !out.is_empty() && !crate::desk::place::dock_off(&self.st, &out);
         if !on {
             for k in [SKind::Dock, SKind::DockEdge] {
                 for id in self.find(&k) {

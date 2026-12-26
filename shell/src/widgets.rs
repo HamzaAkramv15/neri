@@ -1634,7 +1634,8 @@ impl App {
                 }
             }
         }
-        let want: Vec<Widget> = self.st.set.widgets.iter().filter(|w| w.on && !self.st.locked).cloned().collect();
+        let hide = crate::desk::place::widgets_hidden(&self.st, &out);
+        let want: Vec<Widget> = self.st.set.widgets.iter().filter(|w| w.on && !self.st.locked && !hide).cloned().collect();
         // лишние — закрыть
         let have: Vec<(u32, u32)> = self.surfs.iter().filter_map(|(sid, s)| if let SKind::Widget(id) = s.kind { if s.closing { None } else { Some((*sid, id)) } } else { None }).collect();
         for (sid, id) in &have {

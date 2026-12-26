@@ -215,6 +215,7 @@
   "deskSwitcher": false,
   "deskSwitcherMode": "windows",
   "deskStyle": "",
+  "deskPlace": {},
   "floatMedia": true,
   "floatPip": true,
   "floatApps": "",

@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "orbit",
+  "name": "Orbit (как сейчас)",
+  "chrome": {
+    "buttons_left": false,
+    "compact": false
+  },
+  "shelf": {
+    "edge": "bottom",
+    "grouping": "never"
+  },
+  "place": {
+    "taskbar": "bottom",
+    "start": "on",
+    "tray": "on",
+    "icons": "on",
+    "bar": "shown",
+    "dock": "float",
+    "widgets": "shown",
+    "calendar": "tray",
+    "control": "tray"
+  }
+}

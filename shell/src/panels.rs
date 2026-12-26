@@ -89,7 +89,9 @@ impl App {
         }
         // the clipboard window follows the mouse: the output under the pointer, not the one the keyboard focus is on
         let ptr = if m == Modal::Clipboard { crate::clipui::pointer_now(&self.st.set) } else { None };
-        let out = ptr.as_ref().map(|p| p.0.clone()).filter(|n| self.output_names().contains(n)).unwrap_or_else(|| self.focus_out());
+        // the button of the desk taskbar asks for the window at itself: its output and place win over the pointer
+        let tb_at = if m == Modal::Clipboard { self.tb_clip_at.take() } else { None };
+        let out = tb_at.as_ref().map(|t| t.0.clone()).or_else(|| ptr.as_ref().map(|p| p.0.clone()).filter(|n| self.output_names().contains(n))).unwrap_or_else(|| self.focus_out());
         let (w, h) = match m {
             Modal::Launcher => launcher::size(&self.st.set, false),
             Modal::Clipboard => crate::clipui::size(&self.st.set),
@@ -143,7 +145,7 @@ impl App {
         let top_anchored = m == Modal::Launcher;
         let left_pct = self.st.set.search_left;
         // the clipboard window is born where the pointer is: anchor and margin go into the very first commit, so it never shows centred and jumps
-        let clip_at = if m == Modal::Clipboard { ptr.as_ref().and_then(|p| crate::clipui::place_at_pointer(p, &out, self.output_size(&out), (w, h))) } else { None };
+        let clip_at = if m == Modal::Clipboard { tb_at.map(|t| t.1).or_else(|| ptr.as_ref().and_then(|p| crate::clipui::place_at_pointer(p, &out, self.output_size(&out), (w, h)))) } else { None };
         let (anchor, size) = if deck { (Anchor::all(), (0, 0)) } else if top_anchored { (if left_pct == 50 { Anchor::TOP } else { Anchor::TOP | Anchor::LEFT }, (w, h + 12)) } else { (Anchor::empty(), (w, h + 12)) };
         let margin = if top_anchored { (crate::search::geom::Geo::of(&self.st.set).top_margin(self.output_size(&out).1, h + 12), 0, 0, if left_pct == 50 { 0 } else { ((self.output_size(&out).0 - w).max(0) * left_pct / 100).max(0) }) } else { (0, 0, 0, 0) };
         let (anchor, margin) = match clip_at {

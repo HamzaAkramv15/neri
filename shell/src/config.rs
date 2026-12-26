@@ -417,6 +417,9 @@ pub struct Settings {
     pub desk_switcher_mode: String,
     /// режим «стол»: с какого стиля начали (windows, macos, gnome или пусто): подсказка для кнопки, сами значения в соседних настройках
     pub desk_style: String,
+    /// режим «стол»: где живёт модуль (module id -> значение, desk/place.rs); нет записи — как по умолчанию; панель задач, «пуск», трей и значки
+    /// стола хранятся своими настройками выше, здесь остальные
+    pub desk_place: std::collections::BTreeMap<String, String>,
     pub icon_theme: String,
     /// значки программ пиксельными: чистая сетка 16–30 клеток (neri-px pixelate)
     pub icon_pixel: bool,
@@ -1084,7 +1087,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "bar" => &["bar*", "taskWidth", "cpuStyle", "tempStyle", "trayMode", "trayPixel", "batHideFull", "privacyMic", "privacyCam", "privacyScreen", "mediaViz", "mediaView", "controlTiles"],
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
         "dock" => &["dock*"],
-        "windows" => &["stacking", "titlebars", "deskSnap", "titleLeft", "deskTaskbar", "deskTitleCompact", "deskTaskbarEdge", "deskGroup", "deskStyle", "deskTaskbarList", "deskStart", "deskTray", "deskIcons", "deskIconSize", "deskIconSort", "deskSwitcher", "deskSwitcherMode", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
+        "windows" => &["stacking", "titlebars", "deskSnap", "titleLeft", "deskTaskbar", "deskTitleCompact", "deskTaskbarEdge", "deskGroup", "deskStyle", "deskPlace", "deskTaskbarList", "deskStart", "deskTray", "deskIcons", "deskIconSize", "deskIconSort", "deskSwitcher", "deskSwitcherMode", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
         "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge", "islandMedia", "islandCalm", "notifStyle", "notifDropOn", "notifQuiet", "notifAlwaysDrop", "islandHover", "islandStyle", "islandAlpha", "islandRadius", "islandShadow", "islandBlur", "islandSpeed", "islandOsd", "overrideMode"],
         "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
@@ -1359,6 +1362,7 @@ impl Default for Settings {
             desk_icon_sort: "name".into(),
             desk_switcher_mode: "windows".into(),
             desk_style: String::new(),
+            desk_place: std::collections::BTreeMap::new(),
             // the Orbit look draws its apps and files with the Neri icon theme (config/icons/Neri); the others follow the system
             icon_theme: if DEFAULT_LOOK == "orbit" { "Neri".into() } else { String::new() },
             icon_pixel: true,
@@ -1882,6 +1886,7 @@ impl Settings {
         if !crate::desk::switcher::MODES.iter().any(|(k, _)| *k == self.desk_switcher_mode) {
             self.desk_switcher_mode = "windows".into();
         }
+        self.desk_place.retain(|k, v| crate::desk::place::valid(k, v));
         if !crate::desk::icons::SIZES.iter().any(|(k, _)| *k == self.desk_icon_size) {
             self.desk_icon_size = "medium".into();
         }

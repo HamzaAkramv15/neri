@@ -376,7 +376,7 @@ impl App {
 
     /// на видимом столе монитора включён «стол» (панель задач нужна только там)
     pub fn out_is_desk(&self, out: &str) -> bool {
-        self.st.niri.active_ws(out).is_some_and(|w| self.st.niri.desk_on_ws(Some(w.id)))
+        super::place::out_desk(&self.st, out)
     }
 
     /// щелчок по записи: левая — в фокус / свернуть / вернуть, средняя — закрыть, правая — меню окна

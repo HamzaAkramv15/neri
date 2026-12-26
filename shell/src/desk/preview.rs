@@ -137,6 +137,18 @@ pub fn taskbar_setup(st: &mut State, arg: &str) {
     st.sys.wifi = true;
     st.sys.bat = Some(crate::sys::Bat { pct: 64, ..Default::default() });
     st.tray = ["nm-applet", "steam"].iter().map(|id| crate::dbus::TrayItem { service: (*id).into(), bus: String::new(), path: String::new(), id: (*id).into(), title: (*id).into(), status: "Active".into(), icon: (*id).into(), file: None, pixmap: None, menu: String::new(), is_menu: false }).collect();
+    // the bell with the unread count and the clipboard button (desk/place.rs)
+    if arg.contains("tray") {
+        crate::desk::place::put(&mut st.set, "notifications", "tray");
+        crate::desk::place::put(&mut st.set, "clipboard", "tray");
+    }
+    // a count only on the bell picture: the state outlives the picture, and the next ones start from none
+    st.notifs.unread = if arg.contains("tray") { 3 } else { 0 };
+    // the clock and the status glyphs left on the bar
+    if arg.contains("bare") {
+        crate::desk::place::put(&mut st.set, "calendar", "bar");
+        crate::desk::place::put(&mut st.set, "control", "bar");
+    }
     st.niri.wins.clear();
     for i in 0..n {
         let (app, title) = apps[i % apps.len()];

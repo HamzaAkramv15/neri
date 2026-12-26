@@ -508,17 +508,24 @@ impl App {
                     s.bar_center_align = if s.bar_center_align == "after-left" { "center" } else { "after-left" }.into();
                     self.settings_changed();
                 }
-                "desk_style" => {
-                    let ids: Vec<String> = crate::desk::style::names().into_iter().map(|x| x.0).collect();
-                    let at = ids.iter().position(|i| *i == s.desk_style).map(|i| i + 1).unwrap_or(0);
-                    if let Some(st) = ids.get(at).and_then(|i| crate::desk::style::find(i)) {
-                        st.apply(s);
-                    } else {
+                // a ready set of where everything lives (desk/style.rs, with the `place` part), or one module's place (desk/place.rs)
+                k if k.starts_with("desk_preset:") || k.starts_with("desk_pl:") => {
+                    if let Some(i) = k.strip_prefix("desk_preset:").and_then(|i| i.parse::<usize>().ok()) {
+                        let ids: Vec<String> = crate::desk::style::names().into_iter().map(|x| x.0).collect();
+                        if let Some(st) = ids.get(i).and_then(|i| crate::desk::style::find(i)) {
+                            st.apply(s);
+                        }
+                    } else if let Some(id) = k.strip_prefix("desk_pl:") {
+                        if let Some(v) = crate::desk::place::next(s, id) {
+                            crate::desk::place::put(s, id, v);
+                        }
+                        // a changed module is a custom set now
                         s.desk_style = String::new();
                     }
                     crate::keys::write(s);
                     self.resync_taskbar();
                     self.sync_titles();
+                    self.sync_dicons();
                     self.dirty_all();
                 }
                 "desk_switcher_mode" => {
