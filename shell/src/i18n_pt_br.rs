@@ -1595,7 +1595,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("Development", "Desenvolvimento"),
     ("System (apps)", "Sistema"),
     ("Utilities", "Utilitários"),
-    ("alphabetical", "em ordem alfabética"),
+    ("alphabetical", "alfabética"),
     ("by section", "por seção"),
     ("all apps in the start menu", "todos os programas no menu iniciar"),
     ("Classic (Windows-like)", "Clássico (como o Windows)"),

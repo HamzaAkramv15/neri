@@ -245,6 +245,7 @@ desk/taskbar.rs MARGIN allow gap between the taskbar plate and the screen edge (
 desk/taskbar.rs PAD allow inner margin of the taskbar plate (the pixel rhythm)
 desk/taskbar.rs CELL_H allow height of a taskbar entry (the pixel rhythm)
 desk/tray.rs BADGE allow height of the unread badge on the bell (the pixel rhythm, as the window-count badge of a taskbar entry)
+desk/start.rs ORDER_W allow width of the order button in the all-apps header (the pixel rhythm; a label of the two orders must fit)
 desk/taskbar.rs GAP allow gap between taskbar entries (the pixel rhythm)
 desk/taskbar.rs ICON allow size of the app icon in a taskbar entry (the pixel rhythm)
 desk/taskbar.rs MIN_W allow narrowest taskbar entry (icon only)

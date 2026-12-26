@@ -212,7 +212,7 @@ pub fn draw(ui: &mut Ui, st: &State, b: R) {
     let show_cur = s.nav || v.searching;
     if v.searching || s.all {
         // список: заголовок, строки, прокрутка
-        let head = if v.searching { crate::tf!("найдено: {}", "found: {}", "encontrados: {}", v.list.len()) } else { crate::tf!("все программы: {}", "all apps: {}", "todos os programas: {}", v.list.len()) };
+        let head = if v.searching { crate::tf!("найдено: {}", "found: {}", "encontrados: {}", v.list.len()) } else { crate::tf!("все программы: {}", "all apps: {}", "programas: {}", v.list.len()) };
         let by_cat = st.set.desk_start_order == "category" && !v.searching;
         ui.text_in(neri_px::font::px(14), R::new(b.x + 2, y, b.w - 164 - if v.searching { 0 } else { ORDER_W + 6 }, CAP_H), &head.to_uppercase(), c.text_sub);
         if !v.searching {
