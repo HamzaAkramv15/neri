@@ -221,6 +221,16 @@ const TARGETS: &[&str] = &[
     "popup:cal",
     "popup:cal-groups",
     "cheat",
+    "colour",
+    "colour:oklch",
+    "colour:low",
+    "colour:orbit",
+    "colour:orbit-oklch",
+    "colour:orbit-low",
+    "settings:orbit-color-pick",
+    "eyedrop",
+    "settings:color-pick",
+    "settings:bar-look-pick",
     "cheat:none",
     "gallery-window",
     "tip:caffeine",
@@ -594,6 +604,9 @@ const TARGETS: &[&str] = &[
     "clip:orbit-select",
     "clip:orbit-empty",
     "walls:orbit",
+    "walls-accent:orbit",
+    "walls-roles",
+    "walls-roles:orbit",
     "walls:orbit-loading",
     "walls:orbit-reading",
     "walls:orbit-unreadable",
@@ -766,7 +779,7 @@ pub fn run(args: &[String]) -> i32 {
         let orbit_pic = t.starts_with("popup:") || t.starts_with("tip:") || t.starts_with("menu:");
         let orbit_pic = orbit_pic && t.ends_with("-orbit");
         // the games window draws in the Orbit look with its icons and style: whatever it set is put back for the next picture
-        let orbit_pic = orbit_pic || ["games:", "cheat:orbit", "displays:orbit", "reply:orbit", "welcome:orbit", "states:"].iter().any(|p| t.starts_with(p));
+        let orbit_pic = orbit_pic || ["games:", "cheat:orbit", "displays:orbit", "reply:orbit", "welcome:orbit", "states:", "colour:orbit", "settings:orbit", "walls-accent:orbit", "walls-roles:orbit"].iter().any(|p| t.starts_with(p));
         let (style_before, theme_before) = (neri_px::style::current(), st.t);
         let look_before = (st.set.look.clone(), st.set.preset.clone(), st.set.reveal.clone(), st.set.glass, st.set.icon_pixel, st.set.icon_theme.clone());
         // NERI_SHOT_REPEAT=N draws the target N times and reports the time of each frame (how heavy a page is when it is redrawn)
@@ -920,7 +933,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             let saved = (st.set.clone(), st.t);
             st.set.set_look("orbit");
             st.t = neri_px::look::Look::from_json(&st.set.style_value(), Some(st.set.light)).theme;
-            if matches!(k, "games" | "cheat" | "displays" | "reply" | "welcome") {
+            if matches!(k, "games" | "cheat" | "displays" | "reply" | "welcome" | "colour" | "settings") || k.starts_with("walls-") {
                 neri_px::gfx::set_vector_icons(true);
                 neri_px::style::set(neri_px::style::Style::ORBIT);
             }
@@ -1421,6 +1434,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
         }
         "settings" => {
             st.modal = Some(Modal::Settings);
+            *st.cpick.borrow_mut() = None;
             st.stab = crate::settings::find(if arg.starts_with("access") { "access" } else if arg == "windows-desk" { "windows" } else if arg.starts_with("network") { "network" } else { arg }).map(|t| t.id).unwrap_or("color");
             // страница выбора шрифта (список всех семейств системы) — как её видно из вкладки «шрифты»
             if arg.starts_with("fonts-pick") {
@@ -1742,6 +1756,12 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
                 st.sscroll = (540, "shots");
                 st.sscroll_h.set(1300);
             }
+            if arg == "color-pick" || arg == "bar-look-pick" {
+                st.stab = if arg == "color-pick" { "color" } else { "bar" };
+                st.sscroll = (if arg == "color-pick" { 330 } else { 150 }, st.stab);
+                st.sscroll_h.set(1800);
+                *st.cpick.borrow_mut() = Some(crate::colourset::mock_edit(if arg == "color-pick" { "accent" } else { "bar_accent" }, [0xe5, 0x39, 0x35], false));
+            }
             if arg == "color-apps-scroll" {
                 // низ страницы «программы»: итог своих шаблонов (#27)
                 st.stab = "color";
@@ -1997,6 +2017,22 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.modal = Some(Modal::Gallery);
             crate::gallery::SIZE
         }
+        "colour" => {
+            st.modal = Some(Modal::Colour);
+            *st.cpick.borrow_mut() = Some(crate::colourset::mock_edit(crate::colourwin::KEY, if arg == "low" { [0x3a, 0x3d, 0x48] } else { [0x4a, 0x9e, 0xff] }, arg == "oklch"));
+            crate::colourwin::SIZE
+        }
+        "eyedrop" => {
+            // a synthetic screen: a colour ramp with a window on it; the loupe is drawn over it at a fixed point
+            let (w, h) = (1280, 720);
+            let px = (0..w * h).map(|i| {
+                let (x, y) = (i % w, i / w);
+                let (r, g, b) = if (300..900).contains(&x) && (200..500).contains(&y) { (36, 40, 52) } else { ((x * 255 / w) as u32, (y * 255 / h) as u32, 120) };
+                0xff00_0000 | r << 16 | g << 8 | b
+            }).collect();
+            st.eye = Some(crate::eyedrop::Eye { img: crate::gfx::Img { w, h, px }, scale: 1.0, keyed: Some((894, 496)), seen: None });
+            (w, h)
+        }
         "cheat" => {
             st.modal = Some(Modal::Cheat);
             // nothing matches: the shared empty state
@@ -2018,12 +2054,15 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             st.set.wall_kanji = false;
             (w, h)
         }
-        "walls" | "walls-accent" | "walls-1080" | "walls-skipped" => {
+        "walls" | "walls-accent" | "walls-1080" | "walls-skipped" | "walls-roles" => {
             st.modal = Some(Modal::Walls);
-            if kind == "walls-accent" || kind == "walls-1080" {
+            if kind == "walls-accent" || kind == "walls-1080" || kind == "walls-roles" {
                 st.set.wall_accent = true;
             }
             crate::walls::mock(st);
+            if kind == "walls-roles" {
+                crate::wallroles::mock(st);
+            }
             // the pictures of the cards after the third are still being made: the Orbit skeletons
             if arg == "loading" {
                 st.walls.thumbs.retain(|i, _| *i <= 3);
@@ -2802,7 +2841,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             "reply" => crate::reply::draw(&mut ui, st, w, h),
             "power" | "power-armed" => crate::power::draw(&mut ui, st, w, h),
             "displays" => crate::displaymode::draw(&mut ui, st, w, h),
-            "walls" | "walls-accent" | "walls-1080" | "walls-skipped" => {
+            "walls" | "walls-accent" | "walls-1080" | "walls-skipped" | "walls-roles" => {
                 // показ на своих обоях: сначала слой обоев (передняя карта), потом колода поверх
                 if std::env::var_os("NERI_SHOT_WALLDIR").is_some() {
                     crate::wall::draw(&mut ui, st, w, h);
@@ -2811,6 +2850,13 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             }
             "wall-transition" => crate::wall::draw(&mut ui, st, w, h),
             "cheat" => crate::cheat::draw(&mut ui, st, w, h),
+            "colour" => crate::colourwin::draw(&mut ui, st, w, h),
+            "eyedrop" => {
+                if let Some(e) = st.eye.as_ref() {
+                    ui.cv.blit(&e.img, 0, 0);
+                }
+                crate::eyedrop::draw(&mut ui, st, w, h)
+            }
             "gallery-window" => crate::gallery::window(&mut ui, st, w, h),
             "states" => crate::statesheet::draw(&mut ui, st, arg, w, h),
             "popup" => {
@@ -2877,7 +2923,7 @@ fn shoot(st: &mut State, res: &mut Res, target: &str, path: &Path) {
             _ => {}
         }
         // the CRT effect, as render.rs puts it on a surface (off unless the settings turn `scanlines` on, so the pictures of the defaults do not change)
-        if matches!(kind, "clip" | "launcher" | "popup" | "power" | "power-armed" | "notif" | "settings" | "cheat" | "bar" | "osd") {
+        if matches!(kind, "clip" | "launcher" | "popup" | "power" | "power-armed" | "notif" | "settings" | "cheat" | "colour" | "bar" | "osd") {
             if let Some(crt) = st.set.crt(st.t.light, kind == "bar") {
                 ui.cv.crt_in(crate::gfx::R::new(0, 0, w, h), &crt);
             }

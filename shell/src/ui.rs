@@ -92,8 +92,8 @@ pub enum Act {
     SWall(&'static str),
     /// выбор обоев (walls.rs): клетка, колесо над сеткой, другая папка, другой файл, назад
     WallPick(usize),
-    /// колода обоев: другой цвет из тех, что предлагает картинка (номер в ряду под «поставить обои»)
-    WallColour(usize),
+    /// the deck's colour roles: a swatch of the picture, which role, swap, undo, reset, the filter by colour (wallroles.rs)
+    WallRole(crate::wallroles::RoleAct),
     /// колода обоев: следующий режим палитры
     WallMode,
     /// колода обоев: карта вперёд (примерка на столе)
@@ -328,6 +328,12 @@ pub enum Act {
     /// the grouped view: fold or unfold a group
     KeyFold(&'static str),
     KeyScroll,
+    /// the colour picker: a part of it (drag parts are in `is_drag`), and the buttons of a colour field
+    CPick(neri_px::colourpick::Part),
+    CPickOpen(&'static str),
+    CPickReset(&'static str),
+    /// the eyedropper layer was clicked
+    EyePick,
 }
 
 impl Act {
@@ -340,7 +346,8 @@ impl Act {
     }
 
     pub fn is_drag(&self) -> bool {
-        matches!(self, Act::SSlider(..) | Act::VolSlider | Act::CtlVol | Act::CtlBright | Act::CtlBrightH | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::TDrag(_) | Act::TSize(_) | Act::MDrag | Act::WDrag(_) | Act::BarFree(_) | Act::WResize(..) | Act::DispDrag(_) | Act::DockItem(_) | Act::SModDrag(..) | Act::SModNew(_))
+        use neri_px::colourpick::Part;
+        matches!(self, Act::CPick(Part::Square | Part::Hue | Part::Alpha | Part::Chan(_))) || matches!(self, Act::SSlider(..) | Act::VolSlider | Act::CtlVol | Act::CtlBright | Act::CtlBrightH | Act::MicSlider | Act::AppVol(_) | Act::MediaSeek | Act::TDrag(_) | Act::TSize(_) | Act::MDrag | Act::WDrag(_) | Act::BarFree(_) | Act::WResize(..) | Act::DispDrag(_) | Act::DockItem(_) | Act::SModDrag(..) | Act::SModNew(_))
     }
 }
 

@@ -307,3 +307,6 @@ listfx.rs SLOT_LAUNCH allow list id for the motion memory of the launcher result
 listfx.rs SLOT_CLIP allow list id for the motion memory of the clipboard rows (an internal key)
 listfx.rs CAP allow most remembered rows or pages before the memory is cleared (a safety bound, not a look value)
 statesheet.rs W allow the width of the picture sheet of the state kit (a picture, not a look)
+wallroles.rs CHIP_H allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
+wallroles.rs DISC allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands
+wallroles.rs STEP allow internal layout of one screen (the pixel rhythm); moves with the density token when CU4 lands

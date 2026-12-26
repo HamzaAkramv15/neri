@@ -148,8 +148,12 @@ mod kbdcap;
 mod kbdcolor;
 mod kbdgeo;
 mod kbdlab;
+mod colourset;
+mod colourwin;
+mod eyedrop;
 mod wallcolour;
 mod wallpal;
+mod wallroles;
 mod schemeprev;
 #[cfg(test)]
 mod wallstudy;
