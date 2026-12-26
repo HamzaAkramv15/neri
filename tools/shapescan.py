@@ -1,54 +1,158 @@
 #!/usr/bin/env python3
-"""Aliased-edge scan: renders every shot target (default look, `neri-shell shot --defaults`) and looks for stair steps: runs of 5 or more
-diagonal 1 px steps where every step is a hard (no intermediate coverage) contrast edge, the signature of a rounded corner or circle drawn
-row by row. A properly antialiased arc has grey pixels on its steps. Prints target and coordinates; ratchet against tools/shapescan-baseline.
-    tools/shapescan.py [--update] [--bin PATH] [--dir PNGDIR]"""
-import argparse, os, subprocess, sys, tempfile
+"""Round-shape scan: renders every shot target without text (`neri-shell shot --no-text`, so letters cannot be mistaken for shapes) in
+several variants and looks for
+  stair   runs of 5 or more diagonal 1 px steps where every step is a hard (no intermediate coverage) contrast edge: the signature of a
+          rounded corner or circle drawn row by row. A properly antialiased arc has grey pixels on its steps.
+  mirror  a flat plate whose four corners are not mirror images of each other (a corner drawn with another radius or off by a pixel).
+Variants (docs/SHAPES.md): default (Orbit, dark), hybrid, pixel, plain looks, light mode, 2x scale. Every variant but `default` renders
+a sample of the targets (SAMPLE below) so the gate stays about 30 s.
+Findings that are right by design are listed in tools/shapescan-allow.txt (picture-glob, x0 y0 x1 y1, reason); the rest are counted against
+tools/shapescan-baseline (a ratchet: it may only fall).
+    tools/shapescan.py [--update] [--bin PATH] [--dir PNGDIR] [--variant NAME ...] [--list]"""
+import argparse, fnmatch, os, subprocess, sys, tempfile
+import numpy as np
 from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = os.path.join(ROOT, "tools", "shapescan-baseline")
+ALLOW = os.path.join(ROOT, "tools", "shapescan-allow.txt")
 RUN, HARD = 5, 70
+# variant: (settings laid over the defaults (NERI_SHOT_SET), extra args, targets or None for all)
+SAMPLE = ["bar", "bar:pill", "bar:hug", "bar:notch-open1", "bar:island-media", "bar:left-shapes", "dock:orbit", "launcher:orbit-list", "launcher:orbit-groups", "lock:all",
+          "popup:control-orbit", "popup:media-orbit", "popup:sound-orbit", "popup:net-orbit", "popup:cal-orbit", "settings:look", "settings:system", "settings:widgets-cats",
+          "settings:wall", "settings:keys", "settings:bt", "notif:orbit", "notif:actions", "menu:widget-orbit", "tip:battery-orbit", "osd", "popup:tray-orbit", "welcome:hello",
+          "clip:preview", "icons:line", "icons:scales", "reply", "states:sheet", "gallery", "desk:orbit-titles", "desk:orbit-taskbar"]
 
-def scan(path):
-    im = Image.open(path).convert("RGB"); w, h = im.size; px = im.load()
-    def d(a, b): return max(abs(a[i] - b[i]) for i in range(3))
-    hit = []
-    for sx, sy in ((1, 1), (-1, 1)):
-        seen = set()
-        for y in range(h - 1):
-            for x in range(1, w - 1):
-                if (x, y) in seen: continue
-                n, cx, cy = 0, x, y
-                while 0 <= cx + sx < w and cy + 1 < h:
-                    a = px[cx, cy]
-                    if d(a, px[cx + sx, cy]) < HARD or d(a, px[cx, cy + 1]) < HARD: break
-                    if d(px[cx + sx, cy], px[cx + sx, cy + 1]) >= HARD and d(px[cx, cy + 1], px[cx + sx, cy + 1]) >= HARD: break
-                    seen.add((cx, cy)); n += 1; cx += sx; cy += 1
-                if n >= RUN: hit.append((x, y, n))
-    return hit
+VARIANTS = {
+    "default": ({}, [], None),
+    "hybrid": ({"look": "hybrid"}, [], SAMPLE),
+    "pixel": ({"look": "pixel"}, [], SAMPLE),
+    "plain": ({"look": "plain"}, [], SAMPLE),
+    "light": ({}, ["--theme", "light"], None),
+    "scale2": ({}, ["--scale", "2"], SAMPLE),
+}
+
+def hard_runs(a, sx):
+    """a: (h, w, 3) int16. Returns [(x, y, n)] of diagonal stair runs going down and sx (+1 right, -1 left)."""
+    h, w, _ = a.shape
+    def d(p, q): return np.abs(p - q).max(axis=2)
+    # cell (y, x): its right/left neighbour R, its lower neighbour D and the diagonal G
+    cur = a[:-1, 1:-1]
+    R = a[:-1, 1 + sx: w - 1 + sx] if sx > 0 else a[:-1, 0: w - 2]
+    D = a[1:, 1:-1]
+    G = a[1:, 1 + sx: w - 1 + sx] if sx > 0 else a[1:, 0: w - 2]
+    V = (d(cur, R) >= HARD) & (d(cur, D) >= HARD) & ~((d(R, G) >= HARD) & (d(D, G) >= HARD))
+    # run length down the diagonal: L[y, x] = V[y, x] * (1 + L[y + 1, x + sx])
+    L = np.zeros(V.shape, np.int16)
+    for y in range(V.shape[0] - 1, -1, -1):
+        nxt = np.zeros(V.shape[1], np.int16)
+        if y + 1 < V.shape[0]:
+            nxt = np.zeros(V.shape[1], np.int16)
+            if sx > 0: nxt[:-1] = L[y + 1, 1:]
+            else: nxt[1:] = L[y + 1, :-1]
+        L[y] = np.where(V[y], 1 + nxt, 0)
+    start = V.copy()
+    if sx > 0: start[1:, 1:] &= ~V[:-1, :-1]
+    else: start[1:, :-1] &= ~V[:-1, 1:]
+    ys, xs = np.nonzero(start & (L >= RUN))
+    return [(int(x) + 1, int(y), int(L[y, x])) for y, x in zip(ys, xs)]
+
+def stairs(im):
+    a = np.asarray(im.convert("RGB"), dtype=np.int16)
+    return hard_runs(a, 1) + hard_runs(a, -1)
+
+def components(a, minside=14):
+    """Flat plates: connected runs of one exact colour that fill most of their bounding box. Yields (x, y, w, h, mask)."""
+    h, w, _ = a.shape
+    key = (a[:, :, 0].astype(np.int32) << 16) | (a[:, :, 1].astype(np.int32) << 8) | a[:, :, 2].astype(np.int32)
+    out = []
+    # rectangles by greedy scan of colour boxes: for each colour with many pixels, take the bounding box of its largest 4-connected blob
+    from scipy import ndimage  # noqa: only here
+    for c, n in zip(*np.unique(key, return_counts=True)):
+        if n < minside * minside: continue
+        lab, k = ndimage.label(key == c)
+        for i, sl in enumerate(ndimage.find_objects(lab)):
+            bh, bw = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
+            if bh < minside or bw < minside: continue
+            m = lab[sl] == i + 1
+            if m.sum() < 0.82 * bh * bw: continue
+            out.append((sl[1].start, sl[0].start, bw, bh, m))
+    return out
+
+def mirror(im):
+    """A flat rounded plate whose four corners differ. Compares the plate's own pixels in each corner patch with the mirrored patch of the
+    horizontal and vertical neighbour corner."""
+    try:
+        a = np.asarray(im.convert("RGB"), dtype=np.int16)
+        comps = components(a)
+    except ImportError:
+        return []
+    bad = []
+    for x, y, w, h, m in comps:
+        k = min(10, w // 2, h // 2)
+        if k < 4: continue
+        # skip plates that are cut by the picture edge or have a straight (square) corner: nothing to compare
+        if x == 0 or y == 0 or x + w >= a.shape[1] or y + h >= a.shape[0]: continue
+        tl, tr, bl, br = m[:k, :k], m[:k, -k:][:, ::-1], m[-k:, :k][::-1, :], m[-k:, -k:][::-1, ::-1]
+        if all(c.all() for c in (tl, tr, bl, br)): continue
+        diff = max(int((tl != c).sum()) for c in (tr, bl, br))
+        if diff > 2: bad.append((x, y, diff))
+    return bad
+
+def read_allow():
+    rows = []
+    if os.path.exists(ALLOW):
+        for ln in open(ALLOW):
+            ln = ln.strip()
+            if ln and not ln.startswith("#"):
+                p = ln.split(None, 5)
+                rows.append((p[0], int(p[1]), int(p[2]), int(p[3]), int(p[4])))
+    return rows
+
+def allowed(allow, name, x, y):
+    return any(fnmatch.fnmatch(name, g) and x0 <= x <= x1 and y0 <= y <= y1 for g, x0, y0, x1, y1 in allow)
+
+def render(binp, d, variant):
+    sets, extra, targets = VARIANTS[variant]
+    env = {"TZ": "UTC", "HOME": tempfile.mkdtemp(), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "NERI_FONTS": os.path.join(ROOT, "fonts"), "NERI_FROZEN_NOW": "1795000000", "NERI_NO_KBD": "1"}
+    if sets:
+        import json
+        env["NERI_SHOT_SET"] = json.dumps(sets)
+    os.makedirs(d, exist_ok=True)
+    cmd = [binp, "shot", "--defaults", "--no-text", "-o", d] + extra + (targets or [])
+    r = subprocess.run(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    if r.returncode != 0 and not os.listdir(d):
+        print(f"shapescan: {variant}: the screenshot run failed: {r.stderr[-300:]}"); sys.exit(2)
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--update", action="store_true"); ap.add_argument("--bin", default=os.path.join(ROOT, "shell/target/release/neri-shell")); ap.add_argument("--dir")
+    ap = argparse.ArgumentParser(); ap.add_argument("--update", action="store_true"); ap.add_argument("--bin", default=os.path.join(ROOT, "shell/target/release/neri-shell"))
+    ap.add_argument("--dir"); ap.add_argument("--variant", action="append"); ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
-    d = a.dir or tempfile.mkdtemp()
-    if not a.dir:
-        env = {"TZ": "UTC", "HOME": tempfile.mkdtemp(), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "NERI_FONTS": os.path.join(ROOT, "fonts"), "NERI_FROZEN_NOW": "1795000000", "NERI_NO_KBD": "1"}
-        subprocess.run([a.bin, "shot", "--defaults", "-o", d], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    total, rows = 0, []
-    for f in sorted(os.listdir(d)):
-        if f.endswith(".png"):
-            h = scan(os.path.join(d, f))
-            if h: total += len(h); rows.append((f, h[:3], len(h)))
-    crops = os.environ.get("SHAPESCAN_CROPS", os.path.join(tempfile.gettempdir(), "shapescan-crops"))
-    os.makedirs(crops, exist_ok=True)
-    for f, h, n in rows:
-        x, y, _ = h[0]
-        im = Image.open(os.path.join(d, f)).convert("RGB").crop((max(x - 16, 0), max(y - 16, 0), x + 32, y + 32))
-        out = os.path.join(crops, f"{f[:-4]}-{x}-{y}-4x.png")
-        im.resize((im.width * 4, im.height * 4), Image.NEAREST).save(out)
-        print(f"{f}: {n} stair runs, e.g. {h}; 4x crop {out}")
-    print(f"shapescan: {total} stair runs in {len(rows)} pictures")
+    allow = read_allow()
+    crops = os.environ.get("SHAPESCAN_CROPS", os.path.join(tempfile.gettempdir(), "shapescan-crops")); os.makedirs(crops, exist_ok=True)
+    total, per, listed = 0, {}, 0
+    for v in a.variant or VARIANTS:
+        d = os.path.join(a.dir, v) if a.dir else tempfile.mkdtemp()
+        if not (a.dir and os.path.isdir(d) and os.listdir(d)): render(a.bin, d, v)
+        n = 0
+        for f in sorted(os.listdir(d)):
+            if not f.endswith(".png"): continue
+            im = Image.open(os.path.join(d, f))
+            hits = [("stair", x, y, k) for x, y, k in stairs(im)] + [("mirror", x, y, k) for x, y, k in mirror(im)]
+            hits = [h for h in hits if not allowed(allow, f"{v}/{f}", h[1], h[2])]
+            if not hits: continue
+            n += len(hits)
+            kind, x, y, _ = hits[0]
+            c = im.convert("RGB").crop((max(x - 16, 0), max(y - 16, 0), x + 32, y + 32))
+            out = os.path.join(crops, f"{v}-{f[:-4]}-{x}-{y}-4x.png")
+            c.resize((c.width * 4, c.height * 4), Image.NEAREST).save(out)
+            if a.list or listed < 40:
+                listed += 1
+                print(f"{v}/{f}: {len(hits)} findings, e.g. {hits[:3]}; 4x crop {out}")
+        per[v] = n; total += n
+    print("shapescan: " + ", ".join(f"{k} {n}" for k, n in per.items()) + f"; total {total}")
     if a.update: open(BASE, "w").write(str(total) + "\n"); return 0
     want = int(open(BASE).read()) if os.path.exists(BASE) else 0
     return 1 if total > want else 0
-sys.exit(main())
+
+if __name__ == "__main__":
+    sys.exit(main())
