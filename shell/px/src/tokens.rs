@@ -79,6 +79,76 @@ pub fn ensure_contrast(c: C, grounds: &[C], ratio: f32, light: bool) -> C {
     end
 }
 
+// ---------------------------------------------------------------- lifting in a perceptual space
+
+/// sRGB (0..1 per channel) to Oklab (L, a, b)
+fn to_oklab(c: C) -> (f32, f32, f32) {
+    let lin = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    let (r, g, b) = c.rgbf();
+    let (r, g, b) = (lin(r), lin(g), lin(b));
+    let l = (0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+    (0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s, 1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s, 0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s)
+}
+
+/// Oklab to sRGB channels (0..1, linear light converted back); None when the colour is outside the sRGB gamut
+fn from_oklab(l: f32, a: f32, b: f32) -> Option<C> {
+    let (l_, m_, s_) = (l + 0.396_337_78 * a + 0.215_803_76 * b, l - 0.105_561_346 * a - 0.063_854_17 * b, l - 0.089_484_18 * a - 1.291_485_5 * b);
+    let (l3, m3, s3) = (l_ * l_ * l_, m_ * m_ * m_, s_ * s_ * s_);
+    let rgb = [4.076_741_7 * l3 - 3.307_711_6 * m3 + 0.230_969_94 * s3, -1.268_438 * l3 + 2.609_757_4 * m3 - 0.341_319_38 * s3, -0.004_196_086 * l3 - 0.703_418_6 * m3 + 1.707_614_7 * s3];
+    if rgb.iter().any(|v| !(-0.000_5..=1.000_5).contains(v)) {
+        return None;
+    }
+    let gam = |v: f32| {
+        let v = v.clamp(0.0, 1.0);
+        if v <= 0.003_130_8 { 12.92 * v } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+    };
+    Some(C::from_f(gam(rgb[0]), gam(rgb[1]), gam(rgb[2])))
+}
+
+/// the colour at lightness `l` with the hue of (a, b) and as much of the chroma `want` as the sRGB gamut allows
+fn at_lightness(l: f32, a: f32, b: f32, want: f32) -> C {
+    let h = b.atan2(a);
+    let (mut lo, mut hi) = (0.0f32, want);
+    if let Some(c) = from_oklab(l, want * h.cos(), want * h.sin()) {
+        return c;
+    }
+    for _ in 0..18 {
+        let mid = (lo + hi) / 2.0;
+        if from_oklab(l, mid * h.cos(), mid * h.sin()).is_some() {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    from_oklab(l, lo * h.cos(), lo * h.sin()).unwrap_or(C::hex(0x808080))
+}
+
+/// like `ensure_contrast`, but the lightness is moved in Oklch, so the hue stays and the chroma stays as high as the gamut allows at the
+/// new lightness (`boost` > 1 asks for a little more chroma than the colour had). The HSL lift of `ensure_contrast` keeps the saturation
+/// number while the lightness goes up, which on a dark ground turns every accent into a pastel that nobody can tell from white at 14 px
+pub fn ensure_contrast_keeping_hue(c: C, grounds: &[C], ratio: f32, light: bool, boost: f32) -> C {
+    let worst = |c: C| grounds.iter().map(|g| contrast(c.alpha(1.0), g.alpha(1.0))).fold(f32::MAX, f32::min);
+    let (l0, a, b) = to_oklab(c);
+    let want = (a * a + b * b).sqrt() * boost.max(1.0);
+    if worst(c) >= ratio {
+        return c.alpha(1.0);
+    }
+    let mut l = l0;
+    for _ in 0..80 {
+        l += if light { -0.01 } else { 0.01 };
+        if !(0.0..=1.0).contains(&l) {
+            break;
+        }
+        let out = at_lightness(l, a, b, want);
+        if worst(out) >= ratio {
+            return out;
+        }
+    }
+    ensure_contrast(c, grounds, ratio, light)
+}
+
 fn hue_gap(a: f32, b: f32) -> f32 {
     let d = (a - b).rem_euclid(360.0);
     d.min(360.0 - d)
@@ -97,6 +167,8 @@ pub const ICON_MIN: f32 = 3.0;
 pub const INK_NOMINAL_ACCENT: f32 = 6.3;
 /// the quiet text role (14 px captions, counts, ages) loses more to antialiasing than the accent: it needs 8:1 nominal to measure 4.5:1
 pub const INK_NOMINAL_SUB: f32 = 8.0;
+/// accent text may ask for this much more chroma than the accent role has (as far as the gamut allows at the lifted lightness)
+pub const ACCENT_INK_BOOST: f32 = 1.12;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Roles {
@@ -494,7 +566,7 @@ impl Tokens {
             let ground = t.bg.alpha(1.0).lerp(worst, 1.0 - t.plate_floor);
             // accent text mostly sits on an accent tint (a selected pill, a chip): that tint is part of the ground
             let tinted = ground.lerp(k.roles.accent, 0.25);
-            k.accent_ink = ensure_contrast(k.roles.accent, &[ground, tinted], INK_NOMINAL_ACCENT, t.light);
+            k.accent_ink = ensure_contrast_keeping_hue(k.roles.accent, &[ground, tinted], INK_NOMINAL_ACCENT, t.light, ACCENT_INK_BOOST);
             k.roles.text_sub = ensure_contrast(k.roles.text_sub, &[ground], INK_NOMINAL_SUB, t.light);
         } else {
             k.accent_ink = k.roles.accent;
@@ -522,6 +594,30 @@ impl Tokens {
 
 #[cfg(test)]
 mod tests {
+    /// the lift in Oklch keeps the hue and more chroma than the HSL lift at the same contrast
+    #[test]
+    fn accent_ink_keeps_its_colour() {
+        let ground = C::hex(0x3a3846);
+        for acc in [0x8b6cf6u32, 0x3b82f6, 0x14b8a6, 0xf43f5e, 0xf59e0b, 0x22c55e] {
+            let c = C::hex(acc);
+            let ok = ensure_contrast_keeping_hue(c, &[ground], 6.3, false, 1.0);
+            let hs = ensure_contrast(c, &[ground], 6.3, false);
+            assert!(contrast(ok, ground) >= 6.3, "{acc:x}: {}", contrast(ok, ground));
+            let chroma = |c: C| {
+                let (_, a, b) = to_oklab(c);
+                (a * a + b * b).sqrt()
+            };
+            let hue = |c: C| {
+                let (_, a, b) = to_oklab(c);
+                b.atan2(a).to_degrees()
+            };
+            eprintln!("{acc:06x}: hsl {} chroma {:.3} | oklch {} chroma {:.3}", hs.hex_str(), chroma(hs), ok.hex_str(), chroma(ok));
+            assert!(chroma(ok) + 0.004 >= chroma(hs).min(chroma(c)), "{acc:x}");
+            let d = (hue(ok) - hue(c)).rem_euclid(360.0);
+            assert!(d.min(360.0 - d) < 6.0, "{acc:x} hue moved {d}");
+        }
+    }
+
     use super::*;
 
     fn all_grounds(r: &Roles) -> [C; 2] {

@@ -825,12 +825,12 @@ fn key_caps(ui: &mut Ui, st: &State, r: R, key: &str, id: &str, label: &str, (re
         ui.anim = true;
     }
     let edge = if hov { t.red.alpha(0.7) } else { t.border.alpha(0.0) }.lerp(t.red, a);
-    ui.cv.pxbox(r, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface_hi.alpha(if hov { 0.3 } else { 0.0 }).lerp(t.red.alpha(0.18), a), edge) });
+    crate::setchrome::skin(ui, r, 1, 1, t.surface_hi.alpha(if hov { 0.3 } else { 0.0 }).lerp(t.red.alpha(0.18), a), edge, 0);
     let h = r.h - 6;
     if rec || key.is_empty() {
         let txt = if rec { "…".to_string() } else { crate::i18n::tr("нет").to_string() };
         let slot = R::new(r.x + 4, r.y + 3, r.w - 8, h);
-        ui.cv.pxbox(slot, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface.alpha(0.35), if rec { t.red } else { t.border.alpha(0.5) }) });
+        crate::setchrome::skin(ui, slot, 1, 1, t.surface.alpha(0.35), if rec { t.red } else { t.border.alpha(0.5) }, 0);
         ui.cv.text_center(ui.f, PX, slot, &txt, if rec { t.text_hi } else { t.text_faint });
     } else {
         let parts: Vec<String> = shown(key).split('+').map(|p| p.trim().to_string()).collect();
@@ -839,7 +839,7 @@ fn key_caps(ui: &mut Ui, st: &State, r: R, key: &str, id: &str, label: &str, (re
         let mut x = r.x + ((r.w - total) / 2).max(2);
         for (p, w) in parts.iter().zip(widths) {
             let cap = R::new(x, r.y + 3, w.min(r.right() - x - 2), h);
-            ui.cv.pxbox(cap, &BoxStyle { notch: 2, ..BoxStyle::new(t.surface_hi.alpha(0.85), t.border.alpha(0.8)) });
+            crate::setchrome::skin(ui, cap, 1, 1, t.surface_hi.alpha(0.85), t.border.alpha(0.8), 0);
             // the lip of a key: a darker edge along the bottom, a light hairline on top
             ui.cv.fill(R::new(cap.x + 4, cap.y + 1, cap.w - 8, 1), t.text_hi.alpha(0.12));
             ui.cv.fill(R::new(cap.x + 4, cap.bottom() - 2, cap.w - 8, 1), t.border);

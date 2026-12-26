@@ -287,8 +287,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
         if cur.id == "done" && st.set.anim() {
             burst(ui, (x + COL - 34, 68), wz.since.elapsed().as_secs_f32());
         }
-        let (fw, _) = neri_px::brand::mark_size(4);
-        neri_px::brand::mark_frame(ui, x + COL - fw - 10, 44, 4, 0.9, st.set.anim().then_some(st.jelly));
+        let (fw, fh) = neri_px::brand::wordmark_size(38);
+        neri_px::brand::wordmark(ui, x + COL - fw - 10, 40 + (38 - fh) / 2, fh, 0.95);
     }
     if wz.more.is_none() {
         ui.wrap(PX, R::new(x, 92, COL - 80, 40), cur.sub, t.text_dim, 2);

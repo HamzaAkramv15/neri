@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src=".github/assets/neri-logo.svg" width="128" alt="Neri: a pixel jellyfish">
+<img src=".github/assets/neri-logo.svg" width="240" alt="Neri">
 
 # Neri
 
@@ -53,7 +53,7 @@ contributors, and it exists because of their work. Thank you. Neri keeps their M
 
 **What Neri is now, on its own:**
 
-- its own name, logo (a pixel jellyfish that follows the palette) and look, its own repositories (`neri`, `neri-files`, `neri-view`,
+- its own name, logo (the geometric ivory wordmark) and look, its own repositories (`neri`, `neri-files`, `neri-view`,
   `neri-play`, `neri-shot`, `neri-monitor`, `neri-greet`, `neri-niri`) and its own release key: releases are signed by Neri, from 3.2.0 on;
 - notifications as an island in the bar, repeats collapsed into one card, muted apps;
 - one launcher search for applications, windows, settings, files (an index plus a scan of your usual folders), a calculator,
@@ -137,7 +137,7 @@ first); see [Updates](#updates). Bugs that come from the Yami foundation are bes
   gets `us`, a Russian one `us,ru`), any xkb codes and the switch combination are a choice. Written
   to `~/.config/neri/niri/binds.kdl`.
 - **One palette everywhere.** Seven presets or any custom accent recolor the shell, wallpaper,
-  niri borders, kitty, foot, cava, starship, btop, fastfetch (the Neri jellyfish), Qt/KDE and GTK apps, the browser's menus (its
+  niri borders, kitty, foot, cava, starship, btop, fastfetch (the Neri wordmark), Qt/KDE and GTK apps, the browser's menus (its
   own theme stays yours), the pixel cursor and the login screen at once; your own templates
   (`~/.config/neri/templates`) recolour any other app. App icons in the launcher, dock, file manager and tray are
   redrawn as 16×16 pixel art in the palette tones (can be turned off).

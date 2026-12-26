@@ -257,6 +257,7 @@ fn full<A: Action>(ui: &mut Ui<A>, r: R, s: State<A>) {
         44
     };
     let total = head + body;
+    ui.cv.reach = ui.cv.reach.max(r.y + total.min(r.h.max(total)));
     let top = if r.h > total { r.y + (r.h - total) / 2 } else { r.y };
     let cx = r.x + r.w / 2;
     if halo {
@@ -303,6 +304,8 @@ fn inline<A: Action>(ui: &mut Ui<A>, r: R, s: State<A>) {
     let h = (pad * 2 + (lh_title + line_h).max(tile_s) + extra).min(r.h.max(60));
     let y0 = r.y + (r.h - h).max(0) / 2;
     let card = R::new(r.x, y0, r.w, h);
+    // a page that grows with what it drew (Settings) must count the card, which has no text at its lower edge
+    ui.cv.reach = ui.cv.reach.max(card.bottom());
     let rad = k.radii.lg.min(h / 2);
     ui.cv.rounded(card, rad, k.glass.card);
     ui.cv.round_outline(card, rad, if s.mood == Mood::Neutral || s.mood == Mood::Muted { k.border.soft } else { c.alpha(0.4) });

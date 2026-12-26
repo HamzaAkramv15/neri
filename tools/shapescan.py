@@ -23,12 +23,13 @@ SAMPLE = ["bar", "bar:pill", "bar:hug", "bar:notch-open1", "bar:island-media", "
           "clip:preview", "icons:line", "icons:scales", "reply", "states:sheet", "gallery", "desk:orbit-titles", "desk:orbit-taskbar"]
 
 ORBIT = {"look": "orbit", "preset": "plain", "reveal": "fade", "icon_pixel": False, "glass": 0.8, "icon_theme": "Neri"}
+HYBRID = {"look": "hybrid", "preset": "neri", "icon_pixel": True, "icon_theme": ""}
 PLAIN = {"look": "plain", "preset": "plain", "reveal": "fade", "icon_pixel": False, "glass": 1.0}
 VARIANTS = {
-    # the default look as shipped today (hybrid), every picture
+    # the default look (Orbit since 2026-12-26), every picture; hybrid, the older look, every picture too
     "default": ({}, [], None),
-    # Orbit, the look that is to become the default: every picture, dark and light
-    "orbit": (ORBIT, [], None),
+    # Orbit light and 2x scale, plain and pixel and light-hybrid samples
+    "hybrid": (HYBRID, [], None),
     "orbit-light": (ORBIT, ["--theme", "light"], SAMPLE),
     "orbit-2x": (ORBIT, ["--scale", "2"], SAMPLE),
     "plain": (PLAIN, [], SAMPLE),
@@ -36,7 +37,7 @@ VARIANTS = {
     "light": ({}, ["--theme", "light"], SAMPLE),
     # the silhouettes (alpha): four mirror corners
     "alpha": ({}, ["--transparent"], None),
-    "alpha-orbit": (ORBIT, ["--transparent"], None),
+    "alpha-hybrid": (HYBRID, ["--transparent"], None),
 }
 
 def hard_runs(a, sx):
