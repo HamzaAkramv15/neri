@@ -187,3 +187,4 @@ hybrid/icons-scales.png 375 76 379 80 wifi glyph in the status ring
 hybrid/icons-scales.png 212 77 216 81 wifi glyph in the status ring
 hybrid/icons-scales.png 387 76 391 80 wifi glyph in the status ring
 hybrid/icons-scales.png 226 77 230 81 wifi glyph in the status ring
+default/settings-bar-look-pick.png 598 161 614 165 wifi glyph in the status ring (looked 2026-12-26; the picker area itself is clean, pickshape.rs already draws through neri_px::shape)
