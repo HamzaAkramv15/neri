@@ -495,7 +495,8 @@ pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
             }
         }
     }
-    if st.set.wall_kanji {
+    // a strip (the bar and dock lab samples draw the wallpaper into a few pixels of height) is no desktop: no corner mark behind its text
+    if st.set.wall_kanji && h >= 300 {
         // the Neri mark in the bottom right corner (the wordmark; it was the jellyfish and the word, before that a kanji); the key
         // wallKanji stays as it was so nobody's settings are lost
         let (mw, mh) = neri_px::brand::wordmark_size(34);
