@@ -300,6 +300,7 @@ impl App {
                 }
                 p.moved = true;
                 let from = (p.x as i32, p.y as i32);
+                self.dico_active(sid);
                 self.dico_drag(i, from, (x as i32, y as i32));
                 return;
             }

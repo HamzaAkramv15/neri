@@ -1719,8 +1719,20 @@ def case_desk5(e):
     st = dico_state(e)
     e.check(st[4].get("gamma.txt") not in (None, (0, 0)), f"an icon dropped onto a widget lands in a free cell, not under it ({st[4].get('gamma.txt')})")
     e.shot("desk5-widgets")
+    # a widget moves (config edit + reload): the icons flow around its new place and the old place is free again
+    cfgp = os.path.join(e.HOME, ".config/neri/shell.json")
+    j = json.load(open(cfgp))
+    before = dict(dico_state(e)[4])
+    for w in j.get("widgets", []):
+        if w.get("id") == 2:
+            w["x"], w["y"] = 600, 500
+    json.dump(j, open(cfgp, "w"))
+    e.send("reload", 3.0)
+    after = dico_state(e)[4]
+    e.check(after != before and len(after) == len(before), "a moved widget re-flows the icons")
+    e.shot("desk5-widget-moved")
     # the setting: off, the surface goes
-    j = json.load(open(os.path.join(e.HOME, ".config/neri/shell.json")))
+    j = json.load(open(cfgp))
     j["deskIcons"] = False
     json.dump(j, open(os.path.join(e.HOME, ".config/neri/shell.json"), "w"))
     e.send("reload", 2.5)

@@ -68,6 +68,8 @@ pub struct IconsState {
     pub drag: Option<(String, Pt, Pt)>,
     /// занятое виджетами на каждом мониторе (прямоугольники на поверхности): сетка значков обтекает их
     pub holes: BTreeMap<String, Vec<R>>,
+    /// the output the last click, drag or key came from
+    pub act: String,
     /// переименование: имя файла и поле
     pub rename: Option<(String, Field)>,
 }
@@ -330,8 +332,10 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
         let e = &is.entries[*ei];
         let mut cell = cell_rect(size, *c, *r);
         // a widget came, went or moved: the icons glide to their new cells over the shared fast token
-        let key = (crate::listfx::ns::ICONS + (crate::listfx::key_of(&e.name) % 4000) as i32, 0);
-        let (gx, gy) = (crate::listfx::glide(key, cell.x as f32, &fxm, neri_px::motion::Group::Panel, &mut ui.anim), crate::listfx::glide((key.0, 1), cell.y as f32, &fxm, neri_px::motion::Group::Panel, &mut ui.anim));
+        // one follower per icon and monitor and axis: the whole 32-bit hash in the first slot, the axis in the second
+        let hk = crate::listfx::key_of(&format!("{out}\u{1}{}", e.name)) as i32;
+        let key = (hk, crate::listfx::ns::ICONS);
+        let (gx, gy) = (crate::listfx::glide(key, cell.x as f32, &fxm, neri_px::motion::Group::Panel, &mut ui.anim), crate::listfx::glide((hk, crate::listfx::ns::ICONS + 1), cell.y as f32, &fxm, neri_px::motion::Group::Panel, &mut ui.anim));
         cell = R::new(gx.round() as i32, gy.round() as i32, cell.w, cell.h);
         let dragged = is.drag.as_ref().is_some_and(|d| d.0 == e.name);
         if dragged {
@@ -462,8 +466,18 @@ impl App {
         self.dirty(&SKind::DeskIcons);
     }
 
+    /// the monitor the pointer works on: clicks, drags and keys read the layout of this one
+    pub fn dico_active(&mut self, sid: u32) {
+        if let Some(o) = self.surfs.get(&sid).map(|s| s.output.clone()) {
+            self.st.icons.act = o;
+        }
+    }
+
+    /// the icon surface of the active monitor (the first one when none was touched yet)
     fn dico_surf(&self) -> Option<(u32, i32, i32, String)> {
-        self.find(&SKind::DeskIcons).first().and_then(|id| self.surfs.get(id).map(|s| (*id, s.w, s.h, s.output.clone())))
+        let ids = self.find(&SKind::DeskIcons);
+        let id = ids.iter().find(|id| self.surfs.get(id).is_some_and(|s| s.output == self.st.icons.act)).or(ids.first())?;
+        self.surfs.get(id).map(|s| (*id, s.w, s.h, s.output.clone()))
     }
 
     /// i-й значок на поверхности: (индекс в entries, клетка)

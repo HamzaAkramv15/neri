@@ -22,7 +22,8 @@ impl App {
             self.resize_popup();
         }
         // значки стола принимают указатель везде, кроме виджетов: границы знает только App, а размер поверхности приходит после configure
-        if self.surfs.values().any(|s| s.kind == SKind::DeskIcons && s.dirty && s.configured) {
+        // (и когда виджет добавили, сдвинули, изменили или убрали: сетка значков обтекает их заново)
+        if self.surfs.values().any(|s| s.kind == SKind::DeskIcons && s.configured) && self.surfs.values().any(|s| s.dirty && matches!(s.kind, SKind::DeskIcons | SKind::Widget(_))) {
             self.dico_input();
         }
         let mut ids: Vec<u32> = self.surfs.iter().filter(|(_, s)| s.dirty && s.configured && !s.frame_pending && !under(s)).map(|(i, _)| *i).collect();

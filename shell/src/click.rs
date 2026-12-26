@@ -440,8 +440,14 @@ impl App {
             Act::StartScroll => {}
             Act::TbPop(kind) => self.tb_pop(kind, &out, ax, ay),
             Act::TbShow => self.tb_show_desktop(&out),
-            Act::DIco(i) => self.dico_click(i, button, double, ax, ay),
-            Act::DIcoBg => self.dico_bg_click(button, ax, ay),
+            Act::DIco(i) => {
+                self.dico_active(sid);
+                self.dico_click(i, button, double, ax, ay)
+            }
+            Act::DIcoBg => {
+                self.dico_active(sid);
+                self.dico_bg_click(button, ax, ay)
+            }
             Act::DIcoMake => self.dico_make_dir(),
             Act::TbWin(id) => self.taskbar_click(id, button, &out, ax, ay),
             Act::TSize(id) => self.st.niri.act(serde_json::json!({"FocusWindow": {"id": id}})),
