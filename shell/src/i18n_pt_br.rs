@@ -1,6 +1,12 @@
 // Brazilian Portuguese. Keys are the English reference labels.
 #[rustfmt::skip]
 const PT_BR: &[(&str, &str)] = &[
+    ("no Wi-Fi adapter found", "nenhum adaptador Wi-Fi encontrado"),
+    ("the machine has none, or NetworkManager is not running", "o computador não tem um, ou o NetworkManager não está em execução"),
+    ("no saved networks", "nenhuma rede salva"),
+    ("a network is saved once you connect to it", "uma rede é salva quando você se conecta a ela"),
+    ("no VPN connections", "nenhuma conexão VPN"),
+    ("add one in “all connections”: OpenVPN, WireGuard and others", "adicione uma em “todas as conexões”: OpenVPN, WireGuard e outras"),
     ("waiting for updates", "aguardando atualizações"),
     ("icon frames", "molduras dos ícones"),
     ("as designed", "como projetado"),
