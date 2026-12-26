@@ -21,7 +21,7 @@ pub struct RRect {
 
 impl RRect {
     pub fn new(x: f32, y: f32, w: f32, h: f32, rad: f32) -> RRect {
-        RRect { x, y, w, h, rad: rad.clamp(0.0, w.min(h) / 2.0) }
+        RRect { x, y, w, h, rad: rad.clamp(0.0, (w.min(h) / 2.0).max(0.0)) }
     }
 
     /// signed distance from (px, py) to the edge: negative inside
@@ -410,6 +410,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_box_with_a_negative_or_empty_size_is_not_a_panic() {
+        for (w, h) in [(-5.0, 10.0), (10.0, -1.0), (0.0, 0.0), (-3.0, -3.0), (f32::NAN, 4.0)] {
+            let r = RRect::new(0.0, 0.0, w, h, 6.0);
+            assert!(r.rad >= 0.0 || r.rad.is_nan());
+            let _ = r.dist(1.0, 1.0);
+        }
+        let mut b = buf(10, 10);
+        let mut cv = Canvas::new(&mut b, 10, 10);
+        soft_shadow(&mut cv, R::new(2, 2, -4, 3), 5, C(0xff000000), 0.5, 4, 0);
+        hard_shadow(&mut cv, R::new(2, 2, 3, -4), 5, 2, C(0xff000000));
     }
 
     #[test]
