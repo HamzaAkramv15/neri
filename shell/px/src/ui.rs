@@ -488,7 +488,7 @@ impl<'a, 'b, A: Action> Ui<'a, 'b, A> {
             base.lerp(t.surface_hi, h)
         };
         // на глубоком акценте (выбранное, «опасные») — белый в обеих темах
-        let on_deep = if crate::theme::lightness(fill) > 0.6 { crate::gfx::C::hex(0x0b0909) } else { crate::theme::WHITE };
+        let on_deep = crate::theme::ink_on(fill, crate::gfx::C::hex(0x0b0909));
         let fg = if !enabled {
             // on the light theme the faint grey on a light fill is hard to read: disabled text takes the dim grey there
             if t.light { t.text_dim.lerp(t.text_faint, 0.35) } else { t.text_faint }

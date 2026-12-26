@@ -1478,6 +1478,17 @@ fn replay_running() -> bool {
     o.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).starts_with("recording"))
 }
 
+/// the Play button of game `i`: `run` gets its launch line; a game with no launch line, or no game `i`, runs nothing. True when something ran.
+fn play_with(hub: &Hub, i: usize, run: &mut dyn FnMut(&[String])) -> bool {
+    match hub.items.get(i).filter(|it| !it.launch.is_empty()) {
+        Some(it) => {
+            run(&it.launch);
+            true
+        }
+        None => false,
+    }
+}
+
 pub fn load_lib() -> (Vec<LibRow>, Vec<(String, image::RgbaImage)>) {
     let out = std::process::Command::new("neri-game").args(["list", "--json"]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
     let rows: Vec<LibRow> = out.ok().and_then(|o| serde_json::from_slice(&o.stdout).ok()).unwrap_or_default();
@@ -1651,10 +1662,23 @@ impl App {
         });
     }
 
+    /// "look for games": `neri-game scan --games` (Steam's library and ~/Games into Neri's own list), then the shelf is read again, so the new
+    /// games are on it at once (before, only the open game's settings were read again: a game found by the scan stayed hidden until the window was reopened)
+    fn hub_scan(&mut self) {
+        let tx = self.tx.clone();
+        let open = self.st.hub.sel.and_then(|s| self.st.hub.items.get(s)).map(|it| it.id.clone());
+        std::thread::spawn(move || {
+            let _ = std::process::Command::new("neri-game").args(["scan", "--games"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+            let (rows, covers) = load_lib();
+            let _ = tx.send(crate::app::Msg::HubLib(rows, covers));
+            if let Some(id) = open {
+                let _ = tx.send(crate::app::Msg::HubSet(id.clone(), String::new(), None, crate::games::load_items(&id)));
+            }
+        });
+    }
+
     fn hub_play(&mut self, i: usize) {
-        if let Some(it) = self.st.hub.items.get(i).filter(|it| !it.launch.is_empty()) {
-            crate::app::App::spawn(&it.launch.clone());
-        }
+        play_with(&self.st.hub, i, &mut |cmd| crate::app::App::spawn(cmd));
     }
 
     pub fn hub_click(&mut self, op: u8, i: usize) {
@@ -1717,13 +1741,7 @@ impl App {
                     h.edit = Some(Edit { key: k, field, err: None });
                 }
             }
-            OP_ADD => {
-                // the Steam library into Neri's list (`neri-game scan` only writes Neri's own files); the settings are read again
-                let h = &self.st.hub;
-                if let Some(it) = h.sel.and_then(|s| h.items.get(s)) {
-                    self.hub_neri_game(vec!["scan".into(), "--games".into()], it.id.clone(), String::new());
-                }
-            }
+            OP_ADD => self.hub_scan(),
             OP_REPLAY => {
                 // the switch starts or stops the instant replay (the last 30 seconds are kept); the button saves them
                 let rec = self.st.hub.rec;
@@ -2286,6 +2304,19 @@ mod tests {
         assert_eq!(h.shown(), [0], "every word, any case");
         assert_eq!(h.latest(), Some(1));
         assert_eq!(h.count(Filter::From(Src::Heroic)), 1);
+    }
+
+    #[test]
+    fn play_runs_the_launch_line_of_that_game_and_nothing_for_a_game_without_one() {
+        let mut h = hub();
+        h.items[0].launch = vec!["neri-game".into(), "run".into(), "a".into()];
+        h.items[1].launch = vec!["steam".into(), "steam://rungameid/9".into()];
+        let mut ran: Vec<Vec<String>> = vec![];
+        assert!(play_with(&h, 0, &mut |c| ran.push(c.to_vec())));
+        assert!(play_with(&h, 1, &mut |c| ran.push(c.to_vec())));
+        assert!(!play_with(&h, 2, &mut |c| ran.push(c.to_vec())), "a game with no launch line");
+        assert!(!play_with(&h, 9, &mut |c| ran.push(c.to_vec())), "no such game");
+        assert_eq!(ran, [vec!["neri-game", "run", "a"], vec!["steam", "steam://rungameid/9"]]);
     }
 
     #[test]
