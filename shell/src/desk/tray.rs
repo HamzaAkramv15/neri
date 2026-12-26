@@ -82,7 +82,7 @@ impl Cells {
 /// что показывать по настройкам: часы и значки состояния — если их место панель задач (desk/place.rs), остальное — если включено
 pub fn parts(st: &State) -> Parts {
     let set = &st.set;
-    let glyphs = super::place::control_in_tray(set).then(|| status_w(&status_glyphs(st))).unwrap_or(0);
+    let glyphs = if super::place::control_in_tray(set) { status_w(&status_glyphs(st)) } else { 0 };
     Parts { tray: has_tray(st), status: glyphs, clock: super::place::cal_in_tray(set), notif: super::place::notif_in_tray(set), clip: super::place::clip_in_tray(set) }
 }
 
@@ -110,7 +110,7 @@ fn reserve_of(p: Parts, edge: Edge) -> i32 {
         }
     }
     if p.tray {
-        n += GAP + if side { CHEV } else { CHEV };
+        n += GAP + CHEV;
     }
     n
 }
