@@ -96,12 +96,10 @@ fn start(mut g: Game, argv: Vec<String>, extra: Vec<(String, String)>, cwd: Opti
     let _ = std::fs::remove_dir_all(&mango); // ignore-ok: none yet
     let now = neri_game::now::Now { pid: std::process::id(), id: g.id.clone(), dnd: g.dnd.clone(), kbd: g.kbd.clone() };
     neri_game::now::write(&runtime_dir(), &now);
-    let began = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64, std::time::Instant::now());
-    let result = run_with_retry(&argv, &env, cwd, &log, Duration::from_secs(25), 2);
+    launch::catch_stop_signals();
+    let clock = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
     // play time and the last start of the games Neri starts itself (Steam and the other launchers keep their own)
-    if let Err(e) = neri_game::playlog::add(&home(), &g.id, began.0, began.1.elapsed().as_secs()) {
-        eprintln!("neri-game: could not keep the play time: {e}");
-    }
+    let result = neri_game::playlog::timed(&home(), &g.id, &clock, || run_with_retry(&argv, &env, cwd, &log, Duration::from_secs(25), 2));
     neri_game::now::clear(&runtime_dir(), now.pid);
     let _ = std::fs::remove_dir_all(&mango); // ignore-ok: none written
     if let Ok(o) = &result {

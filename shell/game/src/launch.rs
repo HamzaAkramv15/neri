@@ -2,7 +2,53 @@ use crate::registry::{Game, Kind};
 use crate::rules::{diagnose, Finding, Fix};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::os::unix::process::CommandExt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+
+/// set by the signal handler when neri-game itself is asked to stop (SIGTERM from the hub or the session, Ctrl-C, hangup)
+static STOP_ASKED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_stop_signal(_: libc::c_int) {
+    STOP_ASKED.store(true, Ordering::SeqCst);
+}
+
+/// from now on a stop signal to neri-game ends the game properly (SIGTERM to the game's group, SIGKILL after `GRACE`) instead of leaving it behind
+pub fn catch_stop_signals() {
+    for sig in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+        // SAFETY: the handler only stores into an atomic, which is async-signal-safe
+        unsafe { libc::signal(sig, on_stop_signal as extern "C" fn(libc::c_int) as libc::sighandler_t) };
+    }
+}
+
+/// how long a game gets to close after SIGTERM before its group is killed
+pub const GRACE: Duration = Duration::from_secs(3);
+
+/// wait for `child` (it leads its own process group). When `stop` turns true: SIGTERM to the group, `grace` to leave, then SIGKILL to the
+/// group (and only that group). Returns the status.
+pub fn wait_or_stop(child: &mut std::process::Child, stop: &AtomicBool, grace: Duration) -> std::io::Result<std::process::ExitStatus> {
+    let pgid = child.id() as i32;
+    loop {
+        if let Some(st) = child.try_wait()? {
+            return Ok(st);
+        }
+        if stop.load(Ordering::SeqCst) {
+            // SAFETY: a signal to the group of a child we started and made the leader of its own group
+            unsafe { libc::killpg(pgid, libc::SIGTERM) };
+            let t0 = Instant::now();
+            while t0.elapsed() < grace {
+                if let Some(st) = child.try_wait()? {
+                    return Ok(st);
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            // SAFETY: as above; the game ignored SIGTERM
+            unsafe { libc::killpg(pgid, libc::SIGKILL) };
+            return child.wait();
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
 
 /// the variables a game is started with, later ones winning: the card it was told to run on, what worked for it before, then the person's own
 pub fn env_for(g: &Game, report: &neri_gpu::Report, sw: Option<&[neri_gpu::SwGpu]>) -> Vec<(String, String)> {
@@ -226,7 +272,12 @@ pub fn run_with_retry(argv: &[String], env: &[(String, String)], cwd: Option<&Pa
             c.env(k, v);
         }
         let t0 = Instant::now();
-        let status = c.spawn()?.wait()?;
+        // its own process group: a stop reaches the game and what it started, and nothing else
+        c.process_group(0);
+        let status = wait_or_stop(&mut c.spawn()?, &STOP_ASKED, GRACE)?;
+        if STOP_ASKED.load(Ordering::SeqCst) {
+            return Ok(Outcome { code: status.code(), attempts, findings: vec![], added, log: log.to_path_buf() });
+        }
         let secs = t0.elapsed().as_secs_f64();
         let findings = diagnose(&read_from(log, offset), status.code(), secs);
         let again = if status.success() || t0.elapsed() > quick || attempts > retries {
@@ -258,6 +309,41 @@ mod tests {
     }
     fn tmp(tag: &str) -> PathBuf {
         neri_px::paths::private_tmp(tag).unwrap()
+    }
+
+    #[test]
+    fn a_game_that_ignores_sigterm_is_killed_after_the_grace_and_its_group_with_it() {
+        let flag = AtomicBool::new(false);
+        // the shell ignores TERM and starts a child that does too: both must be gone after the escalation
+        let mut c = Command::new("sh");
+        c.args(["-c", "trap '' TERM; sleep 30 & wait"]).stdin(Stdio::null()).process_group(0);
+        let mut child = c.spawn().unwrap();
+        let pgid = child.id() as i32;
+        std::thread::sleep(Duration::from_millis(200));
+        flag.store(true, Ordering::SeqCst);
+        let t0 = Instant::now();
+        let st = wait_or_stop(&mut child, &flag, Duration::from_millis(400)).unwrap();
+        let took = t0.elapsed();
+        assert!(took >= Duration::from_millis(400), "it was given the whole grace: {took:?}");
+        assert!(took < Duration::from_secs(5), "and then killed: {took:?}");
+        assert_eq!(std::os::unix::process::ExitStatusExt::signal(&st), Some(libc::SIGKILL));
+        std::thread::sleep(Duration::from_millis(100));
+        // SAFETY: signal 0 only asks whether the group has a member
+        assert_ne!(unsafe { libc::killpg(pgid, 0) }, 0, "no process of the group is left");
+    }
+
+    #[test]
+    fn a_game_that_closes_on_sigterm_is_not_killed_and_a_running_one_is_left_alone() {
+        let flag = AtomicBool::new(false);
+        let mut child = Command::new("sleep").arg("30").process_group(0).spawn().unwrap();
+        flag.store(true, Ordering::SeqCst);
+        let t0 = Instant::now();
+        let st = wait_or_stop(&mut child, &flag, Duration::from_secs(3)).unwrap();
+        assert!(t0.elapsed() < Duration::from_secs(2), "it left at once, no waiting out the grace");
+        assert_eq!(std::os::unix::process::ExitStatusExt::signal(&st), Some(libc::SIGTERM));
+        // no stop asked: the exit status comes as it is
+        let mut quick = Command::new("sh").args(["-c", "exit 3"]).process_group(0).spawn().unwrap();
+        assert_eq!(wait_or_stop(&mut quick, &AtomicBool::new(false), Duration::from_secs(3)).unwrap().code(), Some(3));
     }
 
     #[test]

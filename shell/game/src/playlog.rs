@@ -40,6 +40,17 @@ pub fn add(home: &Path, id: &str, started: i64, secs: u64) -> std::io::Result<()
     std::fs::rename(&tmp, &path)
 }
 
+/// runs `run` (the game) and keeps its play time: `clock` gives unix seconds (a fake one in tests); what `run` returns passes through
+pub fn timed<T>(home: &Path, id: &str, clock: &dyn Fn() -> i64, run: impl FnOnce() -> T) -> T {
+    let began = clock();
+    let out = run();
+    let secs = (clock() - began).max(0) as u64;
+    if let Err(e) = add(home, id, began, secs) {
+        eprintln!("neri-game: could not keep the play time: {e}");
+    }
+    out
+}
+
 /// the figures of the library entry: (last start, minutes), none when never played
 pub fn figures(all: &BTreeMap<String, Played>, id: &str) -> (Option<i64>, Option<u32>) {
     match all.get(id) {
@@ -69,6 +80,25 @@ mod tests {
         assert_eq!(all["a"], Played { last: 5000, secs: 690 });
         assert_eq!(figures(&all, "a"), (Some(5000), Some(12)), "690 s is 11.5 minutes, shown as 12");
         assert_eq!(figures(&all, "zz"), (None, None));
+        let _ = std::fs::remove_dir_all(&h); // ignore-ok: a scratch folder of the test
+    }
+
+    // a fake runner and a fake clock: no game, no waiting
+    #[test]
+    fn a_run_is_timed_by_the_clock_and_its_result_passes_through() {
+        let h = tmp("timed");
+        let t = std::cell::Cell::new(1000);
+        let clock = || t.get();
+        let r = timed(&h, "g", &clock, || {
+            t.set(1000 + 125);
+            "ran"
+        });
+        assert_eq!(r, "ran");
+        assert_eq!(load(&h)["g"], Played { last: 1000, secs: 125 });
+        // a game that did not start (two seconds) and a clock that went back leave nothing
+        timed(&h, "h", &clock, || t.set(1127));
+        timed(&h, "i", &clock, || t.set(100));
+        assert!(!load(&h).contains_key("h") && !load(&h).contains_key("i"));
         let _ = std::fs::remove_dir_all(&h); // ignore-ok: a scratch folder of the test
     }
 
