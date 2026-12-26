@@ -42,7 +42,10 @@ pub fn plate_of(ui: &mut Ui, st: &State, fr: R, kind: Plate) {
     let fill = if s.popup_alpha > 0.0 { p.fill.alpha(s.popup_alpha) } else { p.fill };
     ui.cv.style.radius = rad.clamp(0, 255) as u8;
     let mut b = BoxStyle::new(fill, p.border);
-    if let (Some(sh), true) = (p.shadow, s.popup_shadow > 0) {
+    // a plate that fills its whole surface has no room for a soft shadow: it would be cut off at the surface edge and show as dark square corners
+    // round the pill (tooltips, the tray list)
+    let fills_surface = fr.x <= 0 || fr.y <= 0 || fr.right() >= ui.cv.w || fr.bottom() >= ui.cv.h;
+    if let (Some(sh), true, false) = (p.shadow, s.popup_shadow > 0, fills_surface) {
         b = b.shadow(((sh.blur / 4) * s.popup_shadow / 100).max(1));
     }
     ui.cv.pxbox(fr, &b);
