@@ -55,6 +55,9 @@ pub fn icons_setup(st: &mut State, arg: &str) {
             e("firefox.desktop", "Firefox", Kind::App, "desktop", "firefox", 2),
         ];
     }
+    if arg.contains("trash") {
+        st.icons.entries.push(super::icons::trash_entry(false));
+    }
     st.set.desk_icon_size = if arg.contains("large") { "large" } else if arg.contains("small") { "small" } else { "medium" }.into();
     st.set.desk_icon_sort = "name".into();
     if arg.contains("sel") {
@@ -106,7 +109,22 @@ const START_APPS: &[(&str, &str)] = &[
 
 /// данные для картинок `start`, `start-all`, `start-search`, `start-empty`, `start-nav`: программы, закреплённые, недавние, вкладка, запрос; возвращает размер
 pub fn start_setup(st: &mut State, arg: &str) -> (i32, i32) {
-    st.apps = START_APPS.iter().map(|(n, id)| neri_px::icons::App { id: (*id).into(), name: (*n).into(), icon: (*id).into(), ..Default::default() }).collect();
+    // what their .desktop files would say, for the sections of the all-apps list
+    let cats = |id: &str| -> Vec<String> {
+        let c: &[&str] = match id {
+            "kitty" | "neri-monitor" | "neri-settings" => &["System"],
+            "firefox" | "chromium" | "telegram" | "discord" => &["Network"],
+            "steam" => &["Game"],
+            "neri-view" | "gimp" | "inkscape" | "blender" => &["Graphics"],
+            "neri-play" | "vlc" | "com.obsproject.Studio" => &["AudioVideo"],
+            "libreoffice-writer" => &["Office"],
+            "code" => &["Development"],
+            _ => &["Utility"],
+        };
+        c.iter().map(|s| s.to_string()).collect()
+    };
+    st.apps = START_APPS.iter().map(|(n, id)| neri_px::icons::App { id: (*id).into(), name: (*n).into(), icon: (*id).into(), categories: cats(id), ..Default::default() }).collect();
+    st.set.desk_start_order = if arg.contains("cats") { "category" } else { "alpha" }.into();
     let empty = arg.contains("empty");
     st.set.dock_pins = if empty { vec![] } else { START_APPS.iter().take(8).map(|a| a.1.to_string()).collect() };
     st.start = super::start::StartState::default();
@@ -144,6 +162,13 @@ pub fn taskbar_setup(st: &mut State, arg: &str) {
     }
     // a count only on the bell picture: the state outlives the picture, and the next ones start from none
     st.notifs.unread = if arg.contains("tray") { 3 } else { 0 };
+    // the dock's pinned apps stand in the taskbar: three pinned (two of them open) in front of the windows
+    if arg.contains("pins") {
+        st.set.dock = true;
+        crate::desk::place::put(&mut st.set, "dock", "taskbar");
+        st.set.dock_pins = vec!["kitty".into(), "firefox".into(), "steam".into(), "org.kde.dolphin".into()];
+        st.apps = [("kitty", "Terminal"), ("firefox", "Firefox"), ("steam", "Steam"), ("org.kde.dolphin", "Files")].iter().map(|(id, n)| neri_px::icons::App { id: (*id).into(), name: (*n).into(), icon: (*id).into(), exec: (*id).into(), ..Default::default() }).collect();
+    }
     // the clock and the status glyphs left on the bar
     if arg.contains("bare") {
         crate::desk::place::put(&mut st.set, "calendar", "bar");

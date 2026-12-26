@@ -141,7 +141,7 @@ pub fn app_for<'a>(apps: &'a [DApp], app_id: &str) -> Option<&'a DApp> {
         .or_else(|| apps.iter().find(|a| a.name.to_lowercase() == low))
 }
 
-fn key_of(apps: &[DApp], w: &Win) -> String {
+pub fn key_of(apps: &[DApp], w: &Win) -> String {
     app_for(apps, &w.app_id).map(|a| a.id.clone()).unwrap_or_else(|| w.app_id.clone())
 }
 
@@ -891,7 +891,9 @@ impl App {
     }
 
     fn dock_menu(&mut self, it: &Item, sid: u32, zone: R) {
-        let (out, ox, oy, p) = self.dock_origin(sid);
+        // a pinned app on the desk taskbar: the menu stands at the taskbar edge, not at the dock's
+        let on_taskbar = self.surfs.get(&sid).is_some_and(|s| s.kind == SKind::Taskbar);
+        let (out, ox, oy, p) = if on_taskbar { (self.surfs[&sid].output.clone(), 0, 0, R::default()) } else { self.dock_origin(sid) };
         let id: &'static str = Box::leak(it.id.clone().into_boxed_str());
         let mut items = vec![];
         for w in &it.wins {
@@ -924,12 +926,22 @@ impl App {
         let (mw, mh) = crate::menu::size(&m, &mut self.res.fonts, crate::popkit::on(&self.st));
         let cx = ox + zone.x + zone.w / 2;
         let cy = oy + zone.y + zone.h / 2;
-        let (x, y) = match self.st.set.dock_side.as_str() {
+        let (x, y) = if on_taskbar {
+            let (ow, oh) = self.output_size(&out);
+            let (bt, br, bb, bl) = self.bar_reserve(&out);
+            let tb = crate::desk::taskbar::TB_H;
+            match crate::desk::taskbar::Edge::parse(&self.st.set.desk_taskbar_edge) {
+                crate::desk::taskbar::Edge::Bottom => (cx - mw / 2, oh - bb - tb - mh - 6),
+                crate::desk::taskbar::Edge::Top => (cx - mw / 2, bt + tb + 6),
+                crate::desk::taskbar::Edge::Left => (bl + tb + 6, cy - mh / 2),
+                crate::desk::taskbar::Edge::Right => (ow - br - tb - mw - 6, cy - mh / 2),
+            }
+        } else { match self.st.set.dock_side.as_str() {
             "top" => (cx - mw / 2, oy + p.bottom() + 6),
             "left" => (ox + p.right() + 6, cy - mh / 2),
             "right" => (ox + p.x - mw - 6, cy - mh / 2),
             _ => (cx - mw / 2, oy + p.y - mh - 6),
-        };
+        } };
         m.x = x;
         m.y = y;
         self.open_menu(m);

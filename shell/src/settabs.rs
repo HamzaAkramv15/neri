@@ -1099,6 +1099,8 @@ pub(crate) fn tab_windows(ui: &mut Ui, st: &State, b: R) {
     crate::settings::opt_btn(ui, R::new(b.x, y + 6, half, 26), "окна одной программы вместе", crate::widgets::name_of(crate::desk::taskbar::GROUPS, &s.desk_group), Act::SCycle("desk_group"));
     crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "desk_taskbar_list", None);
     y += 52;
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_task_labels", None);
+    y += 52;
     crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_switcher", None);
     crate::settings::opt_btn(ui, R::new(b.x + half + 20, y + 6, half, 26), "Alt+Tab показывает", crate::widgets::name_of(crate::desk::switcher::MODES, &s.desk_switcher_mode), Act::SCycle("desk_switcher_mode"));
     y += 52;
@@ -1121,6 +1123,8 @@ pub(crate) fn tab_windows(ui: &mut Ui, st: &State, b: R) {
         crate::settings::opt_btn(ui, R::new(x, y + row * 34 + 4, half, 26), name, crate::desk::place::label(id, &crate::desk::place::get(s, id)), Act::SCycle(crate::desk::place::ACTS[i]));
     }
     y += (crate::desk::place::MODULES.len() as i32 + 1) / 2 * 34 + 8;
+    crate::schema::toggle(ui, st, R::new(b.x + half + 20, y + 34, half, 40), "desk_icons_trash", None);
+    crate::settings::opt_btn(ui, R::new(b.x, y + 6 + 34, half, 26), "все программы в «пуске»", crate::widgets::name_of(crate::desk::start::ORDERS, &s.desk_start_order), Act::SCycle("desk_start_order"));
     crate::settings::opt_btn(ui, R::new(b.x, y + 6, half, 26), "размер значков стола", crate::widgets::name_of(crate::desk::icons::SIZES, &s.desk_icon_size), Act::SCycle("desk_icon_size"));
     crate::settings::opt_btn(ui, R::new(b.x + half + 20, y + 6, half, 26), "порядок значков стола", crate::widgets::name_of(crate::desk::icons::SORTS, &s.desk_icon_sort), Act::SCycle("desk_icon_sort"));
 }

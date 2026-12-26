@@ -7,6 +7,7 @@
 //   clearnotifs           — очистить историю и карточки уведомлений (чистое начало случая)
 //   lq ТЕКСТ              — набрать запрос в открытом лаунчере; пишет строки результата «название | подпись»
 //   wins | titledrag ID X Y | titledrop ID | snaphint — режим «стол» (см. ниже в коде)
+//   sscroll PX            — страница настроек прокручена на PX вниз (зоны строк вне видимой части не рисуются)
 //   close                 — закрыть все окна, панели и меню (чистое начало случая)
 //   bardrag SIDE:INDEX|new:ID TOSIDE TOINDEX — перетащить фишку модуля бара (вкладка бар → модули)
 //   nav next|prev|activate|left|right — обход с клавиатуры в окне настроек; пишет выбранный узел
@@ -237,6 +238,12 @@ impl App {
             }
             Some("snaphint") => {
                 let _ = std::fs::write(out, format!("{:?}\n", self.snap.as_ref().map(|h| (h.zone, h.rect.x, h.rect.y, h.rect.w, h.rect.h)))); // ignore-ok: answer file of the test driver: a failed write shows as a missing answer in the test
+            }
+            // the settings page scrolled to PX down (the zones of a row outside the view are not drawn): `t:sscroll 900`
+            Some("sscroll") => {
+                let at = it.next().and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
+                self.st.sscroll = (at, self.st.stab);
+                self.dirty(&SKind::Modal);
             }
             Some("close") => self.close_all(),
             // an application chosen for a shortcut (what the launcher's pick mode does): `t:keyapp ID NAME`

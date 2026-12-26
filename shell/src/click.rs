@@ -428,6 +428,7 @@ impl App {
                     }
                 }
             },
+            Act::TbPin(i) => self.dock_click(i, button, sid, zone),
             Act::TbPick(id) => self.tbhover_pick(id),
             Act::TbCloseWin(id) => self.tbhover_close_win(id),
             Act::SwPick(i) if button == 0x112 => self.switcher_close_card(i),
@@ -439,6 +440,11 @@ impl App {
             Act::StartApp(id) if button == RMB => self.start_pin(&id),
             Act::StartApp(id) => self.start_launch(&id),
             Act::StartAll(on) => self.start_all(on),
+            Act::StartOrder => {
+                let s = &mut self.st.set;
+                s.desk_start_order = if s.desk_start_order == "category" { "alpha" } else { "category" }.into();
+                self.start_order_changed();
+            }
             Act::StartPow(what) => self.start_power(what),
             Act::StartScroll => {}
             Act::TbPop(kind) => self.tb_pop(kind, &out, ax, ay),

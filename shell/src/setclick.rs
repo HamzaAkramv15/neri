@@ -155,6 +155,10 @@ impl App {
                         s.desk_taskbar = !s.desk_taskbar;
                         self.sync_taskbar();
                     }
+                    "desk_icons_trash" => {
+                        s.desk_icons_trash = !s.desk_icons_trash;
+                        self.dico_rescan(true);
+                    }
                     "desk_icons" => {
                         s.desk_icons = !s.desk_icons;
                         self.sync_dicons();
@@ -538,6 +542,10 @@ impl App {
                 "desk_icon_sort" => {
                     s.desk_icon_sort = cycle(crate::desk::icons::SORTS, &s.desk_icon_sort).into();
                     self.dirty_where(|k| matches!(k, SKind::DeskIcons));
+                }
+                "desk_start_order" => {
+                    s.desk_start_order = cycle(crate::desk::start::ORDERS, &s.desk_start_order).into();
+                    self.start_order_changed();
                 }
                 "desk_group" => {
                     s.desk_group = cycle(crate::desk::taskbar::GROUPS, &s.desk_group).into();

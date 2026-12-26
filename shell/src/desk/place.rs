@@ -19,7 +19,7 @@ pub const MODULES: &[Module] = &[
     ("tray", "трей и часы", ON_OFF),
     ("icons", "значки на столе", ON_OFF),
     ("bar", "бар", &[("shown", "виден"), ("hidden", "скрыт")]),
-    ("dock", "док", &[("float", "плавает у края"), ("off", "выключен")]),
+    ("dock", "док", &[("float", "плавает у края"), ("taskbar", "закреплённые — на панели задач"), ("off", "выключен")]),
     ("widgets", "виджеты", &[("shown", "видны"), ("hidden", "скрыты")]),
     ("clipboard", "буфер обмена", &[("window", "окно у курсора"), ("tray", "кнопка на панели задач")]),
     ("notifications", "уведомления", &[("bar", "на баре"), ("tray", "колокольчик на панели задач")]),
@@ -113,7 +113,13 @@ pub fn bar_hidden(st: &State, out: &str) -> bool {
 
 /// док (он один, на мониторе в фокусе) выключен «столом»
 pub fn dock_off(st: &State, out: &str) -> bool {
-    get(&st.set, "dock") == "off" && out_desk(st, out)
+    let v = get(&st.set, "dock");
+    (v == "off" || (v == "taskbar" && pins_in_taskbar(&st.set))) && out_desk(st, out)
+}
+
+/// закреплённые программы дока стоят на панели задач (значок запуска и значок открытой программы в одном): нужна сама панель
+pub fn pins_in_taskbar(set: &Settings) -> bool {
+    get(set, "dock") == "taskbar" && set.desk_taskbar && set.dock
 }
 
 /// виджеты (на мониторе в фокусе) скрыты «столом»
