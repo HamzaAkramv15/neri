@@ -579,8 +579,11 @@ mod symbol_tests {
         assert!(g.0 > 0 && g.2 > 0, "the arrow is drawn: {g:?}");
         assert_eq!(g.2, crate::symbols::advance('→', 16.0 * sans.srcs[sans.chain_px[0]].k));
         assert!(sans.has_glyph(px(16), '√') && sans.has_glyph(bold(16), '≤'));
-        let mut pix = Fonts::new();
-        assert!(!pix.drawn(px(16), '→'), "the pixel look keeps its own arrow");
+        let pix = Fonts::new();
+        // with Tiny5 as the primary face (any machine that has it, or the build with it inside) the pixel look keeps its own arrow
+        if pix.primary(px(16)).is_some_and(|s| s.pixel) {
+            assert!(!pix.drawn(px(16), '→'), "the pixel look keeps its own arrow");
+        }
         // text that the sans does carry is not replaced
         assert!(!sans.drawn(px(16), '×'));
     }
