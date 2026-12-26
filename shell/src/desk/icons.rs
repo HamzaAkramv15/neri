@@ -253,6 +253,27 @@ pub fn name_ok(new: &str, old: &str, existing: &[&str]) -> Result<(), &'static s
     Ok(())
 }
 
+/// rename(2) без замены: если новое имя уже занято (в том числе скрытым файлом, которого нет в списке значков), это ошибка, не потеря файла
+pub fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput));
+    let (a, b) = (c(from)?, c(to)?);
+    // SAFETY: both pointers are live NUL-terminated strings for the whole call; renameat2 only reads them
+    let r = unsafe { libc::syscall(libc::SYS_renameat2, libc::AT_FDCWD, a.as_ptr(), libc::AT_FDCWD, b.as_ptr(), libc::RENAME_NOREPLACE) };
+    if r == 0 {
+        return Ok(());
+    }
+    let e = std::io::Error::last_os_error();
+    // файловая система без RENAME_NOREPLACE: запасной путь с проверкой имени
+    if matches!(e.raw_os_error(), Some(libc::EINVAL) | Some(libc::ENOSYS)) {
+        if std::fs::symlink_metadata(to).is_ok() {
+            return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+        }
+        return std::fs::rename(from, to);
+    }
+    Err(e)
+}
+
 /// первое свободное «New folder», «New folder 2»…
 pub fn free_name(base: &str, existing: &[&str]) -> String {
     if !existing.contains(&base) {
@@ -662,8 +683,8 @@ impl App {
             return;
         }
         let dir = desktop_dir(&home());
-        // rename не перезаписывает чужое: имя проверено выше, а между проверкой и вызовом файла могло появиться — тогда ошибка, не потеря
-        if let Err(e) = std::fs::rename(dir.join(&old), dir.join(&new)) {
+        // rename_noreplace не перезаписывает чужое: скрытый файл или тот, что появился после проверки, даёт ошибку, не потерю
+        if let Err(e) = rename_noreplace(&dir.join(&old), &dir.join(&new)) {
             self.toast_alert(&crate::tf!("не переименовалось", "could not rename", "não foi renomeado"), &e.to_string());
         } else if let Some(p) = self.st.icons.pos.remove(&old) {
             self.st.icons.pos.insert(new.clone(), p);
@@ -890,6 +911,21 @@ mod tests {
         let n = nearest_free((1.0, 0.0), &[(1, 0)], 3, 2).unwrap();
         assert_ne!(n, (1, 0), "the taken cell is never chosen");
         assert_eq!(nearest_free((0.0, 0.0), &[(0, 0), (0, 1)], 1, 2), None, "a full grid has no free cell");
+    }
+
+    #[test]
+    fn a_rename_never_overwrites_an_existing_file() {
+        let dir = std::env::temp_dir().join(format!("neri-rn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir); // ignore-ok: test cleanup of a temp dir
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "mine").unwrap();
+        std::fs::write(dir.join(".hidden"), "theirs").unwrap();
+        assert!(rename_noreplace(&dir.join("a.txt"), &dir.join(".hidden")).is_err());
+        assert_eq!(std::fs::read_to_string(dir.join(".hidden")).unwrap(), "theirs");
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "mine");
+        rename_noreplace(&dir.join("a.txt"), &dir.join("b.txt")).unwrap();
+        assert!(dir.join("b.txt").exists());
+        let _ = std::fs::remove_dir_all(&dir); // ignore-ok: test cleanup of a temp dir
     }
 
     #[test]
