@@ -973,7 +973,7 @@ impl<'a> Canvas<'a> {
         let s = self.s;
         let (w, h) = (d.w, d.h);
         let rf = (crate::shape::effective_radius(rad, r.w as f32, r.h as f32) * s).min(w.min(h) as f32 / 2.0);
-        let bw = if p.bw > 0 && p.border.a() > 0 { ((p.bw as f32 * s).round() as i32).clamp(1, w.min(h) / 2) } else { 0 };
+        let bw = if p.bw > 0 && p.border.a() > 0 { ((p.bw as f32 * s).round() as i32).clamp(1, (w.min(h) / 2).max(1)) } else { 0 };
         let (f, b) = (self.eff(p.fill), if bw > 0 { self.eff(p.border) } else { 0 });
         let bf = over(f, b);
         let cl = self.dclip();
