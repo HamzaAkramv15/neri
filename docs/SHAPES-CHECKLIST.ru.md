@@ -8,21 +8,21 @@
 |---|---|---|---|
 | Bar (every look: hug, float, split, pills, notch, island, left/right rails) | clean | not yet at 4x (only the wifi glyph, 2026-12-26) | кольцо статуса: пиксельный глиф wifi по замыслу (список допусков) |
 | Bar module: wifi / network | clean | 4x 2026-12-26 | пиксельный глиф в сглаженном кольце |
-| Bar modules: bluetooth, volume, battery, clock, workspaces, tray, power, caffeine, tasks, notch/island | clean | not yet |  |
+| Bar modules: bluetooth, volume, battery, clock, workspaces, tray, power, caffeine, tasks, notch/island | clean | 4x 2026-12-26 (лист модулей, лист форм, таблетки, выемка, остров) | НАЙДЕНО: контейнеры значков (круг, кольцо) у Wi-Fi и звука налезали на 2 px (зазор бара был меньше свеса контейнера); исправлено в `panel_look::container_gap`. Точка стола — настоящий круг 11 px, кружок питания по центру, батарея и кофе по центру |
 | Dock (Orbit) | clean | 3x 2026-12-26 | образцы значков в снимке имеют тёмную квадратную подложку (данные образца) |
 | Tooltips (battery, net, profile) | clean | 3x 2026-12-26 | НАЙДЕНО: мягкая тень обрезалась краем поверхности, тёмные квадратные углы; исправлено в popkit::plate_of |
 | Tray popup | clean | 3x 2026-12-26 | та же обрезанная тень, исправлено |
 | OSD (sound, brightness, curtain) | clean | 3x 2026-12-26 | хорошо |
-| Notification (progress card) | clean | 3x 2026-12-26 | хорошо |
+| Notification (progress card) | clean | 3x 2026-12-26; полоса времени 6x | НАЙДЕНО и исправлено: полоса времени начиналась внутри дуги угла с квадратным концом; теперь начинается после дуги и с круглыми концами |
 | Boxed calendar widget | clean | 4x 2026-12-26 | НАЙДЕНО: квадратная рамка торчала из скруглённой карточки; исправлено |
 | Weather widget, other widgets | clean | weather 2x 2026-12-26 |  |
 | Wallpaper card (hybrid) | clean | code read | НАЙДЕНО: жёсткие ступенчатые углы; исправлено |
-| Lock and login screens | clean (jellyfish art is pixel by design) | not yet |  |
-| Settings (all pages) | clean | not yet |  |
-| Menus, launcher, clipboard, power, popups (control, media, sound, net, bt, calendar, weather) | clean | not yet |  |
-| Cursors | not scanned (they are not in the shot targets) | not yet |  |
-| Games hub | clean | not yet |  |
+| Lock and login screens | clean (jellyfish art is pixel by design) | 4x 2026-12-26 (замок Orbit, все состояния) | поле, фишки клавиш, круг аватара и диск со стрелкой круглые и зеркальные; диск стрелки на 1 px ближе к правой дуге, чем к верхней кромке (оставлено) |
+| Settings (all pages) | clean | 4x 2026-12-26 (Bluetooth, модули бара; углы окна, переключатели, значки боковой панели) | углы окна и переключатели круглые и симметричные; шестерёнка боковой панели — пиксельный значок по замыслу. Остальные страницы смотрели только в 1x |
+| Menus, launcher, clipboard, power, popups (control, media, sound, net, bt, calendar, weather) | clean | 4x 2026-12-26 (управление, музыка, погода, трей, календарь, запуск, буфер, питание) | НАЙДЕНО и исправлено: шапки всплывашек музыки и погоды висели на 4 px выше заголовка; баннер с обоями в центре управления и миниатюры картинок буфера имели квадратные углы на круглых плашках (новый `Canvas::round_photo`); отметка «сегодня» в календаре была овалом, теперь круг; точка «внимание» в трее была квадратом |
+| Cursors | not scanned (they are not in the shot targets) | 10x 2026-12-26 (установленная тема sage, 24 px, снято скриптом) | гладкие и симметричные; у `copy` и `context-menu` нет значка (простая стрелка): пробел темы, не дефект формы |
+| Games hub | clean | 6x 2026-12-26 (библиотека) | НАЙДЕНО и исправлено: стрелки в подсказках клавиш были рваными стрелками шрифта, теперь линейные значки; обложка, значки и клавиши круглые. Страницы нагрузки, игры и режима дивана не смотрели |
 | Colour picker | not present in the shot targets | n/a |  |
-| Windows: title bars, taskbar, switcher (desk mode) | clean | not yet |  |
+| Windows: title bars, taskbar, switcher (desk mode) | clean | 8x 2026-12-26 | НАЙДЕНО и исправлено: чёрточка «свернуть» висела на 2,5 px выше середины квадрата «развернуть». Панель задач, переключатель и углы заголовка круглые и симметричные |
 | Icons: line icon audit (cargo run -p neri-px --example icon_audit) | centring 0 off, span 0, strokes 0 straddling | numbers 2026-12-26 | soft counts are curves by nature |
 | File tiles and icons in neri-files (hand-drawn bitmaps) | n/a | code read 2026-12-26 | НАЙДЕНО: битмап PAGE 13 клеток в сетке 16 (центр сдвинут на полклетки); нужна правка в neri-files |
