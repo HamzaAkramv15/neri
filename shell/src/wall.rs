@@ -1123,7 +1123,8 @@ mod orientation_tests {
     fn the_orbit_fade_is_smooth_and_the_pixel_one_keeps_its_steps() {
         let mut st = crate::app::State::new(crate::config::Settings::default(), Default::default());
         st.wall_changed = std::time::Instant::now();
-        // not Orbit: the sixteen steps of the dither
+        // not Orbit (the default look is Orbit now): the sixteen steps of the dither
+        st.set.set_look("pixel");
         assert_eq!(crate::wall::phase(&st).1, crate::wall::STEPS);
         st.set.set_look("orbit");
         let (k, total) = crate::wall::phase(&st);
