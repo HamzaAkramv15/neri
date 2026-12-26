@@ -770,8 +770,6 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     // ── modules: text, colours and the look of each kind of module ──
     y = title(ui, b.x, y, b.w, "модули");
     let font_name = crate::widgets::name_of(crate::widgetkind::FONT_VALUES, &s.bar_font);
-    let ink_name = crate::widgets::name_of(crate::widgetkind::INK_VALUES, &s.bar_ink);
-    let acc_name = if s.bar_accent.is_empty() { "как в теме" } else { crate::widgets::name_of(crate::widgets::COLORS, &s.bar_accent) };
     let hw = (b.w - 20) / 2;
     let i = std::cell::Cell::new(0);
     let cell = |y: &mut i32| {
@@ -793,8 +791,11 @@ fn tab_bar_look(ui: &mut Ui, st: &State, b: R) {
     };
     y = sub_caption(ui, b, y, "текст и цвет");
     opt_btn(ui, cell(&mut y), "шрифт", font_name, Act::SCycle("bar_font"));
-    opt_btn(ui, cell(&mut y), "цвет текста", ink_name, Act::SCycle("bar_ink"));
-    opt_btn(ui, cell(&mut y), "цвет акцента", acc_name, Act::SCycle("bar_accent"));
+    // the two colour fields open the colour picker under their row (colourset.rs)
+    y += 34;
+    i.set(0);
+    y += crate::colourset::row(ui, st, R::new(b.x, y, b.w, 32), "цвет текста", "bar_ink", true);
+    y += crate::colourset::row(ui, st, R::new(b.x, y, b.w, 32), "цвет акцента", "bar_accent", true);
     let style = match s.bar_sep.as_str() {
         "line" => "черта",
         "blocks" => "клетки",

@@ -36,6 +36,9 @@ impl App {
 
     pub fn on_click(&mut self, a: Act, button: u32, sid: u32, zone: R, double: bool) {
         let kind = self.surf_kind(sid);
+        if matches!(a, Act::EyePick) {
+            return self.eyedrop_take();
+        }
         // клик мимо всплывашки/меню
         if kind == Some(SKind::Catcher) {
             self.close_popup();
@@ -90,7 +93,7 @@ impl App {
             }
             // ── выбор обоев ─────────────────────────────────────────────────
             Act::WallPick(i) => self.walls_choose(i),
-            Act::WallColour(k) => self.walls_colour(k),
+            Act::WallRole(a) => self.wallrole_act(a),
             Act::WallMode => self.walls_mode(),
             Act::WallFront(i) => self.walls_front(i),
             Act::WallsBack => self.walls_back(),

@@ -100,6 +100,11 @@ impl App {
             PointerEventKind::Motion { .. } => {
                 let before = self.ptr.and_then(|p| if p.0 == sid { self.zone_at(sid, p.1, p.2) } else { None });
                 self.ptr = Some((sid, x, y));
+                if self.surf_kind(sid) == Some(SKind::Pick) {
+                    self.eyedrop_moved(x, y);
+                    self.mark(sid);
+                    return;
+                }
                 if self.press.is_some() {
                     self.on_drag(x, y);
                     return;
@@ -111,8 +116,9 @@ impl App {
                 self.set_cursor(c);
                 if before.as_ref().map(|z| (&z.act, z.r)) != after.as_ref().map(|z| (&z.act, z.r)) {
                     self.mark(sid);
-                    if let Some(z) = &after {
-                        self.on_hover(&z.act);
+                    match &after {
+                        Some(z) => self.on_hover(&z.act),
+                        None => self.wallrole_hover(None),
                     }
                 }
             }
@@ -224,6 +230,7 @@ impl App {
                 let f = (frac * seg as f32).ceil() / seg as f32;
                 self.slider_set(key, from + f * (to - from));
             }
+            Act::CPick(part) => self.colour_part(part, true, Some((zone, x, y))),
             Act::VolSlider => audio::set_volume(frac as f64 * 1.0),
             // панель управления: ползунки стоят, клетки снизу вверх
             Act::CtlVol | Act::CtlBright => {
@@ -445,6 +452,9 @@ impl App {
             }
             self.dirty_where(|k| matches!(k, SKind::Popup | SKind::Widget(_)));
         }
+        if matches!(p.act, Act::CPick(neri_px::colourpick::Part::Square | neri_px::colourpick::Part::Hue | neri_px::colourpick::Part::Alpha | neri_px::colourpick::Part::Chan(_))) {
+            self.colour_release();
+        }
         if let Act::SSlider(..) = p.act {
             // ползунок отпустили: теперь пересчитать обои (если это был их ползунок)
             self.sync_wall();
@@ -482,6 +492,7 @@ impl App {
             Act::PowerDo(i) => self.st.power_cur = *i,
             Act::TMax(id) => self.flyout_hover(*id),
             Act::TbWin(id) => self.tbhover_hover(*id),
+            Act::WallRole(_) | Act::WallPick(_) | Act::WallFront(_) => self.wallrole_hover(Some(a)),
             Act::Menu(i) => {
                 if let Some(m) = self.st.menu.as_mut() {
                     m.cur = Some(*i);
@@ -509,9 +520,11 @@ impl App {
                 Some(Modal::Walls) => self.walls_key(e),
                 Some(Modal::Cheat) => self.cheat_key(e),
                 Some(Modal::Gallery) => self.gallery_key(e),
+                Some(Modal::Colour) => self.colour_win_key(e),
                 Some(Modal::Games) => self.hub_key(e),
                 None => {}
             },
+            Some(SKind::Pick) => self.eyedrop_key(e),
             Some(SKind::Notifs) if self.st.notifs.replying.is_some() => self.notif_key(e),
             Some(SKind::Switcher) => self.switcher_key(e),
             Some(SKind::Popup) => self.popup_key(e),
