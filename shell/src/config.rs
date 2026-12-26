@@ -413,6 +413,8 @@ pub struct Settings {
     pub desk_icon_size: String,
     /// порядок значков стола: name, type, date, manual (свои места из перетаскивания)
     pub desk_icon_sort: String,
+    /// режим «стол»: список «все программы» меню «пуск» — по алфавиту ("alpha") или по разделам ("category", desk/cats.rs)
+    pub desk_start_order: String,
     /// что показывает Alt+Tab с шелла: windows (окна) или apps (программы, окна одной программы вместе)
     pub desk_switcher_mode: String,
     /// режим «стол»: с какого стиля начали (windows, macos, gnome или пусто): подсказка для кнопки, сами значения в соседних настройках
@@ -1087,7 +1089,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "bar" => &["bar*", "taskWidth", "cpuStyle", "tempStyle", "trayMode", "trayPixel", "batHideFull", "privacyMic", "privacyCam", "privacyScreen", "mediaViz", "mediaView", "controlTiles"],
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
         "dock" => &["dock*"],
-        "windows" => &["stacking", "titlebars", "deskSnap", "titleLeft", "deskTaskbar", "deskTitleCompact", "deskTaskbarEdge", "deskGroup", "deskStyle", "deskPlace", "deskTaskbarList", "deskStart", "deskTray", "deskIcons", "deskIconSize", "deskIconSort", "deskSwitcher", "deskSwitcherMode", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
+        "windows" => &["stacking", "titlebars", "deskSnap", "titleLeft", "deskTaskbar", "deskTitleCompact", "deskTaskbarEdge", "deskGroup", "deskStyle", "deskPlace", "deskTaskbarList", "deskStart", "deskTray", "deskIcons", "deskIconSize", "deskIconSort", "deskStartOrder", "deskSwitcher", "deskSwitcherMode", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
         "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge", "islandMedia", "islandCalm", "notifStyle", "notifDropOn", "notifQuiet", "notifAlwaysDrop", "islandHover", "islandStyle", "islandAlpha", "islandRadius", "islandShadow", "islandBlur", "islandSpeed", "islandOsd", "overrideMode"],
         "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
@@ -1360,6 +1362,7 @@ impl Default for Settings {
             desk_icons: true,
             desk_icon_size: "medium".into(),
             desk_icon_sort: "name".into(),
+            desk_start_order: "alpha".into(),
             desk_switcher_mode: "windows".into(),
             desk_style: String::new(),
             desk_place: std::collections::BTreeMap::new(),
@@ -1889,6 +1892,9 @@ impl Settings {
         self.desk_place.retain(|k, v| crate::desk::place::valid(k, v));
         if !crate::desk::icons::SIZES.iter().any(|(k, _)| *k == self.desk_icon_size) {
             self.desk_icon_size = "medium".into();
+        }
+        if !crate::desk::start::ORDERS.iter().any(|(k, _)| *k == self.desk_start_order) {
+            self.desk_start_order = "alpha".into();
         }
         if !crate::desk::icons::SORTS.iter().any(|(k, _)| *k == self.desk_icon_sort) {
             self.desk_icon_sort = "name".into();

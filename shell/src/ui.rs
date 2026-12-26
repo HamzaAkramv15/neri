@@ -279,6 +279,8 @@ pub enum Act {
     /// меню «пуск»: программа (id .desktop; правая кнопка закрепляет в доке), вкладка «все программы», кнопка питания, прокрутка списка (desk/start.rs)
     StartApp(String),
     StartAll(bool),
+    /// список «все программы»: по алфавиту или по разделам
+    StartOrder,
     StartPow(&'static str),
     StartScroll,
     /// область у правого края панели задач: всплывашка (tray, control, cal), «показать стол» (desk/tray.rs)

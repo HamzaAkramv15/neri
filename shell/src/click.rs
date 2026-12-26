@@ -439,6 +439,11 @@ impl App {
             Act::StartApp(id) if button == RMB => self.start_pin(&id),
             Act::StartApp(id) => self.start_launch(&id),
             Act::StartAll(on) => self.start_all(on),
+            Act::StartOrder => {
+                let s = &mut self.st.set;
+                s.desk_start_order = if s.desk_start_order == "category" { "alpha" } else { "category" }.into();
+                self.start_order_changed();
+            }
             Act::StartPow(what) => self.start_power(what),
             Act::StartScroll => {}
             Act::TbPop(kind) => self.tb_pop(kind, &out, ax, ay),

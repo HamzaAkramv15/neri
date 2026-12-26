@@ -212,6 +212,7 @@
   "deskIcons": true,
   "deskIconSize": "medium",
   "deskIconSort": "name",
+  "deskStartOrder": "alpha",
   "deskSwitcher": false,
   "deskSwitcherMode": "windows",
   "deskStyle": "",

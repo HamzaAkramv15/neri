@@ -607,6 +607,7 @@ const TARGETS: &[&str] = &[
     "desk:orbit-icons-missing",
     "desk:orbit-start",
     "desk:orbit-start-all",
+    "desk:orbit-start-all-cats",
     "desk:orbit-start-search",
     "desk:orbit-start-empty",
     "desk:orbit-start-nav",

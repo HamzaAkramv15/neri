@@ -106,7 +106,22 @@ const START_APPS: &[(&str, &str)] = &[
 
 /// данные для картинок `start`, `start-all`, `start-search`, `start-empty`, `start-nav`: программы, закреплённые, недавние, вкладка, запрос; возвращает размер
 pub fn start_setup(st: &mut State, arg: &str) -> (i32, i32) {
-    st.apps = START_APPS.iter().map(|(n, id)| neri_px::icons::App { id: (*id).into(), name: (*n).into(), icon: (*id).into(), ..Default::default() }).collect();
+    // what their .desktop files would say, for the sections of the all-apps list
+    let cats = |id: &str| -> Vec<String> {
+        let c: &[&str] = match id {
+            "kitty" | "neri-monitor" | "neri-settings" => &["System"],
+            "firefox" | "chromium" | "telegram" | "discord" => &["Network"],
+            "steam" => &["Game"],
+            "neri-view" | "gimp" | "inkscape" | "blender" => &["Graphics"],
+            "neri-play" | "vlc" | "com.obsproject.Studio" => &["AudioVideo"],
+            "libreoffice-writer" => &["Office"],
+            "code" => &["Development"],
+            _ => &["Utility"],
+        };
+        c.iter().map(|s| s.to_string()).collect()
+    };
+    st.apps = START_APPS.iter().map(|(n, id)| neri_px::icons::App { id: (*id).into(), name: (*n).into(), icon: (*id).into(), categories: cats(id), ..Default::default() }).collect();
+    st.set.desk_start_order = if arg.contains("cats") { "category" } else { "alpha" }.into();
     let empty = arg.contains("empty");
     st.set.dock_pins = if empty { vec![] } else { START_APPS.iter().take(8).map(|a| a.1.to_string()).collect() };
     st.start = super::start::StartState::default();

@@ -663,6 +663,8 @@ pub struct App {
     pub takes_files: bool,
     /// действия из .desktop ([Desktop Action …]): (название, Exec); «новое окно», «приватное окно»
     pub actions: Vec<(String, String)>,
+    /// Categories из .desktop (Utility, Network, Game…), как написаны
+    pub categories: Vec<String>,
 }
 
 fn app_dirs() -> Vec<PathBuf> {
@@ -760,6 +762,7 @@ pub fn load_apps() -> Vec<App> {
                 wm_class: m.get("StartupWMClass").cloned().unwrap_or_default(),
                 mime: m.get("MimeType").map(|v| v.split(';').filter(|x| !x.is_empty()).map(|x| x.to_string()).collect()).unwrap_or_default(),
                 takes_files: m.get("Exec").map(|e| ["%f", "%F", "%u", "%U"].iter().any(|c| e.contains(c))).unwrap_or(false),
+                categories: m.get("Categories").map(|v| v.split(';').filter(|x| !x.is_empty()).map(|x| x.to_string()).collect()).unwrap_or_default(),
                 actions,
             });
         }
