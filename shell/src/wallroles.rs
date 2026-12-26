@@ -324,7 +324,7 @@ pub fn strip(ui: &mut Ui, st: &State, w: i32, h: i32, y: i32) -> i32 {
             if ui.flat() {
                 crate::orbitkit::glyph(ui, "swap", b, 16, if can { ink } else { faint });
             } else {
-                ui.cv.icon("swap", b.x + (b.w - 14) / 2, b.y + (b.h - 14) / 2, 2, if can { ink } else { faint });
+                ui.text_center(PX, b, "<>", if can { ink } else { faint });
             }
             ui.note(neri_px::a11y::Role::Button, &crate::tf!("обменять цвета", "swap the colours", "trocar as cores"), "", b, false, false, can, 0.0);
             if can {
