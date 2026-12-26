@@ -330,6 +330,21 @@ pub fn place(entries: &[Entry], sort: &str, size: &str, pos: &BTreeMap<String, (
     ord.into_iter().zip(sl).filter_map(|(i, p)| p.map(|p| (i, p))).collect()
 }
 
+/// where the "nothing here" card stands: the first place of the grid (columns first, as the icons fill it) that no widget touches
+pub fn empty_card(size: &str, holes: &[R], w: i32, h: i32) -> R {
+    let (cols, rows) = grid(w, h, size);
+    for c in 0..cols {
+        for r in 0..rows {
+            let cell = cell_rect(size, c, r);
+            let card = R::new(cell.x, cell.y, 300, 120);
+            if card.right() <= w && card.bottom() <= h && !holes.iter().any(|x| !x.inter(&card).empty()) {
+                return card;
+            }
+        }
+    }
+    R::new(PAD, PAD, 300, 120)
+}
+
 pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let tk = orbitkit::tok(ui, st);
     let roles = tk.roles;
@@ -341,7 +356,8 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, h: i32) {
     let lay = layout(st, out, w, h);
     let fxm = orbitkit::motion(st, "windows", neri_px::motion::Group::Panel);
     if is.entries.is_empty() {
-        let card = R::new(PAD, PAD, 300, 120);
+        let holes = is.holes.get(out).map(|v| v.as_slice()).unwrap_or(&[]);
+        let card = empty_card(size, holes, w, h);
         if is.missing {
             neri_px::states::empty_state(ui, card, "folder", "папки стола нет", "создать её в домашней папке?", Some(("создать папку", Act::DIcoMake)));
         } else {
@@ -832,6 +848,14 @@ mod tests {
         assert_eq!(names(&order(&v, "name")), ["alpha", "Zeta", "a.png", "b.txt"], "folders first, then by name without case");
         assert_eq!(names(&order(&v, "type")), ["alpha", "Zeta", "a.png", "b.txt"], "folders first, then by extension");
         assert_eq!(names(&order(&v, "date")), ["a.png", "b.txt", "alpha", "Zeta"], "newest first");
+    }
+
+    #[test]
+    fn the_empty_card_keeps_clear_of_widgets() {
+        let holes = [R::new(72, 50, 380, 214), R::new(72, 346, 216, 136)];
+        let c = empty_card("medium", &holes, 1920, 1080);
+        assert!(holes.iter().all(|h| h.inter(&c).empty()), "{c:?}");
+        assert_eq!(empty_card("medium", &[], 1920, 1080), R::new(PAD, PAD, 300, 120), "no widget: the usual corner");
     }
 
     #[test]

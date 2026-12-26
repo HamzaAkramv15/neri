@@ -1816,7 +1816,7 @@ def case_desk6(e):
     e.check(bool(e.zones("bar").strip()) and bool(e.zones("taskbar").strip()), "desk mode on with the factory set: the bar and the taskbar both stand")
     # the Classic set from the page: no bar, no dock, taskbar bottom
     open_settings(e, "windows")
-    e.send("t:sscroll 1400", 0.8)
+    e.send("t:sscroll 900", 0.8)
     e.click("modal", 'SCycle("desk_preset:0")')
     e.settle(2.0)
     j = e.cfg()
@@ -1834,7 +1834,7 @@ def case_desk6(e):
     e.check(not e.zones("bar").strip(), "desk mode on again: the bar goes again")
     # one module on its own: the bar comes back, the set is custom now
     open_settings(e, "windows")
-    e.send("t:sscroll 1400", 0.8)
+    e.send("t:sscroll 900", 0.8)
     e.click("modal", 'SCycle("desk_pl:bar")')
     e.settle(1.5)
     j = e.cfg()
