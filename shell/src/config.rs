@@ -403,6 +403,8 @@ pub struct Settings {
     pub desk_switcher: bool,
     /// режим «стол»: курсор на записи панели задач — рядом список названий окон записи
     pub desk_taskbar_list: bool,
+    /// режим «стол»: у записей панели задач есть названия окон (выкл. — одни значки)
+    pub desk_task_labels: bool,
     /// режим «стол»: кнопка «пуск» открывает меню (закреплённые, недавние, все программы); выключено — список программ лаунчера
     pub desk_start: bool,
     /// режим «стол»: правый край панели задач — трей, сеть и звук, часы, «показать стол»
@@ -1089,7 +1091,7 @@ pub fn page_keys(tab: &str) -> &'static [&'static str] {
         "bar" => &["bar*", "taskWidth", "cpuStyle", "tempStyle", "trayMode", "trayPixel", "batHideFull", "privacyMic", "privacyCam", "privacyScreen", "mediaViz", "mediaView", "controlTiles"],
         "widgets" => &["widgets", "widgetContrast", "widgetLook", "widgetPanel", "widgetAlpha", "widgetRadius", "widgetBorder", "widgetShadow", "widgetBlur", "widgetOverrideMode"],
         "dock" => &["dock*"],
-        "windows" => &["stacking", "titlebars", "deskSnap", "titleLeft", "deskTaskbar", "deskTitleCompact", "deskTaskbarEdge", "deskGroup", "deskStyle", "deskPlace", "deskTaskbarList", "deskStart", "deskTray", "deskIcons", "deskIconSize", "deskIconSort", "deskStartOrder", "deskSwitcher", "deskSwitcherMode", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
+        "windows" => &["stacking", "titlebars", "deskSnap", "titleLeft", "deskTaskbar", "deskTitleCompact", "deskTaskbarEdge", "deskGroup", "deskStyle", "deskPlace", "deskTaskbarList", "deskTaskLabels", "deskStart", "deskTray", "deskIcons", "deskIconSize", "deskIconSort", "deskStartOrder", "deskSwitcher", "deskSwitcherMode", "floatMedia", "floatPip", "floatApps", "floatW", "floatH", "winGap", "winLeft", "winRight", "winTop", "winBottom", "winRadius", "winBorder", "castHide"],
         "notif" => &["dnd", "dndSchedule", "dndFrom", "dndTo", "notifTimeout", "notifMax", "notifHistory", "notifPos", "osdPos", "osdBright", "notifOffset", "osdOffset", "notifImages", "island", "notifMuted", "personality", "notifOverride", "notifRadius", "notifAlpha", "notifBorder", "notifShadow", "notifBlur", "notifPersist", "notifBadge", "islandMedia", "islandCalm", "notifStyle", "notifDropOn", "notifQuiet", "notifAlwaysDrop", "islandHover", "islandStyle", "islandAlpha", "islandRadius", "islandShadow", "islandBlur", "islandSpeed", "islandOsd", "overrideMode"],
         "comfort" => &["night", "nightTemp", "nightGeo", "nightOnH", "nightOffH", "nightAlways"],
         "region" => &["lang", "clock12", "clockSeconds", "clockDate", "dateStyle", "weekStart", "weekend", "hijri", "arabicDigits", "weekNumbers"],
@@ -1357,6 +1359,7 @@ impl Default for Settings {
             desk_group: "never".into(),
             desk_switcher: false,
             desk_taskbar_list: true,
+            desk_task_labels: true,
             desk_start: true,
             desk_tray: true,
             desk_icons: true,

@@ -91,11 +91,17 @@ pub fn launch_rect(edge: Edge) -> R {
 }
 
 /// клетки у бокового края: столбец значков под кнопкой запуска, высота клетки сжимается, но не ниже MIN_V
+#[cfg(test)]
 pub fn cells_side(len: i32, n: i32) -> Vec<R> {
+    cells_side_at(len, n, 0)
+}
+
+/// то же, но первые `lead` px занимает блок закреплённых
+pub fn cells_side_at(len: i32, n: i32, lead: i32) -> Vec<R> {
     if n <= 0 {
         return vec![];
     }
-    let y0 = PAD + CELL_H + 2 * GAP;
+    let y0 = PAD + CELL_H + 2 * GAP + lead;
     let avail = (len - y0 - PAD).max(0);
     let each = ((avail - (n - 1) * GAP) / n).clamp(MIN_V, CELL_H);
     let x = (PLATE_H - CELL_H) / 2;
@@ -118,6 +124,11 @@ pub fn entries(st: &State, out: &str) -> Vec<Win> {
         })
         .cloned()
         .collect();
+    // a window of a pinned app is that icon's: the pinned block shows it (open mark, count), not a second entry
+    let pinned: Vec<String> = pins(st).into_iter().map(|(_, it)| it.id).collect();
+    if !pinned.is_empty() {
+        v.retain(|w| !pinned.contains(&crate::dock::key_of(&st.apps, w)));
+    }
     v.sort_by_key(|w| w.id);
     v
 }
@@ -178,20 +189,89 @@ pub fn groups(st: &State, out: &str, len: i32) -> Vec<Vec<Win>> {
     let side = edge.side();
     // правый край (трей, часы) занимает место, записям остаётся остальное
     let len = len - super::tray::reserve(st, edge);
-    let full = side || cells(len, wins.len() as i32).first().is_none_or(|c| c.w < ICON_ONLY);
+    let lead = lead_of(pins(st).len());
+    let full = side || !st.set.desk_task_labels || cells_at(len, wins.len() as i32, lead, true).first().is_none_or(|c| c.w < ICON_ONLY);
     group(&wins, &st.set.desk_group, full)
 }
 
 /// клетки записей слева направо внутри плашки шириной `w`: n штук, ширина одинаковая, не уже MIN_W и не шире MAX_W
+#[cfg(test)]
 pub fn cells(w: i32, n: i32) -> Vec<R> {
+    cells_at(w, n, 0, true)
+}
+
+/// то же, но первые `lead` px занимает блок закреплённых; без названий (`labels` false) записи узкие, одни значки
+pub fn cells_at(w: i32, n: i32, lead: i32, labels: bool) -> Vec<R> {
     if n <= 0 {
         return vec![];
     }
-    let x0 = PAD + LAUNCH_W + 2 * GAP;
+    let x0 = PAD + LAUNCH_W + 2 * GAP + lead;
     let avail = (w - x0 - PAD).max(0);
-    let each = ((avail - (n - 1) * GAP) / n).clamp(MIN_W, MAX_W);
+    let each = ((avail - (n - 1) * GAP) / n).clamp(MIN_W, if labels { MAX_W } else { MIN_W });
     let y = (PLATE_H - CELL_H) / 2;
     (0..n).map(|i| R::new(x0 + i * (each + GAP), y, each, CELL_H)).filter(|c| c.right() <= w - PAD).collect()
+}
+
+/// закреплённые программы дока на панели: (номер в `dock::items`, запись); пусто, когда док живёт сам по себе (desk/place.rs)
+pub fn pins(st: &State) -> Vec<(usize, crate::dock::Item)> {
+    if !super::place::pins_in_taskbar(&st.set) {
+        return vec![];
+    }
+    crate::dock::items(st).into_iter().enumerate().filter(|(_, it)| it.pinned).collect()
+}
+
+/// сколько места блок закреплённых берёт вдоль панели: клетка со значком на каждую и просвет перед записями окон
+pub fn lead_of(n: usize) -> i32 {
+    if n == 0 { 0 } else { n as i32 * (CELL_H + GAP) + 2 * GAP }
+}
+
+/// клетка закреплённой `k` внутри плашки `plate`
+pub fn pin_cell(plate: R, edge: Edge, k: usize) -> R {
+    let step = k as i32 * (CELL_H + GAP);
+    if edge.side() {
+        R::new(plate.x + (PLATE_H - CELL_H) / 2, plate.y + PAD + CELL_H + 2 * GAP + step, CELL_H, CELL_H)
+    } else {
+        R::new(plate.x + PAD + LAUNCH_W + 2 * GAP + step, plate.y + (PLATE_H - CELL_H) / 2, CELL_H, CELL_H)
+    }
+}
+
+/// закреплённые: значок, метка «открыто» и «в фокусе», число окон; щелчок запускает или показывает окно (как в доке)
+fn draw_pins(ui: &mut Ui, st: &State, plate: R, edge: Edge, items: &[(usize, crate::dock::Item)]) {
+    let tk = orbitkit::tok(ui, st);
+    let roles = tk.roles;
+    let accent = if orbitkit::on(st) { roles.accent } else { ui.t.red };
+    for (k, (di, it)) in items.iter().enumerate() {
+        let c = pin_cell(plate, edge, k);
+        let active = it.wins.iter().any(|w| w.focused && !st.niri.is_min(w));
+        let hot = ui.hover(c);
+        if active {
+            round_fill(ui, c, tk.radii.sm, accent.alpha(0.14));
+            round_ring(ui, c, tk.radii.sm, 1, accent.alpha(0.32));
+        } else if hot {
+            round_fill(ui, c, tk.radii.sm, tk.surface_hover.alpha(0.9));
+        }
+        let ip = centre(c, ICON, ICON);
+        ui.app_icon(&it.icon, ip.x, ip.y, ICON, 1.0);
+        if !it.wins.is_empty() {
+            let (mw, col) = if active { (16, accent) } else { (6, roles.text_sub.alpha(0.55)) };
+            let m = match edge {
+                Edge::Left => R::new(plate.x + 2, c.y + (c.h - mw) / 2, 3, mw),
+                Edge::Right => R::new(plate.right() - 5, c.y + (c.h - mw) / 2, 3, mw),
+                _ => R::new(c.x + (c.w - mw) / 2, c.bottom() - 4, mw, 3),
+            };
+            round_fill(ui, m, 1, col);
+        }
+        if it.wins.len() > 1 {
+            let n = it.wins.len().min(99).to_string();
+            let bw = BADGE + 7 * (n.len() as i32 - 1);
+            let b = R::new(ip.x + ICON - 9, ip.y - 7, bw, BADGE);
+            round_fill(ui, R::new(b.x - 1, b.y - 1, b.w + 2, b.h + 2), BADGE / 2 + 1, roles.surface);
+            round_fill(ui, b, BADGE / 2, accent);
+            ui.text_center(neri_px::font::px(BADGE_FONT), b, &n, tk.on_accent);
+        }
+        ui.note(neri_px::a11y::Role::Button, &it.name, "", c, false, active, true, 0.0);
+        ui.zone(c, Act::TbPin(*di), Cur::Pointer);
+    }
 }
 
 pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, _h: i32) {
@@ -223,7 +303,10 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, _h: i32) {
     let side = edge.side();
     let gs = groups(st, out, if side { plate.h } else { plate.w });
     let tw = super::tray::reserve(st, edge);
-    let cs = if side { cells_side(plate.h - tw, gs.len() as i32) } else { cells(plate.w - tw, gs.len() as i32) };
+    let pin_items = pins(st);
+    let lead = lead_of(pin_items.len());
+    draw_pins(ui, st, plate, edge, &pin_items);
+    let cs = if side { cells_side_at(plate.h - tw, gs.len() as i32, lead) } else { cells_at(plate.w - tw, gs.len() as i32, lead, st.set.desk_task_labels) };
     // entries come, go and swap places: each glides to its cell, a new one fades up, and the fills of the active and the hovered entry follow
     // their state over the shared tokens (listfx; one language with the dock)
     let fxm = orbitkit::motion(st, "windows", neri_px::motion::Group::Panel);
@@ -282,7 +365,7 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, _h: i32) {
             round_fill(ui, c, tk.radii.sm, tk.surface_hover.alpha(0.9));
         }
         let icon = icons::icon_for(&st.apps, &win.app_id);
-        let wide = !side && c.w >= ICON_ONLY;
+        let wide = !side && c.w >= ICON_ONLY && st.set.desk_task_labels;
         let ir = if wide { R::new(c.x + 10, c.y, ICON, c.h) } else { c };
         let ip = centre(ir, ICON, ICON);
         ui.app_icon(&icon, ip.x, ip.y, ICON, if min { 0.45 } else { 1.0 });

@@ -583,6 +583,8 @@ const TARGETS: &[&str] = &[
     "desk:orbit-taskbar",
     "desk:orbit-taskbar-many",
     "desk:orbit-taskbar-tray",
+    "desk:orbit-taskbar-pins",
+    "desk:orbit-taskbar-left-pins",
     "desk:orbit-taskbar-bare",
     "desk:orbit-flyout",
     "desk:orbit-taskbar-group",

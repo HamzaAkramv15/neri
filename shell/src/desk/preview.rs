@@ -159,6 +159,13 @@ pub fn taskbar_setup(st: &mut State, arg: &str) {
     }
     // a count only on the bell picture: the state outlives the picture, and the next ones start from none
     st.notifs.unread = if arg.contains("tray") { 3 } else { 0 };
+    // the dock's pinned apps stand in the taskbar: three pinned (two of them open) in front of the windows
+    if arg.contains("pins") {
+        st.set.dock = true;
+        crate::desk::place::put(&mut st.set, "dock", "taskbar");
+        st.set.dock_pins = vec!["kitty".into(), "firefox".into(), "steam".into(), "org.kde.dolphin".into()];
+        st.apps = [("kitty", "Terminal"), ("firefox", "Firefox"), ("steam", "Steam"), ("org.kde.dolphin", "Files")].iter().map(|(id, n)| neri_px::icons::App { id: (*id).into(), name: (*n).into(), icon: (*id).into(), exec: (*id).into(), ..Default::default() }).collect();
+    }
     // the clock and the status glyphs left on the bar
     if arg.contains("bare") {
         crate::desk::place::put(&mut st.set, "calendar", "bar");

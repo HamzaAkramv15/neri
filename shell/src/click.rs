@@ -428,6 +428,7 @@ impl App {
                     }
                 }
             },
+            Act::TbPin(i) => self.dock_click(i, button, sid, zone),
             Act::TbPick(id) => self.tbhover_pick(id),
             Act::TbCloseWin(id) => self.tbhover_close_win(id),
             Act::SwPick(i) if button == 0x112 => self.switcher_close_card(i),

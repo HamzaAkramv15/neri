@@ -207,6 +207,7 @@
   "deskTaskbarEdge": "bottom",
   "deskGroup": "never",
   "deskTaskbarList": true,
+  "deskTaskLabels": true,
   "deskStart": true,
   "deskTray": true,
   "deskIcons": true,

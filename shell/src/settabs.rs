@@ -1099,6 +1099,8 @@ pub(crate) fn tab_windows(ui: &mut Ui, st: &State, b: R) {
     crate::settings::opt_btn(ui, R::new(b.x, y + 6, half, 26), "окна одной программы вместе", crate::widgets::name_of(crate::desk::taskbar::GROUPS, &s.desk_group), Act::SCycle("desk_group"));
     crate::schema::toggle(ui, st, R::new(b.x + half + 20, y, half, 40), "desk_taskbar_list", None);
     y += 52;
+    crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_task_labels", None);
+    y += 52;
     crate::schema::toggle(ui, st, R::new(b.x, y, half, 40), "desk_switcher", None);
     crate::settings::opt_btn(ui, R::new(b.x + half + 20, y + 6, half, 26), "Alt+Tab показывает", crate::widgets::name_of(crate::desk::switcher::MODES, &s.desk_switcher_mode), Act::SCycle("desk_switcher_mode"));
     y += 52;
