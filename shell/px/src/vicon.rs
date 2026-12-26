@@ -507,8 +507,7 @@ fn glyph(name: &str, size: i32, st: St, sty: Sty) -> Option<Vec<u8>> {
                             let end = |a: f32| ((x - (cx + r * a.to_radians().cos())).powi(2) + (y - (cy + r * a.to_radians().sin())).powi(2)).sqrt();
                             end(*a0).min(end(*a1))
                         };
-                        // the Wi-Fi fan is three thin diagonals: a 1 px line there is a row of hard single pixels, so its arcs are a third thicker
-                        (d - if name.starts_with("wifi") { w * 1.35 } else { w } / 2.0, false, None)
+                        (d - w / 2.0, false, None)
                     }
                     P::Rect(rx, ry, rw, rh, r) => {
                         let d = rrect(x, y, *rx, *ry, *rw, *rh, *r);
