@@ -884,6 +884,54 @@ impl<'a> Canvas<'a> {
         (self.style.radius as i32 * n / 2).min(r.w / 2).min(r.h / 2).max(0)
     }
 
+    /// draw a picture (or anything rectangular) so that it keeps the round corners of the plate under it: the four corner squares are saved,
+    /// `draw` runs, and each corner pixel is mixed back by the same distance as every plate (shape.rs), so the picture ends in an
+    /// antialiased arc instead of a square corner sticking out of the card
+    pub fn round_photo(&mut self, r: R, rad: i32, draw: impl FnOnce(&mut Self)) {
+        let p = self.phys(r);
+        let rad = rad.min(p.w / 2).min(p.h / 2).max(0);
+        let (bw, bh) = (self.pw, self.ph);
+        let corners = [(p.x, p.y), (p.right() - rad, p.y), (p.x, p.bottom() - rad), (p.right() - rad, p.bottom() - rad)];
+        let mut saved: Vec<u32> = Vec::new();
+        if rad > 0 {
+            for &(cx, cy) in &corners {
+                for y in cy..cy + rad {
+                    for x in cx..cx + rad {
+                        saved.push(if x >= 0 && y >= 0 && x < bw && y < bh { self.buf[(y * bw + x) as usize] } else { 0 });
+                    }
+                }
+            }
+        }
+        draw(self);
+        if rad == 0 {
+            return;
+        }
+        let shape = crate::shape::RRect::new(p.x as f32, p.y as f32, p.w as f32, p.h as f32, rad as f32);
+        let mix = |o: u32, n: u32, k: f32| {
+            let ch = |s: u32| {
+                let (a, b) = (((o >> s) & 255) as f32, ((n >> s) & 255) as f32);
+                ((a + (b - a) * k).round() as u32).min(255) << s
+            };
+            ch(24) | ch(16) | ch(8) | ch(0)
+        };
+        let mut it = saved.into_iter();
+        for &(cx, cy) in &corners {
+            for y in cy..cy + rad {
+                for x in cx..cx + rad {
+                    let old = it.next().unwrap_or(0);
+                    if x < 0 || y < 0 || x >= bw || y >= bh {
+                        continue;
+                    }
+                    let k = crate::shape::cover(shape.dist(x as f32 + 0.5, y as f32 + 0.5));
+                    if k < 1.0 {
+                        let q = &mut self.buf[(y * bw + x) as usize];
+                        *q = mix(old, *q, k);
+                    }
+                }
+            }
+        }
+    }
+
     /// a rounded rectangle, antialiased (shape.rs: the one distance every fill, border and shadow shares)
     pub fn rounded(&mut self, r: R, rad: i32, c: C) {
         self.plate(r, rad, &Coat::fill(c));

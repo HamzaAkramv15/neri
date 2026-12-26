@@ -84,8 +84,8 @@ pub fn draw(ui: &mut Ui, st: &State, id: u64, w: i32, h: i32) {
             }
         }
         ui.note(neri_px::a11y::Role::Button, kind_name(kind), "", cell, false, false, true, 0.0);
-        // знак «свернуть» нарисован у нижнего края клетки: поднять, чтобы три знака стояли на одной линии
-        let lift = if *kind == "min" { if h >= TITLE_H { 3 } else { 1 } } else { 0 };
+        // знак «свернуть» нарисован ниже середины значка: в низкой полосе его поднимаем на 1 px, чтобы чёрточка стояла на уровне середины квадрата и крестика (в высокой — 3 px поднимали лишнее: чёрточка висела на 2,5 px выше)
+        let lift = if *kind == "min" && h < TITLE_H { 1 } else { 0 };
         orbitkit::glyph(ui, kind, R::new(cell.x, cell.y - lift, cell.w, cell.h), GLYPH, ink);
         ui.zone(cell, act, Cur::Pointer);
     }
