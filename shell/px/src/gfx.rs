@@ -1470,7 +1470,7 @@ impl<'a> Canvas<'a> {
         let rf = (crate::shape::effective_radius(rad, win.w as f32, win.h as f32) * self.s).min(dw.w.min(dw.h) as f32 / 2.0);
         let rr = crate::shape::RRect::new(0.0, 0.0, dw.w as f32, dw.h as f32, rf);
         let (iw, ih) = (img.w as usize, img.h as usize);
-        let smooth = self.style.smooth || img.w != d.w || img.h != d.h;
+        let smooth = self.style.smooth;
         let (sx, sy) = (img.w as f32 / d.w as f32, img.h as f32 / d.h as f32);
         for yy in dd.y..dd.bottom() {
             let fy = (yy - d.y) as f32 * sy;
@@ -2828,6 +2828,23 @@ mod scale_tests {
             assert!(a(pw / 2, 0) >= 250, "a straight edge is solid, not faded");
             assert!((1..255).any(|y| (0..pw).any(|x| a(x, y) > 0 && a(x, y) < 255)), "the corner edge is antialiased");
         }
+    }
+
+    /// a mirrored canvas (right-to-left layout) puts the picture and its window at their mirrored places and does not flip the picture
+    #[test]
+    fn image_rrect_in_under_a_mirror_keeps_the_picture_upright_in_its_window() {
+        let (w, h) = (60, 20);
+        // left half red, right half blue
+        let img = Img { w: 20, h: 20, px: (0..400).map(|i| if i % 20 < 10 { 0xffff_0000 } else { 0xff00_00ff }).collect() };
+        let mut buf = vec![0u32; (w * h) as usize];
+        let mut cv = Canvas::new(&mut buf, w, h);
+        cv.mirror = true;
+        cv.image_rrect_in(&img, R::new(0, 0, 20, 20), R::new(0, 0, 20, 20), 4, 1.0);
+        let at = |x: i32, y: i32| buf[(y * w + x) as usize];
+        // the 20 px box at layout x 0 lands at the right edge (x 40..60), red still on its left
+        assert_eq!(at(2, 10), 0, "nothing at the left");
+        assert_eq!(at(45, 10) >> 16 & 255, 255, "red on the left of the mirrored box");
+        assert_eq!(at(55, 10) & 255, 255, "blue on its right");
     }
 
     /// a round-clipped picture and a plate of the same box agree on the silhouette (nothing of the picture sticks out of the plate)

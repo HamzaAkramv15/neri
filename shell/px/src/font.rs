@@ -563,3 +563,25 @@ mod digit_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod symbol_tests {
+    use super::*;
+
+    /// end to end: the pixel face keeps Tiny5's arrow, a smooth face draws one from shapes (when the sans is installed), both with a real advance
+    #[test]
+    fn a_smooth_face_draws_the_arrow_and_a_pixel_face_keeps_tiny5s() {
+        let mut sans = Fonts::with("sans");
+        if !sans.srcs.iter().any(|s| !s.pixel) || sans.smooth_text.is_empty() {
+            return; // no bundled sans on this machine
+        }
+        let g = sans.glyph(px(16), '→').map(|g| (g.w, g.h, g.adv)).unwrap();
+        assert!(g.0 > 0 && g.2 > 0, "the arrow is drawn: {g:?}");
+        assert_eq!(g.2, crate::symbols::advance('→', 16.0 * sans.srcs[sans.chain_px[0]].k));
+        assert!(sans.has_glyph(px(16), '√') && sans.has_glyph(bold(16), '≤'));
+        let mut pix = Fonts::new();
+        assert!(!pix.drawn(px(16), '→'), "the pixel look keeps its own arrow");
+        // text that the sans does carry is not replaced
+        assert!(!sans.drawn(px(16), '×'));
+    }
+}

@@ -124,12 +124,12 @@ fn segs(c: char, em: f32, dev: f32, t: f32) -> Vec<Seg> {
         }
         '∞' => {
             // the lemniscate of Bernoulli, as a closed line of 48 pieces
-            let a = 0.31 * s;
+            let a = 0.36 * s;
             let pts: Vec<(f32, f32)> = (0..=48)
                 .map(|i| {
                     let u = i as f32 / 48.0 * std::f32::consts::TAU;
                     let k = 1.0 + u.sin().powi(2);
-                    (cx + a * u.cos() / k, ya + a * u.sin() * u.cos() / k * 1.8)
+                    (cx + a * u.cos() / k, ya + a * u.sin() * u.cos() / k * 1.7)
                 })
                 .collect();
             poly(&mut v, &pts);
