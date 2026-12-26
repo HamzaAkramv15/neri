@@ -324,15 +324,14 @@ fn orbit_draw(ui: &mut Ui, st: &State, b: R) {
     let rad = t.radii.lg;
     ui.cv.style.radius = rad.clamp(0, 255) as u8;
     ui.cv.pxbox(hero, &BoxStyle::new(t.glass.card, t.border.soft));
+    // the picture and its veil are clipped to the plate's own rounded edge (one pixel in), not to a square that pokes out of the corners
     let inner = hero.inset(1);
-    ui.cv.push_clip(inner);
     if let Some(img) = &st.wall {
         let k = (inner.w as f32 / img.w.max(1) as f32).max(inner.h as f32 / img.h.max(1) as f32);
         let (dw, dh) = ((img.w as f32 * k).ceil() as i32, (img.h as f32 * k).ceil() as i32);
-        ui.cv.image_scaled(img, R::new(inner.x + (inner.w - dw) / 2, inner.y + (inner.h - dh) / 2, dw, dh), 1.0);
+        ui.cv.image_rrect_in(img, R::new(inner.x + (inner.w - dw) / 2, inner.y + (inner.h - dh) / 2, dw, dh), inner, rad - 1, 1.0);
     }
-    ui.cv.fill(inner, neri_px::face::veil(&ui.t, Some(0.55)));
-    ui.cv.pop_clip();
+    ui.cv.rounded(inner, rad - 1, neri_px::face::veil(&ui.t, Some(0.55)));
     ui.zone(hero, Act::SWall("browse"), Cur::Pointer);
     let tm = local_now();
     let face = font::px(40);
@@ -419,7 +418,7 @@ fn orbit_media(ui: &mut Ui, st: &State, r: R) {
     match st.art.get(&m.art).cloned().flatten() {
         Some(img) => {
             ui.cv.style.radius = 8;
-            ui.cv.image_scaled(&img, a, 1.0);
+            ui.cv.image_rrect(&img, a, 8, 1.0);
         }
         None => {
             crate::popkit::fill(ui, a, 8, c.surface);

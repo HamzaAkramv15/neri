@@ -1441,6 +1441,58 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// a picture stretched over `r` and clipped to its rounded rectangle of radius `rad` (photos, thumbnails, covers in round cards): the edge is the
+    /// same signed distance as `plate` and `rounded` (shape::RRect), one pixel of coverage, drawn in buffer pixels at every scale, so the four corners
+    /// mirror each other exactly and a plate of the same box lies flush under it. `k` is the opacity
+    pub fn image_rrect(&mut self, img: &Img, r: R, rad: i32, k: f32) {
+        self.image_rrect_in(img, r, r, rad, k);
+    }
+
+    /// the same, for a picture bigger than its window (a wallpaper covering a card): stretched over `r`, shown only inside the rounded rectangle `win`
+    pub fn image_rrect_in(&mut self, img: &Img, r: R, win: R, rad: i32, k: f32) {
+        if self.mirror {
+            // a picture is not flipped: both rectangles go to their mirrored places and the canvas draws unmirrored
+            let (w, ox) = (self.w, self.ox);
+            let flip = |q: R| R::new(w - (q.x + ox) - q.w, q.y, q.w, q.h);
+            let (rm, wm) = (flip(r), flip(win));
+            return self.unmirrored(r.x, r.w, |cv, _| cv.image_rrect_in(img, rm, wm, rad, k));
+        }
+        if img.w <= 0 || img.h <= 0 || r.empty() || win.empty() || img.px.len() < (img.w as usize) * (img.h as usize) {
+            return;
+        }
+        let d = self.dev(self.phys(r));
+        let dw = self.dev(self.phys(win));
+        let dd = d.inter(&dw).inter(&self.dclip());
+        if d.empty() || dd.empty() {
+            return;
+        }
+        let k = k * self.opacity;
+        let rf = (crate::shape::effective_radius(rad, win.w as f32, win.h as f32) * self.s).min(dw.w.min(dw.h) as f32 / 2.0);
+        let rr = crate::shape::RRect::new(0.0, 0.0, dw.w as f32, dw.h as f32, rf);
+        let (iw, ih) = (img.w as usize, img.h as usize);
+        let smooth = self.style.smooth || img.w != d.w || img.h != d.h;
+        let (sx, sy) = (img.w as f32 / d.w as f32, img.h as f32 / d.h as f32);
+        for yy in dd.y..dd.bottom() {
+            let fy = (yy - d.y) as f32 * sy;
+            let row = yy as usize * self.pw as usize;
+            for xx in dd.x..dd.right() {
+                let cov = crate::shape::cover(rr.dist((xx - dw.x) as f32 + 0.5, (yy - dw.y) as f32 + 0.5));
+                if cov <= 0.0 {
+                    continue;
+                }
+                let fx = (xx - d.x) as f32 * sx;
+                let p = if smooth { bilinear(img, fx, fy) } else { img.px[(fy as usize).min(ih - 1) * iw + (fx as usize).min(iw - 1)] };
+                if p >> 24 == 0 {
+                    continue;
+                }
+                let f = cov * k;
+                let p = if f >= 1.0 { p } else { scale_premul(p, f) };
+                let i = row + xx as usize;
+                self.buf[i] = over(self.buf[i], p);
+            }
+        }
+    }
+
     /// картинка в прямоугольник буфера (пиксели буфера, не раскладки): соседом в пиксельном
     /// стиле, сглаженно — в гладком. blend — накладывать, иначе заменить; k — прозрачность
     fn stretch(&mut self, img: &Img, d: R, k: f32, blend: bool) {
@@ -2445,7 +2497,7 @@ pub fn icon7(name: &str) -> Option<&'static [&'static str; 7]> {
         "pen" => &[".....##", "....###", "...###.", "..###..", ".###...", "##.....", "#......"],
         "rect" => &[".......", "#######", "#.....#", "#.....#", "#.....#", "#######", "......."],
         "arrow" => &["...####", ".....##", "....#.#", "...#..#", "..#....", ".#.....", "#......"],
-        "marker" => &[".......", ".......", "#######", "#######", "#######", ".......", "......."],
+        "marker" => &["....##.", "...###.", "..###..", ".###...", ".##....", ".......", "..#####"],
         "mosaic" => &["##..##.", "##..##.", "..##..#", "..##..#", "##..##.", "##..##.", "..##..#"],
         "count" => &[".#####.", "##.#.##", "#..#..#", "##.#.##", "#..#..#", "##...##", ".#####."],
         "text" => &["#######", "#..#..#", "...#...", "...#...", "...#...", "...#...", "..###.."],
@@ -2754,6 +2806,42 @@ mod scale_tests {
         let (x0, x1) = ((2.0f32 * s).round() as i32, (6.0f32 * s).round() as i32);
         let (y0, y1) = ((1.0f32 * s).round() as i32, (3.0f32 * s).round() as i32);
         assert_eq!(opaque(&buf), ((x1 - x0) * (y1 - y0)) as usize, "every device pixel of the rect is painted");
+    }
+
+    /// a round-clipped picture: the four corners are the same, the middle is the picture, the outside stays clear, at several sizes and scales
+    #[test]
+    fn image_rrect_has_mirror_corners_and_a_clear_outside() {
+        for (w, h, rad, s) in [(40, 30, 8, 1.0), (41, 31, 9, 1.0), (33, 33, 16, 1.0), (40, 30, 8, 1.5), (37, 29, 10, 2.0), (30, 30, 99, 1.0)] {
+            let (pw, ph) = phys(w, h, s as f64);
+            let img = Img { w: 24, h: 24, px: vec![0xffff_ffff; 24 * 24] };
+            let mut buf = vec![0u32; (pw * ph) as usize];
+            Canvas::scaled(&mut buf, w, h, s).image_rrect(&img, R::new(0, 0, w, h), rad, 1.0);
+            let a = |x: i32, y: i32| buf[(y * pw + x) as usize] >> 24;
+            for y in 0..ph {
+                for x in 0..pw {
+                    assert_eq!(a(x, y), a(pw - 1 - x, y), "left-right mirror at {x},{y} ({w}x{h} r{rad} s{s})");
+                    assert_eq!(a(x, y), a(x, ph - 1 - y), "top-bottom mirror at {x},{y} ({w}x{h} r{rad} s{s})");
+                }
+            }
+            assert_eq!(a(0, 0), 0, "the very corner is clear ({w}x{h} r{rad} s{s})");
+            assert!(a(pw / 2, ph / 2) >= 250, "the middle is the picture");
+            assert!(a(pw / 2, 0) >= 250, "a straight edge is solid, not faded");
+            assert!((1..255).any(|y| (0..pw).any(|x| a(x, y) > 0 && a(x, y) < 255)), "the corner edge is antialiased");
+        }
+    }
+
+    /// a round-clipped picture and a plate of the same box agree on the silhouette (nothing of the picture sticks out of the plate)
+    #[test]
+    fn image_rrect_silhouette_equals_the_plate() {
+        let (w, h) = (45, 28);
+        let img = Img { w: 12, h: 12, px: vec![0xffff_ffff; 144] };
+        let mut p = vec![0u32; (w * h) as usize];
+        let mut q = p.clone();
+        Canvas::new(&mut p, w, h).image_rrect(&img, R::new(0, 0, w, h), 11, 1.0);
+        Canvas::new(&mut q, w, h).rounded(R::new(0, 0, w, h), 11, C::hex(0xffffff));
+        for (i, (a, b)) in p.iter().zip(&q).enumerate() {
+            assert!((*a >> 24).abs_diff(*b >> 24) <= 1, "pixel {i}: picture {} plate {}", a >> 24, b >> 24);
+        }
     }
 
     #[test]

@@ -507,11 +507,8 @@ pub fn draw_card(ui: &mut Ui, st: &State, n: &Note, r: R, close: bool) {
         y += 6;
         let (iw, ih) = img_size(n);
         let ir = R::new(tx, y, iw, ih);
-        if (iw, ih) == (img.w, img.h) {
-            ui.cv.image(img, ir.x, ir.y, 1.0);
-        } else {
-            ui.cv.image_scaled(img, ir, 1.0);
-        }
+        // a round card keeps its picture round too (a pixel card has radius 0: the same call draws a square)
+        ui.cv.image_rrect(img, ir, ui.cv.style.radius as i32 / 2, 1.0);
         y += ih;
     }
     if let Some(p) = n.progress {
