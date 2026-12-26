@@ -8,7 +8,7 @@ use crate::app::State;
 use crate::font::{self, Face};
 use crate::gfx::{C, R};
 use crate::ui::{Act, Cur, Ui};
-use crate::widgetpanel::{round_fill, round_ring, soft_shadow};
+use crate::widgetpanel::{round_fill, soft_shadow};
 use neri_px::motion::{Group, Motion};
 use neri_px::tokens::{self, size, ty, Plate, Tokens};
 use neri_px::vicon;
@@ -182,14 +182,9 @@ pub fn plate(ui: &mut Ui, st: &State, r: R, kind: Plate, own: &Own) -> i32 {
     if own.blur && fill.a() < 255 {
         ui.cv.blur_round(r, radius);
     }
-    round_fill(ui, r, radius, fill);
     let bw = if own.border >= 0 { own.border } else { 1 };
-    if bw > 0 && r.w > 2 * radius + 2 {
-        ui.cv.fill(R::new(r.x + radius, r.y + 1, r.w - 2 * radius, 1), tk.border.highlight);
-    }
-    if bw > 0 {
-        round_ring(ui, r, radius, bw, p.border);
-    }
+    let hi = if bw > 0 && r.w > 2 * radius + 2 { tk.border.highlight } else { C(0) };
+    ui.cv.plate(r, radius, &neri_px::shape::Coat::fill(fill).with_border(p.border, bw).with_highlight(hi));
     radius
 }
 

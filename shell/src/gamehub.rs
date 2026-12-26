@@ -380,12 +380,8 @@ fn hash(s: &str) -> u64 {
 
 /// 0 outside the rounded rectangle, 1 inside, soft on the edge (whole-pixel corners, one pixel of smoothing)
 fn corner_cover(x: i32, y: i32, w: i32, h: i32, rad: i32) -> f32 {
-    let rad = rad.min(w / 2).min(h / 2).max(0);
-    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-    let cx = px.clamp(rad as f32, (w - rad) as f32);
-    let cy = py.clamp(rad as f32, (h - rad) as f32);
-    let d = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
-    (rad as f32 + 0.5 - d).clamp(0.0, 1.0)
+    let rr = neri_px::shape::RRect::new(0.0, 0.0, w as f32, h as f32, neri_px::shape::effective_radius(rad, w as f32, h as f32));
+    neri_px::shape::cover(rr.dist(x as f32 + 0.5, y as f32 + 0.5))
 }
 
 /// the cover of a launcher, scaled to fill `w` x `h` (centre crop) with rounded corners

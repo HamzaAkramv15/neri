@@ -173,55 +173,21 @@ fn base_recipe(ui: &Ui, st: &State, style: &str, alpha: f32) -> Recipe {
 
 // ── геометрия ───────────────────────────────────────────────────────────────
 
-/// расстояние со знаком от центра пикселя до скруглённого прямоугольника (минус — внутри)
-fn sdf(px: f32, py: f32, r: R, rad: f32, dy: f32) -> f32 {
-    let (cx, cy) = (r.x as f32 + r.w as f32 / 2.0, r.y as f32 + r.h as f32 / 2.0 + dy);
-    let (hw, hh) = (r.w as f32 / 2.0, r.h as f32 / 2.0);
-    let (qx, qy) = ((px - cx).abs() - (hw - rad), (py - cy).abs() - (hh - rad));
-    (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - rad
-}
-
-/// покрытие пикселя (0..1) формой радиуса rad
-fn cover(d: f32) -> f32 {
-    (0.5 - d).clamp(0.0, 1.0)
-}
-
-/// скруглённая заливка: углы считаются по пикселю (покрытие от расстояния до центра дуги, в обе стороны), а не по строкам: строка с
-/// покрытием только по горизонтали даёт ступеньки там, где дуга почти горизонтальна (верх и низ круга, точки и таблетки)
+/// a rounded fill (shape.rs: one distance for the fill, the border and the shadow of every round shape)
 pub(crate) fn round_fill(ui: &mut Ui, r: R, rad: i32, c: C) {
-    let rad = rad.min(r.w / 2).min(r.h / 2).max(0);
     ui.cv.rounded(r, rad, c);
 }
 
-/// рамка скруглённой формы: прямые стороны заливками, углы — по пикселям с покрытием «наружный круг минус внутренний»
+/// a border of a round shape, `bw` thick, inside the box
 pub(crate) fn round_ring(ui: &mut Ui, r: R, rad: i32, bw: i32, c: C) {
-    let rad = rad.min(r.w / 2).min(r.h / 2).max(0);
-    if bw <= 0 {
-        return;
+    if bw > 0 {
+        ui.cv.round_ring(r, rad, bw, c);
     }
-    if rad == 0 {
-        ui.cv.outline(r, c, bw);
-        return;
-    }
-    ui.cv.fill(R::new(r.x + rad, r.y, r.w - 2 * rad, bw), c);
-    ui.cv.fill(R::new(r.x + rad, r.bottom() - bw, r.w - 2 * rad, bw), c);
-    ui.cv.fill(R::new(r.x, r.y + rad, bw, r.h - 2 * rad), c);
-    ui.cv.fill(R::new(r.right() - bw, r.y + rad, bw, r.h - 2 * rad), c);
-    let (rf, inner) = (rad as f32, (rad - bw).max(0) as f32);
-    let base = c.a() as f32 / 255.0;
-    for (ox, oy, sx, sy) in [(r.x, r.y, 1, 1), (r.right() - rad, r.y, -1, 1), (r.x, r.bottom() - rad, 1, -1), (r.right() - rad, r.bottom() - rad, -1, -1)] {
-        for j in 0..rad {
-            for i in 0..rad {
-                // координаты относительно центра дуги: он на (rad, rad) от угла
-                let (dx, dy) = (if sx > 0 { rf - i as f32 - 0.5 } else { i as f32 + 0.5 }, if sy > 0 { rf - j as f32 - 0.5 } else { j as f32 + 0.5 });
-                let dist = (dx * dx + dy * dy).sqrt();
-                let ring = (rf - dist + 0.5).clamp(0.0, 1.0) * (1.0 - (inner - dist + 0.5).clamp(0.0, 1.0));
-                if ring > 0.02 {
-                    ui.cv.fill(R::new(ox + i, oy + j, 1, 1), c.alpha(base * ring));
-                }
-            }
-        }
-    }
+}
+
+/// fill and border of one round shape in one go: the edge is covered once, so a translucent fill does not get a second, darker rim
+pub(crate) fn round_plate(ui: &mut Ui, r: R, rad: i32, fill: C, border: C, bw: i32) {
+    ui.cv.plate(r, rad, &neri_px::shape::Coat::fill(fill).with_border(border, bw));
 }
 
 /// строка скруглённого лесенкой прямоугольника: отрезок [x0, x1) на строке y; ступень — от окружности радиуса rad (для r=3: 2, 1, 1)
@@ -294,63 +260,9 @@ fn hard_shadow(ui: &mut Ui, r: R, rad: i32, d: i32, c: C) {
     }
 }
 
-/// мягкая тень снаружи формы: по строкам, отрезками одинаковой прозрачности; сама форма тень не получает
+/// the soft shadow outside a round shape (shape.rs); the shape itself gets none
 pub(crate) fn soft_shadow(ui: &mut Ui, r: R, rad: i32, color: C, amp: f32, spread: i32, dy: i32) {
-    // the shadow of a plate that stands still is the same run list every frame, and building it costs one SDF per pixel of the whole halo
-    // (4 ms for the open notch): the last six are kept and replayed as plain fills
-    type Key = (R, i32, u32, i32, i32, u32);
-    type Runs = Vec<(R, C)>;
-    thread_local! {
-        static LAST: std::cell::RefCell<Vec<(Key, Runs)>> = const { std::cell::RefCell::new(Vec::new()) };
-    }
-    let key: Key = (r, rad, (amp * 1000.0).round() as u32, spread, dy, color.0);
-    let hit = LAST.with(|l| l.borrow().iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone()));
-    if let Some(runs) = hit {
-        for (rr, c) in runs {
-            ui.cv.fill(rr, c);
-        }
-        return;
-    }
-    let mut out: Vec<(R, C)> = vec![];
-    let (rf, sp) = (rad as f32, spread.max(1) as f32);
-    let (x0, x1) = (r.x - spread, r.right() + spread);
-    let (y0, y1) = (r.y - spread + dy.min(0), r.bottom() + spread + dy.max(0));
-    for y in y0..y1 {
-        let py = y as f32 + 0.5;
-        let mut run: Option<(i32, u32)> = None;
-        let flush = |out: &mut Vec<(R, C)>, run: &mut Option<(i32, u32)>, end: i32| {
-            if let Some((start, q)) = run.take() {
-                if q > 0 {
-                    out.push((R::new(start, y, end - start, 1), color.alpha(q as f32 / 255.0)));
-                }
-            }
-        };
-        for x in x0..x1 {
-            let px = x as f32 + 0.5;
-            let own = cover(sdf(px, py, r, rf, 0.0));
-            let d = sdf(px, py, r, rf, dy as f32);
-            let fall = if d <= 0.0 { 1.0 } else { (1.0 - d / sp).max(0.0).powi(2) };
-            let q = ((amp * fall * (1.0 - own)).clamp(0.0, 1.0) * 255.0).round() as u32;
-            match run {
-                Some((_, rq)) if rq == q => {}
-                _ => {
-                    flush(&mut out, &mut run, x);
-                    run = Some((x, q));
-                }
-            }
-        }
-        flush(&mut out, &mut run, x1);
-    }
-    for (rr, c) in &out {
-        ui.cv.fill(*rr, *c);
-    }
-    LAST.with(|l| {
-        let mut l = l.borrow_mut();
-        if l.len() >= 6 {
-            l.remove(0);
-        }
-        l.push((key, out));
-    });
+    neri_px::shape::soft_shadow(&mut ui.cv, r, rad, color, amp, spread, dy);
 }
 
 /// диагональный блик иней-стиля: светлая россыпь у верхней кромки, идущая на нет книзу (шахматка, без градиента — края не мылятся)
@@ -418,15 +330,12 @@ fn paint_with(ui: &mut Ui, st: &State, style: &str, alpha: f32, o: Opts, r: R, b
             if blur && rc.fill.a() < 255 {
                 ui.cv.blur_round(r, rad);
             }
-            round_fill(ui, r, rad, rc.fill);
+            let lit = o.highlight && matches!(style, "glass" | "glow") && r.w > 2 * rad + 4;
+            let hi = if lit { ui.t.text_hi.alpha(if ui.t.light { 0.0 } else { 0.07 }) } else { C(0) };
+            ui.cv.plate(r, rad, &neri_px::shape::Coat::fill(rc.fill).with_border(rc.border, rc.bw).with_highlight(hi));
             if rc.sheen && o.highlight {
                 sheen(ui, r, rad, ui.t.text_hi);
             }
-            // блик у кромки внутри рамки: общий для гладких стилей, одна линия на прямом участке
-            if o.highlight && matches!(style, "glass" | "glow") && r.w > 2 * rad + 4 {
-                ui.cv.fill(R::new(r.x + rad, r.y + 1, r.w - 2 * rad, 1), ui.t.text_hi.alpha(if ui.t.light { 0.0 } else { 0.07 }));
-            }
-            round_ring(ui, r, rad, rc.bw, rc.border);
         }
         Shape::Hard(rad) => {
             if let Shade::Hard(d) = rc.shade {
@@ -510,12 +419,7 @@ pub fn decorate(ui: &mut Ui, st: &State, look: &str, style: &str, r: R, framed: 
                 ui.cv.fill(R::new(r.x + inset, r.y, r.w - 2 * inset, 1), ac.alpha(0.6));
             }
             // пузырьки всплывают над правым верхним углом, в запасе над карточкой
-            let ring = |ui: &mut Ui, x: i32, y: i32, n: i32, c: C| {
-                ui.cv.fill(R::new(x + 1, y, n - 2, 1), c);
-                ui.cv.fill(R::new(x + 1, y + n - 1, n - 2, 1), c);
-                ui.cv.fill(R::new(x, y + 1, 1, n - 2), c);
-                ui.cv.fill(R::new(x + n - 1, y + 1, 1, n - 2), c);
-            };
+            let ring = |ui: &mut Ui, x: i32, y: i32, n: i32, c: C| ui.cv.round_ring(R::new(x, y, n, n), n / 2, 1, c);
             let c = ac.alpha(0.85);
             let (bx, by) = (r.right() - 26, r.y - 8);
             ring(ui, bx, by, 6, c);
@@ -570,7 +474,9 @@ mod tests {
 
     #[test]
     fn the_signed_distance_is_negative_inside_zero_on_the_edge_positive_outside() {
-        let r = R::new(10, 10, 100, 60);
+        use neri_px::shape::RRect;
+        let r = RRect::new(10.0, 10.0, 100.0, 60.0, 10.0);
+        let sdf = |x: f32, y: f32, _r: RRect, _rad: f32, _dy: f32| r.dist(x, y);
         assert!(sdf(60.0, 40.0, r, 10.0, 0.0) < -20.0, "centre is well inside");
         assert!(sdf(10.0, 40.0, r, 10.0, 0.0).abs() < 0.01, "the left edge");
         assert!(sdf(130.0, 40.0, r, 10.0, 0.0) > 15.0, "outside");
