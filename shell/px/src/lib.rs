@@ -18,6 +18,7 @@ pub mod font;
 pub mod rtl;
 mod rtl_table;
 pub mod shape;
+pub mod symbols;
 pub mod gfx;
 pub mod i18n;
 pub mod icons;

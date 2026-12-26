@@ -90,6 +90,8 @@ pub struct Fonts {
     chain_px: Vec<usize>,
     chain_jp: Vec<usize>,
     chain_bold: Vec<usize>,
+    /// the smooth text faces (the chosen sans and the bundled Noto Sans): where a symbol of symbols.rs is looked up before it is drawn from shapes
+    smooth_text: Vec<usize>,
     /// покрытие: вид, знак и во сколько раз экран крупнее раскладки (1.25 — родные пиксели экрана)
     cache: HashMap<(Face, char, u16), Option<Glyph>>,
     adv_cache: HashMap<(Face, char), i32>,
@@ -240,11 +242,13 @@ impl Fonts {
         let smooth_custom = custom.filter(|c| !srcs[*c].pixel);
         let chain_jp = chain(&[smooth_custom, dot, tiny, cjk, sans]);
         let chain_bold = chain(&[bold, custom, tiny, mono, dot, sans, arabic, emoji_mono, cjk, emoji]);
+        let smooth_text = chain(&[bold, custom.filter(|c| !srcs[*c].pixel), sans]);
         let mut f = Fonts {
             srcs,
             chain_px,
             chain_jp,
             chain_bold,
+            smooth_text,
             cache: HashMap::new(),
             adv_cache: HashMap::new(),
             ellipsis: "…",
@@ -271,7 +275,7 @@ impl Fonts {
         let chain_jp: Vec<usize> = chain_px.iter().rev().copied().collect();
         let chain_bold = chain_px.clone();
         let ellipsis = if srcs[0].font.glyph_id('…').0 == 0 { ".." } else { "…" };
-        Fonts { srcs, chain_px, chain_jp, chain_bold, cache: HashMap::new(), adv_cache: HashMap::new(), ellipsis }
+        Fonts { srcs, chain_px, chain_jp, chain_bold, smooth_text: vec![], cache: HashMap::new(), adv_cache: HashMap::new(), ellipsis }
     }
 
     fn chain(&self, k: Kind) -> &[usize] {
@@ -312,6 +316,21 @@ impl Fonts {
         }
     }
 
+    /// a symbol of symbols.rs set in a smooth face that has no glyph for it: drawn from shapes instead of falling to the pixel face
+    /// (the pixel look keeps Tiny5's arrows on purpose: its primary face is a pixel one)
+    fn drawn(&self, face: Face, ch: char) -> bool {
+        if !crate::symbols::has(ch) || face.kind == Kind::Jp {
+            return false;
+        }
+        let smooth = self.primary(face).is_some_and(|s| !s.pixel);
+        smooth && !self.smooth_text.iter().any(|&i| self.srcs[i].font.glyph_id(ch).0 != 0)
+    }
+
+    /// the em (layout pixels) the drawn symbols of a face are sized by: the primary face's own
+    fn drawn_em(&self, face: Face) -> f32 {
+        self.primary(face).map_or(face.px as f32, |s| self.em(face) * s.k)
+    }
+
     fn pick(&self, face: Face, ch: char) -> Option<(usize, GlyphId)> {
         for &i in self.chain(face.kind) {
             let g = self.srcs[i].font.glyph_id(ch);
@@ -324,7 +343,7 @@ impl Fonts {
 
     /// есть ли знак хоть в одном из шрифтов цепочки (иначе на его месте пустота)
     pub fn has_glyph(&mut self, face: Face, ch: char) -> bool {
-        ch.is_whitespace() || ch.is_control() || self.pick(face, ch).is_some()
+        ch.is_whitespace() || ch.is_control() || self.drawn(face, ch) || self.pick(face, ch).is_some()
     }
 
     pub fn advance(&mut self, face: Face, ch: char) -> i32 {
@@ -332,6 +351,7 @@ impl Fonts {
             return *a;
         }
         let a = match self.pick(face, ch) {
+            _ if self.drawn(face, ch) => crate::symbols::advance(ch, self.drawn_em(face)),
             Some((i, g)) => {
                 let src = &self.srcs[i];
                 src.font.as_scaled(Self::scale(&src.font, self.em(face) * src.k)).h_advance(g).round() as i32
@@ -364,6 +384,10 @@ impl Fonts {
 
     fn raster(&mut self, face: Face, ch: char, dev: f32) -> Option<Glyph> {
         let adv = self.advance(face, ch);
+        if self.drawn(face, ch) {
+            let ink = crate::symbols::raster(ch, self.drawn_em(face), dev, face.kind == Kind::Bold)?;
+            return Some(Glyph { w: ink.w, h: ink.h, left: ink.left, top: ink.top, adv, cov: ink.cov });
+        }
         let (i, gid) = match self.pick(face, ch) {
             Some(x) => x,
             None => {
@@ -537,5 +561,30 @@ mod digit_tests {
             let w: Vec<i32> = "0123456789".chars().map(|c| f.width(face, &c.to_string())).collect();
             assert!(w.iter().all(|&x| x == w[0]), "{face:?}: digit widths differ {w:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod symbol_tests {
+    use super::*;
+
+    /// end to end: the pixel face keeps Tiny5's arrow, a smooth face draws one from shapes (when the sans is installed), both with a real advance
+    #[test]
+    fn a_smooth_face_draws_the_arrow_and_a_pixel_face_keeps_tiny5s() {
+        let mut sans = Fonts::with("sans");
+        if !sans.srcs.iter().any(|s| !s.pixel) || sans.smooth_text.is_empty() {
+            return; // no bundled sans on this machine
+        }
+        let g = sans.glyph(px(16), '→').map(|g| (g.w, g.h, g.adv)).unwrap();
+        assert!(g.0 > 0 && g.2 > 0, "the arrow is drawn: {g:?}");
+        assert_eq!(g.2, crate::symbols::advance('→', 16.0 * sans.srcs[sans.chain_px[0]].k));
+        assert!(sans.has_glyph(px(16), '√') && sans.has_glyph(bold(16), '≤'));
+        let pix = Fonts::new();
+        // with Tiny5 as the primary face (any machine that has it, or the build with it inside) the pixel look keeps its own arrow
+        if pix.primary(px(16)).is_some_and(|s| s.pixel) {
+            assert!(!pix.drawn(px(16), '→'), "the pixel look keeps its own arrow");
+        }
+        // text that the sans does carry is not replaced
+        assert!(!sans.drawn(px(16), '×'));
     }
 }

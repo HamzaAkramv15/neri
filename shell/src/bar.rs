@@ -1307,7 +1307,7 @@ fn orbit_dash(ui: &mut Ui, st: &State, body: R) {
     match st.art.get(&me.art).cloned().flatten() {
         Some(img) => {
             ui.cv.style.radius = (d / 2) as u8;
-            ui.cv.image_scaled(&img, cover, 1.0);
+            ui.cv.image_rrect(&img, cover, d / 2, 1.0);
         }
         None => {
             pk::fill(ui, cover, d / 2, t.glass.card_active);

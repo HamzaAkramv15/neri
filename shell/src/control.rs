@@ -324,6 +324,7 @@ fn orbit_draw(ui: &mut Ui, st: &State, b: R) {
     let rad = t.radii.lg;
     ui.cv.style.radius = rad.clamp(0, 255) as u8;
     ui.cv.pxbox(hero, &BoxStyle::new(t.glass.card, t.border.soft));
+    // the picture and its veil are clipped to the plate's own rounded edge (one pixel in), not to a square that pokes out of the corners
     let inner = hero.inset(1);
     let veil = neri_px::face::veil(&ui.t, Some(0.55));
     // the picture ends in the same arc as the plate under it (a square picture corner stuck out of the round card)
@@ -423,7 +424,7 @@ fn orbit_media(ui: &mut Ui, st: &State, r: R) {
     match st.art.get(&m.art).cloned().flatten() {
         Some(img) => {
             ui.cv.style.radius = 8;
-            ui.cv.image_scaled(&img, a, 1.0);
+            ui.cv.image_rrect(&img, a, 8, 1.0);
         }
         None => {
             crate::popkit::fill(ui, a, 8, c.surface);

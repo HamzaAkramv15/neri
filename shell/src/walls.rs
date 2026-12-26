@@ -402,7 +402,7 @@ fn card_bmp_orbit(wl: &Walls, i: usize, f: &mut crate::font::Fonts, tr: fn(&str)
     let mut px = vec![0u32; (CARD_W * O_CARD_H) as usize];
     let pic = R::new(CARD_PAD, CARD_PAD, CARD_W - 2 * CARD_PAD, O_PIC_H);
     let inner = (radius - CARD_PAD / 2).max(3);
-    // the picture is drawn on its own, rounded, then laid on the plate (rounding it in place would cut holes in the plate)
+    // the picture is drawn on its own, then laid on the plate clipped to a rounded rectangle (rounding it in place would cut holes in the plate)
     let mut ppx = vec![0u32; (pic.w * pic.h) as usize];
     {
         let mut cv = crate::gfx::Canvas::new(&mut ppx, pic.w, pic.h);
@@ -424,12 +424,11 @@ fn card_bmp_orbit(wl: &Walls, i: usize, f: &mut crate::font::Fonts, tr: fn(&str)
             None => cv.fill(all, th.bg),
         }
     }
-    round_mask(&mut ppx, pic.w, R::new(0, 0, pic.w, pic.h), inner);
     {
         let mut cv = crate::gfx::Canvas::new(&mut px, CARD_W, O_CARD_H);
         cv.fill(R::new(0, 0, CARD_W, O_CARD_H), crate::gfx::C(0xff00_0000 | th.surface.0 & 0xff_ffff));
         cv.outline(R::new(0, 0, CARD_W, O_CARD_H), th.border, 1);
-        cv.image(&Img { w: pic.w, h: pic.h, px: ppx }, pic.x, pic.y, 1.0);
+        cv.image_rrect(&Img { w: pic.w, h: pic.h, px: ppx }, pic, inner, 1.0);
         if thumb.is_none() {
             // skeleton: two bars where the name and the colours will be
             cv.fill(R::new(CARD_PAD, pic.bottom() + 12, pic.w * 3 / 5, 10), th.border.alpha(0.6));

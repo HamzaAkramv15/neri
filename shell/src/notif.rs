@@ -521,11 +521,7 @@ pub fn draw_card(ui: &mut Ui, n: &Note, r: R, close: bool) {
     let mut tx = r.x;
     let (iw, ih) = n.image.as_deref().map(img_size).unwrap_or((0, 0));
     if let Some(img) = &n.image {
-        if (iw, ih) == (img.w, img.h) {
-            ui.cv.image(img, r.x, y, 1.0);
-        } else {
-            ui.cv.image_scaled(img, R::new(r.x, y, iw, ih), 1.0);
-        }
+        ui.cv.image_rrect(img, R::new(r.x, y, iw, ih), ui.cv.style.radius as i32 / 2, 1.0);
         tx += iw + 10;
     }
     let tw = r.right() - tx;
