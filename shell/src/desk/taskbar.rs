@@ -223,7 +223,8 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, _h: i32) {
     for (grp, c) in gs.iter().zip(cs) {
         let win = &grp[0];
         let mut c = R::new(c.x + plate.x, c.y + plate.y, c.w, c.h);
-        let key = crate::listfx::key_of(&win.app_id);
+        // a group is one entry per program; a window on its own is its own entry (two windows of one program must not share a follower)
+        let key = if grp.len() > 1 { crate::listfx::key_of(&win.app_id) } else { crate::listfx::key_of(&format!("{}\u{1}{}", win.app_id, win.id)) };
         let was_op = ui.cv.opacity;
         if orbit {
             let f = crate::listfx::row(crate::listfx::SLOT_TASKS, key, c.w, &fxm, gp);

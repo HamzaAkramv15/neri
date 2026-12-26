@@ -1780,10 +1780,13 @@ def case_desk5(e):
     # a widget moves (config edit + reload): the icons flow around its new place and the old place is free again
     cfgp = os.path.join(e.HOME, ".config/neri/shell.json")
     j = json.load(open(cfgp))
+    j["deskIconSort"] = "name"  # the cells you dragged icons to stay where they are; the flow is the order by name
+    json.dump(j, open(cfgp, "w"))
+    e.send("reload", 2.5)
     before = dict(dico_state(e)[4])
     for w in j.get("widgets", []):
         if w.get("id") == 2:
-            w["x"], w["y"] = 600, 500
+            w["x"], w["y"], w["fx"], w["fy"] = 600, 500, -1, -1
     json.dump(j, open(cfgp, "w"))
     e.send("reload", 3.0)
     after = dico_state(e)[4]

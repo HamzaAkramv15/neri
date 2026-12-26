@@ -177,6 +177,13 @@ impl App {
     pub fn sync_titles(&mut self) {
         self.sync_taskbar();
         self.sync_dicons();
+        // a window took the focus: the icons let go of the keyboard and the selection
+        if self.st.niri.wins.iter().any(|w| w.focused) && self.st.icons.kb {
+            self.st.icons.sel = None;
+            self.st.icons.rename = None;
+            self.dico_kb();
+            self.dirty(&SKind::DeskIcons);
+        }
         let on = self.st.niri.desk_any() && self.st.set.titlebars && !self.st.locked && !self.st.niri.overview;
         let (mut titles, mut grips): (Vec<Want>, Vec<Want>) = (vec![], vec![]);
         if on {

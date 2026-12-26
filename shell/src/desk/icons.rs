@@ -10,6 +10,7 @@ use crate::orbitkit;
 use crate::ui::{Act, Cur, Field, Ui};
 use crate::popkit::{fill as round_fill, ring};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym};
+use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -70,6 +71,8 @@ pub struct IconsState {
     pub holes: BTreeMap<String, Vec<R>>,
     /// the output the last click, drag or key came from
     pub act: String,
+    /// the icons hold the keyboard (on demand) right now
+    pub kb: bool,
     /// переименование: имя файла и поле
     pub rename: Option<(String, Field)>,
 }
@@ -412,7 +415,7 @@ impl App {
         }
         for out in outs {
             if self.find_on(&SKind::DeskIcons, &out).is_none() && self.out_is_desk(&out) {
-                self.mk(SKind::DeskIcons, &out, Layer::Bottom, "neri-desk-icons", Anchor::all(), (0, 0), (0, 0, 0, 0), 0, KeyboardInteractivity::OnDemand);
+                self.mk(SKind::DeskIcons, &out, Layer::Bottom, "neri-desk-icons", Anchor::all(), (0, 0), (0, 0, 0, 0), 0, KeyboardInteractivity::None);
             }
         }
         self.dico_rescan(true);
@@ -445,6 +448,7 @@ impl App {
 
     /// куда поверхность принимает указатель: всё, кроме виджетов стола (они живые)
     pub fn dico_input(&mut self) {
+        self.dico_kb();
         for id in self.find(&SKind::DeskIcons) {
             let Some((out, w, h)) = self.surfs.get(&id).map(|s| (s.output.clone(), s.w, s.h)) else { continue };
             let holes: Vec<R> = self.surfs.values().filter(|s| matches!(s.kind, SKind::Widget(_)) && s.output == out).map(|s| R::new(s.margin.0, s.margin.1, s.w, s.h)).collect();
@@ -456,6 +460,23 @@ impl App {
             if self.st.icons.holes.get(&out) != Some(&holes) {
                 self.st.icons.holes.insert(out, holes);
                 self.dirty(&SKind::DeskIcons);
+            }
+        }
+    }
+
+    /// the keyboard belongs to the icons only while one is selected or being renamed (a surface that always holds it would take it from the
+    /// window in front); a window that gets the focus takes the selection away
+    pub fn dico_kb(&mut self) {
+        let want = self.st.icons.sel.is_some() || self.st.icons.rename.is_some();
+        if want == self.st.icons.kb {
+            return;
+        }
+        self.st.icons.kb = want;
+        let mode = if want { KeyboardInteractivity::OnDemand } else { KeyboardInteractivity::None };
+        for id in self.find(&SKind::DeskIcons) {
+            if let Some(s) = self.surfs.get_mut(&id) {
+                s.layer.set_keyboard_interactivity(mode);
+                s.layer.commit();
             }
         }
     }
