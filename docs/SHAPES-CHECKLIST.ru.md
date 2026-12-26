@@ -6,23 +6,23 @@
 
 | Поверхность | Скан | Осмотрено (4x) | Заметки |
 |---|---|---|---|
-| Bar (every look: hug, float, split, pills, notch, island, left/right rails) | clean | not yet at 4x (only the wifi glyph, 2026-12-26) | кольцо статуса: пиксельный глиф wifi по замыслу (список допусков) |
-| Bar module: wifi / network | clean | 4x 2026-12-26 | пиксельный глиф в сглаженном кольце |
-| Bar modules: bluetooth, volume, battery, clock, workspaces, tray, power, caffeine, tasks, notch/island | clean | not yet |  |
-| Dock (Orbit) | clean | 3x 2026-12-26 | образцы значков в снимке имеют тёмную квадратную подложку (данные образца) |
-| Tooltips (battery, net, profile) | clean | 3x 2026-12-26 | НАЙДЕНО: мягкая тень обрезалась краем поверхности, тёмные квадратные углы; исправлено в popkit::plate_of |
-| Tray popup | clean | 3x 2026-12-26 | та же обрезанная тень, исправлено |
-| OSD (sound, brightness, curtain) | clean | 3x 2026-12-26 | хорошо |
-| Notification (progress card) | clean | 3x 2026-12-26 | хорошо |
-| Boxed calendar widget | clean | 4x 2026-12-26 | НАЙДЕНО: квадратная рамка торчала из скруглённой карточки; исправлено |
-| Weather widget, other widgets | clean | weather 2x 2026-12-26 |  |
-| Wallpaper card (hybrid) | clean | code read | НАЙДЕНО: жёсткие ступенчатые углы; исправлено |
-| Lock and login screens | clean (jellyfish art is pixel by design) | not yet |  |
-| Settings (all pages) | clean | not yet |  |
-| Menus, launcher, clipboard, power, popups (control, media, sound, net, bt, calendar, weather) | clean | not yet |  |
-| Cursors | not scanned (they are not in the shot targets) | not yet |  |
-| Games hub | clean | not yet |  |
-| Colour picker | not present in the shot targets | n/a |  |
-| Windows: title bars, taskbar, switcher (desk mode) | clean | not yet |  |
-| Icons: line icon audit (cargo run -p neri-px --example icon_audit) | centring 0 off, span 0, strokes 0 straddling | numbers 2026-12-26 | soft counts are curves by nature |
-| File tiles and icons in neri-files (hand-drawn bitmaps) | n/a | code read 2026-12-26 | НАЙДЕНО: битмап PAGE 13 клеток в сетке 16 (центр сдвинут на полклетки); нужна правка в neri-files |
+| Панель (все виды: hug, float, split, pills, notch, island, боковые рейки) | чисто | пока не в 4x (только глиф wifi, 26.12.2026) | wifi в кольце состояния — пиксельный глиф намеренно (список исключений) |
+| Модуль панели: wifi / сеть | чисто | 4x 26.12.2026 | пиксельный глиф в сглаженном кольце |
+| Модули панели: bluetooth, громкость, батарея, часы, рабочие столы, трей, питание, caffeine, задачи, notch/island | чисто | ещё нет |  |
+| Док (Orbit) | чисто | 3x 26.12.2026 | образцы значков в снимке имеют тёмную квадратную подложку (данные образца); точки запущенных в порядке |
+| Подсказки (батарея, сеть, профиль) | чисто | 3x 26.12.2026 | НАЙДЕНО: мягкая тень обрезана краем поверхности = тёмные квадратные углы; исправлено в popkit::plate_of |
+| Окно трея | чисто | 3x 26.12.2026 | та же обрезка тени, исправлено |
+| OSD (звук, яркость, шторка) | чисто | 3x 26.12.2026 | хорошо |
+| Уведомление (карточка с прогрессом) | чисто | 3x 26.12.2026 | хорошо |
+| Календарь в рамке (виджет) | чисто | 4x 26.12.2026 | НАЙДЕНО: квадратная рамка торчала из скруглённой карточки; исправлено (скруглённая рамка заголовка) |
+| Виджет погоды и другие виджеты | чисто | погода 2x 26.12.2026 |  |
+| Карточка обоев (hybrid) | чисто | прочитан код | НАЙДЕНО: жёсткие ступенчатые углы; исправлено (сглаженный round_mask) |
+| Экраны блокировки и входа | чисто (рыбка — пиксельная по замыслу) | ещё нет |  |
+| Настройки (все страницы) | чисто | ещё нет |  |
+| Меню, лаунчер, буфер обмена, питание, окна (управление, медиа, звук, сеть, bt, календарь, погода) | чисто | ещё нет |  |
+| Курсоры | не сканируются (их нет среди целей снимков) | ещё нет |  |
+| Центр игр | чисто | ещё нет |  |
+| Выбор цвета | нет среди целей снимков | — |  |
+| Окна: заголовки, панель задач, переключатель (режим рабочего стола) | чисто | ещё нет |  |
+| Значки: аудит линейных значков (cargo run -p neri-px --example icon_audit) | центровка 0 смещённых, размах 0, штрихов поперёк пикселя 0 | числа 26.12.2026 | «мягкие» — это кривые, так и должно быть |
+| Плитки и значки файлов в neri-files (нарисованные вручную картинки) | — | прочитан код 26.12.2026 | НАЙДЕНО: картинка PAGE шириной 13 клеток в сетке 16 (центр смещён на полклетки); нужна правка в ~/neri-modules/neri-files |
