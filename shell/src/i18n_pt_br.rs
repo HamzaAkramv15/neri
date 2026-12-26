@@ -1,6 +1,13 @@
 // Brazilian Portuguese. Keys are the English reference labels.
 #[rustfmt::skip]
 const PT_BR: &[(&str, &str)] = &[
+    ("no Wi-Fi adapter found", "nenhum adaptador Wi-Fi encontrado"),
+    ("the machine has none, or NetworkManager is not running", "o computador não tem um, ou o NetworkManager não está em execução"),
+    ("no saved networks", "nenhuma rede salva"),
+    ("a network is saved once you connect to it", "uma rede é salva quando você se conecta a ela"),
+    ("no VPN connections", "nenhuma conexão VPN"),
+    ("add one in “all connections”: OpenVPN, WireGuard and others", "adicione uma em “todas as conexões”: OpenVPN, WireGuard e outras"),
+    ("waiting for updates", "aguardando atualizações"),
     ("icon frames", "molduras dos ícones"),
     ("as designed", "como projetado"),
     ("framed", "com moldura"),
@@ -130,7 +137,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("saved networks", "redes salvas"),
     ("no saved networks: a network is saved once you connect to it", "nenhuma rede salva: uma rede é salva quando você se conecta a ela"),
     ("yes, forget", "sim, esquecer"),
-    ("connect automatically", "conectar automaticamente"),
+    ("connect automatically", "conexão automática"),
     ("forget", "esquecer"),
     ("network name", "nome da rede"),
     ("turn the hotspot off", "desligar o ponto de acesso"),
@@ -1801,6 +1808,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("held by you", "retido por você"),
     ("packages", "pacotes"),
     ("Key cheat sheet", "Guia de teclas"),
+    ("Colour picker", "Seletor de cor"),
     ("hotkeys", "atalhos"),
     ("search: wallpaper, super+t, screenshot", "buscar: papel de parede, super+t, captura"),
     ("Esc closes · arrows scroll · to rebind: settings → keys", "Esc fecha · setas rolam · reatribuir: configurações → teclas"),
@@ -2192,6 +2200,7 @@ const PT_BR: &[(&str, &str)] = &[
     ("Japanese", "japonês"),
     ("newspaper", "jornal"),
     ("save as a new design", "salvar como novo design"),
+    ("settings design", "design das configurações"),
     ("design saved", "design salvo"),
     ("could not save the design", "não foi possível salvar o design"),
     ("my designs", "meus designs"),

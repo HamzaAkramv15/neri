@@ -341,7 +341,14 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         Head::Failed(_) | Head::Stale(_) => ("close", t.warn),
     };
     let badge = R::new(b.x, b.y + 2, 48, 48);
-    ui.cv.pxbox(badge, &BoxStyle::new(t.surface, t.border));
+    let flat = crate::setchrome::flat_page();
+    if flat {
+        // Orbit: a rounded tile tinted with the state's colour, the same anatomy as every tile of the shell
+        ui.cv.rounded(badge, 14, tint.alpha(0.15));
+        ui.cv.round_outline(badge, 14, tint.alpha(0.5));
+    } else {
+        ui.cv.pxbox(badge, &BoxStyle::new(t.surface, t.border));
+    }
     ui.cv.icon_in(icon, badge, 4, tint);
     ui.cv.text_in(ui.f, font::px(24), R::new(tx0, b.y, b.w - 64, 30), &head, head_col);
     let mut parts: Vec<String> = vec![];
@@ -389,9 +396,13 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
     if let Some(pct) = bar_percent(&u.progress, u.applying) {
         by += 38;
         let bar = R::new(b.x, by, b.w, 14);
-        ui.cv.pxbox(bar, &crate::gfx::BoxStyle::new(t.surface, t.border));
-        let inner = bar.inset(2);
-        ui.cv.fill(R::new(inner.x, inner.y, inner.w * pct as i32 / 100, inner.h), t.red);
+        if flat {
+            ui.cv.gauge(bar, 40, (pct as f32 / 100.0).clamp(0.0, 1.0), t.red, t.surface.lerp(t.border, 0.3), 2);
+        } else {
+            ui.cv.pxbox(bar, &crate::gfx::BoxStyle::new(t.surface, t.border));
+            let inner = bar.inset(2);
+            ui.cv.fill(R::new(inner.x, inner.y, inner.w * pct as i32 / 100, inner.h), t.red);
+        }
         let phase = u.progress.as_ref().map_or("", |p| p.1.as_str());
         let what = match phase {
             "apps" => crate::i18n::tr("обновляю приложения"),
@@ -424,13 +435,21 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         y += 14;
     }
     // ── группы ───────────────────────────────────────────────────────────
+    // Orbit: the groups sit in one glass card with a caption, like the sections of every other page
+    if flat {
+        y = crate::setchrome::section(ui, b.x, y - 6, b.w, "ожидает обновления") - 6;
+    }
     for (g, name, icon, act) in GROUPS {
         let (n, line) = group_line(st, g);
         let r = R::new(b.x, y, b.w, 30);
         let open = u.open == Some(g) && n > 0;
         let hov = ui.hover(r);
         if hov || open {
-            ui.cv.fill(r, t.surface_hi.alpha(0.5));
+            if flat {
+                ui.cv.rounded(r, 8, t.surface_hi.alpha(0.6));
+            } else {
+                ui.cv.fill(r, t.surface_hi.alpha(0.5));
+            }
         }
         ui.cv.icon(icon, r.x + 6, r.y + 8, 2, if n > 0 { t.red } else { t.text_faint });
         ui.text_in(PX, R::new(r.x + 30, r.y, 120, r.h), name, if n > 0 { t.text } else { t.text_dim });
@@ -441,7 +460,12 @@ pub fn tab(ui: &mut Ui, st: &State, b: R) {
         if n > 0 {
             let c = n.to_string();
             let cw = ui.f.width(PX, &c) + 14;
-            ui.cv.fill(R::new(r.right() - cw - 6, r.y + 6, cw, 18), t.red.alpha(0.25));
+            let chip = R::new(r.right() - cw - 6, r.y + 6, cw, 18);
+            if flat {
+                ui.cv.rounded(chip, 9, t.red.alpha(0.25));
+            } else {
+                ui.cv.fill(chip, t.red.alpha(0.25));
+            }
             ui.cv.text_center(ui.f, PX, R::new(r.right() - cw - 6, r.y + 6, cw, 18), &c, t.text);
             ui.note(neri_px::a11y::Role::Button, name, &what, r, false, open, true, 0.0);
             ui.zone(r, Act::SCycle(act), Cur::Pointer);

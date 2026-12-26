@@ -221,7 +221,13 @@ fn cal(ui: &mut Ui, st: &State, b: R) {
     ui.text_in(PX, R::new(b.x, b.y + 34, 300, 20), &date, t.text_dim);
     if st.set.hijri {
         let days = crate::widgets::days_from_civil(now.year, now.mon as u32, now.day as u32);
-        ui.text_right(PX, R::new(b.x + 120, b.y + 4, 170, 20), &crate::hijri::text(days, crate::i18n::code() == "ar"), t.text_faint);
+        let hj = crate::hijri::text(days, crate::i18n::code() == "ar");
+        // a long month name steps the line down in size instead of being cut
+        let mut face = PX;
+        while face.px > 11 && ui.w(face, &hj) > 170 {
+            face = font::px(face.px - 1);
+        }
+        ui.text_right(face, R::new(b.x + 120, b.y + 4, 170, 20), &hj, t.text_faint);
     }
     let cr = R::new(b.x, b.y + 66, 290, b.h - 66);
     let acc = if crate::popkit::on(st) { crate::popkit::safe(ui, st, t.red) } else { t.red };

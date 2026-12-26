@@ -164,8 +164,25 @@ pub fn find(id: &str) -> Option<&'static Tab> {
 
 /// the flat looks (Orbit, neutral): the window is a card sidebar, a big page title, tinted selection (same test as `Ui::flat`)
 pub(crate) fn flat() -> bool {
+    match MODE.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => true,
+        2 => false,
+        _ => look_flat(),
+    }
+}
+
+/// the look itself is flat (the shell's style, not the Settings window's own)
+fn look_flat() -> bool {
     let s = neri_px::style::current();
     !s.bevel && s.corners == neri_px::style::Corners::Round
+}
+
+/// 0 = follow the look, 1 = Orbit pages always, 2 = the old pages (the `settingsLook` setting, read at the start of every draw: clicks and the wheel
+/// come after a draw, so they see the same answer)
+static MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+fn sync_mode(s: &crate::config::Settings) {
+    MODE.store(match s.settings_look.as_str() { "classic" => 2, "auto" => 0, _ => 1 }, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// the visible part of the page: the strip of pages makes the flat looks start lower
@@ -243,9 +260,32 @@ pub fn matching(st: &State, query: &str) -> Vec<&'static Tab> {
 }
 
 pub fn draw(ui: &mut Ui, st: &State, w: i32, h: i32) {
-    neri_px::ui::SETTINGS_POLISH.store(true, std::sync::atomic::Ordering::Relaxed);
+    sync_mode(&st.set);
+    // the first-run wizard keeps its own layout and look
+    let wizard = st.welcome.is_some();
+    if wizard {
+        // the wizard keeps the old pages' helpers too
+        MODE.store(2, std::sync::atomic::Ordering::Relaxed);
+    }
+    neri_px::ui::SETTINGS_POLISH.store(flat() && !wizard, std::sync::atomic::Ordering::Relaxed);
+    // the Orbit design in a pixel look: the style and the colour roles of the window are Orbit's for the time of the draw (the accent, the palette
+    // and light/dark stay the person's), then everything is put back
+    let saved = (neri_px::style::current(), ui.cv.style, ui.t, neri_px::gfx::vector_icons());
+    let own = flat() && !look_flat() && !wizard;
+    if own {
+        neri_px::style::set(neri_px::style::Style::ORBIT);
+        ui.cv.style = neri_px::style::Style::ORBIT;
+        ui.t = orbit_theme(&ui.t);
+        neri_px::gfx::set_vector_icons(true);
+    }
     draw_window(ui, st, w, h);
     crate::ask::overlay(ui, st, w, h);
+    if own {
+        neri_px::style::set(saved.0);
+        ui.cv.style = saved.1;
+        ui.t = saved.2;
+        neri_px::gfx::set_vector_icons(saved.3);
+    }
     neri_px::ui::SETTINGS_POLISH.store(false, std::sync::atomic::Ordering::Relaxed);
 }
 
@@ -378,33 +418,40 @@ fn draw_window(ui: &mut Ui, st: &State, w: i32, h: i32) {
         ui.cv.push_clip(R::new(body.x - 4, body.y - 4, body.w + 8, body.h + 8));
     }
     ui.cv.reach = i32::MIN;
-    // page switch (Orbit): the page fades in from 0.55 and rises 4 px (motion.rs, 140 ms); the first draw and the single frames of `shot` show the finished page
-    let (fx_alpha, fx_dy) = if flat {
+    // page switch (Orbit): the shared page motion of the tab group: the page fades in from 0.55 and slides 12 px from the side the person is going
+    // to (down the sidebar: from the right), and its sections come in one after another (stagger, setchrome::section). The first draw and
+    // the single frames of `shot` show the finished page
+    let (fx_alpha, fx_dx) = if flat {
         let was = st.page_fx.get();
-        let at = match was {
-            Some((id, at)) if id == st.stab => at,
-            Some(_) => Instant::now(),
-            None => Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now),
+        let (at, from) = match was {
+            Some((id, at)) if id == st.stab => (at, None),
+            Some((old, _)) => (Instant::now(), Some(old)),
+            None => (Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now), None),
         };
+        // the page the person came from decides the side: the pages are ordered as the sidebar lists them
+        let order = |id: &str| GROUPS.iter().flat_map(|g| g.1.iter()).position(|x| x.id == id).unwrap_or(0) as i32;
+        let dir = from.map_or_else(|| st.page_dir.get(), |old| (order(tb.id) - order(old)).signum());
+        st.page_dir.set(dir);
         st.page_fx.set(Some((tb.id, at)));
         // the same motion as every other page: the speed, the group's multiplier and the spring of the person's settings
         let m = crate::orbitkit::motion(st, "windows", neri_px::motion::Group::Tab);
         let dur = m.fast(neri_px::motion::Group::Tab);
         let el = at.elapsed().as_secs_f32() * 1000.0;
-        if dur > 0.0 && el < dur {
+        let wait = m.stagger(neri_px::motion::STAGGER_ROWS, neri_px::motion::Group::Tab);
+        if dur > 0.0 && el < dur + wait {
             ui.anim = true;
         }
-        let f = m.page(el, dur);
-        (f.alpha, f.dy.round() as i32)
+        crate::setchrome::stagger_set(el, dur, m.stagger(1, neri_px::motion::Group::Tab));
+        let f = m.page_dir(el, dur, dir);
+        (f.alpha, f.dx.round() as i32)
     } else {
         (1.0, 0)
     };
     let was_opacity = ui.cv.opacity;
     ui.cv.opacity = was_opacity * fx_alpha;
-    let off = off - fx_dy;
     let z0 = ui.zones.len();
     if st.search_field.text.trim().is_empty() {
-        let pg = R::new(body.x, body.y - off, body.w, body.h);
+        let pg = R::new(body.x + fx_dx, body.y - off, body.w, body.h);
         if flat {
             if crate::setchrome::sect_begin(tb.id, pg.y, (pg.x, pg.w)) {
                 // first draw of a page: once invisibly, to learn where its sections end (the cards behind them)
@@ -442,7 +489,6 @@ fn draw_window(ui: &mut Ui, st: &State, w: i32, h: i32) {
         st.a11y_ring.set(Some(n.rect));
     }
     ui.cv.opacity = was_opacity;
-    let off = off + fx_dy;
     let full = if own { body.h } else { ui.cv.reach.saturating_add(off + 12 - body.y).max(body.h) };
     st.sscroll_h.set(full);
     ui.cv.pop_clip();
@@ -639,6 +685,10 @@ impl App {
                 _ => {}
             }
         }
+        // the colour picker under a colour field takes the arrows, Tab and Esc while it is on screen and no text field has the focus
+        if self.st.field_focus.is_none() && self.colour_key(e) {
+            return;
+        }
         // type to search: a letter or digit typed with nothing focused goes into the search field (no click needed first)
         if self.st.field_focus.is_none()
             && self.st.welcome.is_none()
@@ -670,6 +720,19 @@ impl App {
         // Ctrl+Z вне полей ввода: отменить последнее изменение
         if self.st.field_focus.is_none() && self.mods.ctrl && matches!(e.keysym, Keysym::z | Keysym::Z) {
             self.settings_click(&Act::SettingsUndo);
+            return;
+        }
+        if self.st.field_focus == Some("cp_hex") {
+            match e.keysym {
+                Keysym::Return | Keysym::KP_Enter => self.colour_hex_key(e, true),
+                Keysym::Escape => self.st.field_focus = None,
+                Keysym::Tab | Keysym::ISO_Left_Tab => {
+                    self.st.field_focus = None;
+                    self.colour_key(e);
+                }
+                _ => self.colour_hex_key(e, false),
+            }
+            self.dirty(&SKind::Modal);
             return;
         }
         if let Some(f) = self.st.field_focus {
@@ -879,4 +942,13 @@ mod tests {
             assert!(tab_matches(tb, tb.id) || tab_matches(tb, tb.name), "{}", tb.id);
         }
     }
+}
+
+/// the colours of the Orbit design built from the person's own theme: their accent, their light or dark, their glass and readability guard
+fn orbit_theme(t: &neri_px::theme::Theme) -> neri_px::theme::Theme {
+    use neri_px::tokens::Roles;
+    let roles = Roles::from_accent(t.red, None, t.light);
+    let mut o = neri_px::theme::Theme::from_roles(&roles, t.glass.max(0.5), 1.0);
+    o.plate_floor = t.plate_floor;
+    o
 }

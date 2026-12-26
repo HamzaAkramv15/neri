@@ -49,16 +49,6 @@ fn len(p: P) -> f32 {
     (p.0 * p.0 + p.1 * p.1).sqrt()
 }
 
-fn capsule(p: P, a: P, b: P, r: f32) -> f32 {
-    let (pa, ba) = ((p.0 - a.0, p.1 - a.1), (b.0 - a.0, b.1 - a.1));
-    let h = ((pa.0 * ba.0 + pa.1 * ba.1) / (ba.0 * ba.0 + ba.1 * ba.1)).clamp(0.0, 1.0);
-    len((pa.0 - ba.0 * h, pa.1 - ba.1 * h)) - r
-}
-
-fn circle(p: P, c: P, r: f32) -> f32 {
-    len((p.0 - c.0, p.1 - c.1)) - r
-}
-
 fn ring(p: P, c: P, r: f32, w: f32) -> f32 {
     (len((p.0 - c.0, p.1 - c.1)) - r).abs() - w / 2.0
 }
@@ -108,7 +98,7 @@ fn arrow(p: P) -> f32 {
 fn double_arrow(p: P) -> f32 {
     let head_t = poly(p, &[(16.0, 5.6), (21.0, 11.4), (11.0, 11.4)], 0.9);
     let head_b = poly(p, &[(16.0, 26.4), (21.0, 20.6), (11.0, 20.6)], 0.9);
-    union(union(head_t, head_b), capsule(p, (16.0, 11.0), (16.0, 21.0), 1.7))
+    union(union(head_t, head_b), neri_px::shape::sd_capsule(p, (16.0, 11.0), (16.0, 21.0), 1.7))
 }
 
 fn single_arrow(p: P, deg: f32) -> f32 {
@@ -120,8 +110,8 @@ fn single_arrow(p: P, deg: f32) -> f32 {
 fn question(p: P, c: P) -> f32 {
     // the hook of «?»: a ring open at the lower left, a stem, a dot
     let hook = ring(p, (c.0, c.1 - 1.4), 2.5, 1.5).max(-(rbox(p, (c.0 - 1.9, c.1 + 0.9), (2.0, 2.0), 0.2)));
-    let stem = capsule(p, (c.0 + 0.1, c.1 + 1.0), (c.0 + 0.1, c.1 + 2.0), 0.75);
-    union(union(hook, stem), circle(p, (c.0 + 0.1, c.1 + 4.0), 0.95))
+    let stem = neri_px::shape::sd_capsule(p, (c.0 + 0.1, c.1 + 1.0), (c.0 + 0.1, c.1 + 2.0), 0.75);
+    union(union(hook, stem), neri_px::shape::sd_circle(p, (c.0 + 0.1, c.1 + 4.0), 0.95))
 }
 
 struct Layer {
@@ -143,7 +133,7 @@ fn layer(name: &str, frame: usize, p: P) -> Layer {
     match name {
         "default" => l.body = arrow(p),
         "help" => {
-            let badge = circle(p, (23.0, 23.0), 6.6);
+            let badge = neri_px::shape::sd_circle(p, (23.0, 23.0), 6.6);
             l.body = union(arrow(p), badge);
             l.accent = badge;
             l.mark = question(p, (23.0, 23.0));
@@ -151,28 +141,28 @@ fn layer(name: &str, frame: usize, p: P) -> Layer {
         "pointer" => {
             // the Orbit pointer: a ring with a bright centre, the thing under it is the thing you press
             let r = ring(p, c, 8.2, 3.2);
-            let dot = circle(p, c, 3.0);
+            let dot = neri_px::shape::sd_circle(p, c, 3.0);
             l.body = union(r, dot);
             l.accent = r;
         }
         "text" => {
-            let stem = capsule(p, (16.0, 6.5), (16.0, 25.5), 1.5);
-            let top = capsule(p, (12.0, 6.5), (20.0, 6.5), 1.5);
-            let bot = capsule(p, (12.0, 25.5), (20.0, 25.5), 1.5);
+            let stem = neri_px::shape::sd_capsule(p, (16.0, 6.5), (16.0, 25.5), 1.5);
+            let top = neri_px::shape::sd_capsule(p, (12.0, 6.5), (20.0, 6.5), 1.5);
+            let bot = neri_px::shape::sd_capsule(p, (12.0, 25.5), (20.0, 25.5), 1.5);
             l.body = union(union(stem, top), bot);
         }
         "crosshair" => {
             let mut d = FAR;
             for (a, b) in [((16.0, 6.5), (16.0, 12.0)), ((16.0, 20.0), (16.0, 25.5)), ((6.5, 16.0), (12.0, 16.0)), ((20.0, 16.0), (25.5, 16.0))] {
-                d = union(d, capsule(p, a, b, 1.3));
+                d = union(d, neri_px::shape::sd_capsule(p, a, b, 1.3));
             }
-            let dot = circle(p, c, 2.2);
+            let dot = neri_px::shape::sd_circle(p, c, 2.2);
             l.body = union(d, dot);
             l.accent = dot;
         }
         "not-allowed" => {
             let r = ring(p, c, 9.4, 3.4);
-            let slash = capsule(p, (9.4, 9.4), (22.6, 22.6), 1.7);
+            let slash = neri_px::shape::sd_capsule(p, (9.4, 9.4), (22.6, 22.6), 1.7);
             l.body = union(r, slash);
             l.stop = l.body;
         }
@@ -183,19 +173,19 @@ fn layer(name: &str, frame: usize, p: P) -> Layer {
             let (top, bot) = if closed { (13.4, 15.6) } else { (8.0, 15.0) };
             for (i, x) in [11.6f32, 14.5, 17.5, 20.4].iter().enumerate() {
                 let t = if closed { top } else { top + [1.8, 0.0, 0.0, 1.8][i] };
-                d = union(d, capsule(p, (*x, t + 1.6), (*x, bot), 1.55));
+                d = union(d, neri_px::shape::sd_capsule(p, (*x, t + 1.6), (*x, bot), 1.55));
             }
             if !closed {
-                d = union(d, capsule(p, (8.6, 18.0), (11.0, 21.0), 1.6));
+                d = union(d, neri_px::shape::sd_capsule(p, (8.6, 18.0), (11.0, 21.0), 1.6));
             }
             l.body = d;
-            l.accent = circle(p, (16.0, if closed { 19.4 } else { 21.0 }), 1.7);
+            l.accent = neri_px::shape::sd_circle(p, (16.0, if closed { 19.4 } else { 21.0 }), 1.7);
         }
         "move" => {
             let up = single_arrow(p, 0.0);
             let mut d = union(up, single_arrow(p, 90.0));
             d = union(d, union(single_arrow(p, 180.0), single_arrow(p, 270.0)));
-            let dot = circle(p, c, 2.3);
+            let dot = neri_px::shape::sd_circle(p, c, 2.3);
             l.body = union(d, dot);
             l.accent = dot;
         }
@@ -211,7 +201,7 @@ fn layer(name: &str, frame: usize, p: P) -> Layer {
             let ang = (y.atan2(x).to_degrees() - a0).rem_euclid(360.0);
             let arc_edge = |t: f32| -> P { let a = (a0 + t).to_radians(); (c.0 + 9.0 * a.cos(), c.1 + 9.0 * a.sin()) };
             let in_arc = if ang <= 110.0 { track } else { FAR };
-            let caps = union(circle(p, arc_edge(0.0), 1.5), circle(p, arc_edge(110.0), 1.5));
+            let caps = union(neri_px::shape::sd_circle(p, arc_edge(0.0), 1.5), neri_px::shape::sd_circle(p, arc_edge(110.0), 1.5));
             l.body = track;
             l.accent = union(in_arc, caps);
         }

@@ -448,7 +448,7 @@ pub fn cover_in(ui: &mut Ui, img: &Img, r: R) {
     ui.cv.pop_clip();
 }
 
-pub fn cover(ui: &mut Ui, img: &Img, w: i32, h: i32) {
+pub fn cover(ui: &mut Ui, img: &Img, w: i32, h: i32) { // shape-ok: image cover-fit, not a shape
     neri_px::face::cover(ui, img, w, h);
 }
 
@@ -735,6 +735,8 @@ impl App {
         self.dirty(&SKind::Modal);
         // новые обои: виджеты на них — в тон
         self.widget_contrast();
+        // the person's own primary and secondary for this picture (wallroles.rs) hold whenever it is set, not only in the deck
+        let accent = crate::wallroles::apply(&self.st, accent);
         // примерка не меняет сохранённый акцент: стол показывает его сразу (тема в памяти), записывается он при выборе
         let previewing = self.st.wall_preview.is_some();
         if previewing && accent_from_image(&self.st.set) {
@@ -1123,7 +1125,8 @@ mod orientation_tests {
     fn the_orbit_fade_is_smooth_and_the_pixel_one_keeps_its_steps() {
         let mut st = crate::app::State::new(crate::config::Settings::default(), Default::default());
         st.wall_changed = std::time::Instant::now();
-        // not Orbit: the sixteen steps of the dither
+        // not Orbit (the default look is Orbit now): the sixteen steps of the dither
+        st.set.set_look("pixel");
         assert_eq!(crate::wall::phase(&st).1, crate::wall::STEPS);
         st.set.set_look("orbit");
         let (k, total) = crate::wall::phase(&st);

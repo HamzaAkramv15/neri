@@ -857,13 +857,15 @@ fn orbit_page(ui: &mut Ui, st: &State, lay: &Layout, now: i64, wiping: bool) {
             crate::popkit::fill(ui, r, r.h / 2, t.glass.card_hover);
         }
         ui.zone(r, Act::Clip(OP_TAB, i), Cur::Pointer);
-        ui.cv.text_center(ui.f, small(), r, label, if on { r0.accent } else { r0.text_sub });
+        ui.cv.text_center(ui.f, small(), r, label, if on { t.accent_ink } else { r0.text_sub });
     }
     // group caption + count
     if let Some(e) = c.shown.get(c.scroll).and_then(|&i| c.entries.get(i)) {
         let up = group_label(e, now).to_uppercase();
         ui.cv.text_in(ui.f, caption(), lay.ghead, &up, r0.text_sub);
-        ui.cv.text_right(ui.f, caption(), R::new(lay.ghead.x, lay.ghead.y, lay.ghead.w - if c.paused { 52 } else { 0 }, lay.ghead.h), &c.shown.len().to_string(), r0.text_sub);
+        // the count leaves room for the «paused» word whatever its language (Arabic is wider than the 52 px of the short ones)
+        let hold = if c.paused { ui.f.width(caption(), &crate::tf!("на паузе", "paused", "em pausa")) + 12 } else { 0 };
+        ui.cv.text_right(ui.f, caption(), R::new(lay.ghead.x, lay.ghead.y, lay.ghead.w - hold, lay.ghead.h), &c.shown.len().to_string(), r0.text_sub);
     }
     if c.paused {
         let msg = crate::tf!("на паузе", "paused", "em pausa");
@@ -972,7 +974,7 @@ fn orbit_page(ui: &mut Ui, st: &State, lay: &Layout, now: i64, wiping: bool) {
         let mut rx = r.right() - 10;
         if set.clip_show_badges && vi < SWATCH_MAX {
             let b = R::new(rx - 22, cy - 11, 22, 22);
-            crate::popkit::fill(ui, b, 7, if cur { r0.accent } else { t.glass.card });
+            crate::popkit::fill(ui, b, 7, if cur { t.accent_hover } else { t.glass.card });
             if !cur {
                 crate::popkit::ring(ui, b, 7, t.border.soft);
             }

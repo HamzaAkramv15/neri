@@ -48,6 +48,20 @@ pub fn effective_radius(rad: i32, w: f32, h: f32) -> f32 {
     }
 }
 
+/// signed distance from point `p` to a disc of radius `r` centred on `c` (negative inside), for glyphs drawn with `Canvas::shape`
+#[inline]
+pub fn sd_circle(p: (f32, f32), c: (f32, f32), r: f32) -> f32 {
+    (p.0 - c.0).hypot(p.1 - c.1) - r
+}
+
+/// signed distance from point `p` to a round-ended line from `a` to `b` of radius `r`
+#[inline]
+pub fn sd_capsule(p: (f32, f32), a: (f32, f32), b: (f32, f32), r: f32) -> f32 {
+    let (pa, ba) = ((p.0 - a.0, p.1 - a.1), (b.0 - a.0, b.1 - a.1));
+    let h = ((pa.0 * ba.0 + pa.1 * ba.1) / (ba.0 * ba.0 + ba.1 * ba.1).max(1e-6)).clamp(0.0, 1.0);
+    (pa.0 - ba.0 * h).hypot(pa.1 - ba.1 * h) - r
+}
+
 /// one premultiplied pixel of a plate: `fill` inside the inner edge (coverage `ci`), `border` over `fill` between the edges, all scaled by the
 /// outer coverage `co`. With no border `ci == co` and this is `fill * co`; with no fill it is `border * (co - ci)`.
 pub fn mix(fill: u32, border: u32, co: f32, ci: f32) -> u32 {

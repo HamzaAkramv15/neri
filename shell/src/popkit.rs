@@ -67,7 +67,7 @@ pub fn hot(ui: &mut Ui, st: &State, r: R, enabled: bool) -> (f32, bool) {
 
 /// the accent capsule behind the active cell of a segmented row or a tab row: it glides from the cell it was on to the one just chosen (the
 /// shared follower, the tab group of the person's settings). Returns how much of each cell it covers, 0..1, so the label ink can change with it
-pub fn capsule(ui: &mut Ui, st: &State, cells: &[R], active: usize) -> Vec<f32> {
+pub fn capsule(ui: &mut Ui, st: &State, cells: &[R], active: usize) -> Vec<f32> { // shape-ok: a name, it draws with fill()
     let Some(a) = cells.get(active).copied() else { return vec![0.0; cells.len()] };
     let t = tokens(ui, &st.set);
     let m = crate::orbitkit::motion(st, "popups", neri_px::motion::Group::Tab);
@@ -221,11 +221,21 @@ pub fn tile(ui: &mut Ui, st: &State, r: R, icon: &str, title: &str, sub: &str, l
     icon_in(ui, icon, holder, tokens::size::ICON, if lit && framed { t.on_accent } else if lit { c.accent } else { c.text });
     let tx = holder.right() + 10;
     let tw = (r.right() - tx - 10).max(0);
+    // a long name (Polish, Arabic, German) steps down in size before it is ever cut: the line height stays that of the full size so the two
+    // lines keep their place, and below 12 px the label is elided at last
     let (hi, lo) = (PX, font::px(14));
     let (h1, h2) = (ui.f.line(hi), ui.f.line(lo));
+    let fit = |ui: &mut Ui, s: &str, mut face: font::Face, floor: u16| {
+        let shown = (ui.tr)(s);
+        while face.px > floor && ui.f.width(face, shown) > tw {
+            face = font::px(face.px - 1);
+        }
+        face
+    };
+    let (hi_f, lo_f) = (fit(ui, title, hi, 12), fit(ui, sub, lo, 12));
     let ty = r.y + vicon::centre(r.h, h1 + 2 + h2);
-    ui.text_in(hi, R::new(tx, ty, tw, h1), title, if lit { safe(ui, st, c.accent) } else { c.text });
-    ui.text_in(lo, R::new(tx, ty + h1 + 2, tw, h2), sub, t.roles.text_sub);
+    ui.text_in(hi_f, R::new(tx, ty + (h1 - ui.f.line(hi_f)) / 2, tw, ui.f.line(hi_f)), title, if lit { safe(ui, st, c.accent) } else { c.text });
+    ui.text_in(lo_f, R::new(tx, ty + h1 + 2 + (h2 - ui.f.line(lo_f)) / 2, tw, ui.f.line(lo_f)), sub, t.roles.text_sub);
     ui.zone(r, act, Cur::Pointer);
 }
 
