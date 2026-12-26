@@ -439,7 +439,9 @@ fn glyph(name: &str, size: i32, st: St, sty: Sty) -> Option<Vec<u8>> {
                 P::Dot(x, y, r)
             }
             P::Arc(x, y, r, a, b) => {
-                let (x, y) = turn(s(x), s(y));
+                // the Wi-Fi fan is three thin diagonal arcs: snapped to pixel centres they were crisp one-pixel stair lines, left on their own
+                // centre they are antialiased like every other curve
+                let (x, y) = if name.starts_with("wifi") { turn(x, y) } else { turn(s(x), s(y)) };
                 P::Arc(x, y, r, a + st.swing, b + st.swing)
             }
             P::Rect(x, y, rw, rh, r) => {
