@@ -160,10 +160,24 @@ pub fn walk_index(cur: Option<usize>, n: usize, dir: i32) -> usize {
     }
 }
 
+/// the key of an entry for the followers (glide, active and hover fills): a group is one entry per program, a window on its own is its own entry.
+/// Two entries sharing a key would pull one follower to two targets, and the value would depend on the time between two frames
+fn entry_key(grp: &[Win]) -> u64 {
+    let win = &grp[0];
+    if grp.len() > 1 {
+        crate::listfx::key_of(&win.app_id)
+    } else {
+        crate::listfx::key_of(&format!("{}\u{1}{}", win.app_id, win.id))
+    }
+}
+
 /// записи панели монитора `out` с учётом настройки группировки; `len` — длина плашки вдоль края
 pub fn groups(st: &State, out: &str, len: i32) -> Vec<Vec<Win>> {
     let wins = entries(st, out);
-    let side = Edge::parse(&st.set.desk_taskbar_edge).side();
+    let edge = Edge::parse(&st.set.desk_taskbar_edge);
+    let side = edge.side();
+    // правый край (трей, часы) занимает место, записям остаётся остальное
+    let len = len - super::tray::reserve(st, edge);
     let full = side || cells(len, wins.len() as i32).first().is_none_or(|c| c.w < ICON_ONLY);
     group(&wins, &st.set.desk_group, full)
 }
@@ -208,7 +222,8 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, _h: i32) {
     // записи
     let side = edge.side();
     let gs = groups(st, out, if side { plate.h } else { plate.w });
-    let cs = if side { cells_side(plate.h, gs.len() as i32) } else { cells(plate.w, gs.len() as i32) };
+    let tw = super::tray::reserve(st, edge);
+    let cs = if side { cells_side(plate.h - tw, gs.len() as i32) } else { cells(plate.w - tw, gs.len() as i32) };
     // entries come, go and swap places: each glides to its cell, a new one fades up, and the fills of the active and the hovered entry follow
     // their state over the shared tokens (listfx; one language with the dock)
     let fxm = orbitkit::motion(st, "windows", neri_px::motion::Group::Panel);
@@ -219,12 +234,13 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, _h: i32) {
     for (grp, c) in gs.iter().zip(cs) {
         let win = &grp[0];
         let mut c = R::new(c.x + plate.x, c.y + plate.y, c.w, c.h);
-        let key = crate::listfx::key_of(&win.app_id);
+        // a group is one entry per program; a window on its own is its own entry (two windows of one program must not share a follower)
+        let key = entry_key(grp);
         let was_op = ui.cv.opacity;
         if orbit {
             let f = crate::listfx::row(crate::listfx::SLOT_TASKS, key, c.w, &fxm, gp);
             let pos = crate::listfx::glide(
-                (crate::listfx::ns::TASKS + (key % 4000) as i32, 0),
+                (key as i32, crate::listfx::ns::TASKS),
                 if side { c.y } else { c.x } as f32,
                 &fxm,
                 gp,
@@ -244,11 +260,11 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, _h: i32) {
         let hot = ui.hover(c);
         if orbit {
             let (ak, ar) = neri_px::motion::follow_hover(
-                (crate::listfx::ns::TASKS + 5000 + (key % 4000) as i32, 1),
+                (key as i32, crate::listfx::ns::TASKS + 1),
                 if active { 1.0 } else { 0.0 },
             );
             let (hk, hr) = neri_px::motion::follow_hover(
-                (crate::listfx::ns::TASKS + 5000 + (key % 4000) as i32, 2),
+                (key as i32, crate::listfx::ns::TASKS + 2),
                 if hot && !active { 1.0 } else { 0.0 },
             );
             ui.anim |= ar || hr;
@@ -305,6 +321,7 @@ pub fn draw(ui: &mut Ui, st: &State, out: &str, w: i32, _h: i32) {
     if orbit {
         crate::listfx::end(crate::listfx::SLOT_TASKS, &fxm, gp, &mut ui.anim);
     }
+    super::tray::draw(ui, st, plate, edge);
 }
 
 impl App {
@@ -358,7 +375,7 @@ impl App {
     }
 
     /// на видимом столе монитора включён «стол» (панель задач нужна только там)
-    fn out_is_desk(&self, out: &str) -> bool {
+    pub fn out_is_desk(&self, out: &str) -> bool {
         self.st.niri.active_ws(out).is_some_and(|w| self.st.niri.desk_on_ws(Some(w.id)))
     }
 
@@ -386,6 +403,19 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_entry_has_a_key_of_its_own_even_for_windows_of_one_program() {
+        let wins: Vec<Win> = (0..40).map(|i| Win { id: i + 1, app_id: ["kitty", "firefox", "mpv"][i as usize % 3].into(), ..Default::default() }).collect();
+        let keys: std::collections::BTreeSet<u64> = wins.iter().map(|w| entry_key(std::slice::from_ref(w))).collect();
+        assert_eq!(keys.len(), wins.len(), "no two windows share a follower");
+        let k32: std::collections::BTreeSet<i32> = wins.iter().map(|w| entry_key(std::slice::from_ref(w)) as i32).collect();
+        assert_eq!(k32.len(), wins.len(), "and the 32 bits the followers use stay apart too");
+        // a group is one entry whoever is in front
+        let a = [wins[0].clone(), wins[3].clone()];
+        let b = [wins[3].clone(), wins[0].clone()];
+        assert_eq!(entry_key(&a), entry_key(&b));
+    }
 
     #[test]
     fn cells_are_equal_in_a_row_inside_the_plate() {

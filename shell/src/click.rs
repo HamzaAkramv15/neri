@@ -434,7 +434,24 @@ impl App {
             Act::SwPick(i) => self.switcher_commit(Some(i)),
             Act::SwMode(a) => self.switcher_mode(a),
             Act::TbStart if button == RMB => self.toggle_modal(Modal::Launcher, false),
-            Act::TbStart => self.toggle_list(false),
+            Act::TbStart if self.st.popup_is("start") => self.close_popup(),
+            Act::TbStart => self.start_toggle(&out),
+            Act::StartApp(id) if button == RMB => self.start_pin(&id),
+            Act::StartApp(id) => self.start_launch(&id),
+            Act::StartAll(on) => self.start_all(on),
+            Act::StartPow(what) => self.start_power(what),
+            Act::StartScroll => {}
+            Act::TbPop(kind) => self.tb_pop(kind, &out, ax, ay),
+            Act::TbShow => self.tb_show_desktop(&out),
+            Act::DIco(i) => {
+                self.dico_active(sid);
+                self.dico_click(i, button, double, ax, ay)
+            }
+            Act::DIcoBg => {
+                self.dico_active(sid);
+                self.dico_bg_click(button, ax, ay)
+            }
+            Act::DIcoMake => self.dico_make_dir(),
             Act::TbWin(id) => self.taskbar_click(id, button, &out, ax, ay),
             Act::TSize(id) => self.st.niri.act(serde_json::json!({"FocusWindow": {"id": id}})),
             Act::TMin(id) => self.st.niri.minimize(id),
@@ -509,6 +526,7 @@ impl App {
             }
             Act::Clip(..) => self.clip_scroll(up),
             Act::Hub(op, _) => self.hub_scroll(op, up),
+            Act::StartApp(_) | Act::StartScroll => self.start_scroll(if up { -1 } else { 1 }),
             Act::LRun(_) => {
                 let n = self.st.launcher.items.len();
                 if n > 0 {

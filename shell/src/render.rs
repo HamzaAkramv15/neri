@@ -15,11 +15,16 @@ impl App {
     pub fn flush(&mut self) {
         // окно на весь экран (игра): что под ним, не рисуем — останется грязным до выхода из него
         let covered = if self.st.game.fullscreen { Some(self.focus_out()) } else { None };
-        let under = |s: &Surf| covered.as_deref() == Some(s.output.as_str()) && matches!(s.kind, SKind::Bar | SKind::Widget(_) | SKind::Dock | SKind::Wall | SKind::Title(_) | SKind::Grip(_) | SKind::Taskbar);
+        let under = |s: &Surf| covered.as_deref() == Some(s.output.as_str()) && matches!(s.kind, SKind::Bar | SKind::Widget(_) | SKind::Dock | SKind::Wall | SKind::Title(_) | SKind::Grip(_) | SKind::Taskbar | SKind::DeskIcons);
         // всплывашка перерисовывается — значит, её данные поменялись, и размер (строки сетей, устройств,
         // программ трея, время трека) мог тоже; resize_popup ничего не делает, если он тот же
         if self.surfs.values().any(|s| s.kind == SKind::Popup && s.dirty && !s.closing) {
             self.resize_popup();
+        }
+        // значки стола принимают указатель везде, кроме виджетов: границы знает только App, а размер поверхности приходит после configure
+        // (и когда виджет добавили, сдвинули, изменили или убрали: сетка значков обтекает их заново)
+        if self.surfs.values().any(|s| s.kind == SKind::DeskIcons && s.configured) && self.surfs.values().any(|s| s.dirty && matches!(s.kind, SKind::DeskIcons | SKind::Widget(_))) {
+            self.dico_input();
         }
         let mut ids: Vec<u32> = self.surfs.iter().filter(|(_, s)| s.dirty && s.configured && !s.frame_pending && !under(s)).map(|(i, _)| *i).collect();
         // обои отложены в копии (wall_park): поверхность обоев ждёт полную картинку, шторка
@@ -158,7 +163,10 @@ impl App {
                         ui.anim = false;
                     }
                     ui.cv.opacity = f.alpha;
-                    ui.cv.oy = if moves { rise + f.dy.round() as i32 } else { rise };
+                    // a popup of a bottom taskbar comes up from the edge it stands on, the others come down from the bar
+                    let up = st.popup.as_ref().is_some_and(|p| p.tb) && crate::desk::taskbar::Edge::parse(&st.set.desk_taskbar_edge) == crate::desk::taskbar::Edge::Bottom;
+                    let dy = if up { -f.dy.round() as i32 } else { f.dy.round() as i32 };
+                    ui.cv.oy = if moves { rise + dy } else { rise };
                     (if f.alpha >= 1.0 { 1.0 } else { f.alpha }, *done)
                 }
                 None => (k, finished),
@@ -172,7 +180,7 @@ impl App {
             }
             // the first frames after the shell starts (the login hands over a black screen) and after an unlock: the desktop surfaces fade in
             // over the window token instead of cutting in
-            if matches!(s.kind, SKind::Wall | SKind::Bar | SKind::Dock | SKind::DockEdge | SKind::Widget(_) | SKind::Taskbar) {
+            if matches!(s.kind, SKind::Wall | SKind::Bar | SKind::Dock | SKind::DockEdge | SKind::Widget(_) | SKind::Taskbar | SKind::DeskIcons) {
                 let (a, running) = crate::orbitkit::intro(st);
                 // after an unlock the wallpaper is the picture the lock already showed: it stays whole, the rest fades in over it
                 let still = matches!(s.kind, SKind::Wall) && st.intro_wall;
@@ -253,6 +261,7 @@ impl App {
                 SKind::Switcher => crate::desk::switcher::draw(&mut ui, st, w, h),
                 SKind::TbHover => crate::desk::tbhover::draw(&mut ui, st, w, h),
                 SKind::Taskbar => crate::desk::taskbar::draw(&mut ui, st, &s.output, w, h),
+                SKind::DeskIcons => crate::desk::icons::draw(&mut ui, st, &s.output, w, h),
                 SKind::EditBar => crate::widgets::draw_editbar(&mut ui, st, w, h),
                 SKind::EditGrid => crate::widgets::draw_grid(&mut ui, st, w, h),
                 SKind::Dock => crate::dock::draw(&mut ui, st, w, h),
@@ -393,7 +402,7 @@ fn orbit_frame(st: &State, s: &Surf) -> Option<(neri_px::motion::Frame, bool)> {
         // one language of motion for every surface: a tooltip fades quickly, the broadcast curtain and its badge fade, the edit bar pops like a
         // drop-down, the taskbar fades in when the desk mode starts
         SKind::Tip => Rv::Tip,
-        SKind::Curtain | SKind::CurtainBadge | SKind::Taskbar => Rv::Fade,
+        SKind::Curtain | SKind::CurtainBadge | SKind::Taskbar | SKind::DeskIcons => Rv::Fade,
         // the dimming behind a window and the grid under the widgets fade over the same token as the window that comes with them; a widget pops
         SKind::Dim | SKind::EditGrid => Rv::Fade,
         SKind::Widget(_) => Rv::Widget,
@@ -492,7 +501,7 @@ pub fn orbit_reveal(st: &State, s: &Surf, group: &str) -> Option<(neri_px::motio
     let g = Group::of_anim_id(group);
     let m = Motion::new(true, st.set.anim_speed.max(0.1), st.set.motion_spring).with_mult(g, st.set.anims.get(group).map_or(1.0, |a| a.speed));
     // bar popups and the control center follow the measured tokens (MOTION-CATALOGUE.md); menus and the OSD keep the pop
-    let kind = if s.kind != SKind::Popup { Reveal::Pop } else if st.popup_is("control") { Reveal::Drop } else { Reveal::Fade };
+    let kind = if s.kind != SKind::Popup { Reveal::Pop } else if st.popup_is("control") { Reveal::Drop } else if st.popup_is("start") { Reveal::Slide } else { Reveal::Fade };
     let dur = if s.kind == SKind::Popup { m.reveal_ms(kind, !s.closing, g) } else if s.closing { m.close(g) } else { m.normal(g) };
     let elapsed = s.born.elapsed().as_secs_f32() * 1000.0;
     Some((m.reveal(kind, elapsed, dur, !s.closing, s.h as f32), elapsed >= dur))

@@ -188,3 +188,7 @@ hybrid/icons-scales.png 212 77 216 81 wifi glyph in the status ring
 hybrid/icons-scales.png 387 76 391 80 wifi glyph in the status ring
 hybrid/icons-scales.png 226 77 230 81 wifi glyph in the status ring
 default/settings-bar-look-pick.png 598 161 614 165 wifi glyph in the status ring (looked 2026-12-26; the picker area itself is clean, pickshape.rs already draws through neri_px::shape)
+# the desk taskbar's status cell: the same pixel wifi glyph (2 px cells) and speaker (looked 4x 2026-12-26)
+*/desk-taskbar.png 960 10 1010 34 pixel wifi glyph and speaker of the taskbar status cell (looked 2026-12-26)
+*/desk-orbit-taskbar*.png 960 10 1010 34 same glyphs in the Orbit taskbar (looked 2026-12-26)
+default/settings-bar-look-pick.png 590 150 640 180 the bar mock's pixel wifi glyph in the look picker (looked 2026-12-26)

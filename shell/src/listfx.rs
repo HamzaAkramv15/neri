@@ -28,6 +28,7 @@ pub mod ns {
     pub const DOCK: i32 = 9_300_000;
     pub const TASKS: i32 = 9_400_000;
     pub const EDIT: i32 = 9_600_000;
+    pub const ICONS: i32 = 9_900_000;
     pub const HOVER: i32 = 9_700_000;
     pub const LIST: i32 = 9_800_000;
 }

@@ -216,6 +216,7 @@ pub const BINDS: &[Bind] = &[
     b("stacking", "shell", "Mod+Shift+Space", NR, r#"spawn "neri-shell" "msg" "stacking";"#, ("режим: стол / лента", "Mode: desk / tiling"), true),
     b("tb-next", "windows", "Mod+Alt+Right", "", r#"spawn "neri-shell" "msg" "tbwalk" "next";"#, ("панель задач: следующее окно", "Taskbar: next window"), false),
     b("tb-prev", "windows", "Mod+Alt+Left", "", r#"spawn "neri-shell" "msg" "tbwalk" "prev";"#, ("панель задач: прошлое окно", "Taskbar: previous window"), false),
+    b("start", "windows", "Mod+Alt+Space", NR, r#"spawn "neri-shell" "msg" "start";"#, ("меню «пуск»", "Start menu"), false),
     b("deskmode", "shell", "Mod+Shift+D", "", r#"spawn "neri-shell" "msg" "deskmode";"#, ("этот стол: стол / лента", "This workspace: desk / tiling"), false),
     b("minimize", "shell", "Mod+N", NR, r#"spawn "neri-shell" "msg" "minimize";"#, ("свернуть окно", "Minimize window"), true),
     b("restore", "shell", "Mod+Shift+N", NR, r#"spawn "neri-shell" "msg" "restore";"#, ("вернуть свёрнутое", "Restore last minimized"), true),
